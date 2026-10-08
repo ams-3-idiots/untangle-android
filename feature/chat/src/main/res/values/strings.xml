@@ -32,25 +32,14 @@
     <string name="chat_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
     <string name="chat_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
     <string name="chat_edit_discard">저장 안 함</string>
+    <string name="chat_edit_date_label">날짜</string>
     <string name="chat_edit_estimate_label">소요시간</string>
-    <string name="chat_edit_reminder_label">알림</string>
-    <string name="chat_edit_reminder_time_label">시각</string>
     <string name="chat_edit_subtask_section">하위 작업</string>
     <string name="chat_edit_subtask_add_placeholder">하위 작업 추가하기</string>
     <string name="chat_edit_subtask_cd_options">하위 작업 옵션</string>
     <string name="chat_edit_delete">삭제</string>
     <string name="chat_edit_memo_label">메모</string>
     <string name="chat_edit_memo_placeholder">여기에 메모를 작성하세요</string>
-    <!-- 알림 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
-    <string name="chat_edit_reminder_time_am">오전 %1$d:%2$02d</string>
-    <string name="chat_edit_reminder_time_pm">오후 %1$d:%2$02d</string>
-    <!-- 휠 피커 열 라벨. -->
-    <string name="chat_wheel_hours">%1$d 시간</string>
-    <string name="chat_wheel_minutes">%1$d 분</string>
-    <string name="chat_wheel_meridiem_am">오전</string>
-    <string name="chat_wheel_meridiem_pm">오후</string>
-    <string name="chat_wheel_hour_number">%1$d</string>
-    <string name="chat_wheel_minute_two_digit">%1$02d</string>
     <string name="chat_feedback_cd_reported">신고 접수됨</string>
     <string name="chat_feedback_cd_thumbs_up">도움이 됐어요</string>
     <string name="chat_sheet_cd_refresh">새 대화 시작</string>

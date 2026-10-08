@@ -15,8 +15,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -52,6 +50,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
@@ -59,12 +58,9 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.PopupProperties
-import com.untangle.core.common.time.atLogicalToday
-import com.untangle.core.common.time.defaultReminderTime
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
@@ -74,17 +70,30 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleTextField
-import com.untangle.core.designsystem.component.UntangleToggle
-import com.untangle.core.designsystem.component.UntangleWheelPicker
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
+import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.DateSheet
+import com.untangle.core.ui.component.DurationWheelPopup
+import com.untangle.core.ui.component.EditSheetRowSpec
+import com.untangle.core.ui.component.ReminderRow
+import com.untangle.core.ui.component.ScheduleRow
+import com.untangle.core.ui.component.ScheduleTrailingGlyph
+import com.untangle.core.ui.component.StartTimeRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
+import com.untangle.feature.chat.presentation.util.ChatEditDraft
 import com.untangle.feature.chat.presentation.util.applyTo
+import com.untangle.feature.chat.presentation.util.plannedDateLabel
+import com.untangle.feature.chat.presentation.util.reminderInterval
 import com.untangle.feature.chat.presentation.util.toEditDraft
+import com.untangle.feature.chat.presentation.util.withReminderBefore
+import com.untangle.feature.chat.presentation.util.withSchedule
+import com.untangle.feature.chat.presentation.util.withStartTime
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 import kotlinx.coroutines.launch
@@ -95,6 +104,8 @@ private const val SHEET_HEIGHT_RATIO = 0.95f
 private val CircleButtonSize = 44.dp
 
 private val SubtaskCheckSize = 22.dp
+
+private const val ESTIMATE_MAX_HOURS = 12
 
 /** 스크롤 영역이 쓰지 못한 잔여 delta·fling을 삼켜 시트가 오르내리지 않게 한다. 스와이프로 닫는 경로는 헤더 드래그에 남는다. */
 private val ScrollResidueGuard = object : NestedScrollConnection {
@@ -136,7 +147,9 @@ internal fun ChatTaskEditSheet(
     val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
     var draft by remember(parent.id) { mutableStateOf(origin) }
     val isDirty = draft != origin
+    val today = remember { logicalToday() }
     var discardVisible by remember { mutableStateOf(false) }
+    var dateSheetOpen by remember { mutableStateOf(false) }
     val undeletableIds = remember(origin, isNewParent) {
         if (isNewParent) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
     }
@@ -219,10 +232,15 @@ internal fun ChatTaskEditSheet(
                                 onDone = dismissKeyboard,
                             )
                             AttributesCard(
-                                minutes = draft.minutes,
-                                remindAt = draft.remindAt?.toWallClockTime(),
+                                draft = draft,
+                                today = today,
+                                onStartTimeChange = { draft = draft.withStartTime(it, today) },
+                                onReminderChange = { draft = draft.withReminderBefore(it) },
                                 onMinutesChange = { draft = draft.copy(minutes = it) },
-                                onReminderChange = { draft = draft.copy(remindAt = it?.atLogicalToday()) },
+                                onDateClick = {
+                                    dismissKeyboard()
+                                    dateSheetOpen = true
+                                },
                                 onBeforeOpen = dismissKeyboard,
                             )
                             SubtaskCard(
@@ -234,6 +252,20 @@ internal fun ChatTaskEditSheet(
                             MemoCard(memo = draft.memo, onChange = { draft = draft.copy(memo = it) })
                         }
                     }
+                }
+
+                if (dateSheetOpen) {
+                    DateSheet(
+                        day = draft.plannedFor ?: today,
+                        startTime = draft.startTime,
+                        remindBeforeMinutes = draft.reminderInterval(),
+                        today = today,
+                        onConfirm = { day, time, remindBeforeMinutes ->
+                            draft = draft.withSchedule(day, time, remindBeforeMinutes)
+                            dateSheetOpen = false
+                        },
+                        onDismiss = { dateSheetOpen = false },
+                    )
                 }
 
                 // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
@@ -359,28 +391,63 @@ private fun TitleCard(
     }
 }
 
-/** Figma `Card/Attributes` `799:14414` — 알림이 꺼져 있으면 시각 줄이 카드에서 빠진다. */
+/** Figma M-2~M-5 `1745:43652`. */
 @Composable
 private fun AttributesCard(
-    minutes: Int?,
-    remindAt: LocalTime?,
+    draft: ChatEditDraft,
+    today: LocalDate,
+    onStartTimeChange: (LocalTime?) -> Unit,
+    onReminderChange: (Int?) -> Unit,
     onMinutesChange: (Int?) -> Unit,
-    onReminderChange: (LocalTime?) -> Unit,
+    onDateClick: () -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+    val context = LocalContext.current
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic),
     ) {
+        Column(modifier = Modifier.padding(vertical = UntangleTheme.dimens.space1)) {
+            // 날짜가 없는 부모도 줄에는 오늘을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
+            ScheduleRow(
+                label = stringResource(R.string.chat_edit_date_label),
+                value = context.plannedDateLabel(draft.plannedFor ?: today, today),
+                labelColor = colors.label.strong,
+                spec = EditSheetRowSpec,
+                modifier = Modifier.pressScaleClickable(
+                    onClick = onDateClick,
+                    pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+                ),
+            ) {
+                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight)
+            }
+            StartTimeRow(
+                startTime = draft.startTime,
+                spec = EditSheetRowSpec,
+                onBeforeOpen = onBeforeOpen,
+                onChange = onStartTimeChange,
+            )
+            ReminderRow(
+                startTime = draft.startTime,
+                minutesBefore = draft.reminderInterval(),
+                actualTime = draft.remindAt?.toWallClockTime(),
+                onChange = onReminderChange,
+                spec = EditSheetRowSpec,
+                onBeforeOpen = onBeforeOpen,
+            )
+        }
+
+        FieldDivider()
+
         AttributeRow(label = stringResource(R.string.chat_edit_estimate_label)) {
             Box {
                 var wheelOpen by remember { mutableStateOf(false) }
                 AttributePill(
                     icon = UntangleIcons.Time,
-                    label = minutes?.let { estimateLabel(it) },
+                    label = draft.minutes?.let { estimateLabel(it) },
                     onClick = {
                         onBeforeOpen()
                         wheelOpen = !wheelOpen
@@ -389,32 +456,15 @@ private fun AttributesCard(
                 if (wheelOpen) {
                     // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
                     // 닫는 것은 바깥 탭이나 뒤로가기다.
-                    EstimateWheelPopup(
-                        minutes = minutes,
+                    DurationWheelPopup(
+                        minutes = draft.minutes,
+                        maxHours = ESTIMATE_MAX_HOURS,
+                        zeroAsNull = true,
                         onSelect = onMinutesChange,
                         onDismissRequest = { wheelOpen = false },
                     )
                 }
             }
-        }
-
-        FieldDivider()
-
-        AttributeRow(label = stringResource(R.string.chat_edit_reminder_label)) {
-            UntangleToggle(
-                checked = remindAt != null,
-                onCheckedChange = { on ->
-                    onReminderChange(if (on) defaultReminderTime() else null)
-                },
-            )
-        }
-
-        if (remindAt != null) {
-            ReminderTimeRow(
-                remindAt = remindAt,
-                onSelect = onReminderChange,
-                onBeforeOpen = onBeforeOpen,
-            )
         }
     }
 }
@@ -442,51 +492,6 @@ private fun AttributeRow(
             modifier = Modifier.weight(1f),
         )
         trailing()
-    }
-}
-
-@Composable
-private fun ReminderTimeRow(
-    remindAt: LocalTime,
-    onSelect: (LocalTime) -> Unit,
-    onBeforeOpen: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = UntangleTheme.dimens.space10,
-                end = UntangleTheme.dimens.space4,
-                top = UntangleTheme.dimens.space1,
-                bottom = UntangleTheme.dimens.space3,
-            ),
-    ) {
-        Text(
-            text = stringResource(R.string.chat_edit_reminder_time_label),
-            style = UntangleTheme.typography.body3,
-            color = colors.label.neutral,
-            modifier = Modifier.weight(1f),
-        )
-        Box {
-            var wheelOpen by remember { mutableStateOf(false) }
-            AttributePill(
-                icon = UntangleIcons.Alarm,
-                label = reminderLabel(remindAt),
-                onClick = {
-                    onBeforeOpen()
-                    wheelOpen = !wheelOpen
-                },
-            )
-            if (wheelOpen) {
-                ReminderWheelPopup(
-                    time = remindAt,
-                    onSelect = onSelect,
-                    onDismissRequest = { wheelOpen = false },
-                )
-            }
-        }
     }
 }
 
@@ -858,178 +863,3 @@ private fun FieldDivider() {
             .background(UntangleTheme.colors.line.light),
     )
 }
-
-/* ===== 휠 팝업 — feature ↛ feature라 feature:todo의 같은 형상을 여기서 다시 세운다 ===== */
-
-private val WheelPopupHeight = 252.dp
-private val EstimateColumnWidth = 104.dp
-private val ReminderMeridiemColumnWidth = 88.dp
-private val ReminderHourColumnWidth = 76.dp
-private val ReminderMinuteColumnWidth = 88.dp
-
-private const val MAX_HOURS = 12
-private val EstimateHourOptions: List<Int> = (0..MAX_HOURS).toList()
-
-/** 5분 단위 — 시간 열이 따로 있으니 60분 이상은 여기 없다. */
-private val EstimateMinuteOptions: List<Int> = (0 until 60 step 5).toList()
-
-private val ClockHourOptions: List<Int> = (1..12).toList()
-private val ClockMinuteOptions: List<Int> = (0..59).toList()
-
-/**
- * 소요시간 Pill 앵커 팝업 — 시간·분 두 열. 둘 다 0이면 미설정(`null`)이다.
- *
- * 휠을 고정 크기로 감싸는 것이 `DropdownMenu`를 쓰기 위한 조건이다 — 메뉴 내부 `Column`이 강제하는
- * `width(IntrinsicSize.Max)`와 `verticalScroll(...)`이 그대로 내려가면 `LazyColumn`이 intrinsic 측정을
- * 지원하지 않아 크래시하고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 기본값으로 폴백시킨다.
- */
-@Composable
-private fun EstimateWheelPopup(
-    minutes: Int?,
-    onSelect: (Int?) -> Unit,
-    onDismissRequest: () -> Unit,
-) {
-    val total = minutes ?: 0
-    val selectedHour = (total / 60).coerceIn(0, MAX_HOURS)
-    // 눈금 밖의 값(AI가 채운 분)이 와도 휠이 첫 항목으로 튀지 않도록 가장 가까운 칸에 붙인다.
-    val selectedMinute = EstimateMinuteOptions.minBy { kotlin.math.abs(it - total % 60) }
-
-    fun emit(hour: Int, minute: Int) = onSelect((hour * 60 + minute).takeIf { it > 0 })
-
-    WheelPopup(onDismissRequest = onDismissRequest, horizontalPadding = UntangleTheme.dimens.space4) {
-        WheelColumn(
-            items = EstimateHourOptions,
-            selected = selectedHour,
-            onSelect = { emit(it, selectedMinute) },
-            width = EstimateColumnWidth,
-            label = { stringResource(R.string.chat_wheel_hours, it) },
-        )
-        WheelColumn(
-            items = EstimateMinuteOptions,
-            selected = selectedMinute,
-            onSelect = { emit(selectedHour, it) },
-            width = EstimateColumnWidth,
-            label = { stringResource(R.string.chat_wheel_minutes, it) },
-        )
-    }
-}
-
-/**
- * 알림 시각 앵커 팝업 — 오전/오후·시·분 세 열. 알림을 끄는 결정은 이 팝업 밖(호출부 토글) 소관이라
- * 값 없음 상태는 여기서 표현하지 않는다.
- */
-@Composable
-private fun ReminderWheelPopup(
-    time: LocalTime,
-    onSelect: (LocalTime) -> Unit,
-    onDismissRequest: () -> Unit,
-) {
-    val isPm = isAfternoon(time)
-    val selectedHour = clockHour12(time)
-    val selectedMinute = time.minute
-
-    fun emit(pm: Boolean, hour: Int, minute: Int) {
-        val hour24 = when {
-            pm && hour != 12 -> hour + 12
-            !pm && hour == 12 -> 0
-            else -> hour
-        }
-        onSelect(LocalTime.of(hour24, minute))
-    }
-
-    WheelPopup(onDismissRequest = onDismissRequest, horizontalPadding = UntangleTheme.dimens.space3) {
-        WheelColumn(
-            items = listOf(false, true),
-            selected = isPm,
-            onSelect = { emit(it, selectedHour, selectedMinute) },
-            width = ReminderMeridiemColumnWidth,
-            label = {
-                stringResource(
-                    if (it) R.string.chat_wheel_meridiem_pm else R.string.chat_wheel_meridiem_am,
-                )
-            },
-        )
-        WheelColumn(
-            items = ClockHourOptions,
-            selected = selectedHour,
-            onSelect = { emit(isPm, it, selectedMinute) },
-            width = ReminderHourColumnWidth,
-            label = { stringResource(R.string.chat_wheel_hour_number, it) },
-        )
-        WheelColumn(
-            items = ClockMinuteOptions,
-            selected = selectedMinute,
-            onSelect = { emit(isPm, selectedHour, it) },
-            width = ReminderMinuteColumnWidth,
-            label = { stringResource(R.string.chat_wheel_minute_two_digit, it) },
-        )
-    }
-}
-
-@Composable
-private fun WheelPopup(
-    onDismissRequest: () -> Unit,
-    horizontalPadding: Dp,
-    columns: @Composable () -> Unit,
-) {
-    DropdownMenu(
-        expanded = true,
-        onDismissRequest = onDismissRequest,
-        shape = UntangleTheme.shapes.card,
-        containerColor = UntangleTheme.colors.background.basic,
-        tonalElevation = 0.dp,
-        // 포커스를 가져가면 IME가 내려간다 — 입력 도중 칩을 눌러도 키보드가 유지돼야 한다.
-        properties = PopupProperties(focusable = false),
-    ) {
-        Box(contentAlignment = Alignment.Center) {
-            // 띠는 전 열에 걸쳐 하나다 — 열마다 그리면 가운데가 갈라져 보인다.
-            Box(
-                modifier = Modifier
-                    .matchParentSize()
-                    .wrapContentHeight()
-                    .padding(horizontal = UntangleTheme.dimens.space2)
-                    .height(UntangleTheme.dimens.space9)
-                    .clip(UntangleTheme.shapes.md)
-                    .background(UntangleTheme.colors.background.gray),
-            )
-            Row(modifier = Modifier.padding(horizontal = horizontalPadding)) { columns() }
-        }
-    }
-}
-
-@Composable
-private fun <T> WheelColumn(
-    items: List<T>,
-    selected: T,
-    onSelect: (T) -> Unit,
-    width: Dp,
-    label: @Composable (T) -> String,
-) {
-    UntangleWheelPicker(
-        items = items,
-        selected = selected,
-        onSelect = onSelect,
-        modifier = Modifier.width(width).height(WheelPopupHeight),
-        showHighlight = false,
-        itemHeight = UntangleTheme.dimens.space9,
-    ) { item, isSelected ->
-        Text(
-            text = label(item),
-            style = if (isSelected) UntangleTheme.typography.subtitle1 else UntangleTheme.typography.body2,
-            color = if (isSelected) UntangleTheme.colors.label.strong else UntangleTheme.colors.label.alternative,
-        )
-    }
-}
-
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
-private fun clockHour12(time: LocalTime): Int = (time.hour % 12).let { if (it == 0) 12 else it }
-
-private fun isAfternoon(time: LocalTime): Boolean = time.hour >= 12
-
-/** 알림 시각 표기의 정본 — 소비처는 이 함수를 부를 뿐 자체 포맷을 두지 않는다. */
-@Composable
-private fun reminderLabel(time: LocalTime): String = stringResource(
-    if (isAfternoon(time)) R.string.chat_edit_reminder_time_pm else R.string.chat_edit_reminder_time_am,
-    clockHour12(time),
-    time.minute,
-)
