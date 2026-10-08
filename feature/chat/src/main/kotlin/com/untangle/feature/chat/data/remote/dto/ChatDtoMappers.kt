@@ -70,6 +70,7 @@ private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subta
 private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
     "dumped" -> TurnOutcome.DUMPED
     "splited", "split" -> TurnOutcome.SPLIT
+    "updated" -> TurnOutcome.UPDATED
     else -> TurnOutcome.UNKNOWN
 }
 
@@ -86,6 +87,6 @@ private fun MutableMap<String, ChangeType>.recordChange(id: String?, changeType:
 
 private fun String?.toChangeTypeOrNull(): ChangeType? = when (this?.lowercase()) {
     "created" -> ChangeType.CREATED
-    "edited" -> ChangeType.EDITED
+    "changed", "edited" -> ChangeType.CHANGED
     else -> null
 }

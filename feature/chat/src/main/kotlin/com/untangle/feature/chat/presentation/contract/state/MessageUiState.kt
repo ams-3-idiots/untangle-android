@@ -115,7 +115,7 @@ internal const val TURN_RESULT_BASE = "turn"
 internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
 
 /**
- * dumped 턴이 띄우는 카드 — **CREATED만**(EDITED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
+ * dumped 턴이 띄우는 카드 — **CREATED만**(CHANGED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
  * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
  */
 internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): MessageUiState.DumpCard? {

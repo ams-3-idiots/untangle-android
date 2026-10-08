@@ -549,7 +549,7 @@ internal class ChatViewModel @Inject constructor(
             TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
                 chatRepository.appendMessage(conversationId, it.toStored())
             }
-            TurnOutcome.UNKNOWN -> Unit
+            TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> Unit
         }
     }
 

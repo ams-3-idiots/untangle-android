@@ -30,21 +30,21 @@ internal sealed interface ChatTurn {
     ) : ChatTurn
 }
 
-internal enum class TurnOutcome { DUMPED, SPLIT, UNKNOWN }
+internal enum class TurnOutcome { DUMPED, SPLIT, UPDATED, UNKNOWN }
 
 /**
  * 이 턴이 **기기에 반영할** 항목. AI가 새로 제안한 것은 사용자가 카드에서 저장하기 전까지 기기에
- * 없다 — dumped는 고친 것(EDITED)만 조용히 반영하고, splited는 부모·하위 단계가 전부 카드의 초안이라
- * 아무것도 반영하지 않는다. 나머지 outcome은 받은 그대로 반영한다.
+ * 없다 — dumped·updated는 고친 것(CHANGED)만 조용히 반영하고(updated는 카드가 없다), splited는
+ * 부모·하위 단계가 전부 카드의 초안이라 아무것도 반영하지 않는다. 나머지 outcome은 받은 그대로 반영한다.
  */
 internal fun ChatTurn.Tasks.appliedTasks(): List<Task> = when (outcome) {
-    TurnOutcome.DUMPED -> tasks.filter { changes[it.id] == ChangeType.EDITED }
+    TurnOutcome.DUMPED, TurnOutcome.UPDATED -> tasks.filter { changes[it.id] == ChangeType.CHANGED }
     TurnOutcome.SPLIT -> emptyList()
     TurnOutcome.UNKNOWN -> tasks
 }
 
 /** "바뀌지 않음"은 [ChatTurn.Tasks.changes]에 키가 없는 것으로 표현한다. */
-internal enum class ChangeType { CREATED, EDITED }
+internal enum class ChangeType { CREATED, CHANGED }
 
 internal data class Task(
     val id: String,
