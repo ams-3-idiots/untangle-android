@@ -184,4 +184,25 @@ class ChatEditDraftTest {
         assertThat(result.plannedFor).isEqualTo(today)
         assertThat(result.startTime).isEqualTo(LocalTime.of(10, 0))
     }
+
+    @Test
+    fun `날짜가 없는 초안에서 시작 시각을 정했다 지우면 날짜도 다시 비워 처음과 같다`() {
+        val today = DAY.plusDays(3)
+        val origin = draft(plannedFor = null)
+
+        val result = origin.withStartTime(LocalTime.of(10, 0), today).withStartTime(null, today)
+
+        assertThat(result.unpinDefaultDay(origin, today)).isEqualTo(origin)
+    }
+
+    @Test
+    fun `날짜가 없는 초안이라도 오늘이 아닌 날짜나 시작 시각을 정했으면 그대로 둔다`() {
+        val today = DAY.plusDays(3)
+        val origin = draft(plannedFor = null)
+        val otherDay = origin.withSchedule(today.plusDays(1), null, null)
+        val timed = origin.withStartTime(LocalTime.of(10, 0), today)
+
+        assertThat(otherDay.unpinDefaultDay(origin, today)).isEqualTo(otherDay)
+        assertThat(timed.unpinDefaultDay(origin, today)).isEqualTo(timed)
+    }
 }

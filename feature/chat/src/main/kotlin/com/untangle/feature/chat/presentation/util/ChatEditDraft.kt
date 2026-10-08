@@ -85,6 +85,10 @@ internal fun ChatEditDraft.withSchedule(
 internal fun ChatEditDraft.withStartTime(time: LocalTime?, today: LocalDate): ChatEditDraft =
     withSchedule(plannedFor ?: today, time, reminderInterval())
 
+// 날짜 없는 카드의 "오늘·시각 없음"은 처음 모습과 같다 — 날짜를 박은 채 저장하면 기존 부모의 시작 시각이 지워진다.
+internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, today: LocalDate): ChatEditDraft =
+    if (origin.plannedFor == null && plannedFor == today && startTime == null) copy(plannedFor = null) else this
+
 internal fun ChatEditDraft.withReminderBefore(minutes: Int?): ChatEditDraft {
     val start = startInstant()
     return when {

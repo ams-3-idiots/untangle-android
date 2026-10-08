@@ -90,6 +90,7 @@ import com.untangle.feature.chat.presentation.util.applyTo
 import com.untangle.feature.chat.presentation.util.plannedDateLabel
 import com.untangle.feature.chat.presentation.util.reminderInterval
 import com.untangle.feature.chat.presentation.util.toEditDraft
+import com.untangle.feature.chat.presentation.util.unpinDefaultDay
 import com.untangle.feature.chat.presentation.util.withReminderBefore
 import com.untangle.feature.chat.presentation.util.withSchedule
 import com.untangle.feature.chat.presentation.util.withStartTime
@@ -146,8 +147,9 @@ internal fun ChatTaskEditSheet(
 
     val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
     var draft by remember(parent.id) { mutableStateOf(origin) }
-    val isDirty = draft != origin
     val today = remember { logicalToday() }
+    val settled = draft.unpinDefaultDay(origin, today)
+    val isDirty = settled != origin
     var discardVisible by remember { mutableStateOf(false) }
     var dateSheetOpen by remember { mutableStateOf(false) }
     val undeletableIds = remember(origin, isNewParent) {
@@ -166,7 +168,7 @@ internal fun ChatTaskEditSheet(
     fun confirm() {
         // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
         if (!isDirty) return slideOutThen(onDismiss)
-        val confirmed = draft.copy(title = draft.title.trim().ifEmpty { origin.title })
+        val confirmed = settled.copy(title = settled.title.trim().ifEmpty { origin.title })
         slideOutThen { onConfirm(confirmed.applyTo(parent), confirmed.subtasks) }
     }
 
