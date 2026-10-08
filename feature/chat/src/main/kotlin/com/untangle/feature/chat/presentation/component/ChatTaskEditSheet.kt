@@ -128,15 +128,16 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
  * 스펙(흰 바닥·핸들)과 겹치는 부분이 없다. 셸(높이 동결·폐기 확인)과 하위 작업 행 메뉴는
  * `feature:plan`의 `EditTaskSheet` 사본이라 한쪽을 고치면 다른 쪽도 맞춘다(`feature ↛ feature`).
  *
- * @param isNewParent 부모가 아직 기기에 없는 카드인지 — 저장이 카드에서 빠진 기존 하위 작업을 지우지
- * 않으므로 기존 부모의 하위 작업은 지우는 메뉴를 보이지 않는다.
+ * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
+ * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
+ * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatTaskEditSheet(
     parent: TaskUiState,
     subtasks: List<SubtaskUiState>,
-    isNewParent: Boolean,
+    canDeleteExistingSubtasks: Boolean,
     onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -152,8 +153,8 @@ internal fun ChatTaskEditSheet(
     val isDirty = settled != origin
     var discardVisible by remember { mutableStateOf(false) }
     var dateSheetOpen by remember { mutableStateOf(false) }
-    val undeletableIds = remember(origin, isNewParent) {
-        if (isNewParent) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
+    val undeletableIds = remember(origin, canDeleteExistingSubtasks) {
+        if (canDeleteExistingSubtasks) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
     }
 
     // 인텐트를 먼저 보내면 카드가 갱신되며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —

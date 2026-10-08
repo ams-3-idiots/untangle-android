@@ -32,6 +32,7 @@ import com.untangle.feature.chat.presentation.contract.constants.splitRequestTex
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.baselineTask
 import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
 import com.untangle.feature.chat.presentation.contract.state.sessionId
@@ -363,7 +364,7 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
-            val created = chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            val created = chatRepository.applySplit(sessionId, card.baselineTask(), card.toTask())
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Split) }
             // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
             val completedIds = chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id }).toSet()

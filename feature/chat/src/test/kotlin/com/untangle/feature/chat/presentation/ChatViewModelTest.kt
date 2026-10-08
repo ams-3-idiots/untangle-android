@@ -2,9 +2,17 @@ package com.untangle.feature.chat.presentation
 
 import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.feature.chat.domain.model.ChangeType
+import com.untangle.feature.chat.domain.model.ChatOutcome
+import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
+import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
+import com.untangle.feature.chat.domain.model.Subtask
+import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -12,8 +20,11 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
+import com.untangle.feature.chat.presentation.contract.state.toUiState
+import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
@@ -49,6 +60,10 @@ class ChatViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.sessionTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
+        coEvery { chatRepository.appendMessage(any(), any()) } just Runs
+        coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
+        coEvery { chatRepository.markDone(any()) } returns emptyList()
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(ChatTurn.Chat("응", emptyList()))
     }
 
     @After
@@ -56,12 +71,15 @@ class ChatViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun enteredViewModel(): ChatViewModel {
+    private fun enteredViewModel(
+        cardInTranscript: MessageUiState.SplitCard = card,
+        serverSessionId: String? = null,
+    ): ChatViewModel {
         val window = SessionHistoryWindow(
             conversationId = CONVERSATION_ID,
-            serverSessionId = null,
+            serverSessionId = serverSessionId,
             turnSeq = 1,
-            messages = listOf(StoredRow(seq = 1, message = card.toStored())),
+            messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
         return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle())
@@ -103,6 +121,106 @@ class ChatViewModelTest {
         coVerify(exactly = 1) { chatRepository.updateMessage(CONVERSATION_ID, card.id, any()) }
         verify(exactly = 1) {
             analytics.logEvent("chat_card_edited", match { it["field"] == CardField.Title.wire })
+        }
+    }
+
+    private fun capturedMessages(): MutableList<StoredMessage> =
+        mutableListOf<StoredMessage>().also { coEvery { chatRepository.appendMessage(any(), capture(it)) } just Runs }
+
+    private fun List<StoredMessage>.decoded(): List<MessageUiState> = mapNotNull { StoredRow(0, it).toUiState() }
+
+    private fun splitTurn(parent: Task, createdSubtaskId: String) = ChatTurn.Tasks(
+        outcome = TurnOutcome.SPLIT,
+        message = "쪼갰어",
+        options = emptyList(),
+        tasks = listOf(parent),
+        changes = mapOf(createdSubtaskId to ChangeType.CREATED),
+    )
+
+    private fun savedCard(
+        baselineSubtasks: List<SubtaskUiState>?,
+    ) = card.copy(
+        baseline = card.parent,
+        baselineSubtasks = baselineSubtasks,
+        subtasks = listOf(SubtaskUiState(id = "s1", title = "책상")),
+    )
+
+    @Test
+    fun `updated 턴은 changed 할 일만 바로 반영하고 카드를 붙이지 않는다`() {
+        val changed = Task(id = "t1", title = "청소")
+        val created = Task(id = "t2", title = "빨래")
+        val turn = ChatTurn.Tasks(
+            outcome = TurnOutcome.UPDATED,
+            message = "고쳤어",
+            options = emptyList(),
+            tasks = listOf(changed, created),
+            changes = mapOf("t1" to ChangeType.CHANGED, "t2" to ChangeType.CREATED),
+        )
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
+        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("고쳐줘"))
+
+        coVerify(exactly = 1) { chatRepository.applyTurn("server-1", emptyList(), listOf(changed)) }
+        assertThat(appended.decoded().map { it::class })
+            .containsExactly(MessageUiState.User::class, MessageUiState.Ai::class).inOrder()
+    }
+
+    @Test
+    fun `쪼개기 응답 카드는 보낸 부모의 하위 작업을 기준선으로 싣는다`() {
+        val sentParent = Task(
+            id = "p1",
+            title = "청소",
+            estimatedMinutes = 30,
+            subtasks = listOf(Subtask("s1", "책상"), Subtask("s2", "바닥")),
+        )
+        val answered = sentParent.copy(subtasks = listOf(Subtask("s1", "책상"), Subtask("n1", "창문")))
+        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn(answered, "n1"))
+        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개줘"))
+
+        val split = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single()
+        assertThat(split.baseline).isEqualTo(sentParent.toUiState())
+        assertThat(split.baselineSubtasks)
+            .containsExactly(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")).inOrder()
+        assertThat(split.subtasks.map { it.id }).containsExactly("s1", "n1").inOrder()
+    }
+
+    @Test
+    fun `쪼개기 카드 저장은 기준선 하위 작업을 applySplit에 넘긴다`() {
+        val saved = savedCard(listOf(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")))
+        coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
+
+        enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
+
+        val parent = Task(id = "p1", title = "청소", estimatedMinutes = 30)
+        coVerify(exactly = 1) {
+            chatRepository.applySplit(
+                "server-1",
+                parent.copy(subtasks = listOf(Subtask("s1", "책상"), Subtask("s2", "바닥"))),
+                parent.copy(subtasks = listOf(Subtask("s1", "책상"))),
+            )
+        }
+    }
+
+    @Test
+    fun `기준선 키가 없는 옛 쪼개기 카드는 하위 작업 없는 기준선으로 저장된다`() {
+        val saved = savedCard(baselineSubtasks = null)
+        coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
+
+        enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
+
+        val parent = Task(id = "p1", title = "청소", estimatedMinutes = 30)
+        coVerify(exactly = 1) {
+            chatRepository.applySplit(
+                "server-1",
+                parent,
+                parent.copy(subtasks = listOf(Subtask("s1", "책상"))),
+            )
         }
     }
 }
