@@ -6,6 +6,7 @@ import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import retrofit2.Response
 import retrofit2.http.Body
 import retrofit2.http.Header
+import retrofit2.http.Headers
 import retrofit2.http.POST
 import retrofit2.http.Path
 
@@ -21,6 +22,7 @@ internal interface ChatSessionService {
     ): Response<CreateSessionResponse>
 
     @POST("ai-sessions/{sessionId}/chat")
+    @Headers("X-Ai-Chat-Version: 2")
     suspend fun chat(
         @Path("sessionId") sessionId: String,
         @Header("Idempotency-Key") key: String,
