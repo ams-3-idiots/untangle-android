@@ -460,8 +460,6 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
     }
 
-    // ---- 카드의 날짜·시각 ------------------------------------------------------------------
-
     private suspend fun insertPlanned(plannedFor: String?, plannedTime: String?): TaskEntity {
         val inserted = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
@@ -532,21 +530,6 @@ class ChatRepositoryImplTest {
             sessionId = "s1",
             sent = emptyList(),
             received = listOf(Task(id = "t1", title = "task-t1", plannedTime = "09:30")),
-        )
-
-        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `applyTurn does not rewrite an existing task whose date and time already match the card`() = runTest {
-        coEvery { dao.getTask("t1") } returns
-            taskEntity("t1", plannedFor = "2099-01-02").copy(plannedTime = "09:30")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any(), any()) } just Runs
-
-        repo.applyTurn(
-            sessionId = "s1",
-            sent = emptyList(),
-            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02", plannedTime = "09:30")),
         )
 
         coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }

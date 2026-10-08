@@ -90,7 +90,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         val sentById = sent.associateBy { it.id }
 
         /**
-         * 하위 단계는 [plan]이 null이다(소요 시간·알림·날짜·시각 축이 없다) — 새 행은 비워 두고(날짜는 오늘) 기존 행의 값은 덮지 않는다.
+         * 하위 단계는 [plan]이 null이다(소요 시간·알림·날짜·시각 축이 없다) — 새 행은 날짜만 오늘로 두고 기존 행의 값은 덮지 않는다.
          *
          * @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다).
          */
@@ -160,12 +160,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         else -> plan.remindAt
                     }
                     dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, sortOrder, now)
-                    // 같은 값을 다시 쓰면 updated_at이 바뀌어 동기화가 같은 행을 또 올린다.
-                    if (plan != null && cardDate != null &&
-                        (existing.plannedFor != cardDate || existing.plannedTime != plan.plannedTime)
-                    ) {
-                        dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
-                    }
+                    if (plan != null && cardDate != null) dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
                 }
             }
             return true
