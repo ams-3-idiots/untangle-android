@@ -41,23 +41,19 @@ internal fun TaskUiState.toEditDraft(subtasks: List<SubtaskUiState>): ChatEditDr
 }
 
 /**
- * 날짜·시각·알림은 파싱한 원본과 같으면 [origin]의 원문을 그대로 둔다 — 서버가 준 모양(초 단위 등)을
+ * 알림은 파싱한 원본과 같으면 [origin]의 원문을 그대로 둔다 — 서버가 준 모양(밀리초 없음 등)을
  * 다시 쓰면 손대지 않은 칸이 바뀐 것으로 읽힌다. 파싱할 수 없던 원문은 null로 정리된다.
  */
 internal fun ChatEditDraft.applyTo(origin: TaskUiState): TaskUiState {
     val base = origin.toEditDraft(emptyList())
-    val date = plannedFor?.let {
-        if (it == base.plannedFor) origin.plannedFor else it.format(DateTimeFormatter.ISO_LOCAL_DATE)
-    }
-    val time = startTime?.let { if (it == base.startTime) origin.plannedTime else it.toPlannedTimeKey() }
-    val remind = remindAt?.let { if (it == base.remindAt) origin.remindAt else it.toUtcIsoMillis() }
+    val date = plannedFor?.format(DateTimeFormatter.ISO_LOCAL_DATE)
     return origin.copy(
         title = title,
         description = memo,
         estimatedMinutes = minutes,
         plannedFor = date,
-        plannedTime = time.takeIf { date != null },
-        remindAt = remind,
+        plannedTime = startTime?.toPlannedTimeKey().takeIf { date != null },
+        remindAt = remindAt?.let { if (it == base.remindAt) origin.remindAt else it.toUtcIsoMillis() },
     )
 }
 
