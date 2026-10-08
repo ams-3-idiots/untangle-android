@@ -43,6 +43,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import java.time.OffsetDateTime
 import java.util.UUID
 import javax.inject.Inject
 
@@ -82,6 +83,19 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
+    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList())
+
+    override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
+        val kept = card.subtasks.mapTo(HashSet()) { it.id }
+        val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
+        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed)
+    }
+
+    private suspend fun apply(
+        sessionId: String,
+        sent: List<Task>,
+        received: List<Task>,
+        removedSubtaskIds: List<String>,
     ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
@@ -101,7 +115,6 @@ internal class ChatRepositoryImpl @Inject constructor(
             sentTitle: String?,
             sentDescription: String?,
             parentId: String?,
-            sortOrder: Long,
             plan: Task?,
             sentPlan: Task?,
         ): Boolean {
@@ -121,7 +134,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                         plannedTime = plan?.plannedTime.takeIf { cardDate != null },
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
-                        sortOrder = sortOrder,
+                        // 삽입마다 다시 읽어야 같은 트랜잭션의 형제끼리 값이 겹치지 않는다.
+                        sortOrder = dao.nextSortOrder(parentId),
                         // 새 항목만 출처를 남긴다 — 기존 행의 source_session_id는 첫 출처가 정본이다.
                         sourceSessionId = sessionId,
                         createdAt = now,
@@ -159,14 +173,25 @@ internal class ChatRepositoryImpl @Inject constructor(
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         else -> plan.remindAt
                     }
-                    dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemindAt, now)
-                    if (plan != null && cardDate != null) dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
+                    val mergedRemind =
+                        if (isSameInstant(mergedRemindAt, existing.remindAt)) existing.remindAt else mergedRemindAt
+                    // 값이 그대로면 쓰지 않는다 — updateSnapshot은 값과 무관하게 updated_at을 올린다.
+                    if (mergedTitle != existing.title || mergedMemo != existing.memo ||
+                        mergedMinutes != existing.estimatedMinutes || mergedRemind != existing.remindAt
+                    ) {
+                        dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
+                    }
+                    if (plan != null && cardDate != null &&
+                        (cardDate != existing.plannedFor || plan.plannedTime != existing.plannedTime)
+                    ) {
+                        dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
+                    }
                 }
             }
             return true
         }
 
-        received.forEachIndexed { index, task ->
+        received.forEach { task ->
             val sentTask = sentById[task.id]
             val applied = applyNode(
                 id = task.id,
@@ -175,14 +200,13 @@ internal class ChatRepositoryImpl @Inject constructor(
                 sentTitle = sentTask?.title,
                 sentDescription = sentTask?.description,
                 parentId = null,
-                sortOrder = (index + 1) * SORT_ORDER_GAP,
                 plan = task,
                 sentPlan = sentTask,
             )
-            if (!applied) return@forEachIndexed
+            if (!applied) return@forEach
 
             val sentSubtasks = sentTask?.subtasks.orEmpty().associateBy { it.id }
-            task.subtasks.forEachIndexed { subIndex, subtask ->
+            task.subtasks.forEach { subtask ->
                 applyNode(
                     id = subtask.id,
                     title = subtask.title,
@@ -190,12 +214,13 @@ internal class ChatRepositoryImpl @Inject constructor(
                     sentTitle = sentSubtasks[subtask.id]?.title,
                     sentDescription = null,
                     parentId = task.id,
-                    sortOrder = (subIndex + 1) * SORT_ORDER_GAP,
                     plan = null,
                     sentPlan = null,
                 )
             }
         }
+
+        if (removedSubtaskIds.isNotEmpty()) dao.softDeleteActiveSubtasks(removedSubtaskIds, now, now)
 
         createdTasks
     }
@@ -340,9 +365,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     private companion object {
-        /** Sibling gap between consecutive committed cards — the schema-wide 1024 gap. */
-        const val SORT_ORDER_GAP = 1024L
-
         const val MAX_RETRIES = 2
 
         const val RETRY_DELAY_MILLIS = 600L
@@ -351,6 +373,14 @@ internal class ChatRepositoryImpl @Inject constructor(
 
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
+
+// 서버가 알림 시각을 `...Z`·`+09:00` 등 다른 표기로 다시 직렬화하므로 문자열이 아니라 시각으로 비교한다.
+private fun isSameInstant(a: String?, b: String?): Boolean {
+    if (a == null || b == null) return a == b
+    val x = runCatching { OffsetDateTime.parse(a).toInstant() }.getOrNull()
+    val y = runCatching { OffsetDateTime.parse(b).toInstant() }.getOrNull()
+    return if (x != null && y != null) x == y else a == b
+}
 
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
