@@ -503,6 +503,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `applyTurn stores a one-hour estimate only when the card has a date but no estimate`() = runTest {
+        assertThat(insertPlanned(plannedFor = "2099-01-02", plannedTime = null).estimatedMinutes).isEqualTo(60)
+        assertThat(insertPlanned(plannedFor = null, plannedTime = null).estimatedMinutes).isNull()
+
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1")),
+            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02")),
+        )
+        verifyPlanWritten("t1", estimatedMinutes = 60, remindAt = null)
+    }
+
+    @Test
     fun `applyTurn overwrites an existing task's date and time as a pair when the card has a date`() = runTest {
         coEvery { dao.getTask("t1") } returns
             taskEntity("t1", plannedFor = "2099-01-01").copy(plannedTime = "08:00")
@@ -853,20 +869,20 @@ class ChatRepositoryImplTest {
     @Test
     fun `applyTurn skips the date write when the card's date and time equal the row`() = runTest {
         coEvery { dao.getTask("t1") } returns
-            taskEntity("t1", plannedFor = "2099-01-02").copy(plannedTime = "09:30")
-        coEvery { dao.getTask("t2") } returns taskEntity("t2", plannedFor = "2099-01-02")
+            taskEntity("t1", plannedFor = "2099-01-02", estimatedMinutes = 25).copy(plannedTime = "09:30")
+        coEvery { dao.getTask("t2") } returns taskEntity("t2", plannedFor = "2099-01-02", estimatedMinutes = 25)
         coEvery { dao.getTask("t3") } returns
-            taskEntity("t3", plannedFor = "2099-01-02").copy(plannedTime = "09:30")
+            taskEntity("t3", plannedFor = "2099-01-02", estimatedMinutes = 25).copy(plannedTime = "09:30")
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
 
         repo.applyTurn(
             sessionId = "s1",
             sent = emptyList(),
             received = listOf(
-                Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02", plannedTime = "09:30"),
-                Task(id = "t2", title = "task-t2", plannedFor = "2099-01-02"),
+                Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02", estimatedMinutes = 25, plannedTime = "09:30"),
+                Task(id = "t2", title = "task-t2", plannedFor = "2099-01-02", estimatedMinutes = 25),
                 // 날짜는 같아도 시각이 지워졌으면 쌍이 달라 쓴다.
-                Task(id = "t3", title = "task-t3", plannedFor = "2099-01-02"),
+                Task(id = "t3", title = "task-t3", plannedFor = "2099-01-02", estimatedMinutes = 25),
             ),
         )
 
