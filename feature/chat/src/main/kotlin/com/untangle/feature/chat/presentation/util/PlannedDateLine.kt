@@ -10,6 +10,15 @@ import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import java.time.LocalDate
 
+internal fun Context.plannedDateLabel(date: LocalDate, today: LocalDate): String {
+    val weekday = getString(date.dayOfWeek.labelRes())
+    return if (date.year == today.year) {
+        getString(R.string.chat_card_date_month_day, date.monthValue, date.dayOfMonth, weekday)
+    } else {
+        getString(R.string.chat_card_date_year_month_day, date.year, date.monthValue, date.dayOfMonth, weekday)
+    }
+}
+
 internal fun Context.plannedDateLine(
     plannedFor: String?,
     plannedTime: String?,
@@ -17,12 +26,7 @@ internal fun Context.plannedDateLine(
     today: LocalDate,
 ): Pair<String, String?>? {
     val date = plannedFor.toPlannedDateOrNull() ?: return null
-    val weekday = getString(date.dayOfWeek.labelRes())
-    val dateText = if (date.year == today.year) {
-        getString(R.string.chat_card_date_month_day, date.monthValue, date.dayOfMonth, weekday)
-    } else {
-        getString(R.string.chat_card_date_year_month_day, date.year, date.monthValue, date.dayOfMonth, weekday)
-    }
+    val dateText = plannedDateLabel(date, today)
     val start = plannedTime.toPlannedTimeOrNull() ?: return dateText to null
     val end = estimatedMinutes?.takeIf { it > 0 }?.let { start.plusMinutes(it.toLong()) }
     val timeText = when {
