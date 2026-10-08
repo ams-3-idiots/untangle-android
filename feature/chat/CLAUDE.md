@@ -10,7 +10,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn(text)` 하나**다 — 입력바·칩·pill·수정 시트 [쪼개기]·카드 저장 뒤 보고 턴이 전부 여기로 모인다. 새 표면도 다른 전송 경로를 만들지 않는다.
 - **`DumpCard`·`SplitCard`는 저장 전 초안이다** — `appliedTasks()`가 DUMPED에선 `EDITED`만, SPLIT에선 빈 목록을 주므로 서버 응답만으로는 기기에 아무것도 쓰이지 않고 CTA를 눌러야 반영된다. 저장하면 카드가 잠긴다(`saved`) — 무엇을 저장했는지가 스크롤백에 남아야 한다.
-- **쏟아내기 카드 행의 날짜 줄은 그릴 때 응답 값에서 만든다** — `TaskUiState`는 표기한 글자가 아니라 `plannedFor`(`YYYY-MM-DD`)·`plannedTime`(`HH:mm`)을 응답 그대로 가져 줄과 저장이 같은 값을 읽는다. 형식이 어긋난 값은 `ChatDtoMappers`의 `toTask`에서 null이고, 두 칸이 없는 예전 payload도 null로 복원돼 줄이 없다. 줄은 `plannedFor`가 있어야 그린다. 소요시간은 글자로 보이지 않고 시작 시각이 있을 때 끝 시각으로만 드러나며, 시각은 기기의 24시간 설정과 무관한 12시간 표기다(`PlannedDateLine.kt`).
+- **쏟아내기 카드 행의 날짜 줄은 그릴 때 응답 값에서 만든다** — `TaskUiState`는 표기한 글자가 아니라 `plannedFor`(`YYYY-MM-DD`)·`plannedTime`(`HH:mm`)을 응답 그대로 가져 줄과 저장이 같은 값을 읽는다. 형식이 어긋난 값은 `ChatDtoMappers`의 `toTask`에서 null이다. 줄은 `plannedFor`가 있어야 그리고 표기 규칙은 `PlannedDateLine.kt`가 갖는다.
 - 카드 저장은 대화의 `serverSessionId`가 아니라 **카드 자신의 `sessionId`**로 한다(그 사이 만료돼도 복원된 초안이 저장된다). `SplitCard.baseline`(이 턴에 **보낸** 부모)이 `applyTurn`의 `sent`가 된다.
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다. 요청이 실패하면 잠긴 카드만 남고 다시 요청하는 것이 회복 경로다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
@@ -29,7 +29,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거 판정은 `tailKey` 주석).
-- **더 불러오기**는 `TRANSCRIPT_PAGE_SIZE`(30행)로 열고 위쪽 끝 `LOAD_MORE_THRESHOLD` 안에 들어설 때 그만큼 늘린다 — 남은 행이 있는지는 따지지 않는다.
+- **더 불러오기**는 `TRANSCRIPT_PAGE_SIZE`로 열고 위쪽 끝 `LOAD_MORE_THRESHOLD` 안에 들어설 때 그만큼 늘린다 — 남은 행이 있는지는 따지지 않는다.
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)만 **입력바 위 고정 패널**(`SplitOptionsPanel`)이다 — 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - 진입 칩·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다.
 - **시트 높이는 열릴 때 한 번 잰 값으로 동결한다**(`resolveSheetBaseHeight`) — live fraction이면 키보드 애니메이션마다 드래그 앵커가 재산정돼 시트가 Hidden으로 미끄러진다. 인셋 산식은 그 자리 주석.
@@ -43,7 +43,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 계측
 - 이벤트 이름·파라미터 키·wire 값의 정본은 `presentation/ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType`의 명시 wire 값이고, `question`은 표시 가능한 턴이 아니지만 서버가 보낸 유형은 보존한다. `sessionTasks`는 샘플 할 일(과 하위 작업)을 빼고, `task_id` 이벤트의 `is_sample`은 false 고정이다.
 - `turn_index`는 **로컬 대화의 전송 시도 번호(1부터)**다 — 재열기·서버 세션 교체에 이어지고 되돌리기에서 초기화되며, 실패한 전송도 번호를 소비하고 HTTP 재시도는 같은 번호를 쓴다. 서버 저장 턴 ordinal과 같다고 가정하지 않는다. `session_id`는 받은 응답과 피드백에만 실제 요청의 서버 세션을 싣는다.
-- `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다 — 구성 변경은 종료가 아니고, `onOpened`는 `onSheetShown()`이 새 계측 수명을 만든 `DisposableEffect`에서만 부른다(회전은 수명 유지, 프로세스 복원은 새 수명). `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수, `elapsed_ms`는 단조 시계다. 복원된 기록과 이전 열림에서 늦게 끝난 저장은 섞지 않는다.
+- `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다 — 구성 변경은 종료가 아니고, `onOpened`는 `onSheetShown()`이 새 계측 수명을 만든 `DisposableEffect`에서만 부른다(회전은 수명 유지, 프로세스 복원은 새 수명). `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수다.
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 `applyTurn`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
 - `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·iOS와 **이름·파라미터를 공유하는 계약**이다.
@@ -54,7 +54,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - `domain/` — `model/` · `repository/`(인터페이스). `usecase/`는 두지 않는다 — ViewModel이 Repository를 직접 주입받는다.
   - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 core:database `TaskDao`(할 일 SSOT) · 피처 소유 `ChatConversationDao` · `ChatRemoteDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
-  - `applyTurn`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`가 기준선**이다 — 응답에 없는 항목은 손대지 않고(서버는 빼는 방식으로 삭제를 표현하지 않는다), 대기 중 사용자가 지운 항목은 되살리지 않으며, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8: 제목·메모·소요 시간·알림 축별, 근거는 그 자리 주석). **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다.
+  - `applyTurn`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`가 기준선**이다 — 응답에 없는 항목은 손대지 않고(서버는 빼는 방식으로 삭제를 표현하지 않는다), 대기 중 사용자가 지운 항목은 되살리지 않으며, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8: 제목·메모·소요 시간·알림 축별, 근거는 그 자리 주석). **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다(날짜·시각은 `setPlannedDateTime`, 아래 날짜 축).
   - `CrashReporter` non-fatal은 원격 호출의 예상 못한 residual 실패만 보고한다(분류는 그 자리 주석).
 - `data/remote/` — 대화 엔드포인트 둘(`POST ai-sessions` · `POST ai-sessions/{id}/chat`)과 신고 하나. 서버는 새 항목(부모·하위 단계·dumped 새 항목)을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**하고, 서버 `changeType`과 무관하게 CREATED로 변경 맵에 넣는다 — 발급한 id가 맵 키이고(카드가 그 맵으로 새 항목을 고른다) 제목 없는 항목만 버린다.
 
@@ -66,7 +66,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - convention 주입(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`) 외 명시 선언: `core:database`(`TaskDao` 직접 소비) · `core:network`(+`retrofit-core`·`kotlinx-serialization-json`) · `core:auth`(`ChatHistoryWipe`의 `authState` 관찰).
 
 ## 관례
-- chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`는 `ReportDone`·`ShowMessage` 둘이고 둘 다 시트를 유지한다.
-- `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`(진입 준비)을 기다린 뒤 얹는다 — 그 전엔 쓸 대화가 없다.
-- **날짜 축**: chat이 만드는 모든 행은 **논리적 오늘**(`logicalTodayKey()`)에 배정된다 — 요청에 싣는 목록(`sessionTasks`)이 그 축을 읽고, 할 일 탭은 날짜 없는 행만 읽어 이 행들을 그리지 않는다. 카드의 `plannedFor`는 저장 날짜를 바꾸지 않고 요청(`toRequestDto`)에도 실리지 않는다.
-- 유닛 테스트는 data 계층과 `ChatHistoryWipeTest`가 중심이고, 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.
+- chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`(`ReportDone`·`ShowMessage`)도 시트를 유지한다.
+- `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
+- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(없으면 **논리적 오늘** `logicalTodayKey()`, 지난 날짜도 그대로)에 배정되고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null, 보낸 값이 없어 D8 비교 없음). 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. `sessionTasks`는 오늘 행만 읽어 다른 날짜 행은 요청에 실리지 않고, 할 일 탭은 날짜 없는 행만 읽어 이 행들을 그리지 않는다. 날짜·시각은 요청(`toRequestDto`)에 실리지 않는다.
+- 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.
