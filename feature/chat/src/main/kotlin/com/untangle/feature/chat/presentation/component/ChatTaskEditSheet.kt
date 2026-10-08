@@ -164,6 +164,8 @@ internal fun ChatTaskEditSheet(
     }
 
     fun confirm() {
+        // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
+        if (!isDirty) return slideOutThen(onDismiss)
         val confirmed = draft.copy(title = draft.title.trim())
         slideOutThen { onConfirm(confirmed.applyTo(parent), confirmed.subtasks) }
     }
