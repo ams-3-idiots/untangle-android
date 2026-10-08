@@ -15,8 +15,8 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
-- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 셸(높이 동결·잔여 스크롤 차단·폐기 확인)과 하위 작업 행 메뉴는 `feature:plan` `EditTaskSheet`의 사본이고 일정 세 줄·소요 시간 휠은 `core:ui`다. 삭제·작업 시작·집중 시간·SplitButton은 없다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.
-- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이고 손대지 않은 알림은 원문을 유지한다. 날짜 없는 부모는 일정 줄에 논리적 오늘을 보이되 날짜나 시작 시각을 정하기 전엔 초안 날짜를 null로 둔다 — 박으면 저장이 기존 부모의 날짜·시각을 덮는다. 하위 작업 메뉴의 "삭제"는 새 부모 카드이거나 이 시트에서 더한 단계에만 보인다 — 저장이 카드에서 빠진 기존 하위 작업을 지우지 않는다.
+- 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 셸(높이 동결·잔여 스크롤 차단·폐기 확인)과 하위 작업 행 메뉴는 `feature:plan` `EditTaskSheet`의 사본이고 일정 세 줄·소요 시간 휠은 `core:ui`다. 삭제 버튼·작업 시작·집중 시간·SplitButton은 없다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.
+- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이고 손대지 않은 알림은 원문을 유지한다. 날짜 없는 부모는 일정 줄에 논리적 오늘을 보이되 날짜나 시작 시각을 정하기 전엔(정했다 지워 "오늘·시각 없음"으로 돌아와도) 초안 날짜를 null로 둔다 — 박으면 저장이 기존 부모의 날짜·시각을 덮는다. 하위 작업 메뉴의 "삭제"는 새 부모 카드이거나 이 시트에서 더한 단계에만 보인다 — 저장이 카드에서 빠진 기존 하위 작업을 지우지 않는다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
@@ -44,7 +44,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - 이벤트 이름·파라미터 키·wire 값의 정본은 `presentation/ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType`의 명시 wire 값이고, `question`은 표시 가능한 턴이 아니지만 서버가 보낸 유형은 보존한다.
 - `turn_index`는 **로컬 대화의 전송 시도 번호(1부터)**다 — 재열기·서버 세션 교체에 이어지고 되돌리기에서 초기화된다. `session_id`는 받은 응답과 피드백에만 실제 요청의 서버 세션을 싣는다.
 - `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다 — `onOpened`는 `onSheetShown()`이 새 계측 수명을 만든 `DisposableEffect`에서만 부른다. `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수다.
-- `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `CardField`에는 날짜·시작 시각이 없어(iOS·GA4 공유 어휘라 넓히지 않는다) 그것만 바꾼 확정은 이벤트 없이 저장만 된다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
+- `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `CardField`에는 날짜·시작 시각이 없어(iOS·GA4 공유 어휘라 넓히지 않는다) 그것만 바꾼 확정은 이벤트 없이 저장만 된다(따라 옮겨진 알림은 `reminder`로 남는다). `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 `applyTurn`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
 - `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·iOS와 **이름·파라미터를 공유하는 계약**이다.
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다(그 계층은 trace 이름을 모른다).
