@@ -37,6 +37,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.util.plannedDateLine
 import java.time.LocalDate
 
@@ -52,8 +53,6 @@ internal fun DumpCardView(
     onSave: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val context = LocalContext.current
-    val today = remember { LocalDate.now() }
     val checkedCount = card.items.count { it.id in card.checked }
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
@@ -88,21 +87,7 @@ internal fun DumpCardView(
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
-                            val dateLine = context.plannedDateLine(
-                                plannedFor = item.plannedFor,
-                                plannedTime = item.plannedTime,
-                                estimatedMinutes = item.estimatedMinutes,
-                                today = today,
-                            )
-                            if (dateLine != null) {
-                                val dateStyle = UntangleTheme.typography.caption1
-                                // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
-                                FlowRow(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
-                                    dateLine.toList().filterNotNull().forEach {
-                                        Text(text = it, style = dateStyle, color = colors.label.neutral)
-                                    }
-                                }
-                            }
+                            CardDateLine(item)
                         }
                     }
                 }
@@ -149,14 +134,19 @@ internal fun SplitCardView(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         ) {
-            Text(
-                text = card.parent.title,
-                style = UntangleTheme.typography.subtitle1,
-                color = colors.label.normal,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
+            Column(
                 modifier = Modifier.weight(1f),
-            )
+                verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+            ) {
+                Text(
+                    text = card.parent.title,
+                    style = UntangleTheme.typography.subtitle1,
+                    color = colors.label.normal,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                CardDateLine(card.parent)
+            }
             if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }
         FieldDivider()
@@ -188,6 +178,25 @@ internal fun SplitCardView(
             if (!card.saved) {
                 CardRetryButton(text = stringResource(R.string.chat_cta_split_more), onClick = onSplitMore)
             }
+        }
+    }
+}
+
+@Composable
+private fun CardDateLine(task: TaskUiState) {
+    val context = LocalContext.current
+    val today = remember { LocalDate.now() }
+    val dateLine = context.plannedDateLine(
+        plannedFor = task.plannedFor,
+        plannedTime = task.plannedTime,
+        estimatedMinutes = task.estimatedMinutes,
+        today = today,
+    ) ?: return
+    val dateStyle = UntangleTheme.typography.caption1
+    // 한 줄에 다 들어가지 않으면 시각을 통째로 둘째 줄로 내린다.
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1)) {
+        dateLine.toList().filterNotNull().forEach {
+            Text(text = it, style = dateStyle, color = UntangleTheme.colors.label.neutral)
         }
     }
 }
