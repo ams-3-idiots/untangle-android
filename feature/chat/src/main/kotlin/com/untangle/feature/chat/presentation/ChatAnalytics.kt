@@ -203,7 +203,7 @@ internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedM
 internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
     TurnOutcome.DUMPED -> CardType.Dump
     TurnOutcome.SPLIT -> CardType.Split
-    TurnOutcome.UNKNOWN -> null
+    TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> null
 }
 
 internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = logEvent(

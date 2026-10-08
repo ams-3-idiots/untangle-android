@@ -154,7 +154,7 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
     /** AI 스냅샷 반영은 사용자 콘텐츠 편집이 아니라 `edited_at`(locked 판별 마커)을 찍지 않는다. */
 
     @Test
-    fun updateSnapshot_rewritesContentPlanAndOrder_butKeepsTheEditMarkerStatusAndImportance() = runTest {
+    fun updateSnapshot_rewritesContentAndPlan_butKeepsOrderEditMarkerStatusAndImportance() = runTest {
         seed(
             task(
                 id = "s",
@@ -177,7 +177,6 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
             memo = "new memo",
             estimatedMinutes = 45,
             remindAt = E1,
-            sortOrder = 4096,
             updatedAt = T1,
         )
 
@@ -186,7 +185,7 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
         assertThat(row.memo).isEqualTo("new memo")
         assertThat(row.estimatedMinutes).isEqualTo(45)
         assertThat(row.remindAt).isEqualTo(E1)
-        assertThat(row.sortOrder).isEqualTo(4096L)
+        assertThat(row.sortOrder).isEqualTo(1024L)
         assertThat(row.updatedAt).isEqualTo(T1)
         assertThat(row.editedAt).isEqualTo(E0)
         assertThat(row.status).isEqualTo("done")
