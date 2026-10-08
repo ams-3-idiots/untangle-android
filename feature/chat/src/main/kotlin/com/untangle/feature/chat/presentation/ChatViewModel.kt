@@ -390,6 +390,8 @@ internal class ChatViewModel @Inject constructor(
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findSplitCard(intent.cardId) ?: return
         if (card.saved || card.superseded) return
+        // 쓰기 판정은 부모·단계 전체 비교다 — CardField에는 날짜·시각이 없어 그 변경은 fields가 비어도 저장한다.
+        if (card.parent == intent.parent && card.subtasks == intent.subtasks) return
         val fields = buildList {
             if (card.parent.title != intent.parent.title) add(CardField.Title)
             if (card.parent.estimatedMinutes != intent.parent.estimatedMinutes) add(CardField.Estimate)
@@ -397,7 +399,6 @@ internal class ChatViewModel @Inject constructor(
             if (card.subtasks != intent.subtasks) add(CardField.Subtask)
             if (card.parent.description != intent.parent.description) add(CardField.Memo)
         }
-        if (fields.isEmpty()) return
         launchWrite {
             if (updateStored(conversationId, card.copy(parent = intent.parent, subtasks = intent.subtasks))) {
                 fields.forEach { analyticsHelper.logChatCardEdited(CardType.Split, it) }
