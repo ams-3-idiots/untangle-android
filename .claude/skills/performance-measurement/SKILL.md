@@ -235,6 +235,6 @@ AndroidArchi 패턴: `-Pcomposecompiler.reports=true` 프로퍼티 게이트 →
 
 ## 공통 마무리 규칙
 
-- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDevDebug`·`:app:assembleProdRelease` green 확인(프로젝트 불변).
+- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 §2 절차로 `:app:assembleDevDebug`·`:app:hiltJavaCompileProdRelease` green 확인(R8 전체 조립은 PR 직전 §3).
 - MainActivity·core:ui는 공유 파일 — 디스패치 파일 목록에 있는 범위(jank 훅·확장 파일)만 수정한다.
 - 카탈로그 별칭 추가는 implementer 소관. TTI는 Firebase Performance로 이미 전송된다.

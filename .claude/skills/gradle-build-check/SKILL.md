@@ -5,7 +5,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 # Gradle Build Check — 경량 빌드 검증
 
-코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDevDebug`와 `:app:assembleProdRelease`가 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라. 두 축을 다 도는 이유: devDebug는 개발 조립을, prodRelease는 R8(minify·리소스 축소)을 통과시키는 축이라 한쪽만으로는 못 잡는 실패가 있다.
+코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDevDebug`와 `:app:assembleProdRelease`가 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라. 두 축을 다 도는 이유: devDebug에서는 release·prod 소스셋(`core:analytics`·`core:ui`·`feature:login`의 Hilt 모듈 등)이 컴파일되지 않고, prodRelease만 R8(minify·리소스 축소)·lintVital을 통과시킨다. 다만 R8은 증분이 없어 매번 전 코어를 쓰므로 평소(§2)에는 prodRelease를 컴파일·Hilt 그래프까지만 돌리고, 전체 조립은 §3에서 한다.
 
 ## 0. 실행 환경 (그대로 믿어라 — 손대지 말 것)
 
@@ -29,10 +29,11 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 ## 2. 기본 검증 (대부분의 경우 이걸로 충분)
 
 ```bash
-./gradlew :app:assembleDevDebug :app:assembleProdRelease
+./gradlew :app:assembleDevDebug :app:hiltJavaCompileProdRelease
 ```
 
-- 전 모듈 컴파일 + KSP + APK 조립까지 한 번에 검증. **작업 완료 보고 전 최소 1회 필수.**
+- devDebug는 APK 조립까지, prodRelease는 전 모듈 컴파일 + KSP + Hilt 그래프 검증까지 한다(R8·dex·lintVital 제외, dry-run 확인). **작업 완료 보고 전 최소 1회 필수.**
+- 의존성(`libs.versions.toml`·`build.gradle.kts`)이나 `proguard-rules.pro`를 바꾼 턴은 R8 실패("Missing class")가 날 수 있으므로 §3의 전체 조립으로 확인한다.
 - 첫 빌드/콜드 데몬은 수 분 걸릴 수 있다 → `run_in_background`로 실행하고 다른 정리를 진행. 이후 incremental은 빠르다.
 
 ## 2-b. 주석 감사 (`.kt`를 고친 턴은 빌드와 함께 필수)
@@ -53,13 +54,13 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 ./gradlew :app:assembleDevDebug :app:assembleProdRelease :app:lintDevDebug
 ```
 
-- §2보다 약한 관문이 되지 않도록 PR 직전에도 두 축(devDebug·prodRelease)을 모두 부른다 — lint만 추가하고 prodRelease를 빠뜨리면 R8·리소스 축소 실패를 못 잡는다.
+- 프로젝트 불변(두 축 assemble green)을 실제로 확인하는 유일한 자리다 — GitHub Actions 워크플로가 없어 로컬 외 관문이 없다. prodRelease를 빠뜨리면 R8·리소스 축소·lintVital 실패를 못 잡는다.
 - 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDevDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-devDebug.html`.
 - 유닛 테스트는 `./gradlew testDevDebugUnitTest`(전 모듈) — 테스트를 건드린 턴은 이것도 돈다.
 
 ## 4. 결과 처리
 
-- **성공 = 한 줄 보고**("`:app:assembleDevDebug`·`:app:assembleProdRelease` green"). 로그를 길게 인용하지 마라.
+- **성공 = 한 줄 보고**(실행한 태스크 이름 그대로, 예: "`:app:assembleDevDebug`·`:app:hiltJavaCompileProdRelease` green"). 로그를 길게 인용하지 마라.
 - **실패 = 첫 에러에 집중.** Gradle/Kotlin은 첫 에러 뒤로 연쇄 에러를 쏟아낸다 — 출력에서 **첫 번째** `e: file://.../Foo.kt:12:34` 를 `[경로:라인]`으로 특정해 고치고 재실행. 뒤쪽 에러를 따라가며 헤매지 마라.
 
 ## 5. 흔한 함정 → 처방

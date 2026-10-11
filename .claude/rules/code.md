@@ -5,7 +5,7 @@ paths:
   - "**/src/*/res/**"
 ---
 
-**빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDevDebug`·`:app:assembleProdRelease` green 불변 — 개발 축과 스토어 축[R8]이 갈려 한쪽만으로는 못 잡는다).
+**빌드 검증:** `.kt`/`.kts`를 수정한 턴은 종료 전 `gradle-build-check` 스킬로 빌드를 검증한다(`:app:assembleDevDebug`·`:app:assembleProdRelease` green 불변 — 개발 축과 스토어 축이 갈려 한쪽만으로는 못 잡는다. 평소엔 스토어 축을 `:app:hiltJavaCompileProdRelease`로 돌리고 R8 전체 조립은 PR 직전에 한다).
 
 **테스트 범위 규율:** 피처의 유닛 테스트는 `*ViewModelTest.kt`와 data 층(repository · datasource · mapper)에 둔다. **`*ContractTest.kt`와 `presentation/component/**Test.kt`는 만들지 않는다** — State 파생 값과 컴포저블에 딸린 순수 함수를 각자 따로 세우면 테스트 파일이 화면 구조를 따라 늘어나고, 같은 판정을 ViewModel 테스트와 두 벌로 들게 된다. 그 판정이 정말 잠겨야 하면 그것을 쓰는 ViewModel 테스트에 케이스를 더한다(2026-09-17 사용자 지시). 예외: ViewModel이 모르는 화면 상태(시트의 초안, 끌기의 놓을 자리)를 컴포넌트가 스스로 들고 확정할 때만 결과를 돌려주면, 그 계산을 `presentation/util/`에 두고 같은 경로의 테스트로 잠근다(`BlockDropTest`, 2026-10-06 사용자 승인). 그 컴포넌트가 `core:ui`로 올라가면 계산도 `component/`로 함께 옮기고 테스트도 따라간다(`DateSheetDraftTest`, #582).
 

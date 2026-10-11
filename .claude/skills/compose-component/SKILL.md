@@ -75,7 +75,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 ./gradlew :feature:<name>:compileDevDebugKotlin      # 피처 화면 컴포저블 시
 ```
 
-이후 `gradle-build-check` 절차대로 `:app:assembleDevDebug`·`:app:assembleProdRelease`까지(완료 보고 전 필수). 시각 확인이 필요하면 `verify-screen`.
+이후 `gradle-build-check` §2 절차대로 `:app:assembleDevDebug`·`:app:hiltJavaCompileProdRelease`까지(완료 보고 전 필수). 시각 확인이 필요하면 `verify-screen`.
 
 ## 함정
 

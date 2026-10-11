@@ -19,8 +19,9 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 **빌드 검증** (로컬 작업용 — 리뷰 대상 아님)
 
 ```bash
-./gradlew :app:assembleDevDebug     # 개발 축
-./gradlew :app:assembleProdRelease  # 스토어 축(R8) — 한쪽만으로는 못 잡는다
+./gradlew :app:assembleDevDebug             # 개발 축
+./gradlew :app:hiltJavaCompileProdRelease   # 스토어 축(release·prod 소스셋 + Hilt 그래프) — 한쪽만으로는 못 잡는다
+./gradlew :app:assembleProdRelease          # R8 포함 전체 조립 — PR 직전, 의존성·keep 규칙 변경 시
 ```
 
 > 루트 `CLAUDE.md`의 하네스 절(superpowers · `.claude/agents` · 스킬 위임 · issue/spec 절차)은 Claude Code 세션 전용이다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서만 따른다.
