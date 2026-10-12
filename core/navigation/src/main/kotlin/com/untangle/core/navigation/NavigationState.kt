@@ -58,7 +58,7 @@ class NavigationState internal constructor(
             pendingPlanTodayState.value = value
         }
 
-    /** 밖에서(위젯) 들어온 "추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. */
+    /** "할 일 탭 추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. 생산자가 없어도 Chat 자동 열기 조건이 읽는다. */
     var pendingAddTodo: Boolean
         get() = pendingAddTodoState.value
         internal set(value) {
