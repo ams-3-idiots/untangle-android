@@ -10,5 +10,5 @@ internal object LegalLinks {
 
     const val PRIVACY_POLICY_URL = "https://gb6105.notion.site/3a6d3a51446180f1b13fc3fe9aaaecb8"
 
-    const val CONTACT_URL = "https://open.kakao.com/o/sgF3hZyi"
+    const val CONTACT_URL = "https://open.kakao.com/o/gd7DhZyi"
 }
