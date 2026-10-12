@@ -1320,7 +1320,7 @@ class ChatRepositoryImplTest {
 }
 
 // 대화 저장의 계약은 SQL의 WHERE다 — 목 DAO로는 호출만 확인돼 vacuous하므로 실 DB로 대조한다.
-// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이다 — @Config 없이 부팅하면 실패한다.
+// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — @Config 없이 부팅하면 실패한다.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ChatRepositoryImplConversationTest {

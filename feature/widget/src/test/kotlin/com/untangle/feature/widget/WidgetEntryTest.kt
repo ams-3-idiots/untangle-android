@@ -10,7 +10,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이라 sdk를 고정한다.
+// Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이라 sdk를 고정한다.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class WidgetEntryTest {
