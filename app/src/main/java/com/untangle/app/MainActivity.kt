@@ -68,6 +68,7 @@ import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
@@ -284,7 +285,7 @@ private fun UntangleApp(
     // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
     // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
-    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys && !(topKey == TodoRoute && todoSelecting)
+    val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -292,7 +293,7 @@ private fun UntangleApp(
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
     val homeUncovered = rememberUpdatedState(
-        topKey == TodoRoute &&
+        topKey is TodoRoute &&
             navigator.state.chatOverlay == null &&
             !navigator.state.pendingAddTodo &&
             !navigator.state.pendingDismissTodoSheets,
@@ -311,7 +312,7 @@ private fun UntangleApp(
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
                         UntangleBottomBarItem(
-                            selected = navKey == topKey,
+                            selected = navKey::class == topKey?.let { it::class },
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
@@ -469,8 +470,8 @@ private fun RequestNotificationPermissionEffect(
  * 빠지면 `unknown`으로 뭉친다.
  */
 private fun NavKey?.analyticsScreenName(): String = when (this) {
-    TodoRoute -> "home"
-    PlanRoute -> "plan"
+    is TodoRoute -> "home"
+    is PlanRoute -> "plan"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
