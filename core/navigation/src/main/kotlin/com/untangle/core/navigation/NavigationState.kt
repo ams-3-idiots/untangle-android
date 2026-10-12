@@ -13,6 +13,9 @@ import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
+/** 계획 탭의 오늘로 들어오는 외부 요청. [Add]는 오늘을 고르고 시작 시각 없는 추가 시트까지 연다. */
+enum class PlanTodayRequest { Open, Add }
+
 /**
  * [TodoRoute]에 뿌리내린 **단일** 백스택 + 오버레이 하나. 오버레이의 가시성과 인자를 nullable
  * 필드 하나로 접어 "닫혔는데 itemId가 남은" 상태를 **표현 불가능**하게 만든다.
@@ -23,6 +26,7 @@ class NavigationState internal constructor(
     private val chatOverlayState: MutableState<ChatRoute?>,
     private val pendingTodoState: MutableState<String?>,
     private val pendingPlanTodoState: MutableState<String?>,
+    private val pendingPlanTodayState: MutableState<PlanTodayRequest?>,
     private val pendingAddTodoState: MutableState<Boolean>,
     private val pendingDismissTodoSheetsState: MutableState<Boolean>,
 ) {
@@ -46,6 +50,12 @@ class NavigationState internal constructor(
         get() = pendingPlanTodoState.value
         internal set(value) {
             pendingPlanTodoState.value = value
+        }
+
+    var pendingPlanToday: PlanTodayRequest?
+        get() = pendingPlanTodayState.value
+        internal set(value) {
+            pendingPlanTodayState.value = value
         }
 
     /** 밖에서(위젯) 들어온 "추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. */
@@ -72,6 +82,7 @@ fun rememberNavigationState(): NavigationState {
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
     val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
     val pendingPlanTodoId = rememberSaveable { mutableStateOf<String?>(null) }
+    val pendingPlanToday = rememberSaveable { mutableStateOf<PlanTodayRequest?>(null) }
     val pendingAddTodo = rememberSaveable { mutableStateOf(false) }
     val pendingDismissTodoSheets = rememberSaveable { mutableStateOf(false) }
     return remember(backStack) {
@@ -80,6 +91,7 @@ fun rememberNavigationState(): NavigationState {
             chatOverlayState = chatOverlay,
             pendingTodoState = pendingTodoId,
             pendingPlanTodoState = pendingPlanTodoId,
+            pendingPlanTodayState = pendingPlanToday,
             pendingAddTodoState = pendingAddTodo,
             pendingDismissTodoSheetsState = pendingDismissTodoSheets,
         )
