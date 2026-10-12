@@ -37,8 +37,9 @@ internal interface PlanContract {
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
         val edit: PlanEditUiState? = null,
-        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 입력 시트의 rememberSaveable 키다. 프로세스마다 달라 — add는 프로세스 데스 뒤 null로 시작하는데
         // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        // 닫을 때마다 올려 — 같은 틱에 닫았다 여는 진입도 중간의 null이 합쳐져 초안이 남지 않고 시트가 새로 만들어진다.
         val addSheetKey: Long = System.nanoTime(),
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
@@ -142,6 +143,11 @@ internal interface PlanContract {
         data object OpenSettings : Intent
 
         data object OpenAdd : Intent
+
+        /** 열린 추가·수정 시트의 초안을 저장하지 않고 닫은 뒤 오늘을 고른다. */
+        data object OpenToday : Intent
+
+        data object OpenAddToday : Intent
 
         data object CloseAdd : Intent
 
