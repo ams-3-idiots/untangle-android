@@ -8,7 +8,7 @@
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `planEntry(onNavigate, onShowSnackbar, pendingTodoId, onPendingTodoConsumed, pendingToday, onPendingTodayConsumed, onOpenTodoFromReminder)` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. `pendingTodoId`·`pendingToday`는 `todoEntry`처럼 `State`로 받는다.
+- **public은 `planEntry` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. `pendingTodoId`·`pendingToday`는 `todoEntry`처럼 `State`로 받고, entry의 contentKey는 `todoEntry`처럼 클래스 이름으로 고정한다(`clazzContentKey`).
 - **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. 연월을 누르면 `Intent.SelectDay(today)`로 오늘로 돌아온다(날짜 줄에 "오늘" 칩이 없다). ⋯ 메뉴는 "설정" 하나이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다.
 
