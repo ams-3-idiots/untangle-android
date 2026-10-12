@@ -17,7 +17,6 @@ import org.junit.Test
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/** `Flow.catch` 구현이면 첫 테스트가 반드시 실패한다 — 대체값 뒤 flow 가 완료돼 이후 방출이 영구히 잠긴다. */
 @OptIn(ExperimentalCoroutinesApi::class)
 class FlowRetryTest {
 
@@ -128,7 +127,7 @@ class FlowRetryTest {
     }
 
     private companion object {
-        // 64번째 시도에서 shl 이 한 바퀴 돌아, 지수를 자르지 않으면 지연이 500ms 로 되돌아온다.
+        // shl 이 넘치는 구간(attempt 55~64)을 지나도록 70회를 돌린다.
         const val TOTAL_ATTEMPTS = 70
     }
 }

@@ -33,6 +33,7 @@ internal class TaskRepository @Inject constructor(
     fun observeTask(taskId: String): Flow<Task?> =
         taskDao.observeSubtasks(taskId)
             .map { subtasks -> taskDao.getTask(taskId)?.toTask(subtasks) }
+            // map 안의 getTask도 DB 쿼리라 retryOnError는 map 뒤에 둔다.
             .retryOnError(crashReporter::recordException)
 
     /**
