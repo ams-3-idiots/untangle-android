@@ -37,7 +37,13 @@ class TodoRepositoryImplTest {
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
     private fun repositoryAt(nowLocal: LocalDateTime, zone: ZoneId = ZoneOffset.UTC) =
-        TodoRepositoryImpl(dao, transactions, userPreferences, Clock.fixed(nowLocal.atZone(zone).toInstant(), zone))
+        TodoRepositoryImpl(
+            dao,
+            transactions,
+            userPreferences,
+            mockk(relaxed = true),
+            Clock.fixed(nowLocal.atZone(zone).toInstant(), zone),
+        )
 
     private val repository = repositoryAt(dayStart)
 

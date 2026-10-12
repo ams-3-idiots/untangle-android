@@ -23,7 +23,7 @@ class TaskRepositoryTest {
 
     private val dao: TaskDao = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val repository = TaskRepository(dao, analytics)
+    private val repository = TaskRepository(dao, analytics, mockk(relaxed = true))
 
     @Test
     fun `제목과 하위 작업의 체크 여부를 옮긴다`() = runTest {
