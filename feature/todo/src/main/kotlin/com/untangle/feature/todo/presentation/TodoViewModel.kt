@@ -445,7 +445,15 @@ internal class TodoViewModel @Inject constructor(
         lastAction = null
         dispatch(TodoContract.Event.UndoActionChanged(actionId))
         viewModelScope.launch {
-            val (action, message) = withContext(NonCancellable) { write(actionId) }
+            val (action, message) = runCatchingCancellable { withContext(NonCancellable) { write(actionId) } }
+                .getOrElse {
+                    // 앞 스낵바는 위에서 lastAction이 비어 눌러도 되돌리지 못하니 닫는다. 새 동작이 대기를 이어받았으면 건드리지 않는다.
+                    if (currentState.undoActionId == actionId) {
+                        dispatch(TodoContract.Event.UndoActionChanged(null))
+                        setSideEffect(TodoContract.SideEffect.DismissUndo)
+                    }
+                    return@launch
+                }
             if (currentState.undoActionId != actionId) return@launch
             lastAction = action
             setSideEffect(TodoContract.SideEffect.ShowUndo(actionId, message))

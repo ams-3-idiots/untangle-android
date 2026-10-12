@@ -1017,6 +1017,40 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `삭제 쓰기가 실패하면 진행 중 표시와 실행 취소 대기를 풀고 앞 스낵바를 닫는다`() = runTest {
+        coEvery { todoRepository.delete("p1") } throws IllegalStateException("write failed")
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+
+            awaitDismissUndo()
+            assertThat(vm.uiState.value.undoActionId).isNull()
+
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+
+            awaitDismissUndo()
+            coVerify(exactly = 2) { todoRepository.delete("p1") }
+        }
+    }
+
+    @Test
+    fun `새 동작의 쓰기가 실패하면 앞 동작의 실행 취소 스낵바를 닫고 앞 동작은 되돌리지 않는다`() = runTest {
+        coEvery { todoRepository.delete("p2") } throws IllegalStateException("write failed")
+        val vm = viewModel(home = flowOf(listOf(parent, todo(id = "p2"))))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
+            val first = awaitUndo().actionId
+
+            vm.handleIntent(TodoContract.Intent.SwipeDelete("p2"))
+
+            awaitDismissUndo()
+            vm.handleIntent(TodoContract.Intent.Undo(first))
+            coVerify(exactly = 0) { todoRepository.restoreAll(any(), any()) }
+            assertThat(vm.uiState.value.undoActionId).isNull()
+        }
+    }
+
+    @Test
     fun `한 번에 지우는 쓰기가 끝나기 전에 그 안의 할 일을 밀어 지워도 쓰지 않는다`() = runTest {
         val firstWrite = CompletableDeferred<String>()
         coEvery { todoRepository.deleteAll(any()) } coAnswers { firstWrite.await() }
