@@ -76,4 +76,36 @@ internal class TaskDaoPlannedForTest : TaskDaoTestBase() {
 
         assertThat(dao.getTasksPlannedFor(DAY_PREV)).isEmpty()
     }
+
+    @Test
+    fun getActiveParentsPlannedBetween_includesBothBoundaryDaysOnly() = runTest {
+        seed(
+            task(id = "before", plannedFor = "2026-06-04"),
+            task(id = "first", plannedFor = DAY_OLD),
+            task(id = "middle", plannedFor = DAY_PREV),
+            task(id = "last", plannedFor = TODAY),
+            task(id = "after", plannedFor = DAY_FUTURE),
+            task(id = "unassigned", plannedFor = null),
+        )
+
+        val ids = dao.getActiveParentsPlannedBetween(DAY_OLD, TODAY).map { it.id }
+
+        assertThat(ids).containsExactly("first", "middle", "last")
+    }
+
+    @Test
+    fun getActiveParentsPlannedBetween_excludesDoneArchivedDeletedSampleAndChildRows() = runTest {
+        seed(
+            task(id = "live", plannedFor = DAY_PREV),
+            task(id = "done", plannedFor = DAY_PREV, status = "done", completedAt = T1),
+            task(id = "archived", plannedFor = DAY_PREV, status = "archived"),
+            task(id = "deleted", plannedFor = DAY_PREV, deletedAt = T1),
+            task(id = "sample", plannedFor = DAY_PREV).copy(isSample = true),
+            task(id = "child", parentId = "live", plannedFor = DAY_PREV),
+        )
+
+        val ids = dao.getActiveParentsPlannedBetween(DAY_OLD, TODAY).map { it.id }
+
+        assertThat(ids).containsExactly("live")
+    }
 }
