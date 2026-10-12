@@ -13,7 +13,7 @@ android {
     namespace = "com.untangle.baselineprofile"
 
     compileSdk {
-        version = release(36)
+        version = release(37)
     }
 
     compileOptions {

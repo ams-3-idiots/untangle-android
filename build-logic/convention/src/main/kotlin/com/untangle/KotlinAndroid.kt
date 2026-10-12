@@ -16,7 +16,7 @@ internal fun Project.configureKotlinAndroid(
 ) {
     with(commonExtension) {
         compileSdk {
-            version = release(36)
+            version = release(37)
         }
         defaultConfig.minSdk = 28
         compileOptions.sourceCompatibility = JavaVersion.VERSION_17
