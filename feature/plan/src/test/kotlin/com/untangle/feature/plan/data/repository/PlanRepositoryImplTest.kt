@@ -130,6 +130,21 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `날짜 줄의 점 관찰이 쿼리 실패로 끊겨도 기록하고 다시 구독해 값을 낸다`() = runTest {
+        val failure = IOException("db")
+        var calls = 0
+        every { dao.observeDaysWithParents(any(), any()) } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf("2026-10-05"))
+        }
+
+        val days = repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()
+
+        assertThat(days).containsExactly(DAY)
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
     fun `날짜로 읽을 수 없는 문자열은 점에서 버린다`() = runTest {
         every { dao.observeDaysWithParents(any(), any()) } returns flowOf(listOf("2026-10-05", "garbage", ""))
 

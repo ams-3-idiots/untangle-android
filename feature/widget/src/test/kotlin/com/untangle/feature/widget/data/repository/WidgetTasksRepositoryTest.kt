@@ -1,6 +1,7 @@
 package com.untangle.feature.widget.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import io.mockk.coEvery
@@ -9,9 +10,13 @@ import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import io.mockk.verify
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -19,6 +24,7 @@ import org.junit.Test
 class WidgetTasksRepositoryTest {
 
     private val taskDao = mockk<TaskDao>()
+    private val crashReporter = mockk<CrashReporter>(relaxed = true)
 
     @Test
     fun load_readsToday_justBeforeMidnight() = runTest {
@@ -73,6 +79,32 @@ class WidgetTasksRepositoryTest {
         assertThat(tasks.map { it.id }).containsExactly("broken", "ok").inOrder()
         assertThat(tasks.first().remindAt).isNull()
         assertThat(tasks.last().remindAt).isEqualTo(Instant.parse("2026-06-02T00:30:00.000Z"))
+    }
+
+    @Test
+    fun observe_queryFailure_isRecordedAndResubscribedWithoutEndingTheStream() = runTest {
+        val failure = IOException("disk")
+        var calls = 0
+        every { taskDao.observeActiveParents(any()) } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf(row(id = "a")))
+        }
+
+        val tasks = repositoryAt("2026-06-02T09:00:00").observe().first()
+
+        assertThat(tasks.map { it.id }).containsExactly("a")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun load_queryFailure_propagatesWithoutRetryOrRecord() = runTest {
+        val failure = IOException("disk")
+        every { taskDao.observeActiveParents(any()) } returns flow { throw failure }
+
+        val thrown = runCatching { repositoryAt("2026-06-02T09:00:00").load() }.exceptionOrNull()
+
+        assertThat(thrown).isSameInstanceAs(failure)
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
@@ -155,7 +187,7 @@ class WidgetTasksRepositoryTest {
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(
         taskDao = taskDao,
         clock = Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")),
-        crashReporter = mockk(relaxed = true),
+        crashReporter = crashReporter,
     )
 
     private fun row(

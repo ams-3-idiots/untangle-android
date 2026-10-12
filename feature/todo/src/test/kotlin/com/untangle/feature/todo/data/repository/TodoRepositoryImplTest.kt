@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
@@ -16,10 +17,12 @@ import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -33,6 +36,7 @@ class TodoRepositoryImplTest {
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val transactions = mockk<TransactionRunner>()
     private val userPreferences = mockk<UserPreferencesDataSource>(relaxUnitFun = true)
+    private val crashReporter = mockk<CrashReporter>(relaxed = true)
     private var inTransaction = false
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
 
@@ -41,7 +45,7 @@ class TodoRepositoryImplTest {
             dao,
             transactions,
             userPreferences,
-            mockk(relaxed = true),
+            crashReporter,
             Clock.fixed(nowLocal.atZone(zone).toInstant(), zone),
         )
 
@@ -538,6 +542,21 @@ class TodoRepositoryImplTest {
         assertThat(mapped.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(mapped.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
         assertThat(mapped.first { it.id == "p2" }.subtasks).isEmpty()
+    }
+
+    @Test
+    fun observeHomeTasks_queryFailure_isRecordedAndResubscribedWithoutBreakingTheStream() = runTest {
+        val failure = IOException("disk")
+        var calls = 0
+        every { dao.observeHome(any()) } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf(taskEntity(id = "a", status = "active")))
+        }
+
+        val mapped = repository.observeHomeTasks().first()
+
+        assertThat(mapped.map { it.id }).containsExactly("a")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test

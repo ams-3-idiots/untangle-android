@@ -13,11 +13,14 @@ import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -140,6 +143,27 @@ class TaskRemindersTest {
         runCurrent()
 
         assertThat(alarms.calls).containsExactly("schedule:t1")
+    }
+
+    @Test
+    fun `관찰이 쿼리 실패로 끊겨도 기록하고 백오프 뒤 다시 구독해 예약한다`() = runTest {
+        val failure = IOException("disk")
+        var calls = 0
+        every { dao.observeRemindable() } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf(task()))
+        }
+        reminders().start()
+
+        runCurrent()
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+        assertThat(alarms.calls).isEmpty()
+
+        advanceTimeBy(500)
+        runCurrent()
+
+        assertThat(alarms.calls).containsExactly("schedule:t1")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
