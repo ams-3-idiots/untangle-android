@@ -27,7 +27,9 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 위젯의 `+`와 Home 진입을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
-  @Serializable data object TodoRoute : NavKey
+  sealed interface TabRoute : NavKey   // 하단 바 탭 키 — Navigator가 클래스로 비교한다
+  @Serializable data object TodoRoute : TabRoute
+  @Serializable data object PlanRoute : TabRoute
   @Serializable data class ChatRoute(val itemId: String? = null) : NavKey
   ```
 
@@ -35,18 +37,22 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 화면·피처·app 셸 어디서도 `backStack`을 직접 조작하지 않는다. 변이는 전부 `Navigator`(비-Composable 파사드)를 경유한다. 실제 시그니처와 정책(Navigator.kt에서 검증):
 
 - `fun navigate(key: NavKey)` —
-  - `key is ChatRoute` → `state.chatOverlay = key` (**오버레이로 가로채기** — 백스택에 절대 push하지 않음)
-  - `key == state.startKey` → 루트 위 전부 pop(홈 복귀는 clear-to-root, 홈이 중복 entry로 쌓이지 않음)
-  - `key in state.backStack` → `remove` 후 `add` (**bring-to-front — 중복 push 방지 내장**)
-  - 그 외 → `state.backStack.add(key)` (push)
+  - `key is ChatRoute` → `state.chatOverlay = key` 하고 끝 (**오버레이로 가로채기** — 백스택에 절대 push하지 않고, 백스택도 건드리지 않음)
+  - 그 밖의 모든 키 → 먼저 `dismissChat()`. Chat이 아닌 화면은 언제나 Chat 없이 보이므로, 이동하는 쪽이 Chat 닫기를 따로 알 필요가 없다.
+  - 이어서 백스택에서 같은 목적지의 index를 찾는다(`isSameDestination`: 탭 키(`TabRoute`)는 `this::class == other::class`, 나머지는 값 비교).
+    - `-1` → `state.backStack.add(key)` (push)
+    - `0` → 루트 위 전부 pop(홈 복귀는 clear-to-root, 홈이 중복 entry로 쌓이지 않음)
+    - 그 밖 → `removeAt(index)` 후 `add` (**bring-to-front — 중복 push 방지 내장**)
+- `fun openFromOutside(key: NavKey)` — 외부 진입(알림·위젯)의 이동. `navigate(state.startKey)`로 Chat을 닫고 루트까지 되돌린 뒤 `navigate(key)`. 처리가 끝난 백스택은 홈 하나이거나 홈 위에 목적지 하나다. app이 Chat 닫기와 루트 복귀의 순서를 알면 진입 경로를 더할 때 하나를 빠뜨릴 수 있어, 외부 진입의 이동은 이 메서드 하나로만 한다.
 - `fun goBack()` — 오버레이 열림 → 오버레이만 닫음; 스택 크기 ≤ 1 → no-op(시스템 back에 양보, throw하지 않음); 그 외 → pop
 - `fun dismissChat()` — `state.chatOverlay = null` (가시성+itemId 원자적 클리어)
-- `fun requestOpenTodo(id: String)` — Chat을 닫고 `navigate(state.startKey)`로 홈까지 clear-to-root 후 `pendingTodoId = id` 세팅(#302). 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들지 않도록 먼저 홈으로 되돌린다.
-- `fun consumePendingTodo()` — `pendingTodoId = null`.
-- `fun requestOpenPlanTodo(id: String)` / `consumePendingPlanTodo()` — Chat을 닫고 홈까지 clear-to-root한 뒤 `PlanRoute`를 열고 `pendingPlanTodoId = id`와 할 일 탭 시트 닫기 신호를 함께 세운다(#539). 계획 탭 위에서는 홈 ViewModel이 요청을 못 보므로, 닫기 신호가 없으면 홈으로 돌아왔을 때 낡은 시트가 남는다.
-- 외부 요청은 모두 private `replacePendingExternalEntry`로 pending 넷(`todoId`·`planTodoId`·`addTodo`·`dismissTodoSheets`)을 한 번에 갈아 끼운다. 앞선 요청이 소비되지 않은 채 다른 목적지 요청이 오면 앞선 값이 남아 엉뚱한 시트가 열리기 때문이다.
-- `fun requestAddTodo()` / `consumePendingAddTodo()` — Chat을 닫고 홈으로 돌아가 추가 시트 요청을 한 번 전달한다.
-- `fun requestHome()` / `consumePendingDismissTodoSheets()` — Chat을 닫고 홈으로 돌아가 기존 Todo Add/Edit 시트를 닫는 요청을 한 번 전달한다.
+- 외부 진입 메서드는 이동을 `openFromOutside`에 맡기고 pending 값만 세운다. 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들기 때문에 이동이 먼저 루트로 되돌린다.
+- `fun requestOpenTodo(id: String)` / `consumePendingTodo()` — `openFromOutside(state.startKey)` 후 `pendingTodoId = id`(#302).
+- `fun requestOpenPlanTodo(id: String)` / `consumePendingPlanTodo()` — `openFromOutside(PlanRoute)` 후 `pendingPlanTodoId = id`와 할 일 탭 시트 닫기 신호를 함께 세운다(#539). 계획 탭 위에서는 홈 ViewModel이 요청을 못 보므로, 닫기 신호가 없으면 홈으로 돌아왔을 때 낡은 시트가 남는다.
+- `fun requestPlanToday()` / `fun requestPlanAddToday()` / `consumePendingPlanToday()` — private `requestPlanTodayEntry`를 거쳐 `openFromOutside(PlanRoute)` 후 `pendingPlanToday`(`Open`·`Add`)와 할 일 탭 시트 닫기 신호를 함께 세운다. 닫기 신호의 이유는 `requestOpenPlanTodo`와 같다.
+- `fun requestAddTodo()` / `consumePendingAddTodo()` — `openFromOutside(state.startKey)` 후 추가 시트 요청을 한 번 전달한다.
+- `fun requestHome()` / `consumePendingDismissTodoSheets()` — `openFromOutside(state.startKey)` 후 기존 Todo Add/Edit 시트를 닫는 요청을 한 번 전달한다.
+- 외부 요청은 모두 private `replacePendingExternalEntry`로 pending 다섯(`todoId`·`planTodoId`·`planToday`·`addTodo`·`dismissTodoSheets`)을 한 번에 갈아 끼운다. 앞선 요청이 소비되지 않은 채 다른 목적지 요청이 오면 앞선 값이 남아 엉뚱한 시트가 열리기 때문이다.
 - `@Composable fun rememberNavigator(): Navigator` — app 셸의 단일 진입점
 
 피처에는 중립 콜백 `navigator::navigate`(`(NavKey) -> Unit`)만 넘긴다. `goBack`/`dismissChat`은 app 셸 전용.
@@ -83,12 +89,12 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 **shape 2 — 오버레이 라우트** (예: Chat과 동급의 시트):
 1. `@Serializable` NavKey 추가는 동일.
 2. `NavigationState`에 단일 nullable 필드(`internal set`) + **전용 커스텀 Saver**(불변식 1·3) 추가, `rememberNavigationState`에 배선.
-3. `Navigator.navigate`에 가로채기 분기(`key is XxxRoute -> state.xxxOverlay = key`) + `goBack` 우선순위(오버레이 먼저 닫기) + `dismissXxx` 추가.
+3. `Navigator.navigate`에 가로채기 분기(`if (key is XxxRoute) { state.xxxOverlay = key; return }`) + `goBack` 우선순위(오버레이 먼저 닫기) + `dismissXxx` 추가.
 4. app에서 `navigator.state.xxxOverlay?.let { … }`로 렌더. 피처는 NavDisplay entry가 아니라 **시트 content 컴포저블**(ChatSheet 동형: `itemId`/args + `onDismiss`)을 public으로 노출.
 5. 오버레이가 2개 이상 동시에 열릴 수 있는 설계는 금지 — 겹침 순서·back 우선순위가 모호해진다. 필요해지면 이 스킬을 먼저 개정하라.
 
 ### 중복 키/백스택 주의
-Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 스택에 2번) 크래시한다. **현재 코드는 이미 방어한다**: `Navigator.navigate`가 `key in state.backStack`이면 `remove` 후 `add`(bring-to-front)하므로 같은 키는 스택에 최대 1번만 존재한다. 이 분기를 제거·우회하지 말 것. `data class` NavKey는 args가 같으면 동일 키임에 주의 — args가 다르면(`ChatRoute("a")` vs `ChatRoute("b")`) 서로 다른 키로 취급돼 공존 가능하다. 이것이 문제가 되는 화면(동일 상세의 다중 인스턴스 등)은 키 설계 단계에서 판단하라.
+Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 스택에 2번) 크래시한다. **현재 코드는 이미 방어한다**: `Navigator.navigate`가 같은 목적지를 `indexOfFirst`로 찾아 -1이 아니면 pop 또는 `removeAt` 후 `add`(bring-to-front)하므로 같은 목적지는 스택에 최대 1번만 존재한다. 이 분기를 제거·우회하지 말 것. 탭 키(`TabRoute`)는 클래스로 찾으므로 키에 인자가 생겨도 같은 탭은 하나만 쌓이고, 탭 entry는 `entry<…>(clazzContentKey = { …::class.java.name })`로 contentKey를 클래스 이름에 고정해 인자가 바뀌어도 화면 상태와 ViewModel이 유지된다. 탭이 아닌 `data class` NavKey는 args가 같으면 동일 키임에 주의 — args가 다르면(`TimerRoute("a")` vs `TimerRoute("b")`) 서로 다른 키로 취급돼 공존 가능하다. 이것이 문제가 되는 화면(동일 상세의 다중 인스턴스 등)은 키 설계 단계에서 판단하라.
 
 ## B. 딥링크 도입 플레이북 (현재 미구현 — 도입 시 이 설계를 따른다)
 
