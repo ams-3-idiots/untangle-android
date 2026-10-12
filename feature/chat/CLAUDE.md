@@ -16,7 +16,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
 - 카드 초안 편집 `ChatTaskEditSheet`는 **순수 UI**라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 셸과 하위 작업 행 메뉴는 `feature:plan` `EditTaskSheet`의 사본이고 일정 세 줄·소요 시간 휠은 `core:ui`다. 삭제 버튼·작업 시작·집중 시간·SplitButton은 없다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.
-- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이고 손대지 않은 알림은 원문을 유지한다. 날짜 없는 부모는 일정 줄에 논리적 오늘을 보이되 날짜나 시작 시각을 정하기 전엔(정했다 지워 "오늘·시각 없음"으로 돌아와도) 초안 날짜를 null로 둔다 — 박으면 저장이 기존 부모의 날짜·시각을 덮는다. 하위 작업 메뉴의 "삭제"는 새 부모 카드이거나 기준선이 실린 카드면 모든 하위 작업에 보인다. 기준선 키가 없던 옛 카드만 기존 하위 작업에서 숨긴다 — 저장이 지우지 못한다.
+- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이다. 날짜 없는 부모는 일정 줄에 논리적 오늘을 보이되 날짜나 시작 시각을 정하기 전엔(정했다 지워 "오늘·시각 없음"으로 돌아와도) 초안 날짜를 null로 둔다 — 박으면 저장이 기존 부모의 날짜·시각을 덮는다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
@@ -31,13 +31,13 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거 판정은 `tailKey` 주석).
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)만 **입력바 위 고정 패널**(`SplitOptionsPanel`)이다 — 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
-- 진입 칩·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다.
+- 진입 칩·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘만 읽는 `todayTasks`가 채운다.
 - **시트 높이는 열릴 때 한 번 잰 값으로 동결한다**(`resolveSheetBaseHeight`) — live fraction이면 키보드 애니메이션마다 드래그 앵커가 재산정돼 시트가 Hidden으로 미끄러진다. 인셋 산식은 그 자리 주석.
 - **IME 인셋 소유는 콘텐츠 `Column` 한 곳**이고, 포커스·키보드 핸들은 **시트 콘텐츠 안에서** 읽는다 — 챗은 자체 window라 바깥 핸들은 메인 window를 가리켜 IME를 내리지 못한다. 순서도 `hide()` → `clearFocus(force = true)`다.
 - **스낵바는 시트가 직접 호스팅한다** — 자체 window라 app Scaffold의 `SnackbarHost`가 시트 **뒤에** 그려진다. **문서화된 예외**이고 다른 피처는 app `onShowSnackbar` hoist다.
 - **AI 고지**는 프로세스 수명 동안 첫 상호작용 전까지만 보인다. 시트 루트 `pointerInput`은 `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 한다.
 - **피드백 행은 카드와 결과 버블에만** 붙는다. 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다(실패 = 재신고 허용).
-- 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(다른 값은 `404 ai session not found`, AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. `content`가 비면 유형 wire 코드로 채운다(서버가 빈 값을 거절). **`ReportType`은 선언 순서가 계약**이다(그 자리 KDoc).
+- 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(다른 값은 `404 ai session not found`, AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다(그 자리 KDoc).
 
 ## 계측
 - 이벤트 이름·파라미터 키·wire 값의 정본은 `presentation/ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType`의 명시 wire 값이고, `question`은 표시 가능한 턴이 아니지만 서버가 보낸 유형은 보존한다.
@@ -53,7 +53,7 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 - `domain/` — `model/` · `repository/`(인터페이스). `usecase/`는 두지 않는다 — ViewModel이 Repository를 직접 주입받는다.
   - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 core:database `TaskDao`(할 일 SSOT) · 피처 소유 `ChatConversationDao` · `ChatRemoteDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
-  - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 사용자가 지운 항목은 되살리지 않고, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8: 제목·메모·소요 시간·알림 축별, 근거는 그 자리 주석). **지우는 경로는 `applySplit` 하나**다 — 기준선 하위 작업 중 카드에 없는 것을 `TaskDao.softDeleteActiveSubtasks`로 지운다. `applyTurn`은 응답에 없는 항목에 손대지 않는다. **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다(날짜·시각은 `setPlannedDateTime`, 아래 날짜 축). 기존 행의 `sort_order`는 쓰지 않고 새 행은 삽입마다 `nextSortOrder(parentId)`를 읽으며, 값이 그대로인 쓰기는 생략한다(`updated_at`이 오르면 동기화가 같은 행을 다시 올린다).
+  - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 사용자가 지운 항목은 되살리지 않고, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8: 제목·메모·소요 시간·알림·날짜·시각 쌍 축별, 근거는 그 자리 주석). **지우는 경로는 `applySplit` 하나**다 — 기준선 하위 작업 중 카드에 없는 것을 `TaskDao.softDeleteActiveSubtasks`로 지운다. `applyTurn`은 응답에 없는 항목에 손대지 않는다. **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다(날짜·시각은 `setPlannedDateTime`, 아래 날짜 축). 기존 행의 `sort_order`는 쓰지 않고 새 행은 삽입마다 `nextSortOrder(parentId)`를 읽으며, 값이 그대로인 쓰기는 생략한다(`updated_at`이 오르면 동기화가 같은 행을 다시 올린다).
 - `data/remote/` — 대화 엔드포인트 둘(`POST ai-sessions` · `POST ai-sessions/{id}/chat`)과 신고 하나. 서버는 새 항목(부모·하위 단계·dumped 새 항목)을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**하고, 서버 `changeType`과 무관하게 CREATED로 변경 맵에 넣는다 — 발급한 id가 맵 키이고(카드가 그 맵으로 새 항목을 고른다) 제목 없는 항목만 버린다.
 
 ## 여기 두지 않는 것
@@ -66,5 +66,5 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 관례
 - chat은 leaf라 **dismiss를 발화하지 않는다**(저장 = 대화 지속, 닫기 = 시트의 스와이프/스크림/백프레스). `SideEffect`(`ReportDone`·`ShowMessage`)도 시트를 유지한다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
-- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(없으면 **논리적 오늘** `logicalTodayKey()`, 지난 날짜도 그대로)에 배정되고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null). 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 60분으로 저장한다. `sessionTasks`는 오늘 행만 읽어 다른 날짜 행은 요청에 실리지 않고, 할 일 탭은 날짜 없는 행만 읽어 이 행들을 그리지 않는다. 날짜·시각은 요청(`toRequestDto`)에 실리지 않는다.
+- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(없으면 **논리적 오늘** `logicalTodayKey()`, 지난 날짜도 그대로)에 배정되고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮되(시각 없는 카드는 null) 날짜를 실어 보낸 행이 그사이 옮겨졌으면 쌍도, 그 변경을 따라간 응답의 알림도 쓰지 않는다. 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 새 행과 `applySplit`에서만 60분이다. `sessionTasks`는 오늘 active 행(≤20) 뒤에 지난 7일~앞 14일의 다른 날 일정을 가까운 날 먼저 합계 15건까지 이어 날짜·시각과 함께 싣는다(서버 상한 20에서 새 후보 자리 5건을 남긴다). 할 일 탭은 날짜 없는 행만 읽어 일정 행을 그리지 않는다.
 - 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.
