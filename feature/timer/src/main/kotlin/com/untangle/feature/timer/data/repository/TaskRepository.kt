@@ -2,10 +2,12 @@ package com.untangle.feature.timer.data.repository
 
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logTimerTaskStatusChanged
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.retryOnError
 import com.untangle.feature.timer.domain.model.Subtask
 import com.untangle.feature.timer.domain.model.Task
 import kotlinx.coroutines.flow.Flow
@@ -17,6 +19,7 @@ import javax.inject.Inject
 internal class TaskRepository @Inject constructor(
     private val taskDao: TaskDao,
     private val analytics: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) {
 
     /** 할 일이 없거나 삭제됐으면 null. */
@@ -28,9 +31,10 @@ internal class TaskRepository @Inject constructor(
      * 제목만 바뀐 경우에도 이 스트림이 다시 방출한다.
      */
     fun observeTask(taskId: String): Flow<Task?> =
-        taskDao.observeSubtasks(taskId).map { subtasks ->
-            taskDao.getTask(taskId)?.toTask(subtasks)
-        }
+        taskDao.observeSubtasks(taskId)
+            .map { subtasks -> taskDao.getTask(taskId)?.toTask(subtasks) }
+            // map 안의 getTask도 DB 쿼리라 retryOnError는 map 뒤에 둔다.
+            .retryOnError(crashReporter::recordException)
 
     /**
      * 하위 작업 체크와 부모 완료는 같은 `tasks` 행 쓰기라 하나로 받는다. 마지막 하위를 끝내면 부모도

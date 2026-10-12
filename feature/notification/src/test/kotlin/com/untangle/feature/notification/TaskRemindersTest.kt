@@ -7,16 +7,20 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import io.mockk.every
 import io.mockk.verify
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import io.mockk.mockk
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.IOException
 import java.time.Instant
 
 /**
@@ -44,6 +48,7 @@ class TaskRemindersTest {
     private val dao: TaskDao = mockk()
     private val alarms = RecordingAlarms()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val toggle = MutableStateFlow(true)
     private val settings: SettingsPreferencesDataSource = mockk {
         every { reminderEnabled } returns toggle
@@ -131,13 +136,34 @@ class TaskRemindersTest {
     fun `테이블 변경 방출 하나에 재동기화가 한 번 돈다`() = runTest {
         val emissions = MutableSharedFlow<List<TaskEntity>>()
         every { dao.observeRemindable() } returns emissions
-        TaskReminders(dao, settings, alarms, backgroundScope, analytics).start()
+        TaskReminders(dao, settings, alarms, backgroundScope, analytics, crashReporter).start()
         runCurrent()
 
         emissions.emit(listOf(task()))
         runCurrent()
 
         assertThat(alarms.calls).containsExactly("schedule:t1")
+    }
+
+    @Test
+    fun `관찰이 쿼리 실패로 끊겨도 기록하고 백오프 뒤 다시 구독해 예약한다`() = runTest {
+        val failure = IOException("disk")
+        var calls = 0
+        every { dao.observeRemindable() } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf(task()))
+        }
+        reminders().start()
+
+        runCurrent()
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+        assertThat(alarms.calls).isEmpty()
+
+        advanceTimeBy(500)
+        runCurrent()
+
+        assertThat(alarms.calls).containsExactly("schedule:t1")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
@@ -168,7 +194,7 @@ class TaskRemindersTest {
     @Test
     fun `토글 값 변경 하나에 재동기화가 한 번 돈다`() = runTest {
         remindable(task())
-        TaskReminders(dao, settings, alarms, backgroundScope, analytics).start()
+        TaskReminders(dao, settings, alarms, backgroundScope, analytics, crashReporter).start()
         runCurrent()
 
         toggle.value = false
@@ -241,7 +267,7 @@ class TaskRemindersTest {
         verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", any()) }
     }
 
-    private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope, analytics)
+    private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope, analytics, crashReporter)
 
     private fun remindable(vararg rows: TaskEntity) {
         every { dao.observeRemindable() } returns flowOf(rows.toList())

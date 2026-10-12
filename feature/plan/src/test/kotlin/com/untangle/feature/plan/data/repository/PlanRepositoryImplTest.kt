@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.PlanDayRow
@@ -17,6 +18,7 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import io.mockk.verify
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.LocalDate
@@ -25,6 +27,7 @@ import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
@@ -38,7 +41,8 @@ class PlanRepositoryImplTest {
     private val dao: TaskDao = mockk()
     private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), clock)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), crashReporter, clock)
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()
@@ -100,6 +104,21 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `하루 관찰이 쿼리 실패로 끊겨도 기록하고 다시 구독해 값을 낸다`() = runTest {
+        val failure = IOException("db")
+        var calls = 0
+        every { dao.observePlanDay("2026-10-05") } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf(PlanDayRow(row("a"), droppedAt = null)))
+        }
+
+        val tasks = repository.observeDay(DAY).first()
+
+        assertThat(tasks.single().id).isEqualTo("a")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
     fun `날짜 줄의 점은 범위 양끝 날짜 키로 조회해 날짜 집합으로 돌려준다`() = runTest {
         every { dao.observeDaysWithParents("2026-10-05", "2026-10-11") } returns flowOf(listOf("2026-10-05", "2026-10-07"))
 
@@ -108,6 +127,21 @@ class PlanRepositoryImplTest {
         assertThat(days).containsExactly(DAY, DAY.plusDays(2))
         verify(exactly = 1) { dao.observeDaysWithParents("2026-10-05", "2026-10-11") }
         confirmVerified(dao)
+    }
+
+    @Test
+    fun `날짜 줄의 점 관찰이 쿼리 실패로 끊겨도 기록하고 다시 구독해 값을 낸다`() = runTest {
+        val failure = IOException("db")
+        var calls = 0
+        every { dao.observeDaysWithParents(any(), any()) } returns flow {
+            if (calls++ == 0) throw failure
+            emit(listOf("2026-10-05"))
+        }
+
+        val days = repository.observeDaysWithTasks(DAY, DAY.plusDays(6)).first()
+
+        assertThat(days).containsExactly(DAY)
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
@@ -242,7 +276,7 @@ class PlanRepositoryImplTest {
     fun `새벽 2시에도 오늘은 달력상 그날이다`() {
         val dawn = Clock.fixed(Instant.parse("2026-10-04T17:00:00Z"), ZoneId.of("Asia/Seoul"))
 
-        assertThat(PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), dawn).today()).isEqualTo(DAY)
+        assertThat(PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), crashReporter, dawn).today()).isEqualTo(DAY)
     }
 
     @Test

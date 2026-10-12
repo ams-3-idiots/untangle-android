@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.repository
 
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toPlannedTimeKey
@@ -7,6 +8,7 @@ import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.retryOnError
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.plan.data.mapper.toInstantOrNull
 import com.untangle.feature.plan.data.mapper.toLocalTimeOrNull
@@ -41,6 +43,7 @@ internal class PlanRepositoryImpl internal constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val userPreferences: UserPreferencesDataSource,
+    private val crashReporter: CrashReporter,
     private val clock: Clock,
 ) : PlanRepository {
 
@@ -49,17 +52,22 @@ internal class PlanRepositoryImpl internal constructor(
         taskDao: TaskDao,
         transactionRunner: TransactionRunner,
         userPreferences: UserPreferencesDataSource,
-    ) : this(taskDao, transactionRunner, userPreferences, Clock.systemDefaultZone())
+        crashReporter: CrashReporter,
+    ) : this(taskDao, transactionRunner, userPreferences, crashReporter, Clock.systemDefaultZone())
 
     override fun today(): LocalDate = logicalToday(clock)
 
     override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
-        taskDao.observePlanDay(day.toString()).map { it.toPlanTasks() }
+        taskDao.observePlanDay(day.toString())
+            .retryOnError(crashReporter::recordException)
+            .map { it.toPlanTasks() }
 
     override fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>> =
-        taskDao.observeDaysWithParents(from.toString(), to.toString()).map { days ->
-            days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
-        }
+        taskDao.observeDaysWithParents(from.toString(), to.toString())
+            .retryOnError(crashReporter::recordException)
+            .map { days ->
+                days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
+            }
 
     override suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
         val now = nowStamp()
