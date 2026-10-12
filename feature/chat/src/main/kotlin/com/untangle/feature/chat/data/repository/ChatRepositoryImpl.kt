@@ -4,6 +4,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TransactionRunner
@@ -29,6 +30,7 @@ import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskStatus
+import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -43,9 +45,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.serialization.json.Json
 import java.io.IOException
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
+import kotlin.math.abs
 
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
@@ -61,34 +66,69 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun getSplitTargetTitle(id: String): String? =
         dao.getTask(id)?.takeUnless { it.isSample }?.title
 
-    // 요청에 싣는 목록은 오늘 배정된 활성 할 일 전부다. 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
-    override suspend fun sessionTasks(): List<Task> =
-        dao.getTasksPlannedFor(logicalTodayKey())
+    override suspend fun sessionTasks(): List<Task> {
+        val today = logicalToday()
+        val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
+        val room = SCHEDULE_FILL_LIMIT - dated.size
+        return if (room > 0) dated + loadSchedule(today, room) else dated
+    }
+
+    override suspend fun todayTasks(): List<Task> = loadToday(logicalToday(), limit = Int.MAX_VALUE)
+
+    // 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
+    private suspend fun loadToday(today: LocalDate, limit: Int): List<Task> {
+        val key = today.toString()
+        return dao.getTasksPlannedFor(key)
             .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
-            .map { task ->
-                Task(
-                    id = task.id,
-                    title = task.title,
-                    description = task.memo.orEmpty(),
-                    remindAt = task.remindAt,
-                    estimatedMinutes = task.estimatedMinutes,
-                    subtasks = dao.observeSubtasks(task.id).first()
-                        .filter { it.status == TaskStatus.ACTIVE.toCode() }
-                        .sortedBy { it.sortOrder }
-                        .map { Subtask(id = it.id, title = it.title) },
-                )
+            .take(limit)
+            .map { it.toSessionTask(plannedFor = key) }
+    }
+
+    // 가까운 날 먼저, 같은 거리면 미래가 먼저, 같은 날은 시각 오름차순(없으면 뒤)·정렬순이다.
+    private suspend fun loadSchedule(today: LocalDate, limit: Int): List<Task> {
+        val rows = dao.getActiveParentsPlannedBetween(
+            from = today.minusDays(SCHEDULE_PAST_DAYS).toString(),
+            to = today.plusDays(SCHEDULE_FUTURE_DAYS).toString(),
+        )
+        return rows
+            .mapNotNull { row ->
+                row.plannedFor.toPlannedDateOrNull()?.let { row to ChronoUnit.DAYS.between(today, it) }
             }
+            .filter { (_, offset) -> offset != 0L }
+            .sortedWith(
+                compareBy<Pair<TaskEntity, Long>> { (_, offset) -> abs(offset) }
+                    .thenByDescending { (_, offset) -> offset }
+                    .thenBy(nullsLast<String>()) { (row, _) -> row.plannedTime }
+                    .thenBy { (row, _) -> row.sortOrder },
+            )
+            .take(limit)
+            .map { (row, _) -> row.toSessionTask(plannedFor = row.plannedFor) }
+    }
+
+    private suspend fun TaskEntity.toSessionTask(plannedFor: String?): Task = Task(
+        id = id,
+        title = title,
+        description = memo.orEmpty(),
+        remindAt = remindAt,
+        estimatedMinutes = estimatedMinutes,
+        plannedFor = plannedFor,
+        plannedTime = plannedTime,
+        subtasks = dao.observeSubtasks(id).first()
+            .filter { it.status == TaskStatus.ACTIVE.toCode() }
+            .sortedBy { it.sortOrder }
+            .map { Subtask(id = it.id, title = it.title) },
+    )
 
     override suspend fun applyTurn(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
-    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList())
+    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList(), datedDefaultOnExisting = false)
 
     override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed)
+        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, datedDefaultOnExisting = true)
     }
 
     private suspend fun apply(
@@ -96,6 +136,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         sent: List<Task>,
         received: List<Task>,
         removedSubtaskIds: List<String>,
+        datedDefaultOnExisting: Boolean,
     ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
@@ -167,11 +208,19 @@ internal class ChatRepositoryImpl @Inject constructor(
                         plan == null -> existing.estimatedMinutes
                         sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
                             existing.estimatedMinutes
-                        else -> planMinutes
+                        // 자동 반영은 AI가 요청 값을 돌려준 그대로 쓴다 — 60분 기본값은 사용자가 확정한 카드 저장의 몫이다.
+                        datedDefaultOnExisting -> planMinutes
+                        else -> plan.estimatedMinutes
                     }
+                    // 날짜를 실어 보낸 행이 그사이 옮겨졌으면 사용자 값이 이긴다. 날짜 없는 기준선(저장된 옛 쪼개기 카드)은
+                    // 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
+                    val movedWhileWaiting = sentPlan != null && sentPlan.plannedFor != null &&
+                        (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
+                        // 응답의 알림은 막힌 일정 변경을 따라 옮겨진 값이라 함께 버린다.
+                        movedWhileWaiting && cardDate != null -> existing.remindAt
                         else -> plan.remindAt
                     }
                     val mergedRemind =
@@ -182,7 +231,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                     ) {
                         dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
                     }
-                    if (plan != null && cardDate != null &&
+                    if (plan != null && cardDate != null && !movedWhileWaiting &&
                         (cardDate != existing.plannedFor || plan.plannedTime != existing.plannedTime)
                     ) {
                         dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
@@ -368,6 +417,16 @@ internal class ChatRepositoryImpl @Inject constructor(
     private companion object {
         // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
         const val DATED_DEFAULT_ESTIMATE_MINUTES = 60
+
+        // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
+        const val SERVER_TASK_LIMIT = 20
+
+        // 일정은 15건까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
+        const val SCHEDULE_FILL_LIMIT = 15
+
+        // 일정 창은 오늘 기준 지난 7일 ~ 앞 14일이다.
+        const val SCHEDULE_PAST_DAYS = 7L
+        const val SCHEDULE_FUTURE_DAYS = 14L
 
         const val MAX_RETRIES = 2
 
