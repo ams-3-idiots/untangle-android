@@ -56,8 +56,8 @@ class NavigatorTest {
     @Test
     fun requestOpenTodo_recordsIdAndReturnsHome() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestOpenTodo("a")
 
@@ -90,8 +90,8 @@ class NavigatorTest {
     @Test
     fun requestAddTodo_raisesTheSignalAndReturnsHome() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestAddTodo()
 
@@ -103,8 +103,8 @@ class NavigatorTest {
     @Test
     fun requestHome_returnsHomeAndRequestsTodoSheetsToClose() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestHome()
 
@@ -239,8 +239,8 @@ class NavigatorTest {
     @Test
     fun requestOpenPlanTodo_fromChatAndSettings_landsOnPlanTabWithIdAndClosesChat() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestOpenPlanTodo("a")
 
@@ -310,8 +310,8 @@ class NavigatorTest {
     @Test
     fun requestPlanToday_fromChatAndSettings_landsOnPlanTabWithOpenSignalAndClosesChat() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestPlanToday()
 
@@ -323,8 +323,8 @@ class NavigatorTest {
     @Test
     fun requestPlanAddToday_fromChatAndSettings_landsOnPlanTabWithAddSignalAndClosesChat() {
         val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
         navigator.requestPlanAddToday()
 
@@ -426,6 +426,52 @@ class NavigatorTest {
         navigator.requestPlanAddToday()
 
         assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
+    }
+
+    @Test
+    fun openFromOutside_closesChatAndPopsToRootBeforeStackingTheTarget() {
+        val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.openFromOutside(PlanRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun openFromOutside_toTheRoot_leavesOnlyTheRoot() {
+        val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.openFromOutside(TodoRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun navigateToNonChatKey_withChatOpen_closesChat() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.navigate(SettingsRoute)
+
+        assertThat(navigator.state.chatOverlay).isNull()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+    }
+
+    @Test
+    fun navigateToChat_leavesTheBackStackUnchanged() {
+        val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+
+        navigator.navigate(ChatRoute("chat-task"))
+
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, PlanRoute, SettingsRoute).inOrder()
     }
 
     private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute) }
