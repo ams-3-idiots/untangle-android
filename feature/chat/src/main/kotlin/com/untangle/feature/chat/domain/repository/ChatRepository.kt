@@ -22,7 +22,7 @@ internal interface ChatRepository {
     ): ChatOutcome<ChatTurn>
 
     /**
-     * 요청에 싣는 목록: [todayTasks](서버 상한 20건까지) 뒤에 오늘 앞뒤 일정(다른 날 배정)을 합계 15건까지 이어 붙이고,
+     * 요청에 싣는 목록: 오늘 행([todayTasks]) 뒤에 오늘 앞뒤 일정(다른 날 배정)을 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
      * 각 부모의 활성 하위 단계를 싣는다. 전송 **순간에** 뜬다: 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
     suspend fun sessionTasks(): List<Task>

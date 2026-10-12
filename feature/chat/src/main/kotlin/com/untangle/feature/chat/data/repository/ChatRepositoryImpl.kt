@@ -421,10 +421,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
         const val SERVER_TASK_LIMIT = 20
 
-        // 일정은 15건까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
+        // 일정은 목록 합계가 15건이 될 때까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
         const val SCHEDULE_FILL_LIMIT = 15
 
-        // 일정 창은 오늘 기준 지난 7일 ~ 앞 14일이다.
         const val SCHEDULE_PAST_DAYS = 7L
         const val SCHEDULE_FUTURE_DAYS = 14L
 
