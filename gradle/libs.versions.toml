@@ -21,8 +21,8 @@ ksp = "2.2.10-2.0.2"
 hilt = "2.59.2"
 hiltNavigationCompose = "1.3.0"
 room = "2.8.4"
-# 1.2.0 requires navigationevent 1.1.1, which resolves Compose runtime/ui to 1.11.0-rc01
-# (not 1.11.2). Accepted as is.
+# 1.2.0 requires navigationevent 1.1.1; navigationevent-compose 1.1.1 requires Compose
+# runtime/ui 1.11.0-rc01 (a prerelease), so the app resolves them to rc01.
 navigation3 = "1.2.0"
 lifecycle = "2.10.0"
 retrofit = "3.0.0"
@@ -98,8 +98,9 @@ turbine = "1.2.1"
 mockk = "1.14.2"
 truth = "1.4.4"
 # Robolectric 4.14.1 supports SDK <= 35 (Android 15); it has no SDK 37 runtime yet. On
-# compileSdk 37 it defaults to booting SDK 37 and fails, so core:database Robolectric tests
-# must pin @Config(sdk = [34]) (a one-line hint lives in core/database/build.gradle.kts).
+# compileSdk 37 it defaults to booting SDK 37 and fails, so every Robolectric test class
+# must pin @Config(sdk = [34]) (core:database, feature:widget and feature:notification
+# repeat this next to the dependency).
 robolectric = "4.14.1"
 
 [libraries]
