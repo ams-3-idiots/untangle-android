@@ -440,7 +440,6 @@ class ChatRepositoryImplTest {
         coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
     }
 
-    /** `getActiveParentsPlannedBetween`의 대역 — 쿼리와 같은 조건(active 상위·비샘플·미삭제·양끝 포함 범위)을 건다. */
     private fun stubSchedule(rows: List<TaskEntity>) {
         coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } coAnswers {
             val from = firstArg<String>()
@@ -600,6 +599,8 @@ class ChatRepositoryImplTest {
         assertThat(body.captured.tasks.map { it.plannedFor }).containsExactly("2026-10-13", null).inOrder()
         assertThat(body.captured.tasks.map { it.plannedTime }).containsExactly("09:30", null).inOrder()
     }
+
+    // ---- 스냅샷 반영 — applyTurn · applySplit ------------------------------------------------
 
     @Test
     fun `applyTurn inserts an unseen task with today's planned_for, the session origin and the next sort order`() =
@@ -785,6 +786,21 @@ class ChatRepositoryImplTest {
 
         coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applySplit keeps an other-day parent on its day when the card only sets a start time`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(5))
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = Task(id = "p", title = "task-p", plannedFor = dayKey(5)),
+            card = Task(id = "p", title = "task-p", plannedFor = dayKey(5), plannedTime = "15:00"),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("p", dayKey(5), "15:00", any()) }
     }
 
     @Test
