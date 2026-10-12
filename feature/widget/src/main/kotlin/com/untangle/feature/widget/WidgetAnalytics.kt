@@ -87,7 +87,7 @@ fun AnalyticsHelper.logWidgetEntry(entry: WidgetEntry) = when (entry) {
         ),
     )
 
-    // `task_id` 는 `target` 이 task 일 때만 싣는다 — 홈으로만 들어온 진입에 아무 id 나 실으면
+    // `task_id` 는 `target` 이 task 일 때만 싣는다 — 머리·빈 상태·여백으로 들어온 진입에 아무 id 나 실으면
     // 그 할 일을 열어 본 것으로 읽힌다.
     is WidgetEntry.Home -> logEvent(
         EVENT_WIDGET_OPENED,

@@ -257,13 +257,9 @@ private fun UntangleApp(
         } else {
             when (val widgetEntry = widgetEntryFrom(uri)) {
                 null -> Unit
-                is WidgetEntry.Home -> navigator.requestHome()
-                is WidgetEntry.AddTodo -> navigator.requestAddTodo()
-                is WidgetEntry.OpenTodo -> if (widgetEntry.isCurrentLogicalDay) {
-                    navigator.requestOpenTodo(widgetEntry.taskId)
-                } else {
-                    navigator.requestHome()
-                }
+                is WidgetEntry.Home -> navigator.requestPlanToday()
+                is WidgetEntry.AddTodo -> navigator.requestPlanAddToday()
+                is WidgetEntry.OpenTodo -> navigator.requestOpenPlanTodo(widgetEntry.taskId)
             }
         }
         onPendingExternalUriTaken(encoded)
@@ -303,6 +299,7 @@ private fun UntangleApp(
     )
     val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
     val pendingPlanTodoId = rememberUpdatedState(navigator.state.pendingPlanTodoId)
+    val pendingPlanToday = rememberUpdatedState(navigator.state.pendingPlanToday)
     val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
     val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
@@ -402,6 +399,8 @@ private fun UntangleApp(
                         onShowSnackbar = onShowSnackbar,
                         pendingTodoId = pendingPlanTodoId,
                         onPendingTodoConsumed = navigator::consumePendingPlanTodo,
+                        pendingToday = pendingPlanToday,
+                        onPendingTodayConsumed = navigator::consumePendingPlanToday,
                         onOpenTodoFromReminder = navigator::requestOpenTodo,
                     )
                 },
