@@ -419,7 +419,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(chatRepository.sessionTasks().map { it.toUiState() }))
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.todayTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {

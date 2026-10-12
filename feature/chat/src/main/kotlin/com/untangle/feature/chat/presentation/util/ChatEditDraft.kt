@@ -82,12 +82,13 @@ internal fun ChatEditDraft.withSchedule(
     return if (remindBeforeMinutes == reminderInterval()) moved else moved.withReminderBefore(remindBeforeMinutes)
 }
 
-internal fun ChatEditDraft.withStartTime(time: LocalTime?, today: LocalDate): ChatEditDraft =
-    withSchedule(plannedFor ?: today, time, reminderInterval())
+// [defaultDay]는 날짜 없는 카드가 일정 줄에 보이는 날이다.
+internal fun ChatEditDraft.withStartTime(time: LocalTime?, defaultDay: LocalDate): ChatEditDraft =
+    withSchedule(plannedFor ?: defaultDay, time, reminderInterval())
 
-// 날짜 없는 카드의 "오늘·시각 없음"은 처음 모습과 같다 — 날짜를 박은 채 저장하면 기존 부모의 시작 시각이 지워진다.
-internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, today: LocalDate): ChatEditDraft =
-    if (origin.plannedFor == null && plannedFor == today && startTime == null) copy(plannedFor = null) else this
+// 날짜 없는 카드의 "기본 날·시각 없음"은 처음 모습과 같다 — 날짜를 박은 채 저장하면 기존 부모의 시작 시각이 지워진다.
+internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, defaultDay: LocalDate): ChatEditDraft =
+    if (origin.plannedFor == null && plannedFor == defaultDay && startTime == null) copy(plannedFor = null) else this
 
 internal fun ChatEditDraft.withReminderBefore(minutes: Int?): ChatEditDraft {
     val start = startInstant()

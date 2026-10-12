@@ -9,6 +9,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
@@ -62,6 +63,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.net.SocketTimeoutException
+import java.time.format.DateTimeFormatter
 
 class ChatRepositoryImplTest {
 
@@ -78,6 +80,7 @@ class ChatRepositoryImplTest {
     fun setUp() {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
         coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } returns emptyList()
     }
 
     // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
@@ -427,6 +430,178 @@ class ChatRepositoryImplTest {
         assertThat(repo.sessionTasks().single().subtasks.map { it.id }).containsExactly("a", "b").inOrder()
     }
 
+    // ---- 세션 목록의 일정 — 오늘 뒤에 가까운 날부터 15건까지 --------------------------------------
+
+    private fun dayKey(offset: Long): String =
+        logicalToday().plusDays(offset).format(DateTimeFormatter.ISO_LOCAL_DATE)
+
+    private fun stubToday(rows: List<TaskEntity>) {
+        coEvery { dao.getTasksPlannedFor(logicalTodayKey()) } returns rows
+        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
+    }
+
+    private fun stubSchedule(rows: List<TaskEntity>) {
+        coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } coAnswers {
+            val from = firstArg<String>()
+            val to = secondArg<String>()
+            rows.filter { row ->
+                val day = row.plannedFor ?: return@filter false
+                row.parentId == null && row.status == "active" && !row.isSample && row.deletedAt == null &&
+                    day in from..to
+            }
+        }
+    }
+
+    private fun todayRows(count: Int): List<TaskEntity> =
+        (1..count).map { taskEntity("t$it", sortOrder = it * 1024L) }
+
+    @Test
+    fun `sessionTasks lists today first with its date and time, then the nearest other days, future before past`() =
+        runTest {
+            val today = logicalTodayKey()
+            stubToday(
+                listOf(
+                    taskEntity("a", plannedTime = "09:00", sortOrder = 1024L),
+                    taskEntity("b", sortOrder = 2048L),
+                ),
+            )
+            stubSchedule(
+                listOf(
+                    // 오늘 행은 일정으로 다시 싣지 않는다.
+                    taskEntity("a", plannedFor = today, plannedTime = "09:00"),
+                    taskEntity("p1", plannedFor = dayKey(-1)),
+                    taskEntity("f1", plannedFor = dayKey(1), plannedTime = "10:00"),
+                    taskEntity("f1n", plannedFor = dayKey(1)),
+                    taskEntity("f1e", plannedFor = dayKey(1), plannedTime = "08:00"),
+                    taskEntity("p1t", plannedFor = dayKey(-1), plannedTime = "07:00"),
+                    taskEntity("f2", plannedFor = dayKey(2), sortOrder = 2048L),
+                    taskEntity("f2b", plannedFor = dayKey(2), sortOrder = 1024L),
+                    taskEntity("p3", plannedFor = dayKey(-3)),
+                    taskEntity("f5", plannedFor = dayKey(5)),
+                ),
+            )
+
+            val listed = repo.sessionTasks()
+
+            assertThat(listed.map { it.id }).containsExactly(
+                "a", "b", "f1e", "f1", "f1n", "p1t", "p1", "f2b", "f2", "p3", "f5",
+            ).inOrder()
+            assertThat(listed[0].plannedFor).isEqualTo(today)
+            assertThat(listed[0].plannedTime).isEqualTo("09:00")
+            assertThat(listed[1].plannedFor).isEqualTo(today)
+            assertThat(listed[1].plannedTime).isNull()
+            val scheduled = listed.single { it.id == "f1e" }
+            assertThat(scheduled.plannedFor).isEqualTo(dayKey(1))
+            assertThat(scheduled.plannedTime).isEqualTo("08:00")
+        }
+
+    @Test
+    fun `sessionTasks carries a schedule item's active subtasks in sort order`() = runTest {
+        stubToday(emptyList())
+        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+        coEvery { dao.observeSubtasks("f1") } returns flowOf(
+            listOf(
+                taskEntity("b", parentId = "f1", sortOrder = 2048L),
+                taskEntity("done", parentId = "f1", status = "done", sortOrder = 1L),
+                taskEntity("a", parentId = "f1", sortOrder = 1024L),
+            ),
+        )
+
+        assertThat(repo.sessionTasks().single().subtasks.map { it.id }).containsExactly("a", "b").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks fills the schedule only up to 15 in total`() = runTest {
+        stubToday(todayRows(10))
+        stubSchedule((1..10).map { taskEntity("f$it", plannedFor = dayKey(it.toLong())) })
+
+        val listed = repo.sessionTasks()
+
+        assertThat(listed).hasSize(15)
+        assertThat(listed.take(10).map { it.id }).containsExactlyElementsIn((1..10).map { "t$it" }).inOrder()
+        assertThat(listed.drop(10).map { it.id }).containsExactly("f1", "f2", "f3", "f4", "f5").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks reads no schedule once today fills 15`() = runTest {
+        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+
+        for (count in listOf(15, 16)) {
+            stubToday(todayRows(count))
+
+            assertThat(repo.sessionTasks().map { it.id })
+                .containsExactlyElementsIn((1..count).map { "t$it" }).inOrder()
+        }
+
+        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
+    }
+
+    @Test
+    fun `today's list is capped at 20 for the request but not for the split targets`() = runTest {
+        stubToday(todayRows(25))
+        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+
+        assertThat(repo.sessionTasks().map { it.id }).containsExactlyElementsIn((1..20).map { "t$it" }).inOrder()
+        assertThat(repo.todayTasks().map { it.id }).containsExactlyElementsIn((1..25).map { "t$it" }).inOrder()
+        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
+    }
+
+    @Test
+    fun `sessionTasks reads the schedule from 7 days back to 14 days ahead, both ends included`() = runTest {
+        stubToday(emptyList())
+        stubSchedule(
+            listOf(
+                taskEntity("past8", plannedFor = dayKey(-8)),
+                taskEntity("past7", plannedFor = dayKey(-7)),
+                taskEntity("future14", plannedFor = dayKey(14)),
+                taskEntity("future15", plannedFor = dayKey(15)),
+            ),
+        )
+
+        assertThat(repo.sessionTasks().map { it.id }).containsExactly("past7", "future14").inOrder()
+        coVerify(exactly = 1) { dao.getActiveParentsPlannedBetween(dayKey(-7), dayKey(14)) }
+    }
+
+    @Test
+    fun `todayTasks lists only today's active non-sample tasks and never reads the schedule`() = runTest {
+        stubToday(
+            listOf(
+                taskEntity("t1", plannedTime = "09:00"),
+                taskEntity("done", status = "done"),
+                taskEntity("archived", status = "archived"),
+                taskEntity("sample", isSample = true),
+            ),
+        )
+        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+
+        val tasks = repo.todayTasks()
+
+        assertThat(tasks.map { it.id }).containsExactly("t1")
+        assertThat(tasks.single().plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(tasks.single().plannedTime).isEqualTo("09:00")
+        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
+    }
+
+    @Test
+    fun `chat sends each task's planned date and time`() = runTest {
+        val body = slot<ChatTurnRequest>()
+        coEvery { remote.chat(any(), capture(body), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+
+        repo.chat(
+            sessionId = "sess-1",
+            message = "옮겨줘",
+            tasks = listOf(
+                Task(id = "t1", title = "일정", plannedFor = "2026-10-13", plannedTime = "09:30"),
+                Task(id = "t2", title = "미정"),
+            ),
+        )
+
+        assertThat(body.captured.tasks.map { it.plannedFor }).containsExactly("2026-10-13", null).inOrder()
+        assertThat(body.captured.tasks.map { it.plannedTime }).containsExactly("09:30", null).inOrder()
+    }
+
+    // ---- 스냅샷 반영 — applyTurn · applySplit ------------------------------------------------
+
     @Test
     fun `applyTurn inserts an unseen task with today's planned_for, the session origin and the next sort order`() =
         runTest {
@@ -503,19 +678,161 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applyTurn stores a one-hour estimate only when the card has a date but no estimate`() = runTest {
-        assertThat(insertPlanned(plannedFor = "2099-01-02", plannedTime = null).estimatedMinutes).isEqualTo(60)
-        assertThat(insertPlanned(plannedFor = null, plannedTime = null).estimatedMinutes).isNull()
+    fun `applyTurn stores a one-hour estimate on a new task only when the card has a date but no estimate`() =
+        runTest {
+            assertThat(insertPlanned(plannedFor = "2099-01-02", plannedTime = null).estimatedMinutes).isEqualTo(60)
+            assertThat(insertPlanned(plannedFor = null, plannedTime = null).estimatedMinutes).isNull()
+        }
 
-        coEvery { dao.getTask("t1") } returns taskEntity("t1")
-        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+    @Test
+    fun `applyTurn leaves an existing task's missing estimate alone when the AI dates it`() = runTest {
+        val today = logicalTodayKey()
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", plannedFor = today)
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
         repo.applyTurn(
             sessionId = "s1",
-            sent = listOf(Task(id = "t1", title = "task-t1")),
-            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = "2099-01-02")),
+            sent = listOf(Task(id = "t1", title = "task-t1", plannedFor = today)),
+            received = listOf(Task(id = "t1", title = "task-t1", plannedFor = dayKey(2))),
         )
-        verifyPlanWritten("t1", estimatedMinutes = 60, remindAt = null)
+
+        verifyNothingWritten("t1")
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", dayKey(2), null, any()) }
+    }
+
+    @Test
+    fun `applySplit stores a one-hour estimate on an existing parent the card dates without an estimate`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = Task(id = "p", title = "task-p"),
+            card = Task(id = "p", title = "task-p", plannedFor = dayKey(2)),
+        )
+
+        verifyPlanWritten("p", estimatedMinutes = 60, remindAt = null)
+    }
+
+    @Test
+    fun `applyTurn applies an AI reschedule with its shifted reminder, with a time and without one`() = runTest {
+        val today = logicalTodayKey()
+        val target = dayKey(3)
+        for (id in listOf("t1", "t2")) {
+            coEvery { dao.getTask(id) } returns
+                taskEntity(id, plannedFor = today, plannedTime = "08:00", remindAt = remindSent)
+        }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf("t1", "t2").map {
+                Task(id = it, title = "task-$it", remindAt = remindSent, plannedFor = today, plannedTime = "08:00")
+            },
+            received = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindAi, plannedFor = target, plannedTime = "09:30"),
+                Task(id = "t2", title = "task-t2", remindAt = remindAi, plannedFor = target),
+            ),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", target, "09:30", any()) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t2", target, null, any()) }
+        verifyPlanWritten("t1", estimatedMinutes = null, remindAt = remindAi)
+        verifyPlanWritten("t2", estimatedMinutes = null, remindAt = remindAi)
+    }
+
+    @Test
+    fun `applyTurn keeps the date or time the user moved after sending`() = runTest {
+        val today = logicalTodayKey()
+        coEvery { dao.getTask("date") } returns taskEntity("date", plannedFor = dayKey(5), plannedTime = "08:00")
+        coEvery { dao.getTask("time") } returns taskEntity("time", plannedFor = today, plannedTime = "18:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf("date", "time").map {
+                Task(id = it, title = "task-$it", plannedFor = today, plannedTime = "08:00")
+            },
+            received = listOf("date", "time").map {
+                Task(id = it, title = "task-$it", plannedFor = dayKey(3), plannedTime = "09:30")
+            },
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn drops the reminder that followed a schedule change the user overrode`() = runTest {
+        val today = logicalTodayKey()
+        val remind = "2026-10-08T00:50:00Z"
+        coEvery { dao.getTask("p") } returns
+            taskEntity("p", plannedFor = dayKey(5), plannedTime = "08:00", remindAt = remind)
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "p", title = "task-p", plannedFor = today, plannedTime = "08:00", remindAt = remind)),
+            received = listOf(
+                Task(
+                    id = "p", title = "task-p", plannedFor = dayKey(3), plannedTime = "08:00",
+                    remindAt = "2026-10-10T00:50:00Z",
+                ),
+            ),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applySplit keeps an other-day parent on its day when the card only sets a start time`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(5))
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = Task(id = "p", title = "task-p", plannedFor = dayKey(5)),
+            card = Task(id = "p", title = "task-p", plannedFor = dayKey(5), plannedTime = "15:00"),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("p", dayKey(5), "15:00", any()) }
+    }
+
+    @Test
+    fun `applySplit writes the card's date over a baseline that carried none`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(5), plannedTime = "18:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = Task(id = "p", title = "task-p"),
+            card = Task(id = "p", title = "task-p", plannedFor = dayKey(3), plannedTime = "09:30"),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("p", dayKey(3), "09:30", any()) }
+    }
+
+    @Test
+    fun `applyTurn leaves the date of a task the response sends back without one`() = runTest {
+        val today = logicalTodayKey()
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", plannedFor = today, plannedTime = "08:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1", plannedFor = today, plannedTime = "08:00")),
+            received = listOf(Task(id = "t1", title = "task-t1")),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        verifyNothingWritten("t1")
     }
 
     @Test

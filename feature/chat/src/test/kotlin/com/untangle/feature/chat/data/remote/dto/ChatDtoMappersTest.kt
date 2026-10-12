@@ -3,6 +3,7 @@ package com.untangle.feature.chat.data.remote.dto
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import org.junit.Test
 
@@ -42,6 +43,22 @@ class ChatDtoMappersTest {
             assertThat(task.plannedFor).isEqualTo("2026-10-09")
             assertThat(task.plannedTime).isNull()
         }
+    }
+
+    @Test
+    fun `request carries the planned date and time`() {
+        val dto = Task(id = "t", title = "t", plannedFor = "2026-10-09", plannedTime = "15:00").toRequestDto()
+
+        assertThat(dto.plannedFor).isEqualTo("2026-10-09")
+        assertThat(dto.plannedTime).isEqualTo("15:00")
+    }
+
+    @Test
+    fun `request leaves absent planned fields null`() {
+        val dto = Task(id = "t", title = "t").toRequestDto()
+
+        assertThat(dto.plannedFor).isNull()
+        assertThat(dto.plannedTime).isNull()
     }
 
     @Test

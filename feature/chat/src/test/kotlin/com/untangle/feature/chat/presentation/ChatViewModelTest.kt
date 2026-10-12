@@ -59,6 +59,7 @@ class ChatViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.sessionTasks() } returns emptyList()
+        coEvery { chatRepository.todayTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
@@ -91,6 +92,30 @@ class ChatViewModelTest {
 
     private fun verifyCardEditedLogged(times: Int) =
         verify(exactly = times) { analytics.logEvent("chat_card_edited", any()) }
+
+    @Test
+    fun `쪼개기 후보는 오늘 할 일에서만 읽고 일정은 전송 목록에만 싣는다`() {
+        val today = Task(id = "t1", title = "청소", plannedFor = "2026-10-12")
+        val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
+        coEvery { chatRepository.todayTasks() } returns listOf(today)
+        coEvery { chatRepository.sessionTasks() } returns listOf(today, scheduled)
+
+        val viewModel = enteredViewModel()
+
+        assertThat(viewModel.uiState.value.splitTargets).containsExactly(today.toUiState())
+        coVerify(exactly = 1) { chatRepository.todayTasks() }
+        coVerify(exactly = 0) { chatRepository.sessionTasks() }
+    }
+
+    @Test
+    fun `전송은 일정까지 실린 목록을 보낸다`() {
+        val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
+        coEvery { chatRepository.sessionTasks() } returns listOf(scheduled)
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("옮겨줘"))
+
+        coVerify(exactly = 1) { chatRepository.chat("server-1", "옮겨줘", listOf(scheduled)) }
+    }
 
     @Test
     fun `날짜와 시각만 바꾼 수정은 저장하고 카드 수정 이벤트는 보내지 않는다`() {

@@ -128,6 +128,8 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
  * 스펙(흰 바닥·핸들)과 겹치는 부분이 없다. 셸(높이 동결·폐기 확인)과 하위 작업 행 메뉴는
  * `feature:plan`의 `EditTaskSheet` 사본이라 한쪽을 고치면 다른 쪽도 맞춘다(`feature ↛ feature`).
  *
+ * @param sentDay 이 턴에 보낸 부모의 날짜. 응답은 기존 부모의 날짜를 돌려주지 않으므로(null = 그대로) 날짜 없는
+ * 카드는 이 날을, 없으면 논리적 오늘을 기본 날로 쓴다 — 다른 날 일정에 시각만 정해도 오늘로 옮겨지지 않게.
  * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
  * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
  * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
@@ -137,6 +139,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
 internal fun ChatTaskEditSheet(
     parent: TaskUiState,
     subtasks: List<SubtaskUiState>,
+    sentDay: LocalDate?,
     canDeleteExistingSubtasks: Boolean,
     onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
     onDismiss: () -> Unit,
@@ -149,7 +152,8 @@ internal fun ChatTaskEditSheet(
     val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
     var draft by remember(parent.id) { mutableStateOf(origin) }
     val today = remember { logicalToday() }
-    val settled = draft.unpinDefaultDay(origin, today)
+    val defaultDay = sentDay ?: today
+    val settled = draft.unpinDefaultDay(origin, defaultDay)
     val isDirty = settled != origin
     var discardVisible by remember { mutableStateOf(false) }
     var dateSheetOpen by remember { mutableStateOf(false) }
@@ -239,8 +243,9 @@ internal fun ChatTaskEditSheet(
                             )
                             AttributesCard(
                                 draft = draft,
+                                defaultDay = defaultDay,
                                 today = today,
-                                onStartTimeChange = { draft = draft.withStartTime(it, today) },
+                                onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
                                 onReminderChange = { draft = draft.withReminderBefore(it) },
                                 onMinutesChange = { draft = draft.copy(minutes = it) },
                                 onDateClick = {
@@ -262,7 +267,7 @@ internal fun ChatTaskEditSheet(
 
                 if (dateSheetOpen) {
                     DateSheet(
-                        day = draft.plannedFor ?: today,
+                        day = draft.plannedFor ?: defaultDay,
                         startTime = draft.startTime,
                         remindBeforeMinutes = draft.reminderInterval(),
                         today = today,
@@ -401,6 +406,7 @@ private fun TitleCard(
 @Composable
 private fun AttributesCard(
     draft: ChatEditDraft,
+    defaultDay: LocalDate,
     today: LocalDate,
     onStartTimeChange: (LocalTime?) -> Unit,
     onReminderChange: (Int?) -> Unit,
@@ -417,10 +423,10 @@ private fun AttributesCard(
             .background(colors.background.basic),
     ) {
         Column(modifier = Modifier.padding(vertical = UntangleTheme.dimens.space1)) {
-            // 날짜가 없는 부모도 줄에는 오늘을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
+            // 날짜가 없는 부모도 줄에는 기본 날을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
             ScheduleRow(
                 label = stringResource(R.string.chat_edit_date_label),
-                value = context.plannedDateLabel(draft.plannedFor ?: today, today),
+                value = context.plannedDateLabel(draft.plannedFor ?: defaultDay, today),
                 labelColor = colors.label.strong,
                 spec = EditSheetRowSpec,
                 modifier = Modifier.pressScaleClickable(

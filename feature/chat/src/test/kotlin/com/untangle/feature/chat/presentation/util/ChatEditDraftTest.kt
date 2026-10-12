@@ -136,7 +136,7 @@ class ChatEditDraftTest {
     @Test
     fun `시작 시각을 옮기면 알림이 같은 간격으로 따라가고 초도 보존한다`() {
         val result = draft(startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30, 30))
-            .withStartTime(LocalTime.of(16, 0), today = DAY)
+            .withStartTime(LocalTime.of(16, 0), defaultDay = DAY)
 
         assertThat(result.startTime).isEqualTo(LocalTime.of(16, 0))
         assertThat(result.remindAt).isEqualTo(instant(DAY, 15, 30, 30))
@@ -176,33 +176,34 @@ class ChatEditDraftTest {
     }
 
     @Test
-    fun `날짜가 없는 초안에 시작 시각을 정하면 오늘 날짜가 붙는다`() {
-        val today = DAY.plusDays(3)
+    fun `날짜가 없는 초안에 시작 시각을 정하면 기본 날이 붙는다`() {
+        // 기본 날은 보낸 부모의 날짜(다른 날 일정), 없으면 오늘이다 — 어느 쪽이든 받은 날을 그대로 쓴다.
+        val defaultDay = DAY.plusDays(3)
 
-        val result = draft(plannedFor = null).withStartTime(LocalTime.of(10, 0), today)
+        val result = draft(plannedFor = null).withStartTime(LocalTime.of(10, 0), defaultDay)
 
-        assertThat(result.plannedFor).isEqualTo(today)
+        assertThat(result.plannedFor).isEqualTo(defaultDay)
         assertThat(result.startTime).isEqualTo(LocalTime.of(10, 0))
     }
 
     @Test
     fun `날짜가 없는 초안에서 시작 시각을 정했다 지우면 날짜도 다시 비워 처음과 같다`() {
-        val today = DAY.plusDays(3)
+        val defaultDay = DAY.plusDays(3)
         val origin = draft(plannedFor = null)
 
-        val result = origin.withStartTime(LocalTime.of(10, 0), today).withStartTime(null, today)
+        val result = origin.withStartTime(LocalTime.of(10, 0), defaultDay).withStartTime(null, defaultDay)
 
-        assertThat(result.unpinDefaultDay(origin, today)).isEqualTo(origin)
+        assertThat(result.unpinDefaultDay(origin, defaultDay)).isEqualTo(origin)
     }
 
     @Test
-    fun `날짜가 없는 초안이라도 오늘이 아닌 날짜나 시작 시각을 정했으면 그대로 둔다`() {
-        val today = DAY.plusDays(3)
+    fun `날짜가 없는 초안이라도 기본 날이 아닌 날짜나 시작 시각을 정했으면 그대로 둔다`() {
+        val defaultDay = DAY.plusDays(3)
         val origin = draft(plannedFor = null)
-        val otherDay = origin.withSchedule(today.plusDays(1), null, null)
-        val timed = origin.withStartTime(LocalTime.of(10, 0), today)
+        val otherDay = origin.withSchedule(defaultDay.plusDays(1), null, null)
+        val timed = origin.withStartTime(LocalTime.of(10, 0), defaultDay)
 
-        assertThat(otherDay.unpinDefaultDay(origin, today)).isEqualTo(otherDay)
-        assertThat(timed.unpinDefaultDay(origin, today)).isEqualTo(timed)
+        assertThat(otherDay.unpinDefaultDay(origin, defaultDay)).isEqualTo(otherDay)
+        assertThat(timed.unpinDefaultDay(origin, defaultDay)).isEqualTo(timed)
     }
 }

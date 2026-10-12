@@ -43,6 +43,8 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     description = description,
     remindAt = remindAt,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
+    plannedTime = plannedTime,
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
 
