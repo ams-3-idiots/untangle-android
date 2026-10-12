@@ -1,11 +1,13 @@
 package com.untangle.feature.notification
 
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.retryOnError
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,7 @@ class TaskReminders internal constructor(
     private val alarms: TaskAlarmScheduler,
     private val scope: CoroutineScope,
     private val analytics: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
 ) {
 
     // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
@@ -41,12 +44,14 @@ class TaskReminders internal constructor(
         settings: SettingsPreferencesDataSource,
         alarms: TaskAlarmScheduler,
         analytics: AnalyticsHelper,
+        crashReporter: CrashReporter,
     ) : this(
         taskDao = taskDao,
         settings = settings,
         alarms = alarms,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         analytics = analytics,
+        crashReporter = crashReporter,
     )
 
     private val started = AtomicBoolean(false)
@@ -62,12 +67,16 @@ class TaskReminders internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            combine(taskDao.observeRemindable(), settings.reminderEnabled) { rows, enabled ->
+            combine(
+                taskDao.observeRemindable().retryOnError(crashReporter::recordException),
+                settings.reminderEnabled,
+            ) { rows, enabled ->
                 sync(rows, enabled)
             }.collect()
         }
     }
 
+    // goAsync 수신자가 끝나지 않게 되므로 retryOnError 를 붙이지 않는다.
     internal suspend fun resync() =
         sync(taskDao.observeRemindable().first(), settings.reminderEnabled.first())
 

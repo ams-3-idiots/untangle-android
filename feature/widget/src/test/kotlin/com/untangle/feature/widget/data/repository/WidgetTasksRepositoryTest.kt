@@ -155,6 +155,7 @@ class WidgetTasksRepositoryTest {
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(
         taskDao = taskDao,
         clock = Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")),
+        crashReporter = mockk(relaxed = true),
     )
 
     private fun row(
