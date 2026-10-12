@@ -47,6 +47,7 @@ class NavigatorTest {
             chatOverlayState = mutableStateOf(null),
             pendingTodoState = mutableStateOf(null),
             pendingPlanTodoState = mutableStateOf(null),
+            pendingPlanTodayState = mutableStateOf(null),
             pendingAddTodoState = mutableStateOf(false),
             pendingDismissTodoSheetsState = mutableStateOf(false),
         ),
@@ -151,6 +152,11 @@ class NavigatorTest {
         assertThat(navigator.state.pendingTodoId).isEqualTo("new")
         assertThat(navigator.state.pendingAddTodo).isFalse()
         assertThat(navigator.state.pendingDismissTodoSheets).isFalse()
+
+        navigator.requestPlanAddToday()
+        assertThat(navigator.state.pendingTodoId).isNull()
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
     }
 
     @Test
@@ -299,6 +305,127 @@ class NavigatorTest {
         navigator.requestOpenPlanTodo("a")
         navigator.requestAddTodo()
         assertThat(navigator.state.pendingPlanTodoId).isNull()
+    }
+
+    @Test
+    fun requestPlanToday_fromChatAndSettings_landsOnPlanTabWithOpenSignalAndClosesChat() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+        navigator.navigate(SettingsRoute)
+
+        navigator.requestPlanToday()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Open)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun requestPlanAddToday_fromChatAndSettings_landsOnPlanTabWithAddSignalAndClosesChat() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+        navigator.navigate(SettingsRoute)
+
+        navigator.requestPlanAddToday()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun requestPlanToday_whenOnPlan_keepsSingleEntry() {
+        val navigator = navigatorOnPlan()
+
+        navigator.requestPlanToday()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Open)
+    }
+
+    @Test
+    fun requestPlanAddToday_whenOnPlan_keepsSingleEntry() {
+        val navigator = navigatorOnPlan()
+
+        navigator.requestPlanAddToday()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
+    }
+
+    @Test
+    fun planTodayRequests_raiseTheTodoSheetDismissSignal() {
+        val navigator = navigator()
+
+        navigator.requestPlanToday()
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+
+        navigator.consumePendingDismissTodoSheets()
+        navigator.requestPlanAddToday()
+        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
+    }
+
+    @Test
+    fun consumePendingPlanToday_clearsTheSignal_andItDoesNotRevive() {
+        val navigator = navigator()
+
+        navigator.requestPlanToday()
+        navigator.consumePendingPlanToday()
+        navigator.consumePendingPlanToday()
+        assertThat(navigator.state.pendingPlanToday).isNull()
+
+        navigator.requestPlanAddToday()
+        navigator.consumePendingPlanToday()
+        navigator.consumePendingPlanToday()
+        assertThat(navigator.state.pendingPlanToday).isNull()
+    }
+
+    @Test
+    fun planTodayRequests_clearEveryOlderSignal() {
+        val navigator = navigator()
+
+        navigator.requestOpenTodo("a")
+        navigator.requestPlanToday()
+        assertThat(navigator.state.pendingTodoId).isNull()
+
+        navigator.requestOpenPlanTodo("b")
+        navigator.requestPlanAddToday()
+        assertThat(navigator.state.pendingPlanTodoId).isNull()
+
+        navigator.requestAddTodo()
+        navigator.requestPlanToday()
+        assertThat(navigator.state.pendingAddTodo).isFalse()
+    }
+
+    @Test
+    fun laterExternalRequests_clearThePlanTodaySignal() {
+        val navigator = navigator()
+
+        navigator.requestPlanToday()
+        navigator.requestOpenTodo("a")
+        assertThat(navigator.state.pendingPlanToday).isNull()
+
+        navigator.requestPlanAddToday()
+        navigator.requestHome()
+        assertThat(navigator.state.pendingPlanToday).isNull()
+
+        navigator.requestPlanToday()
+        navigator.requestAddTodo()
+        assertThat(navigator.state.pendingPlanToday).isNull()
+
+        navigator.requestPlanAddToday()
+        navigator.requestOpenPlanTodo("a")
+        assertThat(navigator.state.pendingPlanToday).isNull()
+    }
+
+    @Test
+    fun requestPlanAddToday_afterPlanToday_replacesOpenWithAdd() {
+        val navigator = navigator()
+
+        navigator.requestPlanToday()
+        navigator.requestPlanAddToday()
+
+        assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
     }
 
     private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute) }

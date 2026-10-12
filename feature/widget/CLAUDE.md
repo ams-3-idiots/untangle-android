@@ -8,7 +8,7 @@
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
 - **공개 표면은 `TodayTasksWidgetUpdates`, `WidgetEntry`/`widgetEntryFrom()`, `logWidgetEntry()`** — app이 관찰을 시작하고 위젯 URI를 앱 동작과 진입 계측으로 번역하는 데 필요한 최소다. 스킴 상수와 URI 생성 함수는 모듈 안에 둔다.
-- 행 URI에는 화면을 만든 논리 날짜와 `is_sample` 쿼리를 싣는다. 진입 이벤트가 샘플 여부를 `app`이 DB를 읽지 않고 싣게 하려는 것이고 쿼리가 없으면 false다. 앱이 열릴 때 날짜가 달라졌으면 상세 시트를 열지 않고 Home으로 정규화하며, 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
+- 행 URI에는 화면을 만든 논리 날짜(`day`)와 `is_sample` 쿼리를 싣는다. `is_sample`은 진입 이벤트가 샘플 여부를 `app`이 DB를 읽지 않고 싣게 하려는 것이고 쿼리가 없으면 false다. `day`는 PendingIntent가 날짜마다 갈리게 하는 값이고 앱 동작은 읽지 않는다 — 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -57,6 +57,7 @@
 ## 쓰기와 앱으로 건너가는 경로
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
 - 앱을 여는 모든 경로는 `untangle-widget` 스킴 URI 를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 URI 에는 대상 할 일의 id 를 싣는다.
+- 세 진입은 모두 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `app` 과 `feature:plan` 이 가르고 이 모듈은 URI 만 만든다.
 - **알림 스킴을 재사용하지 않는다.** URI 를 공유하면 `MainActivity` 가 그 진입을 알림 탭으로 보고 알림 탭 계측을 남긴다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
 - 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입도 로그인 게이트를 그대로 통과한다.
