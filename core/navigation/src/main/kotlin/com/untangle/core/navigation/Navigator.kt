@@ -27,7 +27,7 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /** 외부 진입(알림·위젯)의 이동 — 루트까지 되돌린 뒤 [key]를 쌓아, 결과는 루트 하나이거나 루트 위 목적지 하나다. */
+    /** 외부 진입(알림·위젯)의 유일한 이동 경로 — 끝나면 Chat 오버레이는 닫히고 백스택은 루트 하나이거나 루트 위 목적지 하나다. */
     fun openFromOutside(key: NavKey) {
         navigate(state.startKey)
         navigate(key)
@@ -97,7 +97,6 @@ class Navigator(val state: NavigationState) {
         replacePendingExternalEntry(planToday = request, dismissTodoSheets = true)
     }
 
-    /** 탭 키는 인자가 달라도 같은 탭이므로 클래스로, 나머지는 값으로 비교한다. */
     private fun NavKey.isSameDestination(other: NavKey): Boolean =
         if (this is TabRoute) this::class == other::class else this == other
 
