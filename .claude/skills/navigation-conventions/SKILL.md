@@ -95,6 +95,8 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - **흐름**: 위젯·알림이 `PlanLinks`로 링크를 만들어 인텐트 data에 싣는다 → `MainActivity.handleEntryIntent`(콜드=`onCreate`·웜=`onNewIntent` 단일 접점)가 어느 핸들러에도 맞지 않는 링크는 버리고 맞으면 URI 문자열 하나만 보관한다 → 로그인 게이트 뒤 `UntangleApp`이 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.openFromOutside(key)`에 넘긴다. app은 링크 형식·출처 이름·`PlanRequest`·`Source`를 모른다.
 - **패턴은 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다.** 패턴 변수는 `@Serializable` 링크 타입이 받는다 — 경로 변수는 `{이름}`, 파라미터는 `이름={이름}`으로 쓰고 변수 이름은 링크 타입의 필드 이름과 같아야 한다. `DeepLinkUri`가 `android.net.Uri`라 해석 테스트는 Robolectric(`@Config(sdk = [34])`)이다.
 - **계획 탭에 진입을 더하는 절차**: `feature:plan`의 `PlanEntryLinks`에 패턴·링크 타입·분기를 더한다. `core:navigation`과 app은 고치지 않는다. 출처가 새 링크를 만들어야 하면 `PlanLinks`(`core:deeplink`)에 만드는 함수를 더한다.
+- **링크 형식**: `untangle://{route}/{경로}?source={출처}&…`. scheme은 `untangle` 하나, host(route)는 목적지 피처(지금은 `plan`), 출처는 `source` 파라미터다. `source`는 패턴에 적지 않아 목적지를 고르는 데 쓰이지 않는다. 만드는 모든 링크에 `source`를 붙이고(빠지면 계측에서 조용히 빠지므로 테스트로 확인) 맨 앞에 두며, 나머지는 키 이름순이고 값이 없는 파라미터는 쓰지 않는다. 옛 scheme(`untangle-widget`·`untangle-reminder`)은 만들지 않고 받기만 한다(§B.2 불변식 9).
+- **경로 규칙**: route 아래는 서버 API처럼 복수형 자원 이름과 ID로 짓는다 — 할 일은 어느 목적지에서나 `tasks/{taskId}`, 여러 단어 자원 이름은 소문자와 하이픈. ID는 경로에, 부가 정보와 진입 값은 파라미터에 둔다(ID가 파라미터에 있으면 목적지가 경로만 보고 자원을 고르지 못한다). 자원에 대한 화면 동작은 그 경로 아래 고정 이름으로 둔다(추가 시트는 `tasks/add`). 고정 이름은 그 패턴에 경로 변수가 없을 때만 ID 변수와 같은 자리에 둔다 — `tasks/{taskId}/subtasks/add`처럼 경로 변수가 있으면 같은 자리에 변수가 있는 패턴(`tasks/{taskId}/subtasks/{subtaskId}`)과 마디 수를 다르게 짓는다. 마디 수가 같으면 아래 대조 기준의 마지막 항목에 따라 고정 이름이 ID로 해석된다.
 - **Navigation 3 1.2.0 matcher의 대조 기준**(navigation3-runtime 1.2.0 소스로 확인):
   - scheme·host·고정 경로 마디는 대소문자를 구분하지 않고 비교하며 모두 같아야 맞는다. 경로 마디의 개수와 끝의 `/` 여부도 같아야 맞는다.
   - `{이름}` 마디의 값은 디코딩해 같은 이름의 필드로 넘긴다. 빈 마디도 맞고 값은 빈 문자열이 된다.
@@ -111,7 +113,8 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 7. **받지 않는 값(빈 할 일 ID)은 맞춘 결과에서 걸러 맞지 않은 것으로 본다. 링크 타입의 생성자에서 검사하지 않는다.** Navigation 3 matcher는 `DeepLinkDecoderException`만 잡으므로 생성자가 던진 예외는 앱을 죽인다.
 8. **패턴에 적은 파라미터는 링크 타입에서 기본값을 가진다**(nullable만으로는 선택 인자가 아니다). 기본값이 없으면 그 파라미터가 빠진 링크는 맞지 않는다. 빠질 수 있는 진입 값은 패턴에 적지 않고 URI 원문에서 읽는다.
 9. **패턴은 지금과 이전 버전의 발행 코드가 만든 링크를 모두 받아야 한다.** 받지 못하면 이미 게시된 알림과 그려진 위젯의 링크가 열리지 않는다. 발행 코드가 만들지 않는 링크는 받지 않아도 된다.
-10. **진입 값 파라미터 이름은 패턴에 파라미터로 적은 변수 이름과 겹치지 않게 짓는다.** 겹치면 한 링크에 같은 키가 두 번 들어가, URI 원문에서는 앞의 값만 읽히고 matcher는 두 값을 한 변수로 함께 꺼낸다.
+10. **`source`와 진입 값 파라미터 이름은 서로, 그리고 패턴에 파라미터로 적은 변수 이름과 겹치지 않게 짓는다.** 겹치면 한 링크에 같은 키가 두 번 들어가, URI 원문에서는 앞의 값만 읽히고 matcher는 두 값을 한 변수로 함께 꺼낸다.
+11. **출처는 새 링크면 `source` 값, 옛 링크면 scheme으로 판정하고, 그 출처가 만드는 링크에만 그 출처의 진입 값을 싣는다.** `source`가 없거나 모르는 값이거나 그 출처가 만들지 않는 링크는 진입 값 없이 목적지로 간다 — MainActivity는 런처라 다른 앱도 임의의 `source`를 붙여 보낼 수 있고, 그 링크를 기록하면 그 출처의 집계가 틀어진다. 생성 실수로 링크가 열리지 않는 것이 계측 하나가 빠지는 것보다 나쁘므로 진입 값이 없어도 목적지로는 보낸다.
 
 ### 3. 미구현 — 일반 딥링크(App Links)와 synthetic 백스택
 위 §B.1의 알림·위젯 링크는 홈 위에 탭 키 하나를 올리는 `openFromOutside`로 끝난다. 아래는 부모 체인이 있는 목적지나 https 딥링크를 도입할 때 따를 설계이며 **아직 구현되지 않았다.** 링크 → 탭 키 해석은 도입 시에도 §B.1의 `EntryLinkHandler`로 한다.

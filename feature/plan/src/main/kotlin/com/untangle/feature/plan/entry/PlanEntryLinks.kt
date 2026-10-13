@@ -35,16 +35,23 @@ internal sealed interface PlanLink {
     data class Task(val taskId: String) : PlanLink
 }
 
-private const val WIDGET_SCHEME = "untangle-widget"
-private const val REMINDER_SCHEME = "untangle-reminder"
+private const val SCHEME = "untangle"
+private const val TODAY = "$SCHEME://plan"
+private const val ADD = "$SCHEME://plan/tasks/add"
+// 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
+private const val TASK = "$SCHEME://plan/tasks/{taskId}"
 
-private const val WIDGET_HOME = "$WIDGET_SCHEME://home"
-private const val WIDGET_ADD = "$WIDGET_SCHEME://add"
-// 할 일 ID 는 경로에 둔다 — 이미 게시된 알림·그려진 위젯의 링크 형식이다. extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
-private const val WIDGET_TASK = "$WIDGET_SCHEME://task/{taskId}"
-private const val REMINDER_TASK = "$REMINDER_SCHEME://task/{taskId}"
+// 이미 게시된 알림과 그려진 위젯이 옛 링크를 들고 있어 계속 받는다.
+private const val LEGACY_WIDGET_SCHEME = "untangle-widget"
+private const val LEGACY_REMINDER_SCHEME = "untangle-reminder"
 
-// 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
+private const val LEGACY_WIDGET_HOME = "$LEGACY_WIDGET_SCHEME://home"
+private const val LEGACY_WIDGET_ADD = "$LEGACY_WIDGET_SCHEME://add"
+private const val LEGACY_WIDGET_TASK = "$LEGACY_WIDGET_SCHEME://task/{taskId}"
+private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId}"
+
+// source 와 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
+private const val SOURCE = "source"
 private const val REMAINING = "remaining"
 private const val RESERVATION_ID = "reservation_id"
 private const val IS_SAMPLE = "is_sample"
@@ -53,25 +60,23 @@ private const val IS_SAMPLE = "is_sample"
 internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandler {
 
     val routes: List<Pair<String, UriDeepLinkMatcher<PlanLink>>> = listOf(
-        route(WIDGET_HOME, PlanLink.Today.serializer()),
-        route(WIDGET_ADD, PlanLink.Add.serializer()),
-        route(WIDGET_TASK, PlanLink.Task.serializer()),
-        route(REMINDER_TASK, PlanLink.Task.serializer()),
+        route(TODAY, PlanLink.Today.serializer()),
+        route(ADD, PlanLink.Add.serializer()),
+        route(TASK, PlanLink.Task.serializer()),
+        route(LEGACY_WIDGET_HOME, PlanLink.Today.serializer()),
+        route(LEGACY_WIDGET_ADD, PlanLink.Add.serializer()),
+        route(LEGACY_WIDGET_TASK, PlanLink.Task.serializer()),
+        route(LEGACY_REMINDER_TASK, PlanLink.Task.serializer()),
     )
 
     override val patterns: List<String> = routes.map { it.first }
 
-    override fun today(source: Source.Widget): Uri = link(WIDGET_HOME, source)
+    override fun today(source: Source.Widget): Uri = link(TODAY, source)
 
-    override fun add(source: Source.Widget): Uri = link(WIDGET_ADD, source)
+    override fun add(source: Source.Widget): Uri = link(ADD, source)
 
-    override fun task(taskId: String, isSample: Boolean, source: Source): Uri {
-        val pattern = when (source) {
-            is Source.Widget -> WIDGET_TASK
-            is Source.Reminder -> REMINDER_TASK
-        }
-        return link(pattern.replace("{taskId}", Uri.encode(taskId)), source, isSample)
-    }
+    override fun task(taskId: String, isSample: Boolean, source: Source): Uri =
+        link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample)
 
     override fun match(uri: Uri): NavKey? {
         val request = DeepLinkRequest(uri)
@@ -79,7 +84,7 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
             .filterNot { (it.key as? PlanLink.Task)?.taskId?.isBlank() == true }
             .maxWithOrNull { a, b -> a.compareTo(b) }
             ?.key ?: return null
-        val source = sourceOf(uri)
+        val source = sourceOf(uri, link)
         return PlanRoute(
             when (link) {
                 PlanLink.Today -> PlanRequest.ShowToday(id = newRequestId(), source = source)
@@ -96,19 +101,26 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
 
     private fun link(path: String, source: Source, isSample: Boolean? = null): Uri =
         path.toUri().buildUpon().apply {
+            appendQueryParameter(SOURCE, source.value)
+            isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
             when (source) {
                 is Source.Widget -> source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
                 is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
             }
-            isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
         }.build()
 
-    private fun sourceOf(uri: Uri): Source? = when {
-        uri.scheme.equals(WIDGET_SCHEME, ignoreCase = true) ->
-            Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull())
-        uri.scheme.equals(REMINDER_SCHEME, ignoreCase = true) ->
-            Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
-        else -> null
+    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다 — 그 출처가 만드는 링크에만 진입 값을 싣지 않으면 출처 집계가 틀어진다.
+    private fun sourceOf(uri: Uri, link: PlanLink): Source? {
+        val widget = Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull())
+        val reminder = Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
+        val source = when {
+            uri.scheme.equals(SCHEME, ignoreCase = true) ->
+                listOf(widget, reminder).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
+            uri.scheme.equals(LEGACY_WIDGET_SCHEME, ignoreCase = true) -> widget
+            uri.scheme.equals(LEGACY_REMINDER_SCHEME, ignoreCase = true) -> reminder
+            else -> null
+        }
+        return source?.takeIf { it is Source.Widget || link is PlanLink.Task }
     }
 
     private fun <T : PlanLink> route(pattern: String, serializer: KSerializer<T>) =
