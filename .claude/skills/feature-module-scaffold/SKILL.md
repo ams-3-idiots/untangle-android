@@ -80,17 +80,24 @@ internal interface FeatureContract {
 
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
 ```kotlin
-// FeatureRoute.kt (public). 수신 타입은 EntryProviderScope<NavKey>
-// (EntryProviderBuilder 아님). entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
+// FeatureRoute.kt (public). NavKey는 Route 컴포저블과 이름이 겹치므로 alias로 import한다.
+import com.untangle.core.navigation.FeatureRoute as FeatureNavKey
+
+@Composable
+fun FeatureRoute(onNavigate: (NavKey) -> Unit) {
+    val viewModel: FeatureViewModel = hiltViewModel()
+    val state by viewModel.uiState.collectAsStateWithLifecycle()
+    // SideEffect를 수집해 다른 피처로 이동: onNavigate(OtherRoute(...)) — NavKey만 사용
+    FeatureScreen(state = state, onIntent = viewModel::handleIntent)
+}
+
+// 수신 타입은 EntryProviderScope<NavKey>(EntryProviderBuilder 아님).
+// entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
 fun EntryProviderScope<NavKey>.featureEntry(onNavigate: (NavKey) -> Unit) {
-    entry<FeatureRoute> {
-        val vm: FeatureViewModel = hiltViewModel()
-        val state by vm.uiState.collectAsStateWithLifecycle()
-        FeatureScreen(state = state, onIntent = vm::handleIntent)
-        // 다른 피처로 이동: onNavigate(OtherRoute(...)) — NavKey만 사용
-    }
+    entry<FeatureNavKey> { FeatureRoute(onNavigate = onNavigate) }
 }
 ```
+- ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 헬퍼는 NavKey의 인자를 Route에 넘기기만 한다. 실례는 `grep -rln 'as [A-Za-z]*NavKey' feature --include='*Route.kt'`로 찾는다.
 - 피처는 `core:navigation`의 NavKey만 안다(다른 피처로 가는 키 포함). 대상 피처를 import하지 않는다.
 - NavKey 클래스는 `core:navigation` 소유(중립 지대)이므로 다른 피처의 키를 참조해도 피처 간 의존이 아니다.
 
