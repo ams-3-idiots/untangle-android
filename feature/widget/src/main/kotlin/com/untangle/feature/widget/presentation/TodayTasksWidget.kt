@@ -26,6 +26,7 @@ internal class TodayTasksWidget : GlanceAppWidget() {
         // 수신기에서 Glance와 goAsync()를 두 번 소비하는 경쟁도 생기지 않는다.
         entryPoint.widgetPresence().sync()
         val repository = entryPoint.widgetTasks()
+        val planLinks = entryPoint.planLinks()
         // 세션이 사는 동안 이 함수는 다시 불리지 않는다 — 바깥에서 한 번 읽어 두면 그 값이 세션
         // 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다. 그래서 컴포지션이 직접 관찰하고, 첫
         // 프레임만 여기서 읽어 빈 상태가 깜빡이지 않게 한다.
@@ -37,6 +38,7 @@ internal class TodayTasksWidget : GlanceAppWidget() {
             TodayTasksWidgetContent(
                 tasks = checkAnimation.mergeWith(tasks),
                 checkFrames = checkAnimation.frames,
+                planLinks = planLinks,
                 onCheckTask = { task, index ->
                     if (checkAnimation.begin(task, index)) {
                         actionScope.launch {

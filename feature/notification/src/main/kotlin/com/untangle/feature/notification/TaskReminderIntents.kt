@@ -10,12 +10,7 @@ import androidx.core.net.toUri
  */
 const val TASK_REMINDER_SCHEME: String = "untangle-reminder"
 
-internal const val IS_SAMPLE_QUERY = "is_sample"
-
 fun taskReminderUri(taskId: String): Uri = "$TASK_REMINDER_SCHEME://task/$taskId".toUri()
 
 fun taskIdFromReminderUri(uri: Uri?): String? =
     uri?.takeIf { it.scheme == TASK_REMINDER_SCHEME }?.lastPathSegment
-
-/** `app`은 DB를 읽지 않아, 알림 탭의 샘플 여부는 게시 시점에 URI 에 실어 둔 값으로만 안다. */
-fun isSampleFromReminderUri(uri: Uri?): Boolean = uri?.getQueryParameter(IS_SAMPLE_QUERY) == "true"

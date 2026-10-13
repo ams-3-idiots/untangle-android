@@ -118,6 +118,7 @@ dependencies {
     implementation(projects.core.datastore)
 
     implementation(projects.core.analytics)
+    implementation(projects.core.deeplink)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)
     implementation(projects.core.ui)
@@ -139,6 +140,9 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.compiler)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

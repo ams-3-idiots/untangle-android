@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.net.Uri
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
@@ -17,7 +18,10 @@ import androidx.glance.appwidget.composeForPreview
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.deeplink.PlanLinks
 import com.untangle.feature.widget.domain.model.WidgetTask
+import io.mockk.every
+import io.mockk.mockk
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -61,8 +65,12 @@ class WidgetRemoteViewsRenderingTest {
                 id = "render-$index",
                 title = "할 일 $index",
                 remindAt = if (index <= timedCount) Instant.parse("2026-10-07T05:00:00Z") else null,
-                plannedFor = "2026-10-07",
             )
+        }
+        val planLinks = mockk<PlanLinks> {
+            every { today(any()) } returns Uri.EMPTY
+            every { add(any()) } returns Uri.EMPTY
+            every { task(any(), any(), any()) } returns Uri.EMPTY
         }
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {
@@ -72,7 +80,7 @@ class WidgetRemoteViewsRenderingTest {
 
             override suspend fun providePreview(context: Context, widgetCategory: Int) {
                 provideContent {
-                    TodayTasksWidgetContent(tasks, emptyMap()) { _, _ -> }
+                    TodayTasksWidgetContent(tasks, emptyMap(), planLinks) { _, _ -> }
                 }
             }
         }

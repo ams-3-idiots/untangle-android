@@ -6,12 +6,12 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- `app → feature:notification → core:database · core:datastore · core:common · core:analytics` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
+- `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
 
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
-- **공개 표면은 `TaskReminders` · `TASK_REMINDER_SCHEME`/`taskReminderUri()`/`taskIdFromReminderUri()` · `isSampleFromReminderUri()`뿐** — 나머지는 전부 `internal`. `app`이 알림 인텐트를 알아보는 데 필요한 최소다.
-- 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 PendingIntent의 URI에 `is_sample` 쿼리로 게시 시점의 값을 실어 `app`이 DB를 읽지 않고 요청에 싣는다(쿼리가 없으면 false). 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 URI의 `reservation_id`로 기록한다. `taskReminderUri()` 자체는 알람 식별용이라 이 쿼리를 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
+- **공개 표면은 `TaskReminders` · `TASK_REMINDER_SCHEME`/`taskReminderUri()`/`taskIdFromReminderUri()`뿐** — 나머지는 전부 `internal`. URI 함수와 상수는 알람 예약·취소·수신이 이 모듈 안에서 쓰는 알람 식별 전용이고, app은 쓰지 않는다.
+- 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 예약 대상 판정
 - 토글이 켜져 있고 `status = 'active'` ∧ `deleted_at IS NULL` ∧ `parent_id IS NULL` ∧ `remind_at`이 미래 — **넷을 모두 만족하는 행마다 알람 하나**, 하나라도 어긋나면 취소. 토글이 꺼져 있으면 대상이 없다(`remind_at`은 지우지 않아 다시 켜면 정해 둔 시각이 살아난다. 토글은 OS 권한과 별개 상태다).
@@ -21,7 +21,7 @@
 ## 본문의 시각
 - 본문이 말하는 시각은 `remind_at`이 아니라 **시작 시각**이다 — 간격을 둔 알림이 "지금 시작 | 오후 2:30"처럼 시작보다 이른 시각을 지금이라 말하지 않게 한다. `ReminderPublisher`가 게시 시점에 다시 읽은 행의 `planned_for`·`planned_time`에서 간격(`atWallClock(time, clock.zone)`으로 구한 시작 − 분 단위로 자른 `remind_at`)과 "내일" 여부(시작 날짜 == `logicalToday(clock)` + 1일)를 구해, 저장된 벽시계 시각과 함께 `ReminderStart`로 `ReminderNotifier.notify`에 넘긴다. 본문에 적는 시각은 저장된 `planned_time` 그대로라 시간대가 바뀌어도 간격과 어긋나지 않는다.
 - 값이 없거나 읽지 못하거나 간격이 0..1440분 밖이면 `ReminderStart`는 null이고 본문은 `remind_at` 시각의 "지금 시작 | …"다. 게시는 막지 않는다. 간격 0은 같은 문구에 시작 시각을, 그 밖은 "{간격} 뒤 시작 · {시각}"이고 시작 날짜가 다음 날이면 시각 앞에 "내일"이 붙는다.
-- 시작 시각은 **표시용**이다. 탭 URI의 `reservation_id`와 `reminder_shown`의 `delay_seconds`·`scheduled_at_ms`는 계속 `remind_at` 축이라 둘을 섞지 않는다.
+- 시작 시각은 **표시용**이다. 탭 링크의 `reservation_id`와 `reminder_shown`의 `delay_seconds`·`scheduled_at_ms`는 계속 `remind_at` 축이라 둘을 섞지 않는다.
 
 ## 여기 두지 않는 것
 - `POST_NOTIFICATIONS` 선언과 요청 UI → `app`. 토글을 **켜고 끄는 화면** → `feature:settings`(여기서는 값을 읽기만 한다).
@@ -38,5 +38,6 @@
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(soft delete 가드 없는 유일한 읽기)·`TaskEntity`의 정의처.
 - `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기와 그 화면.
-- `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다. `MainActivity`는 콜드 스타트(`onCreate`)·웜 스타트(`onNewIntent`) 둘 다 같은 처리 함수에서 알림 인텐트를 알아본다.
+- `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다. `MainActivity`는 콜드 스타트(`onCreate`)·웜 스타트(`onNewIntent`) 둘 다 같은 처리 함수에서 알림 탭 링크를 핸들러 집합으로 알아본다.
+- `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`)이 만든다.
 - `:feature:todo` — `remind_at`을 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).

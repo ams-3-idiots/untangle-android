@@ -8,6 +8,8 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.LocalTime
@@ -40,6 +42,7 @@ internal interface ReminderNotifier {
 
 internal class SystemReminderNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
+    private val planLinks: PlanLinks,
 ) : ReminderNotifier {
 
     private val manager = NotificationManagerCompat.from(context)
@@ -116,7 +119,7 @@ internal class SystemReminderNotifier @Inject constructor(
 
     /**
      * `SINGLE_TOP`이 없으면 앱이 떠 있을 때 탭이 새 인스턴스를 쌓아 `onNewIntent`로 들어오지 않고,
-     * 그 경로가 없으면 웜 스타트의 탭이 계측되지 않는다.
+     * 그 경로가 없으면 웜 스타트의 탭이 진입 링크로 처리되지 않는다.
      */
     private fun openIntent(
         taskId: String,
@@ -129,9 +132,13 @@ internal class SystemReminderNotifier @Inject constructor(
             requestCode,
             Intent()
                 .setClassName(context, MAIN_ACTIVITY)
-                .setData(taskReminderUri(taskId).buildUpon()
-                    .appendQueryParameter("reservation_id", "$taskId:${remindAt.toEpochMilli()}")
-                    .appendQueryParameter(IS_SAMPLE_QUERY, isSample.toString()).build())
+                .setData(
+                    planLinks.task(
+                        taskId,
+                        isSample = isSample,
+                        source = Source.Reminder("$taskId:${remindAt.toEpochMilli()}"),
+                    ),
+                )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )

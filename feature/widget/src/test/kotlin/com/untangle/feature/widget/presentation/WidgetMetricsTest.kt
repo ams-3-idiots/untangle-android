@@ -167,7 +167,6 @@ class WidgetMetricsTest {
             id = id,
             title = "task-$id",
             remindAt = remindAt,
-            plannedFor = "2026-06-01",
         )
 }
 

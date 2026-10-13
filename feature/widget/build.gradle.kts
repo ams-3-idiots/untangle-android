@@ -37,6 +37,9 @@ dependencies {
     // 위젯 이벤트 넷과 보유 수 사용자 속성을 이 모듈이 소유한다(`WidgetAnalytics`).
     implementation(projects.core.analytics)
 
+    // 위젯 진입 링크를 만든다(PlanLinks).
+    implementation(projects.core.deeplink)
+
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.kotlinx.coroutines.android)
 
