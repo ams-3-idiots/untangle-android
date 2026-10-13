@@ -20,6 +20,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
+import kotlinx.coroutines.launch
 import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,7 +41,7 @@ fun LoginRoute(
             when (effect) {
                 LoginContract.SideEffect.LoginCompleted -> onLoginCompleted()
                 is LoginContract.SideEffect.ShowMessage ->
-                    snackbarHostState.showSnackbar(effect.message.resolve(context))
+                    launch { snackbarHostState.showSnackbar(effect.message.resolve(context)) }
             }
         }
     }
