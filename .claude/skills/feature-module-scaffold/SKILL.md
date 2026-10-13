@@ -1,20 +1,20 @@
 ---
 name: feature-module-scaffold
-description: "Untangle의 vertical slice 피처 모듈(chat, todo 등)과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조[TEA-258], internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조, internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — Vertical Slice 피처 구조 절차
 
-`implementer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬을 Read한다.
+`implementer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬을 Read한다. `Feature`·`{Name}`은 새 피처 이름의 자리표시자다. 기존 피처의 같은 자리를 견본으로 본다: `ls feature/*/src/main/kotlin/com/untangle/feature/*`.
 
 ## 범위
 이 절차는 **구조와 배선을 세운다**: Route 진입점, `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` 패키지(§4), MVI 골격, Nav3 entry, Hilt 연결. 피처 목록과 제품 동작 정본은 루트 `CLAUDE.md` 머리말에 있다.
 
 ## Vertical Slice 불변 규칙
-- 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4, [TEA-258]). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
+- 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
 - 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route만 `public`, 나머지 전부 `internal`).
 - **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
-- 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관; `di/`는 `remote/`·`repository/`의 형제). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D). [TEA-258]
+- 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D).
   - Service 네이밍은 `.claude/rules/kotlin/coding-style.md`를 따른다. Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
 - **`domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다.** core:common 유틸이 필요한 저장 값 계산(오늘 날짜 키·시각 스탬프 등)은 domain이 아니라 `data/repository/` 구현이 맡고 domain은 결과만 받는다; 화면 입력·표시용 변환(피커 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation 소유(정본·검증 grep: 계약 §1.7).
 
@@ -25,47 +25,47 @@ feature/{name}/
 └── src/main/kotlin/com/untangle/feature/{name}/
     ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). entry 헬퍼 + ViewModel 연결
     ├── presentation/         internal: Screen·ViewModel·Contract (+ component/) (MVI, 불변 §4-A·§4-C)
-    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — 화면 조립. 화면 전용(비공유) 컴포저블은 작으면 이 파일 안, 파일이 커지면 아래 component/로 분리 [TEA-246 · #75]
+    │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — 화면 조립. 화면 전용(비공유) 컴포저블은 작으면 이 파일 안, 파일이 커지면 아래 component/로 분리
     │   ├── {Name}ViewModel.kt  internal: BaseViewModel<{Name}Contract.State, .Intent, .Event, .SideEffect> 상속, @HiltViewModel
     │   ├── {Name}Contract.kt   internal interface {Name}Contract — nested State·Intent·Event·SideEffect (계약 §4-A)
     │   ├── contract/           하위 UiState·코드 상수가 생기면 {Name}Contract.kt를 여기로 옮긴다 (계약 §4-A)
     │   │   ├── {Name}Contract.kt
     │   │   ├── state/
     │   │   └── constants/
-    │   └── component/          internal: 화면 전용 컴포저블 논리 그룹 sibling 파일(예: {Name}Card.kt·{Name}Sheets.kt) — 전부 internal, domain 타입 참조 OK·Entity/DTO 누설 금지. 별도 모듈 아님(계약 §4-C, #75)
+    │   └── component/          internal: 화면 전용 컴포저블 논리 그룹 sibling 파일(예: {Name}Card.kt·{Name}Sheets.kt) — 전부 internal, domain 타입 참조 OK·Entity/DTO 누설 금지. 별도 모듈 아님(계약 §4-C)
     ├── data/                 internal: 데이터 레이어 — remote(원격 seam) + di(Hilt @Module) + repository(구현)
     │   ├── remote/
     │   │   ├── dto/          internal: @Serializable DTO + DTO→Entity 매퍼
     │   │   ├── service/      internal: 피처 소유 Retrofit service (@GET…: Response<Dto>)
     │   │   └── datasource/   internal: RemoteDataSource — service 호출 + checkResponse 언랩만 담당하는 얇은 seam. data/repository/에 DTO 반환
-    │   ├── di/               internal: Hilt @Module — ServiceModule(@Provides 공유 Retrofit→피처 service) + RepositoryModule(@Binds repository 구현→domain 인터페이스). di/는 remote/·repository/의 형제(data/ 직계 자식) [TEA-258·TEA-246 계승]
+    │   ├── di/               internal: Hilt @Module — ServiceModule(@Provides 공유 Retrofit→피처 service) + RepositoryModule(@Binds repository 구현→domain 인터페이스). di/는 remote/·repository/의 형제(data/ 직계 자식)
     │   └── repository/       internal: Repository 구현체(offline-first; local DAO + remote RemoteDataSource 조합, Entity/DTO↔domain ACL, checkResponse 언랩 결과 소비 + runCatching 예외→도메인 에러 번역 단일 지점). @Module은 여기 두지 않음
     └── domain/               internal: data/·presentation/의 형제
-        ├── model/            internal: 도메인 값 타입 + 피처 에러 타입 (Todo·Priority·SyncError·{Name}ErrorType 등)
+        ├── model/            internal: 도메인 값 타입 + 피처 에러 타입
         ├── usecase/          internal: 피처 전용 UseCase (domain/repository 인터페이스에만 의존·다른 UseCase 주입 금지; 조합·규칙이 있을 때만, 계약 §4-B)
         └── repository/       internal: Repository 인터페이스 (도메인 계약)
     # local datasource = core:database DAO — 피처 패키지 아님(core 소유). data/repository/ 구현에 주입된다
 ```
-`untangle.android.feature` convention이 core:ui/designsystem/common/navigation/analytics + hilt + nav3 + lifecycle-viewmodel-compose를 자동 주입하므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/model` 소유, #23). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(쓰지 않는 datasource 의존은 선언하지 않는다, 계약 §1.6).
+`untangle.android.feature` convention(`build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt`)이 주입하는 플러그인·의존은 build.gradle.kts에 다시 선언하지 않으므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/model` 소유). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(쓰지 않는 datasource 의존은 선언하지 않는다, 계약 §1.6).
 
-### 피처가 원격을 하는 법 (#25·TEA-250)
-- `core:network`는 **전송 요소만** 제공한다: 구성된 `Retrofit`(baseUrl + OkHttp 인터셉터[Header/Auth] + kotlinx `Converter`) + 공개 `checkResponse` 언랩 헬퍼(비2xx→`HttpResponseException` throw) + 공개 `error/` 타입(`HttpResponseException`·`HttpResponseStatus`·`isCommonErrorHandling`) + `TokenProvider` seam. **CallAdapter·결과 래퍼(`ApiResult`)·공유 `UntangleNetworkDataSource`·공통 성공 래퍼(`NetworkResponse`)·공유 DTO(`NetworkItem`)는 없다.**
+### 피처가 원격을 하는 법
+- `core:network`는 **전송 요소만** 제공한다(구성된 `Retrofit`·`checkResponse` 언랩 헬퍼·`error/` 타입·auth seam — 목록과 제약은 `core/network/CLAUDE.md`). CallAdapter·결과 래퍼·공유 network datasource·공통 성공 래퍼·공유 DTO는 없고 만들지 않는다.
 - 피처는 `implementation(projects.core.network)`를 추가하고 → **주입받은 `Retrofit`(`data/di`의 `ServiceModule`)으로 `data/remote/service`에 own service interface를 정의**한다: `@GET("...") suspend fun getX(): Response<XDto>`. `XDto`도 `data/remote/dto` 소유(`@Serializable`).
 - 성공 본문은 **피처 자신의 DTO**(공통 envelope 없음, `.data` 언랩 없음) — `data/remote/datasource`의 **RemoteDataSource**가 `checkResponse(service.getX())`로 언랩해 DTO를 `data/repository/`에 돌려준다. 실패는 예외로 전파: 비2xx=`HttpResponseException`, 오프라인=`IOException`(표준 전파, core:network가 매핑하지 않음), 기타=해당 예외 — `data/repository/` 구현의 `runCatching` 한 곳에서 domain 에러로 번역(상세 절차는 `api-dto-code-gen` §7). Repository가 DTO를 domain 타입으로 매핑(ACL) → Room(SSOT)에 커밋. Retrofit/DTO/전송 예외는 `data/remote/`·`data/repository/` 밖(presentation/domain)으로 누설 금지.
-- 교차/공통 sync는 최상위 `:sync` 모듈(app → :sync → core/*)이 소유하고 Room을 갱신하며, 피처는 Room `Flow`만 관찰한다. `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 두고, 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다 — 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다.
+- 교차/공통 sync는 최상위 `:sync` 모듈이 소유하고 Room을 갱신하며, 피처는 Room `Flow`만 관찰한다. `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 두고, 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다 — 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다.
 
 ## MVI ViewModel 골격
 ```kotlin
 @HiltViewModel
-internal class TodoViewModel @Inject constructor(
-    private val todoRepository: TodoRepository,   // domain Repository 인터페이스
-) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
-    override fun handleIntent(intent: TodoContract.Intent) { /* 부수효과 실행 후 dispatch(Event) */ }
-    override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State = state
+internal class FeatureViewModel @Inject constructor(
+    private val featureRepository: FeatureRepository,   // domain Repository 인터페이스
+) : BaseViewModel<FeatureContract.State, FeatureContract.Intent, FeatureContract.Event, FeatureContract.SideEffect>(FeatureContract.State()) {
+    override fun handleIntent(intent: FeatureContract.Intent) { /* 부수효과 실행 후 dispatch(Event) */ }
+    override fun reduce(state: FeatureContract.State, event: FeatureContract.Event): FeatureContract.State = state
 }
 
-// TodoContract.kt — core:common 의 com.untangle.core.common.base.BaseContract 를 nested 타입이 구현 (배치·State 모양·네이밍은 계약 §4-A)
-internal interface TodoContract {
+// FeatureContract.kt — core:common 의 com.untangle.core.common.base.BaseContract 를 nested 타입이 구현 (배치·State 모양·네이밍은 계약 §4-A)
+internal interface FeatureContract {
     data class State(val isLoading: Boolean = false) : BaseContract.State
     sealed interface Intent : BaseContract.Intent
     sealed interface Event : BaseContract.ReducerEvent
@@ -80,37 +80,33 @@ internal interface TodoContract {
 
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
 ```kotlin
-// TodoRoute.kt (public). Nav3 1.1.3: 수신 타입은 EntryProviderScope<NavKey>
+// FeatureRoute.kt (public). 수신 타입은 EntryProviderScope<NavKey>
 // (EntryProviderBuilder 아님). entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
-fun EntryProviderScope<NavKey>.todoEntry(onNavigate: (NavKey) -> Unit) {
-    entry<TodoRoute> {
-        val vm: TodoViewModel = hiltViewModel()
+fun EntryProviderScope<NavKey>.featureEntry(onNavigate: (NavKey) -> Unit) {
+    entry<FeatureRoute> {
+        val vm: FeatureViewModel = hiltViewModel()
         val state by vm.uiState.collectAsStateWithLifecycle()
-        TodoScreen(state = state, onIntent = vm::handleIntent)
-        // 다른 피처로 이동: onNavigate(ChatRoute(...)) — NavKey만 사용
+        FeatureScreen(state = state, onIntent = vm::handleIntent)
+        // 다른 피처로 이동: onNavigate(OtherRoute(...)) — NavKey만 사용
     }
 }
 ```
-- 피처는 `core:navigation`의 NavKey(`ChatRoute`, `TodoRoute`)만 안다. 대상 피처를 import하지 않는다.
+- 피처는 `core:navigation`의 NavKey만 안다(다른 피처로 가는 키 포함). 대상 피처를 import하지 않는다.
 - NavKey 클래스는 `core:navigation` 소유(중립 지대)이므로 다른 피처의 키를 참조해도 피처 간 의존이 아니다.
 
 ## app 조립 (모든 피처 후)
-- `untangle.android.application.compose` + hilt. `@HiltAndroidApp Application`, `MainActivity`(`@AndroidEntryPoint`).
-- Nav3 `NavDisplay`로 백스택(state) 소유 + 모든 피처 entry 통합:
-  ```kotlin
-  val backStack = rememberNavBackStack(TodoRoute)   // start destination
-  NavDisplay(backStack = backStack, entryProvider = entryProvider {
-      todoEntry(onNavigate = { backStack.add(it) })
-  })
-  // ChatRoute는 백스택 entry가 아니라 app 소유 ModalBottomSheet(ChatSheet)로 렌더.
-  ```
-- app의 허용 의존성은 `module-dependency-contract` §2 매트릭스를 따른다.
+app이 피처를 조립하는 유일한 지점이다(정본: `app/CLAUDE.md`). 새 피처를 배선하는 절차:
+- `app/build.gradle.kts`에 `implementation(projects.feature.<name>)`을 추가한다.
+- `NavDisplay`의 `entryProvider { }` 안에서 피처의 entry 헬퍼를 호출하고 `onNavigate`에는 `navigator::navigate`를 넘긴다. 위치: `grep -rn 'entryProvider' app/src/main --include='*.kt'`.
+- 새 백스택 목적지는 `analyticsScreenName()` 등재가 짝이다 — 빠지면 화면 집계가 `unknown`으로 뭉친다.
+- 백스택·오버레이는 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. 오버레이 목적지는 백스택 entry가 아니다(`navigation-conventions`).
+- app의 허용 의존성은 `module-dependency-contract` §2의 규칙을 따른다.
 
 ## 마치고
 - 영향받은 모듈 `CLAUDE.md`의 소비처·"여기 두는 것"을 현재 상태로 **덮어쓴다**(`.claude/rules/module-docs.md` — 작업 내역을 덧붙이지 않고, 결정 근거는 changelog에 적는다).
-- `gradle-build-check`로 빌드를 확인한다. DI 그래프 누락(core 바인딩 부재)이면 해당 core 엔지니어에게 요청.
+- `gradle-build-check`로 빌드를 확인한다. DI 그래프 누락(core 바인딩 부재)이면 디스패치 범위 밖이므로 고치지 말고 메인에 보고한다.
 
 ## 함정
-- 우회 캐스팅으로 계약 불일치를 덮지 말 것. core가 제공하는 DAO·NavKey·공유 컴포넌트의 시그니처가 다르면 그 core 엔지니어에게 정정 요청.
+- 우회 캐스팅으로 계약 불일치를 덮지 말 것. core가 제공하는 DAO·NavKey·공유 컴포넌트의 시그니처가 다르면 고치지 말고 메인에 보고한다.
 - internal을 빠뜨려 구현이 새지 않도록 — Route 외 전부 internal 확인.
 - 피처에서 `import com.untangle.feature.other...`가 보이면 즉시 위반.
