@@ -69,14 +69,16 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 | 변경 영향 | 최종 명령 | 이유 |
 |---|---|---|
-| 한 `app` 또는 `feature` 모듈의 production/test만 변경 | `./gradlew :<module>:testDevDebugUnitTest` | 다른 피처 테스트는 이 모듈의 회귀를 관찰하지 못하고 앱 조립은 위 assemble 축이 확인함 |
-| 한 모듈의 test만 변경 | `./gradlew :<module>:testDevDebugUnitTest` | 바뀐 테스트와 같은 소스셋 전체를 확인하면 됨 |
+| 한 모듈의 production/test 변경 | `./gradlew :<owner>:testDevDebugUnitTest` | 변경을 소유한 모듈의 suite가 기본 범위임 |
+| 여러 모듈 변경 | 각 변경 모듈의 `testDevDebugUnitTest` | 바뀐 모듈의 suite만 한 명령에 나열함 |
+| 공개 계약·DI 배선·공유 저장/네트워크 동작 변경 | 변경 모듈 suite + 영향받는 소비 모듈 suite | 해당 계약·동작을 실제로 사용하는 소비자의 테스트만 관련됨 |
 | 어느 모듈이든 `res/values*/strings.xml` 변경 | 소유 모듈 suite + `./gradlew :app:testDevDebugUnitTest --tests '*StringResourceHygieneTest*'` | 모듈 내부 값 중복 검사는 app의 저장소 hygiene 테스트가 소유함 |
-| `core/*`·`:sync` production, 둘 이상의 product 모듈, 공용 테스트 기반 변경 | `./gradlew testDevDebugUnitTest` | 수정하지 않은 소비 모듈의 테스트 동작도 바뀔 수 있음 |
-| `build-logic`·Gradle 설정·버전 카탈로그·의존성 그래프·Room schema/migration 변경 | `./gradlew testDevDebugUnitTest` | 여러 모듈의 생성·실행 입력이 함께 바뀜 |
+| `build-logic`·Gradle 설정·버전 카탈로그·의존성 그래프·Room schema/migration 변경 | 테스트 컴파일·실행 입력이 달라진 모듈 suite | 설정 파일을 건드렸다는 이유만으로 무관한 모듈 테스트를 포함하지 않음 |
 | 문서·하네스만 변경 | 실행하지 않음 | 코드·테스트 입력이 바뀌지 않음 |
 
-테스트 파일을 건드렸다는 사실만으로 전 모듈 집계 태스크를 고르지 않는다. 저장소 전체 입력을 읽는 hygiene 테스트는 그 입력이 바뀔 때 해당 클래스만 추가한다. 이 저장소에서 "프로젝트 테스트"는 위 영향 범위의 suite를 뜻한다. 어떤 행인지 애매하면 변경된 production 경로와 그 소비자를 먼저 특정하고, 특정할 수 없을 때만 전 모듈로 올린다.
+관련 모듈은 변경 파일의 소유 모듈에서 시작해 `build.gradle.kts`의 프로젝트 의존성, import, DI 배선을 따라 **바뀐 계약·동작을 실제로 소비하는 곳까지만** 특정한다. 단지 `app`까지 전이 의존한다는 이유로 모든 중간·형제 모듈 테스트를 넣지 않는다. 컴파일·DI 조립은 위 assemble 축이 확인한다.
+
+`./gradlew testDevDebugUnitTest`는 관련 모듈을 특정하지 못했을 때의 폴백이 아니다. 공용 테스트 실행 규칙처럼 변경이 실제로 모든 테스트 모듈의 입력을 바꿔, 위에서 특정한 집합이 전 모듈과 같을 때만 단축 명령으로 쓴다. 저장소 전체 입력을 읽는 hygiene 테스트는 그 입력이 바뀔 때 해당 클래스만 추가한다.
 
 ## 4. 결과 처리
 
