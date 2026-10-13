@@ -97,6 +97,7 @@ baselineProfile {
 }
 
 dependencies {
+    implementation(projects.feature.splash)
     implementation(projects.feature.login)
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)

@@ -70,6 +70,7 @@ import com.untangle.core.navigation.key.NotificationSettingsRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
@@ -92,12 +93,14 @@ import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
+import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import untangle.ai.kr.R
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -157,9 +160,6 @@ class MainActivity : ComponentActivity() {
                         ) { stage ->
                             when (stage) {
                                 MainActivityUiState.Loading -> {
-                                    // 백스택 목적지가 아니라 화면이 아니라 이 호스트가 쏜다 —
-                                    // 계측을 화면으로 들이면 그 프리뷰가 provider를 요구한다.
-                                    TrackScreenViewEvent(screenName = "splash")
                                     SplashScreen()
                                 }
 
@@ -271,7 +271,9 @@ private fun UntangleApp(
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
     val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
-    TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
+    topKey.analyticsScreenName()?.let { screenName ->
+        TrackScreenViewEvent(screenName = screenName)
+    }
 
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
@@ -347,6 +349,10 @@ private fun UntangleApp(
                 // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
                 predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
+                    splashEntry(
+                        onSessionAvailable = navigator::removePreStartRoutes,
+                        onSessionUnavailable = { navigator.replaceAll(LoginNavKey) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -431,7 +437,8 @@ private fun RequestNotificationPermissionEffect(
  * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
  * 빠지면 `unknown`으로 뭉친다.
  */
-private fun NavKey?.analyticsScreenName(): String = when (this) {
+internal fun NavKey?.analyticsScreenName(): String? = when (this) {
+    SplashRoute -> null
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"
