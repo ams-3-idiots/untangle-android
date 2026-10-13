@@ -11,7 +11,7 @@
 
 - **`MainActivity`는 시작 화면을 고르지 않는다** — 처음부터 `UntangleApp`과 `Navigator` 하나를 유지하고, 첫 `SplashRoute`가 세션 판정을 마친 뒤 로그인 또는 홈으로 백스택을 바꾼다.
 - **`MainActivityViewModel`은 인증 상태로 화면을 고르지 않는다** — 하이드레이션 시작과 계측 신원·설치 유입·Activity 수명 상태를 맡고, `authState`는 현재 제품 백스택의 세션 소실 판정에만 그대로 노출한다.
-- **세션 소실 재시작은 현재 값만 본다** — lifecycle-aware하게 수집한 `authState == Unauthenticated`이고 백스택에 `TodoRoute`가 있으며 `SplashRoute`·`LoginRoute`가 없을 때 `restartApplication()`이 `Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java))`를 시작한다. 이전 인증 상태·보류 플래그·프로세스 관찰자는 없고, 배경에서는 수집이 멈췄다가 전면 복귀 때 최신 값으로 같은 조건을 판정한다. 태스크만 새로 만들며 프로세스는 유지한다.
+- **제품 백스택의 세션 소실 재시작은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립이 현재 인증 상태와 백스택으로 시작 흐름을 다시 구성한다. 프로세스는 유지한다.
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
