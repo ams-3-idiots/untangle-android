@@ -16,11 +16,14 @@ def agent_toml(source):
     fields = {}
     for line in parts[1].splitlines():
         key, separator, value = line.partition(":")
-        if separator and key in ("name", "description"):
+        if separator and key in ("name", "description", "effort"):
             value = value.strip()
             fields[key] = json.loads(value) if value.startswith('"') else value
     if not fields.get("name") or not fields.get("description"):
         raise ValueError("Agent source requires name and description")
+    effort = fields.pop("effort", None)
+    if effort is not None:
+        fields["model_reasoning_effort"] = effort
     instructions = (
         "Codex 실행: 경로별 규율의 자동 주입을 가정하지 않고 관련 .claude/rules/와 "
         "모듈 CLAUDE.md를 직접 읽는다. Claude 전용 도구·모델 설정 대신 현재 Codex "

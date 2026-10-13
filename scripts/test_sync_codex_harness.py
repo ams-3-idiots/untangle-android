@@ -50,6 +50,17 @@ class SyncHarnessTest(unittest.TestCase):
         self.assertEqual(result["description"], "조건부 리뷰")
         self.assertIn('본문의 "인용"과 \\경로', result["developer_instructions"])
         self.assertNotIn("model", result)
+        self.assertNotIn("model_reasoning_effort", result)
+
+    def test_agent_conversion_maps_explicit_effort_without_pinning_model(self):
+        source = (
+            '---\nname: planner\ndescription: "계획"\nmodel: opus\neffort: high\n---\n'
+            '\n계획 본문\n'
+        )
+        result = tomllib.loads(harness.agent_toml(source))
+        self.assertEqual(result["model_reasoning_effort"], "high")
+        self.assertNotIn("model", result)
+        self.assertNotIn("effort", result)
 
     def test_existing_copy_is_backed_up_and_unmanaged_files_are_preserved(self):
         old = self.root / ".agents/skills/example"
