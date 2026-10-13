@@ -9,7 +9,7 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/Navigator.kt`
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/NavigationState.kt`
-- `core/navigation/src/main/kotlin/com/untangle/core/navigation/TopLevelRoutes.kt`
+- `core/navigation/src/main/kotlin/com/untangle/core/navigation/NavKeys.kt`
 - 소비 지점: `app/src/main/java/com/untangle/app/MainActivity.kt`의 `UntangleApp()`
 
 스캐폴딩(Route 파일·`EntryProviderScope` entry 헬퍼·MVI 배선 절차)은 `feature-module-scaffold` 스킬 소관이다. 모듈 의존 규칙(피처 간 이동은 core:navigation NavKey로만)은 `module-dependency-contract`가 정본이다. 여기서는 **런타임 모델과 불변식**만 다룬다.
@@ -22,7 +22,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - **단일 백스택**: `NavigationState.backStack`이 유일한 스택이고 뿌리는 홈(`startKey`)이다. 백스택 자체는 saveable(`rememberNavBackStack`). 홈이 아닌 탭은 홈 위에 push되는 목적지이고 탭별 스택은 없다 — 홈으로 가면 루트까지 pop한다.
 - **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값이다. 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
 - **외부 진입 요청**: 알림·위젯이 탭 안의 상세·오늘 같은 상태를 여는 요청은 `NavigationState`의 별도 값이 아니라 탭 키의 직렬화 가능한 인자다(불변식 9).
-- NavKey 정의는 `TopLevelRoutes.kt`이고 전부 kotlinx `@Serializable`이다. 하단 바 탭 키의 상위 타입 `TabRoute`는 `Navigator`가 클래스로 비교한다.
+- NavKey 정의는 `NavKeys.kt`이고 전부 kotlinx `@Serializable`이다. 하단 바 탭 키의 상위 타입 `TabRoute`는 `Navigator`가 클래스로 비교한다.
 
 ### Navigator = 유일한 변이 지점
 화면·피처·app 셸 어디서도 `backStack`을 직접 조작하지 않는다. 변이는 전부 `Navigator`(비-Composable 파사드)를 경유한다. 정책의 정본은 `Navigator.kt`와 `NavigatorTest`(`navigateToChat_leavesTheBackStackUnchanged`·`navigateToNonChatKey_withChatOpen_closesChat`·`navigateToTab_withoutRequest_keepsTheStackedKeysRequest`·`openFromOutside_*`·`goBack_*`)이고, 어기면 깨지는 정책은 다음과 같다:
@@ -53,7 +53,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 **판단 기준**: 그 화면이 *목적지*(뒤로가기로 떠나는, 화면 전체를 차지하는 스택 항목)인가, *일시적 레이어*(현재 화면 위에 얹히고 dismiss로 사라지는 시트/다이얼로그)인가. 전자 = 백스택 라우트, 후자 = 오버레이. 애매하면 백스택 라우트가 기본(오버레이는 상태 필드·Saver·렌더 지점이 각각 늘어나는 비싼 선택이다).
 
 **shape 1 — 백스택 라우트** (예: 설정, 상세 화면):
-1. `TopLevelRoutes.kt`에 `@Serializable` NavKey 추가 (args는 프로퍼티로 — typed).
+1. `NavKeys.kt`에 `@Serializable` NavKey 추가 (args는 프로퍼티로 — typed).
 2. `Navigator.navigate`는 기본적으로 손대지 않는다 — 신규 키는 자동으로 "같은 목적지는 한 번만" 정책을 탄다. 특수 정책(예: 홈처럼 clear-to-root)이 필요할 때만 분기를 더한다.
 3. app `entryProvider`에 피처의 entry 헬퍼 등록 — 누락은 컴파일이 못 잡고 그 목적지로 이동할 때 런타임에 크래시한다.
 4. 피처 public Route 컴포저블 + entry 헬퍼는 `feature-module-scaffold` 절차대로.
