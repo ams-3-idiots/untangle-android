@@ -51,30 +51,33 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 <!-- learn-eval 2026-10-01 -->
 빌드에서 의존을 지워도 ✓는 지우지 않는다 — 허용은 지금 쓰는지와 다르고, 빈칸으로 바꾸면 계약을 금지로 바꾸는 별개의 결정이 된다(#498).
 
-| 소비자 \ 생산자 | common | designsystem | ui | navigation | analytics | datastore | database | network | auth |
-|---|---|---|---|---|---|---|---|---|---|
-| **core:common** | — | | | | | | | | |
-| **core:designsystem** | | — | | | | | | | |
-| **core:ui** | ✓ | ✓ | — | | ✓ | | | | |
-| **core:navigation** | | | | — | | | | | |
-| **core:analytics** | | | | | — | | | | |
-| **core:datastore** | ✓ | | | | | — | | | |
-| **core:database** | ✓ | | | | | | — | | |
-| **core:network** | ✓ | | | | | | | — | |
-| **core:auth** | ✓ | | | | | ✓ | | ✓ | — |
-| **feature:login** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:chat** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:todo** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
-| **feature:settings** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
-| **feature:notification** | ✓ | | | | ✓ | ✓ | ✓ | | |
-| **feature:timer** | ✓ | ✓ | ✓ | ✓ | ✓ | | ✓ | | |
-| **feature:plan** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
-| **feature:widget** | ✓ | ✓ | | | | | ✓ | | |
-| **sync** | ✓ | | | | | ✓ | ✓ | ✓ | ✓ |
-| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ |
-| **baselineprofile** | | | | | | | | | |
+| 소비자 \ 생산자 | common | designsystem | ui | navigation | deeplink | analytics | datastore | database | network | auth |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **core:common** | — | | | | | | | | | |
+| **core:designsystem** | | — | | | | | | | | |
+| **core:ui** | ✓ | ✓ | — | | | ✓ | | | | |
+| **core:navigation** | | | | — | | | | | | |
+| **core:deeplink** | | | | | — | | | | | |
+| **core:analytics** | | | | | | — | | | | |
+| **core:datastore** | ✓ | | | | | | — | | | |
+| **core:database** | ✓ | | | | | | | — | | |
+| **core:network** | ✓ | | | | | | | | — | |
+| **core:auth** | ✓ | | | | | | ✓ | | ✓ | — |
+| **feature:login** | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:chat** | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:todo** | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | |
+| **feature:settings** | ✓ | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ | ✓ | ✓ |
+| **feature:notification** | ✓ | | | | ✓ | ✓ | ✓ | ✓ | | |
+| **feature:timer** | ✓ | ✓ | ✓ | ✓ | | ✓ | | ✓ | | |
+| **feature:plan** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | |
+| **feature:widget** | ✓ | ✓ | | | ✓ | | | ✓ | | |
+| **sync** | ✓ | | | | | | ✓ | ✓ | ✓ | ✓ |
+| **app** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ |
+| **baselineprofile** | | | | | | | | | | |
 
-> **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`는 내부 의존 0(외부 nav3/compose.runtime만).
+> **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`/`core:deeplink`는 내부 의존 0(외부 nav3/compose.runtime만).
+
+> **2026-10-13 (#638): `core:deeplink` 신설 — 외부 진입 링크 계약.** 알림·위젯(출처)이 만드는 링크를 목적지 피처가 탭 키로 바꾸는 인터페이스만 둔다: `EntrySource`(출처 이름)·`PlanLinks`(계획 탭으로 가는 링크 만들기)·`EntryLinkHandler`(링크 → 탭 키, app이 Hilt `Set`으로 모은다). 구현은 목적지 피처가 갖는다(`feature:plan`의 `PlanEntryLinks`). 소비자는 `feature:plan`(구현·Hilt 바인딩)·`feature:widget`·`feature:notification`(`PlanLinks`로 링크 생성)·`app`(핸들러 집합으로 탭 키 변환)이고, **`feature:widget`·`feature:notification`의 `navigation` 칸은 빈칸 그대로다.** 출처가 계획 탭 키를 직접 만들려면 `core:navigation`에 의존해야 하는데 이 매트릭스가 금지하므로, 출처는 `PlanLinks`에 출처와 진입 값을 넘겨 링크만 받는다. 인터페이스를 목적지 피처의 하위 모듈이 아니라 `core`에 두어 외부 진입 계약을 한곳에 둔다. 핸들러끼리 패턴의 scheme·host가 겹치면 안 된다(Hilt 집합에 순서가 없다 — app의 `EntryLinkHandlersTest`가 잠근다). 내부 의존은 0이고 `navigation3-runtime`을 `api`로 노출한다(`match`가 `NavKey`를 돌려준다). 불변식 정본: `navigation-conventions` §B.
 
 > **2026-08-07: `:core:auth` 신설 — 토큰 수명주기를 로그인에서 분리.** `feature:login`이 화면·Google 자격 증명 교환과 **토큰 관리**(메모리 캐시·prefs 영속·콜드스타트 하이드레이션·401 single-flight 갱신·강제 로그아웃·`TokenProvider`/`TokenRefresher` 바인딩)를 함께 들고 있던 것을 갈랐다. 새 모듈이 `feature:auth`가 **아닌** 이유는 §1.1(`feature ↛ feature`) 때문이다 — 로그인이 그것을 의존해야 하므로 core여야 한다. **엔드포인트 소유 경계(2026-09-07 현재)**: `auth/guest`·`auth/refresh` 둘 다 `core:auth`다 — 계정 로그인 제거(#281)로 `auth/login`·`auth/logout`이 앱에서 사라졌다. 익명 발급이 `core:auth`인 이유는 교환할 자격 증명이 없어 프로토콜이 아니고, 호출 조건(저장된 토큰이 있으면 금지·single-flight)이 토큰 캐시와 **원자적**이어야 하기 때문이다. **로그아웃 진입점은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이라 제거했고, 남은 파괴적 경로는 `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`) 하나다. 신규 셀: `core:auth` → common·datastore·network, `feature:login → core:auth`(교환 결과 커밋), `feature:settings → core:auth`(로그아웃 = `signOut()` · 계정 삭제 = `forgetSession()`), `app` → core:auth·**core:datastore**. **방향 규칙은 불변**(core→core 하강 + feature→core + app→core).
 
@@ -84,9 +87,9 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 > **2026-07-29 (#191): `core:ui → core:analytics` 허용(신규 셀).** Compose 계측 확장(`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`logXxx`)은 `core:analytics`가 아니라 **`core:ui`에 둔다** — 계측 seam을 compose-free로 유지하기 위한 배치이고(§3), 그러면 `core:ui`가 `AnalyticsHelper` 타입을 알아야 한다. **방향 규칙 준수**: core→core 하강이며 `core ↛ feature/app`을 건드리지 않는다. **순환 없음**: `core:analytics`의 프로젝트 의존은 **0**(외부 firebase-bom/analytics/crashlytics만, convention plugin `untangle.android.library`+`untangle.android.hilt`도 프로젝트 의존을 주입하지 않는다) — 그래프의 sink라 어떤 모듈이 이를 의존해도 사이클이 생길 수 없다. **`api`로 선언한다**: `LocalAnalyticsHelper: ProvidableCompositionLocal<AnalyticsHelper>`와 확장 시그니처가 `AnalyticsHelper`를 `core:ui`의 **public API에 노출**하므로 소비자 컴파일에 그 타입이 필요하다 — `androidx.metrics.performance`(JankStats)를 `api`로 노출하는 기존 선례와 같은 이유이며, 특히 `app`은 `core:analytics`를 직접 선언하지 않으므로(조립만) 이 전이 노출이 없으면 컴포지션 루트에서 `LocalAnalyticsHelper`를 제공할 수 없다. 피처 쪽은 feature convention plugin이 이미 `core:analytics`를 주입하므로 이 셀과 무관하게 seam을 직접 본다(ViewModel 주입 경로).
 
-**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=`core:database` DAO / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service(`data/remote/service`, `Response<FeatureDto>` 반환) 호출 + `checkResponse` 언랩; service·DTO는 `core:network` 제공 `Retrofit`로 `data/remote/`에서 생성) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당; 내부 패키지 구조는 §4). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 네 피처(login·chat·todo·settings)의 허용 의존성은 동일하다(신설 `feature:login`[#113]도 기존 셀만 사용 — `core:network`[인증 API service + 실 `TokenProvider`/`TokenRefresher` 바인딩 제공]·`core:datastore`[`SessionPreferencesDataSource` 세션 저장]는 이미 허용된 셀이라 **매트릭스 규칙은 불변**이다). **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(매트릭스는 "허용"이지 "필수"가 아니다). **예외적으로 `feature:settings`(#91)는 아직 소스가 비었지만 자체 신고/피드백 전송 계층을 소유할 것이 확정돼 있어 `core:network` + retrofit + kotlinx-serialization을 선제 선언한다**(병렬 wave에서 implementer가 빌드 토대를 건드리지 않고 `data/remote/`를 배선하도록). **`core:database`도 이제 선언한다(#150)** — 계정 삭제(`DELETE me`)가 성공하면 이 기기의 `tasks`(할 일·하위작업)까지 지워야 해서 `AccountRepositoryImpl`이 `TaskDao`를 직접 조합한다(이미 허용된 셀 = todo/chat 선례. 과거 "오프라인 영속화 불필요 → 미선언" 판정은 그 소비처가 생기며 해소). **`feature:todo`도 `core:network`를 선언한다** — 홈의 피드백 요청 시트가 `POST report`를 자기 `data/remote/`(`ReportService`·`ReportRemoteDataSource`)로 보낸다. 할 일 데이터의 정본은 여전히 Room이고 서버 sync는 없다(#92의 offline-only가 지키려던 것은 그 사실이지 원격 의존 자체의 금지가 아니다). 같은 report 전송 코드가 chat·settings·todo 세 모듈에 있는 것은 피처 소유의 의도된 중복이며, 네 번째가 생기면 `core:data` 재도입을 다시 판단한다. **`feature:plan`은 `core:datastore`를 선언한다(#525)** — 언제든지 줄의 접힘 값 하나를 사용자 스토어(`UserPreferencesDataSource`)에 둔다.
+**피처는 필요 시 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.** AI 구체화/분해를 포함한 모든 영속화·원격 접근은 피처 자신의 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource(local=`core:database` DAO / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service(`data/remote/service`, `Response<FeatureDto>` 반환) 호출 + `checkResponse` 언랩; service·DTO는 `core:network` 제공 `Retrofit`로 `data/remote/`에서 생성) / prefs=`core:datastore` DataStore)를 **조합**해 처리한다(offline-first·Entity/DTO↔domain ACL 매핑·동기화는 이 Repository가 담당; 내부 패키지 구조는 §4). **공유(core 레벨) Repository 계층(`core:data`)은 현재 없다.** 네 피처(login·chat·todo·settings)의 허용 의존성은 동일하다(신설 `feature:login`[#113]도 기존 셀만 사용 — `core:network`[인증 API service + 실 `TokenProvider`/`TokenRefresher` 바인딩 제공]·`core:datastore`[`SessionPreferencesDataSource` 세션 저장]는 이미 허용된 셀이라 **매트릭스 규칙은 불변**이다). **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때만 build.gradle.kts에 추가한다(매트릭스는 "허용"이지 "필수"가 아니다). **예외적으로 `feature:settings`(#91)는 아직 소스가 비었지만 자체 신고/피드백 전송 계층을 소유할 것이 확정돼 있어 `core:network` + retrofit + kotlinx-serialization을 선제 선언한다**(병렬 wave에서 implementer가 빌드 토대를 건드리지 않고 `data/remote/`를 배선하도록). **`core:database`도 이제 선언한다(#150)** — 계정 삭제(`DELETE me`)가 성공하면 이 기기의 `tasks`(할 일·하위작업)까지 지워야 해서 `AccountRepositoryImpl`이 `TaskDao`를 직접 조합한다(이미 허용된 셀 = todo/chat 선례. 과거 "오프라인 영속화 불필요 → 미선언" 판정은 그 소비처가 생기며 해소). **`feature:todo`도 `core:network`를 선언한다** — 홈의 피드백 요청 시트가 `POST report`를 자기 `data/remote/`(`ReportService`·`ReportRemoteDataSource`)로 보낸다. 할 일 데이터의 정본은 여전히 Room이고 서버 sync는 없다(#92의 offline-only가 지키려던 것은 그 사실이지 원격 의존 자체의 금지가 아니다). 같은 report 전송 코드가 chat·settings·todo 세 모듈에 있는 것은 피처 소유의 의도된 중복이며, 네 번째가 생기면 `core:data` 재도입을 다시 판단한다. **`feature:plan`은 `core:datastore`를 선언한다(#525)** — 언제든지 줄의 접힘 값 하나를 사용자 스토어(`UserPreferencesDataSource`)에 둔다. **`core:deeplink`도 선언한다(#638)** — 외부 진입 링크의 패턴과 해석을 구현해 `PlanLinks`·`EntryLinkHandler`로 내놓는다.
 
-`app`은 위 core 외에 피처 여덟(`login`·`chat`·`todo`·`plan`·`settings`·`timer`·`notification`·`widget`)과 피처가 아닌 `:sync`를 의존한다(유일한 피처·`:sync` 의존자. `UntangleApplication`은 `TaskSync.start()` 하나만 부른다. `feature:login`는 app `MainActivity`가 `LoginGate { UntangleApp() }`로 전체를 최상위 래핑하므로 의존[#113]; `feature:settings`는 todo 홈 오버플로 "설정" → `SettingsRoute` 백스택 entry로 배선[#91]). app은 **조립 전용**이라 `database`/`network`를 직접 의존하지 않는다. 다섯 번째 피처 `feature:notification`도 여기서 의존한다(#313 — 프로세스 시작 시 `tasks` 관찰을 켜고 알림 탭 인텐트를 이 모듈이 공개한 URI 스킴 상수로 알아본다). **화면이 없어 Route가 아니라 `TaskReminders.start()` 하나가 진입점**이고, 그래서 `untangle.android.feature` 플러그인을 쓰지 않는다. `feature:notification` 행의 `core:analytics`는 게시·탭 이벤트 계측(`ReminderAnalytics`)을 위해 선언돼 있다. 매트릭스는 여전히 "허용"이지 "필수"가 아니다 — 허용 셀이라도 실제 소비처가 생기기 전까지는 미선언으로 남는 셀도 있다. **`core:datastore`도 선언한다(#326)** — 리마인더 토글(`SettingsPreferencesDataSource.reminderEnabled`)이 `tasks` 행과 나란한 예약 판정 입력이라, 꺼져 있으면 예약 대상이 없고 켜지면 저장된 시각이 그대로 다시 걸린다. 기존에 허용돼 있던 `feature → core:datastore` 셀을 쓰는 것이라 규칙 변경이 아니다(아래 app 행의 datastore 예외와는 무관하다). app 행의 `core:datastore`는 **루트가 소유하는 상태 전용**으로만 열린 예외이며(설치 수명 마커·알림 권한 요청 횟수), 저장·조회·동기화는 여전히 피처 몫이라 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다. 여섯 번째 피처 `feature:timer`도 여기서 의존한다(#403 — `entryProvider`에 `timerEntry()`를 얹고, `MainActivity.onCreate`가 `TimerSessionRestore.restore()`를 부른다. 복원이 `Application.onCreate`가 아니라 Activity 자리인 이유는 백그라운드에서 foreground service를 올리면 시스템이 거부하기 때문이다). 일곱 번째 피처 `feature:widget`은 화면 Route 없이 `TodayTasksWidgetUpdates.start()`로 `tasks` 변경을 관찰해 Glance를 갱신하고, `core:common`의 논리적 오늘·`core:database`의 `TaskDao`·`core:designsystem`의 색과 `+` 글리프를 쓴다. `app`은 프로세스 시작 시 이 진입점만 호출하며 위젯 데이터를 직접 읽지 않는다. `feature:chat`은 `ChatHistoryWipe`가 `core:auth`의 `authState`를 관찰해(`Unauthenticated`면 대화 DB wipe) 세션 소실을 판정하므로 `core:datastore`는 선언하지 않는다(매트릭스 ✓는 허용이다).
+`app`은 위 core 외에 피처 여덟(`login`·`chat`·`todo`·`plan`·`settings`·`timer`·`notification`·`widget`)과 피처가 아닌 `:sync`를 의존한다(유일한 피처·`:sync` 의존자. `UntangleApplication`은 `TaskSync.start()` 하나만 부른다. `feature:login`는 app `MainActivity`가 `LoginGate { UntangleApp() }`로 전체를 최상위 래핑하므로 의존[#113]; `feature:settings`는 todo 홈 오버플로 "설정" → `SettingsRoute` 백스택 entry로 배선[#91]). app은 **조립 전용**이라 `database`/`network`를 직접 의존하지 않는다. 다섯 번째 피처 `feature:notification`도 여기서 의존한다(#313 — 프로세스 시작 시 `tasks` 관찰을 켜고 알림 탭 링크는 `core:deeplink`의 핸들러 집합으로 알아본다). **화면이 없어 Route가 아니라 `TaskReminders.start()` 하나가 진입점**이고, 그래서 `untangle.android.feature` 플러그인을 쓰지 않는다. `feature:notification` 행의 `core:analytics`는 게시·탭 이벤트 계측(`ReminderAnalytics`)을 위해 선언돼 있다. 매트릭스는 여전히 "허용"이지 "필수"가 아니다 — 허용 셀이라도 실제 소비처가 생기기 전까지는 미선언으로 남는 셀도 있다. **`core:datastore`도 선언한다(#326)** — 리마인더 토글(`SettingsPreferencesDataSource.reminderEnabled`)이 `tasks` 행과 나란한 예약 판정 입력이라, 꺼져 있으면 예약 대상이 없고 켜지면 저장된 시각이 그대로 다시 걸린다. 기존에 허용돼 있던 `feature → core:datastore` 셀을 쓰는 것이라 규칙 변경이 아니다(아래 app 행의 datastore 예외와는 무관하다). app 행의 `core:datastore`는 **루트가 소유하는 상태 전용**으로만 열린 예외이며(설치 수명 마커·알림 권한 요청 횟수), 저장·조회·동기화는 여전히 피처 몫이라 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다. 여섯 번째 피처 `feature:timer`도 여기서 의존한다(#403 — `entryProvider`에 `timerEntry()`를 얹고, `MainActivity.onCreate`가 `TimerSessionRestore.restore()`를 부른다. 복원이 `Application.onCreate`가 아니라 Activity 자리인 이유는 백그라운드에서 foreground service를 올리면 시스템이 거부하기 때문이다). 일곱 번째 피처 `feature:widget`은 화면 Route 없이 `TodayTasksWidgetUpdates.start()`로 `tasks` 변경을 관찰해 Glance를 갱신하고, `core:common`의 논리적 오늘·`core:database`의 `TaskDao`·`core:designsystem`의 색과 `+` 글리프·`core:deeplink`의 `PlanLinks`(앱을 여는 링크)를 쓴다. `app`은 프로세스 시작 시 이 진입점만 호출하며 위젯 데이터를 직접 읽지 않는다. `feature:chat`은 `ChatHistoryWipe`가 `core:auth`의 `authState`를 관찰해(`Unauthenticated`면 대화 DB wipe) 세션 소실을 판정하므로 `core:datastore`는 선언하지 않는다(매트릭스 ✓는 허용이다).
 
 ### 2-A. `:baselineprofile` — 제품 그래프 밖의 계측 모듈 [TEA-252]
 
@@ -121,6 +124,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | 토큰 수명주기(메모리 캐시·갱신·강제 로그아웃) | `core:auth` | 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다(2026-08-07). 피처는 토큰 문자열을 얻을 수 없고(토큰 파일과 그 저장소 타입이 이 모듈 internal이다), 요청에 붙이는 일은 core:network seam이 한다 |
 | 피처 전용 prefs | 그 피처 `data/repository/`(로컬 seam으로 조합) | 피처 전용 저장은 피처 소유(도메인과 같은 "피처 소유" 원칙) |
 | 앱 초기화 시 계정 prefs 지우기 | 토큰은 `core:auth` `TokenManager.forgetSession()`, 피드백 마커는 `core:datastore` `UserPreferencesDataSource.clearFeedbackPrompt()` | 토큰과 계정 키가 다른 파일이라 한 번의 `edit`으로 지울 수 없어, 앱 초기화가 마커 → 세션 순으로 부른다(§3-A) |
+| 외부 진입 링크(알림·위젯 → 계획 탭)의 만들기·해석 인터페이스 | `core:deeplink`(구현은 목적지 피처 — `feature:plan`의 `PlanEntryLinks`) | 출처가 탭 키를 만들려면 `core:navigation` 의존이 필요한데 금지다(§2). 진입을 더해도 목적지 피처만 고친다(#638) |
 | 한 피처 전용 화면 로직 | `feature:chat/presentation` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 도메인 로직 | `feature:todo/domain` 등 | 그 피처만 사용 (예시) |
 | 한 피처 전용 입력 처리 | `feature:chat` 등 | 그 피처만 사용 (예시) |

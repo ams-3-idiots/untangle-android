@@ -44,7 +44,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - `fun openFromOutside(key: NavKey)` — 외부 진입(알림·위젯)의 이동. `navigate(state.startKey)`로 Chat을 닫고 루트까지 되돌린 뒤 `navigate(key)`. 처리가 끝난 백스택은 홈 하나이거나 홈 위에 목적지 하나다. app이 Chat 닫기와 루트 복귀의 순서를 알면 진입 경로를 더할 때 하나를 빠뜨릴 수 있어, 외부 진입의 이동은 이 메서드 하나로만 한다.
 - `fun goBack()` — 오버레이 열림 → 오버레이만 닫음; 스택 크기 ≤ 1 → no-op(시스템 back에 양보, throw하지 않음); 그 외 → pop
 - `fun dismissChat()` — `state.chatOverlay = null` (가시성+itemId 원자적 클리어)
-- 요청을 만드는 쪽은 app이다 — URI를 `PlanRequest`로 풀어 `openFromOutside(PlanRoute(request))`를 부른다. `Navigator`는 요청의 종류를 모르고 `request == null` 여부만 읽는다.
+- 요청을 만드는 쪽은 목적지 피처다 — `feature:plan`의 `PlanEntryLinks`가 링크를 `PlanRoute(request)`로 해석해 돌려주고, app은 그 키로 `openFromOutside`를 부를 뿐이다(§B). `Navigator`는 요청의 종류를 모르고 `request == null` 여부만 읽는다.
 - `@Composable fun rememberNavigator(): Navigator` — app 셸의 단일 진입점
 
 피처에는 중립 콜백 `navigator::navigate`(`(NavKey) -> Unit`)만 넘긴다. `goBack`/`dismissChat`은 app 셸 전용.
@@ -88,34 +88,46 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 ### 중복 키/백스택 주의
 Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 스택에 2번) 크래시한다. **현재 코드는 이미 방어한다**: `Navigator.navigate`가 같은 목적지를 `indexOfFirst`로 찾아 -1이 아니면 pop 또는 `removeAt` 후 `add`(bring-to-front)하므로 같은 목적지는 스택에 최대 1번만 존재한다. 이 분기를 제거·우회하지 말 것. 탭 키(`TabRoute`)는 클래스로 찾으므로 키에 인자가 생겨도 같은 탭은 하나만 쌓이고, 탭 entry는 `entry<…>(clazzContentKey = { …::class.java.name })`로 contentKey를 클래스 이름에 고정해 인자가 바뀌어도 화면 상태와 ViewModel이 유지된다. 탭이 아닌 `data class` NavKey는 args가 같으면 동일 키임에 주의 — args가 다르면(`TimerRoute("a")` vs `TimerRoute("b")`) 서로 다른 키로 취급돼 공존 가능하다. 이것이 문제가 되는 화면(동일 상세의 다중 인스턴스 등)은 키 설계 단계에서 판단하라.
 
-## B. 딥링크 도입 플레이북 (현재 미구현 — 도입 시 이 설계를 따른다)
+## B. 외부 진입 링크 — 알림·위젯 링크(구현됨)와 일반 딥링크(미구현)
 
-현재 상태(검증됨): `app/src/main/AndroidManifest.xml`의 MainActivity에는 MAIN/LAUNCHER intent-filter만 있고 VIEW 필터·`launchMode` 지정이 없다. 딥링크는 미구현이다. 도입 시 AndroidArchi의 수제 딥링크 설계를 Untangle의 typed-NavKey 모델로 번안한 아래 구조를 따르라.
+### 1. 현재 구조 — 목적지 피처가 해석하고, app은 핸들러 집합만 쓴다
+- **계약은 `core:deeplink`**: `EntrySource`(출처 이름) · `PlanLinks`(출처가 계획 탭으로 가는 링크를 만든다) · `EntryLinkHandler`(`patterns`와 `match(uri): NavKey?`). 구현은 목적지 피처가 갖는다 — `feature:plan`의 `PlanEntryLinks`(`entry/`)가 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 Hilt가 `PlanLinks`와 `Set<EntryLinkHandler>`에 묶는다.
+- **흐름**: 위젯·알림이 `PlanLinks`로 링크를 만들어 인텐트 data에 싣는다 → `MainActivity.handleEntryIntent`(콜드=`onCreate`·웜=`onNewIntent` 단일 접점)가 어느 핸들러에도 맞지 않는 링크는 버리고 맞으면 URI 문자열 하나만 보관한다 → 로그인 게이트 뒤 `UntangleApp`이 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.openFromOutside(key)`에 넘긴다. app은 링크 형식·출처 이름·`PlanRequest`·`Source`를 모른다.
+- **패턴은 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다.** 패턴 변수는 `@Serializable` 링크 타입이 받는다 — 경로 변수는 `{이름}`, 파라미터는 `이름={이름}`으로 쓰고 변수 이름은 링크 타입의 필드 이름과 같아야 한다. `DeepLinkUri`가 `android.net.Uri`라 해석 테스트는 Robolectric(`@Config(sdk = [34])`)이다.
+- **계획 탭에 진입을 더하는 절차**: `feature:plan`의 `PlanEntryLinks`에 패턴·링크 타입·분기를 더한다. `core:navigation`과 app은 고치지 않는다. 출처가 새 링크를 만들어야 하면 `PlanLinks`(`core:deeplink`)에 만드는 함수를 더한다.
+- **Navigation 3 1.2.0 matcher의 대조 기준**(navigation3-runtime 1.2.0 소스로 확인):
+  - scheme·host·고정 경로 마디는 대소문자를 구분하지 않고 비교하며 모두 같아야 맞는다. 경로 마디의 개수와 끝의 `/` 여부도 같아야 맞는다.
+  - `{이름}` 마디의 값은 디코딩해 같은 이름의 필드로 넘긴다. 빈 마디도 맞고 값은 빈 문자열이 된다.
+  - 패턴에 적은 파라미터가 URI에 있으면 추출하고, 없으면 필드의 기본값을 쓰며, 기본값도 없으면 맞지 않는다. 패턴에 적지 않은 파라미터는 무시한다.
+  - 여러 패턴이 맞으면 변수가 없는 경로, 경로 변수가 많은 패턴, 추출한 값이 있는 패턴, 추출한 값이 많은 패턴 순으로 우선한다.
 
-**전제**: Nav3에는 내장 딥링크 파서도 NavController도 없다 → URL 매칭·스택 구성·intent 처리를 전부 앱 코드로 소유한다.
+### 2. 불변식 (위반 = 회귀)
+1. **링크의 패턴과 해석은 목적지 피처가 갖고, 다른 모듈은 `core:deeplink`의 인터페이스로만 다룬다.** 목적지 피처 밖에서는 링크 문자열을 잇거나 쪼개지 않는다 — 출처는 링크 인터페이스에 출처와 진입 값을 넘겨 링크를 만들고, app은 받은 링크를 핸들러 집합에 넘겨 탭 키를 얻는다. 문자열을 따로 이어 붙이면 해석하는 패턴과 형식이 어긋나도 드러나지 않는다.
+2. **출처 피처는 목적지의 탭 키·요청 타입·링크 타입을 모른다.** 탭 키를 만들려면 `core:navigation`에 의존해야 하는데 모듈 의존 계약이 금지한다.
+3. **핸들러끼리 패턴의 scheme과 host가 겹치지 않는다.** Hilt 집합은 순서가 없어 두 핸들러가 같은 링크에 맞으면 어느 탭으로 갈지 정해지지 않는다. app의 `EntryLinkHandlersTest`가 잠근다.
+4. **어느 핸들러에도 맞지 않거나 할 일 ID가 빈 링크는 보관하지 않는다.** 이동할 목적지가 없다.
+5. **PendingIntent의 동일성을 가르는 값(할 일 ID)은 URI 경로에 둔다.** extra로 옮기면 다른 할 일의 PendingIntent가 서로를 덮어쓴다.
+6. **한 피처 안에서 여러 패턴이 맞으면 Navigation 3 결과 순서에서 가장 앞선 것을 고르고, 순위가 같으면 목록 앞의 것을 고른다.** 발행 링크 하나에 변수가 있는 경로가 둘 이상 맞으면 테스트가 실패해야 한다 — Navigation 3는 변수가 있는 경로끼리 고정 마디의 개수가 아니라 경로 변수와 추출한 값의 개수로 순서를 정하므로 그런 링크는 의도와 다른 타입으로 해석될 수 있다.
+7. **받지 않는 값(빈 할 일 ID)은 맞춘 결과에서 걸러 맞지 않은 것으로 본다. 링크 타입의 생성자에서 검사하지 않는다.** Navigation 3 matcher는 `DeepLinkDecoderException`만 잡으므로 생성자가 던진 예외는 앱을 죽인다.
+8. **패턴에 적은 파라미터는 링크 타입에서 기본값을 가진다**(nullable만으로는 선택 인자가 아니다). 기본값이 없으면 그 파라미터가 빠진 링크는 맞지 않는다. 빠질 수 있는 진입 값은 패턴에 적지 않고 URI 원문에서 읽는다.
+9. **패턴은 지금과 이전 버전의 발행 코드가 만든 링크를 모두 받아야 한다.** 받지 못하면 이미 게시된 알림과 그려진 위젯의 링크가 열리지 않는다. 발행 코드가 만들지 않는 링크는 받지 않아도 된다.
+10. **진입 값 파라미터 이름은 패턴에 파라미터로 적은 변수 이름과 겹치지 않게 짓는다.** 겹치면 한 링크에 같은 키가 두 번 들어가, URI 원문에서는 앞의 값만 읽히고 matcher는 두 값을 한 변수로 함께 꺼낸다.
 
-### 1. 순수 매칭 로직 — Android 비의존 Kotlin
-- `RoutePattern`(`"todo/{itemId}"`식 `{param}` 템플릿) + `matchRoute(segments, query, patterns)` — **exact literal 우선, 그다음 템플릿 매칭**. 미매칭 → null.
-- **android.* import 금지** (Uri 파싱은 호출부에서 segments/query로 분해해 넘긴다) — 순수 Kotlin이어야 JVM 유닛테스트 대상이 된다. 매칭 로직은 반드시 유닛테스트를 동반하라.
-- **배치**: `core:navigation` 내 순수 Kotlin 파일 권장(예: `DeepLinkPatterns.kt`). 근거 — NavKey와 같은 중립 지대라 "패턴 → typed NavKey" 변환이 NavKey 정의 옆에 살고, core:navigation은 내부 의존 0이라 테스트가 가볍다. (AndroidArchi는 main/domain에 두지만 Untangle엔 공유 도메인 버킷이 없다 — #23.) intent를 실제로 받아 처리하는 코드는 app 소유(매니페스트가 app에 있으므로).
+### 3. 미구현 — 일반 딥링크(App Links)와 synthetic 백스택
+위 §B.1의 알림·위젯 링크는 홈 위에 탭 키 하나를 올리는 `openFromOutside`로 끝난다. 아래는 부모 체인이 있는 목적지나 https 딥링크를 도입할 때 따를 설계이며 **아직 구현되지 않았다.** 링크 → 탭 키 해석은 도입 시에도 §B.1의 `EntryLinkHandler`로 한다.
 
-### 2. 매칭 결과 → typed NavKey 변환
-- 변환 지점은 매칭 직후 한 곳으로 고정: 문자열 args 맵 → NavKey 생성자 프로퍼티(예: `args["itemId"] → ChatRoute(itemId = …)`).
-- **함정**: 템플릿 파라미터명과 args 키는 **문자 단위로 일치**해야 한다(`{itemId}` vs `args["itemID"]` → 컴파일은 되고 값만 조용히 유실). 변환 함수 유닛테스트에서 실제 URL 문자열로 왕복 검증하라.
-
-### 3. 콜드 스타트 — synthetic backstack
+**콜드 스타트 — synthetic backstack**
 - `intent.data`를 매칭 → **부모 체인을 포함한 전체 스택을 단일 소스 함수에서 구성**(예: 상세 딥링크 → `[TodoRoute, DetailRoute(id)]`). 미매칭·null → `[TodoRoute]` fallback. 스택 구성 로직이 두 군데 이상 생기면 위반.
 - 구성한 스택은 `rememberNavBackStack` **초기값으로 주입**한다. 현재 `rememberNavigationState()`는 인자가 없으므로, 도입 시 `rememberNavigationState(initialStack: List<NavKey> = listOf(TodoRoute))`처럼 초기 스택 파라미터를 열고 `rememberNavigator`를 경유해 Activity의 intent에서 내려보낸다.
 - **Untangle 특유의 번안**: Chat 딥링크는 synthetic backstack에 넣지 않는다 — 결과는 스택 `[TodoRoute]` + `chatOverlay = ChatRoute(itemId)`다(불변식: ChatRoute는 백스택에 절대 없음). 즉 매칭 결과는 "초기 스택 + 초기 오버레이" 쌍으로 모델링하라.
 
-### 4. 웜 스타트 — singleTop + onNewIntent
-- MainActivity에 `android:launchMode="singleTop"` 추가 + `onNewIntent`에서 재매칭.
-- **leaf 딥링크**: 기존 스택 보존 + bring-to-front. `Navigator.navigate`가 이미 remove-후-add로 이를 구현하므로(§A 중복 키) **웜 스타트 leaf는 `navigator.navigate(matchedKey)` 호출로 충분**하다 — Nav3 contentKey 중복 크래시도 같은 분기가 막는다.
+**웜 스타트 — singleTop + onNewIntent**
+- `android:launchMode="singleTop"`과 `onNewIntent`는 이미 `MainActivity`에 있다(외부 진입의 콜드·웜 단일 접점). 부모 체인을 포함한 재구성은 미구현이다.
+- **leaf 딥링크**: 기존 스택 보존 + bring-to-front. `Navigator.navigate`가 이미 remove-후-add로 이를 구현하므로(§A 중복 키) **웜 스타트 leaf는 `navigator.navigate(matchedKey)` 호출로 충분**하다 — Nav3 contentKey 중복 크래시도 같은 분기가 막는다. 외부 진입은 `openFromOutside`가 같은 분기를 쓴다.
 - **루트(홈) 딥링크**: 스택 리셋 정책 — 역시 `navigate(TodoRoute)`가 clear-to-root로 이미 구현. 별도 코드를 만들지 말고 Navigator 정책을 재사용하라.
-- **현황(#302)**: `singleTop` + `onNewIntent`는 이미 매니페스트·`MainActivity`에 들어와 있다(알림 탭 처리 — 콜드=`onCreate`·웜=`onNewIntent` 단일 접점). 다만 알림 인텐트는 URL 매칭 없이 `data` URI 스킴(`untangle-reminder://`)만으로 판별하므로, 위 §B.1~3의 범용 패턴 매칭·synthetic 백스택 구성은 여전히 미구현이다.
 
-### 5. 매니페스트·검증
-- App Links intent-filter(`android.intent.action.VIEW` + `autoVerify`)는 **app 매니페스트 소유**(피처에 두지 않는다). 도메인은 제품 미확정이므로 도입 시 확정해 기입.
+**매니페스트·검증**
+- 현재 `app/src/main/AndroidManifest.xml`의 MainActivity에는 MAIN/LAUNCHER intent-filter만 있다. 알림·위젯 인텐트는 컴포넌트를 직접 지정(`setClassName`)해 VIEW 필터가 필요 없다. App Links intent-filter(`android.intent.action.VIEW` + `autoVerify`)는 **app 매니페스트 소유**(피처에 두지 않는다)이고 도메인은 제품 미확정이므로 도입 시 확정해 기입.
 - 에뮬레이터에서 VIEW 암시 인텐트는 verified 도메인이 없으면 앱으로 라우팅되지 않는다 — **explicit component `-n` 지정이 필요**하다.
 - 스모크 테스트 템플릿(applicationId = `untangle.ai.kr.dev`[개발 빌드 = dev flavor `applicationIdSuffix ".dev"`], 런처 FQCN = `com.untangle.app.MainActivity` — 소스 패키지는 유지하고 namespace만 전환했으므로 축약형 불가, `app/build.gradle.kts`에서 검증):
   ```bash
@@ -142,5 +154,6 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - [ ] 오버레이 상태가 단일 nullable 값인가 — Boolean/id 분리 금지 (불변식 1·2)
 - [ ] `navigate`의 bring-to-front/clear-to-root 분기를 우회하지 않았는가 (§A 중복 키)
 - [ ] 외부 진입 요청이면: 탭 키의 `request`(원시 값 + 진입마다 새로 만든 `id`)로 싣고 받는 ViewModel이 `SavedStateHandle`의 마지막 처리 `id`로 한 번만 처리하는가 — 상세 전용 NavKey 금지, `Navigator`는 요청의 종류를 모른다 (§A 불변식 9)
-- [ ] 딥링크 작업이면: 매칭 로직 순수 Kotlin + 유닛테스트, synthetic 스택 단일 소스, Chat은 오버레이로 (§B)
+- [ ] 외부 진입 링크 작업이면: 패턴·해석은 목적지 피처의 `EntryLinkHandler`(Nav3 `UriDeepLinkMatcher`)와 Robolectric 테스트에 두고, 다른 모듈은 `core:deeplink`로만 다루며, `core:navigation`·app은 고치지 않았는가 (§B.1·§B.2)
+- [ ] 일반 딥링크(미구현 설계) 도입이면: synthetic 스택 단일 소스, Chat은 오버레이로 (§B.3)
 - [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`)을 갱신했는가, iOS parity issue(`cross-repo-parity`)를 만들었는가
