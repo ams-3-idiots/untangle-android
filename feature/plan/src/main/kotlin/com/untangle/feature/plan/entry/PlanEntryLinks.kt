@@ -48,6 +48,8 @@ private const val LEGACY_REMINDER_SCHEME = "untangle-reminder"
 private const val LEGACY_WIDGET_HOME = "$LEGACY_WIDGET_SCHEME://home"
 private const val LEGACY_WIDGET_ADD = "$LEGACY_WIDGET_SCHEME://add"
 private const val LEGACY_WIDGET_TASK = "$LEGACY_WIDGET_SCHEME://task/{taskId}"
+
+// 이 패턴은 matcher 와 legacyAlarmUri 가 함께 쓰며, 옛 알람의 취소·수신을 걷어낼 때까지 남는다.
 private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId}"
 
 // source 와 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
@@ -76,14 +78,16 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
     override fun add(source: Source.Widget): Uri = link(ADD, source)
 
     override fun task(taskId: String, isSample: Boolean, source: Source): Uri =
-        link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample)
+        link(taskPath(taskId), source, isSample)
+
+    override fun alarmUri(taskId: String): Uri = taskPath(taskId).toUri()
+
+    override fun legacyAlarmUri(taskId: String): Uri = LEGACY_REMINDER_TASK.replace("{taskId}", taskId).toUri()
+
+    override fun taskIdOf(uri: Uri): String? = (linkOf(uri) as? PlanLink.Task)?.taskId
 
     override fun match(uri: Uri): NavKey? {
-        val request = DeepLinkRequest(uri)
-        val link = routes.mapNotNull { (_, matcher) -> matcher.match(request) }
-            .filterNot { (it.key as? PlanLink.Task)?.taskId?.isBlank() == true }
-            .maxWithOrNull { a, b -> a.compareTo(b) }
-            ?.key ?: return null
+        val link = linkOf(uri) ?: return null
         val source = sourceOf(uri, link)
         return PlanRoute(
             when (link) {
@@ -97,6 +101,16 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
                 )
             },
         )
+    }
+
+    private fun taskPath(taskId: String): String = TASK.replace("{taskId}", Uri.encode(taskId))
+
+    private fun linkOf(uri: Uri): PlanLink? {
+        val request = DeepLinkRequest(uri)
+        return routes.mapNotNull { (_, matcher) -> matcher.match(request) }
+            .filterNot { (it.key as? PlanLink.Task)?.taskId?.isBlank() == true }
+            .maxWithOrNull { a, b -> a.compareTo(b) }
+            ?.key
     }
 
     private fun link(path: String, source: Source, isSample: Boolean? = null): Uri =
