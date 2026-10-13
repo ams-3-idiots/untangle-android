@@ -6,6 +6,7 @@ import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TodoRoute
@@ -15,6 +16,19 @@ import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class NavigatorTest {
+
+    @Test
+    fun noticeDetailRoute_survivesSerializationAndPopsToThePreviousDestination() {
+        val route = NoticeDetailRoute(noticeId = "notice-1")
+        val restored = Json.decodeFromString<NoticeDetailRoute>(Json.encodeToString(route))
+        val navigator = navigator()
+
+        navigator.navigate(restored)
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, route).inOrder()
+
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
 
     @Test
     fun chatEntrySource_survivesSerializationAndNavigation() {

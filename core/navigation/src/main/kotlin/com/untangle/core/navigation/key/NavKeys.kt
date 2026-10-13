@@ -46,3 +46,8 @@ data object NotificationSettingsRoute : NavKey
 data class TimerRoute(
     val taskId: String,
 ) : NavKey
+
+@Serializable
+data class NoticeDetailRoute(
+    val noticeId: String,
+) : NavKey
