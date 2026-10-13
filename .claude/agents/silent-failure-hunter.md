@@ -1,6 +1,6 @@
 ---
 name: silent-failure-hunter
-description: "PR 전 최종 리뷰에서 `kotlin-reviewer`·`comment-analyzer`와 병렬로 부르는 침묵 실패 탐지기 — 삼켜진 예외, 나쁜 폴백, 에러 전파 누락을 찾는다. 우리 에러 모델(`api-dto-code-gen`의 RemoteDataSource 언랩 + Repository의 runCatching 단일 번역 지점)을 벗어난 지점을 찾는다. `untangle-workflow`의 최종 리뷰 단계에서 호출."
+description: "PR 전 최종 리뷰에서 `kotlin-reviewer`·`doc-updater`와 병렬로 부르는 침묵 실패 탐지기 — 삼켜진 예외, 나쁜 폴백, 에러 전파 누락을 찾는다. 우리 에러 모델(`api-dto-code-gen`의 RemoteDataSource 언랩 + Repository의 runCatching 단일 번역 지점)을 벗어난 지점을 찾는다. `untangle-workflow`의 최종 리뷰 단계에서 호출."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
@@ -39,6 +39,8 @@ model: sonnet
 - 트랜잭션 작업에 롤백이 없음
 
 `.kt` 파일은 `Read`로 읽어 `.claude/rules/`의 룰과 그 모듈 `CLAUDE.md`를 로드하고 점검 기준으로 삼는다.
+
+**읽기는 한 응답에 묶는다:** 첫 응답에서 `git diff --stat base..head`와 `git diff -U10 base..head`를 한 번에 받는다. 그 뒤 서로 기다릴 필요가 없는 읽기 — 바뀐 파일들의 `Read`, 위 에러 모델 `grep` — 는 한 응답에 도구 호출 여러 개로 묶어 부르고, 같은 파일을 `sed -n`으로 조각내 여러 턴에 걸쳐 읽지 않는다. 실행 시간은 턴 수에 비례한다(2026-10-13 실측).
 
 ## 출력 형식
 

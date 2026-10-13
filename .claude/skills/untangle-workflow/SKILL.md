@@ -27,8 +27,8 @@ ECC(affaan-m/ECC@e482e579)에서 번안한 에이전트로 계획·구현·리�
 | 플랜 | `planner` | substantive 작업마다 | 스크래치패드. 사용자 승인 뒤 착수 |
 | 구현 | `implementer` | 플랜의 태스크마다. 프롬프트에 파일 목록·검증 명령을 적는다. 파일이 겹치지 않는 태스크는 병렬로 | 메인이 커밋 단위로 나눠 커밋 |
 | 태스크 리뷰 | `kotlin-reviewer` | 구현 태스크마다 | 메인이 반영 |
-| 문서 | `doc-updater` | 구현을 모두 마친 뒤 최종 리뷰 전에 한 번. 구현 보고의 "필요한 문서 변경"을 프롬프트로 넘긴다 | 모듈 `CLAUDE.md`·`docs/decisions/changelog.md`. 메인이 확인해 문서 커밋으로 나눈다 |
-| 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter` · `comment-analyzer` 병렬 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
+| 문서 | `doc-updater` | 구현을 모두 마친 뒤 한 번, 최종 리뷰의 `kotlin-reviewer`·`silent-failure-hunter`와 같은 응답에서 병렬로. 구현 보고의 "필요한 문서 변경"을 프롬프트로 넘긴다 | 모듈 `CLAUDE.md`·`docs/decisions/changelog.md`. 메인이 확인해 문서 커밋으로 나눈다 |
+| 최종 리뷰 | `kotlin-reviewer` · `silent-failure-hunter`는 `doc-updater`와 함께 띄우고, `comment-analyzer`는 문서 변경도 감사하므로 `doc-updater` 보고를 받은 뒤 띄운다 | PR 전 한 번 | 확신도 80 이상 지적만 심각도순으로 합쳐 반영 |
 
 **구현 재개:** `implementer` 보고를 받으면 디스패치 파일 목록과 디스크(`git status --short`)를 대조한다. 바뀌지 않은 파일·태스크가 있는데 "미결정"에 막힌 것이 아니면, 새로 디스패치하지 않고 같은 에이전트에 SendMessage로 남은 항목을 짚는다 — "`A.kt`·`B.kt`가 아직 바뀌지 않았다. 이어서 구현하고, 막힌 것이 있으면 무엇이 막는지 적어라." 재개는 두 번까지이고, 그래도 남으면 사용자에게 보고한다(2026-10-05).
 

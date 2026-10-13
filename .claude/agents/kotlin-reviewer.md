@@ -20,13 +20,15 @@ Kotlin 코드를 관용적이고 안전하고 유지보수 가능하게 유지�
 ## 워크플로
 
 ### Step 1: 입력 확인
-디프 범위(`base..head`)를 입력으로 받는다. 범위가 없으면 `git diff --staged`와 `git diff`, 그래도 없으면 `git log --oneline -5`로 대상을 좁힌다. 바뀐 `.kt`/`.kts` 파일을 식별한다.
+디프 범위(`base..head`)를 입력으로 받는다. 첫 응답에서 `git diff --stat base..head`와 `git diff -U10 base..head`를 한 번에 받아 바뀐 내용 전체를 본다. 범위가 없으면 `git diff --staged`와 `git diff`, 그래도 없으면 `git log --oneline -5`로 대상을 좁힌다. 바뀐 `.kt`/`.kts` 파일을 식별한다.
 
 ### Step 2: 프로젝트 구조 확인
 바뀐 파일이 속한 모듈의 `build.gradle.kts`와 `CLAUDE.md`를 확인한다. 모듈 `.kt` 파일은 **`Read`로 읽어** `.claude/rules/`의 경로 룰(`code.md`·`module-dependencies.md` 등)을 로드하고, 로드된 룰과 그 모듈 `CLAUDE.md`를 점검 기준으로 삼는다.
 
 ### Step 3: 읽고 리뷰
 바뀐 파일을 전부 읽는다. 주변 코드(호출자·import)를 확인한 뒤 아래 체크리스트를 적용한다.
+
+**읽기는 한 응답에 묶는다:** 실행 시간은 턴 수에 비례한다(2026-10-13 실측: 리뷰어 턴의 64~68%가 도구를 하나만 불렀고, 실행 시간의 80% 이상이 모델 응답이다). 서로 기다릴 필요가 없는 읽기 — 바뀐 파일들의 `Read`, 호출자 `grep`, 모듈 `CLAUDE.md` — 는 한 응답에 도구 호출 여러 개로 묶어 부른다. 같은 파일을 `sed -n`으로 조각내 여러 턴에 걸쳐 읽지 않는다.
 
 ### Step 4: 결과 보고
 확신도 80% 이상인 지적만 아래 형식으로 보고한다.
