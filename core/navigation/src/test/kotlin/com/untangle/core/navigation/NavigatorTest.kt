@@ -6,6 +6,8 @@ import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TodoRoute

@@ -5,6 +5,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.TodoRoute
 import org.junit.Test
 
 class NavigationStateTest {
