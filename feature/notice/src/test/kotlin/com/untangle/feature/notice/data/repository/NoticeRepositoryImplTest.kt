@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
+import com.untangle.feature.notice.data.local.NoticeLocalStore
 import com.untangle.feature.notice.data.remote.dto.NoticeDto
 import com.untangle.feature.notice.data.remote.dto.NoticeResponseDto
 import com.untangle.feature.notice.domain.model.Notice
@@ -21,7 +22,8 @@ import java.util.concurrent.CancellationException
 class NoticeRepositoryImplTest {
 
     private val noticeRemoteDataSource = mockk<NoticeRemoteDataSource>()
-    private val noticeRepository = NoticeRepositoryImpl(noticeRemoteDataSource)
+    private val noticeLocalStore = mockk<NoticeLocalStore>(relaxed = true)
+    private val noticeRepository = NoticeRepositoryImpl(noticeRemoteDataSource, noticeLocalStore)
 
     @Test
     fun `fetch decodes the returned notices with one remote call`() = runTest {

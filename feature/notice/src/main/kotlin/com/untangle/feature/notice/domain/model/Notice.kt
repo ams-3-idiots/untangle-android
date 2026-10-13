@@ -9,4 +9,5 @@ internal data class Notice(
     val imageUrl: String?,
     val createdAt: Instant,
     val isPersonal: Boolean,
+    val isRead: Boolean = false,
 )
