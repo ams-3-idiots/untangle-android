@@ -1,5 +1,6 @@
 package com.untangle.app
 
+import android.app.Activity
 import android.content.Intent
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -29,12 +30,14 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
 
         restarter.start()
         runCurrent()
+        restarter.onActivityStarted(Activity())
         authState.value = AuthState.Unauthenticated
         runCurrent()
 
@@ -49,6 +52,7 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
@@ -59,11 +63,38 @@ class SessionLossActivityRestarterTest {
         runCurrent()
         assertThat(restartCount).isEqualTo(0)
 
+        restarter.onActivityStarted(Activity())
         lifecycleOwner.moveTo(Lifecycle.Event.ON_START)
         assertThat(restartCount).isEqualTo(1)
 
         lifecycleOwner.moveTo(Lifecycle.Event.ON_STOP)
         lifecycleOwner.moveTo(Lifecycle.Event.ON_START)
+        assertThat(restartCount).isEqualTo(1)
+    }
+
+    @Test
+    fun `Activity가 멈춘 직후 process lifecycle이 아직 STARTED여도 재시작을 미룬다`() = runTest {
+        val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
+        val lifecycleOwner = TestLifecycleOwner().apply { moveTo(Lifecycle.Event.ON_START) }
+        var restartCount = 0
+        val restarter = SessionLossActivityRestarter(
+            authState = authState,
+            processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
+            restartActivity = { restartCount += 1 },
+            scope = backgroundScope,
+        )
+
+        restarter.start()
+        runCurrent()
+        val activity = Activity()
+        restarter.onActivityStarted(activity)
+        restarter.onActivityStopped(activity)
+        authState.value = AuthState.Unauthenticated
+        runCurrent()
+        assertThat(restartCount).isEqualTo(0)
+
+        restarter.onActivityStarted(Activity())
         assertThat(restartCount).isEqualTo(1)
     }
 
@@ -85,12 +116,14 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
 
         restarter.start()
         runCurrent()
+        restarter.onActivityStarted(Activity())
         authState.value = AuthState.Loading
         runCurrent()
         authState.value = AuthState.Unauthenticated
@@ -107,6 +140,7 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
@@ -114,6 +148,7 @@ class SessionLossActivityRestarterTest {
         restarter.start()
         restarter.start()
         runCurrent()
+        restarter.onActivityStarted(Activity())
         authState.value = AuthState.Unauthenticated
         runCurrent()
 
@@ -128,12 +163,14 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
 
         restarter.start()
         runCurrent()
+        restarter.onActivityStarted(Activity())
         authState.value = AuthState.Unauthenticated
         runCurrent()
         authState.value = AuthState.Authenticated
@@ -166,12 +203,14 @@ class SessionLossActivityRestarterTest {
         val restarter = SessionLossActivityRestarter(
             authState = authState,
             processLifecycle = lifecycleOwner.lifecycle,
+            registerActivityLifecycleCallbacks = {},
             restartActivity = { restartCount += 1 },
             scope = backgroundScope,
         )
 
         restarter.start()
         runCurrent()
+        restarter.onActivityStarted(Activity())
         authState.value = next
         runCurrent()
 

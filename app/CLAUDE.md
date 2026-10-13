@@ -22,7 +22,7 @@
 
 ## 세션 소실 Activity 재시작 (`SessionLossActivityRestarter`)
 - 프로세스 범위에서 `TokenManager.authState`의 **직접 `Authenticated → Unauthenticated` 전이만** 세션 소실로 판정한다. 시작의 `Loading → Unauthenticated`, 로그인인 `Unauthenticated → Authenticated`, `Loading`을 거친 간접 전이는 재시작하지 않는다.
-- `ProcessLifecycleOwner`가 전면이면 즉시, 배경이면 보류했다가 다음 `ON_START`에 한 번만 재시작한다. 보류 신호는 실행 전에 소비해 이후 전면·배경 왕복으로 반복하지 않는다.
+- `ProcessLifecycleOwner`가 전면이고 시작된 Activity가 있을 때만 즉시 재시작한다. 마지막 Activity의 `onStop`을 `ActivityLifecycleCallbacks`로 함께 세는 이유는 process lifecycle의 지연된 `ON_STOP` 구간에 배경 Activity를 시작하지 않기 위해서다. 배경이면 보류했다가 다음 Activity/process `ON_START`에 한 번만 재시작하고, 보류 신호는 실행 전에 소비해 이후 전면·배경 왕복으로 반복하지 않는다.
 - 재시작은 빈 `Intent(MainActivity)`에 `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`만 싣는다. 기존 Activity 저장 상태와 보류 중 외부 진입 URI는 승계하지 않고, 프로세스와 `Application` 관찰자는 유지한다.
 - `feature:settings`와 `core:auth`는 Activity를 모르고 세션만 비운다. 그 결과 전이를 보고 작업을 새로 여는 책임은 app에만 있다.
 
