@@ -64,7 +64,6 @@ class WidgetRemoteViewsRenderingTest {
                 id = "render-$index",
                 title = "할 일 $index",
                 remindAt = if (index <= timedCount) Instant.parse("2026-10-07T05:00:00Z") else null,
-                plannedFor = "2026-10-07",
             )
         }
         val planLinks = object : PlanLinks {

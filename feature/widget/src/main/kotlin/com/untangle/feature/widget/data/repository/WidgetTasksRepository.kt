@@ -40,7 +40,7 @@ internal class WidgetTasksRepository internal constructor(
         val day = logicalTodayKey(clock)
         return taskDao.observeActiveParents(day)
             .retryOnError(crashReporter::recordException)
-            .map { rows -> rows.toWidgetTasks(day) }
+            .map { rows -> rows.toWidgetTasks() }
     }
 
     /**
@@ -49,7 +49,7 @@ internal class WidgetTasksRepository internal constructor(
      */
     suspend fun load(): List<WidgetTask> {
         val day = logicalTodayKey(clock)
-        return taskDao.observeActiveParents(day).first().toWidgetTasks(day)
+        return taskDao.observeActiveParents(day).first().toWidgetTasks()
     }
 
     /** 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. */
@@ -67,14 +67,13 @@ internal class WidgetTasksRepository internal constructor(
     }
 }
 
-private fun List<TaskEntity>.toWidgetTasks(day: String) = map { it.toWidgetTask(day) }
+private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
 
-private fun TaskEntity.toWidgetTask(day: String) =
+private fun TaskEntity.toWidgetTask() =
     WidgetTask(
         id = id,
         title = title,
         remindAt = remindAt?.toInstantOrNull(),
-        plannedFor = day,
         isSample = isSample,
     )
 
