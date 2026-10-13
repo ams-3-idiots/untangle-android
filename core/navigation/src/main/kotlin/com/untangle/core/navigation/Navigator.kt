@@ -45,77 +45,12 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    fun requestOpenTodo(id: String) {
-        openFromOutside(state.startKey)
-        replacePendingExternalEntry(todoId = id)
-    }
-
-    fun requestOpenPlanTodo(id: String) {
-        openFromOutside(PlanRoute())
-        // 계획 탭 위에서는 할 일 탭 VM이 이 요청을 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 닫기도 함께 세운다.
-        replacePendingExternalEntry(planTodoId = id, dismissTodoSheets = true)
-    }
-
-    fun requestPlanToday() = requestPlanTodayEntry(PlanTodayRequest.Open)
-
-    fun requestPlanAddToday() = requestPlanTodayEntry(PlanTodayRequest.Add)
-
-    fun requestHome() {
-        openFromOutside(state.startKey)
-        replacePendingExternalEntry(dismissTodoSheets = true)
-    }
-
-    fun consumePendingTodo() {
-        state.pendingTodoId = null
-    }
-
-    fun consumePendingPlanTodo() {
-        state.pendingPlanTodoId = null
-    }
-
-    fun consumePendingPlanToday() {
-        state.pendingPlanToday = null
-    }
-
-    fun requestAddTodo() {
-        openFromOutside(state.startKey)
-        replacePendingExternalEntry(addTodo = true)
-    }
-
-    fun consumePendingAddTodo() {
-        state.pendingAddTodo = false
-    }
-
-    fun consumePendingDismissTodoSheets() {
-        state.pendingDismissTodoSheets = false
-    }
-
     fun dismissChat() {
         state.chatOverlay = null
     }
 
-    private fun requestPlanTodayEntry(request: PlanTodayRequest) {
-        openFromOutside(PlanRoute())
-        // 계획 탭 위에서는 할 일 탭 VM이 닫기를 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 함께 세운다.
-        replacePendingExternalEntry(planToday = request, dismissTodoSheets = true)
-    }
-
     private fun NavKey.isSameDestination(other: NavKey): Boolean =
         if (this is TabRoute) this::class == other::class else this == other
-
-    private fun replacePendingExternalEntry(
-        todoId: String? = null,
-        planTodoId: String? = null,
-        planToday: PlanTodayRequest? = null,
-        addTodo: Boolean = false,
-        dismissTodoSheets: Boolean = false,
-    ) {
-        state.pendingTodoId = todoId
-        state.pendingPlanTodoId = planTodoId
-        state.pendingPlanToday = planToday
-        state.pendingAddTodo = addTodo
-        state.pendingDismissTodoSheets = dismissTodoSheets
-    }
 }
 
 @Composable
