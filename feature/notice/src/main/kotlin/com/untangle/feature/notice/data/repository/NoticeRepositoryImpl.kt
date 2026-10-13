@@ -13,7 +13,9 @@ import com.untangle.feature.notice.domain.repository.NoticeRepository
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 internal class NoticeRepositoryImpl @Inject constructor(
     private val noticeRemoteDataSource: NoticeRemoteDataSource,
@@ -49,7 +51,7 @@ internal class NoticeRepositoryImpl @Inject constructor(
             },
         )
 
-    override suspend fun markRead(id: String) {
+    override suspend fun markRead(id: String) = withContext(NonCancellable) {
         noticeLocalStore.markRead(id)
     }
 }
