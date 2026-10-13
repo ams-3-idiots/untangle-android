@@ -22,7 +22,7 @@ import java.util.TimeZone
  * 두 번째 테스트가 핵심이다 — 포괄적 `fallbackToDestructiveMigration` 이면 Room 이 던지는 대신
  * 조용히 지우므로 그 테스트가 실패한다.
  *
- * Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이다.
+ * Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 37 이다.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
