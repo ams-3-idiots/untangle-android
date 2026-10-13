@@ -89,6 +89,31 @@ class NoticeListViewModelTest {
     }
 
     @Test
+    fun `저장된 소식이 있으면 새로 가져오기에 실패해도 목록을 표시한다`() = runTest {
+        val cached = notice()
+        storedNotices.value = listOf(cached)
+        val vm = viewModel()
+
+        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.content)
+            .isEqualTo(NoticeListContract.Content.Notices(listOf(cached)))
+    }
+
+    @Test
+    fun `빈 목록을 받은 이력이 생기면 빈 상태를 표시한다`() = runTest {
+        val vm = viewModel()
+
+        hasFetchedNotices.value = true
+        fetchResult.complete(Result.success(emptyList()))
+        advanceUntilIdle()
+
+        assertThat(vm.uiState.value.content)
+            .isEqualTo(NoticeListContract.Content.Empty)
+    }
+
+    @Test
     fun `받은 적이 있는 빈 목록은 새로 가져오기에 실패해도 빈 상태를 표시한다`() = runTest {
         hasFetchedNotices.value = true
         val vm = viewModel()
