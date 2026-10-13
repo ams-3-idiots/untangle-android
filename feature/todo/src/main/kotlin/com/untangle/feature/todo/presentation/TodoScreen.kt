@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -85,7 +86,7 @@ internal fun TodoScreen(
         val transition = updateTransition(state.home, label = "todo_body")
         transition.Crossfade(
             contentKey = { it::class },
-            animationSpec = UntangleTheme.motion.spec(),
+            animationSpec = tween(durationMillis = 250),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
