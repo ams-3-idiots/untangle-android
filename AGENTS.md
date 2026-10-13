@@ -81,7 +81,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 문자열 리소스
 
 - 사용자에게 보이는 카피는 그 모듈 `res/values/strings.xml`에 둔다. 코드에 리터럴로 적으면 지적한다.
-- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `plan_` · `settings_` · `login_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
+- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `plan_` · `settings_` · `login_` · `splash_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
 - 새 키를 추가하기 전에 **같은 모듈 파일에 같은 값이 이미 있는지** 확인한다 — 모듈 내 값 중복은 `:app`의 `StringResourceHygieneTest`가 실패로 잡는다.
 - 모듈을 넘나드는 동일 값은 **의도된 허용**이다. 합치라고 요구하지 않는다.
 - 값이 같아도 뜻이 다르면 합치지 않는다(예: 신고 고지는 chat만 대화 내용을 함께 보내므로 settings와 별개 키다).
