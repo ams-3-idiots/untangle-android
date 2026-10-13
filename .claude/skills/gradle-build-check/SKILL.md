@@ -26,6 +26,13 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 단, 모듈 단독 컴파일 성공 ≠ 앱 조립 성공(app의 entryProvider/DI 조립은 별개). 소비자 쪽(app 또는 의존하는 상위)이 영향권이면 곧장 §2로.
 
+테스트도 개발 중에는 실패를 확인할 최소 대상부터 돈다. 새 테스트의 RED/GREEN이나 한 실패의 재현에 루트 집계 태스크를 쓰지 않는다.
+
+```bash
+./gradlew :app:testDevDebugUnitTest --tests '*PendingDeepLinkNavigationTest*'
+./gradlew :feature:todo:testDevDebugUnitTest --tests '*TodoViewModelTest*'
+```
+
 ## 2. 기본 검증 (대부분의 경우 이걸로 충분)
 
 ```bash
@@ -48,7 +55,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 - **남기는 것**: 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실 — 실행 순서 제약("관찰자가 쓰기 전에 읽는다"), 값이 물러서면 안 되는 이유(id 재발급), 플랫폼 제약(Robolectric SDK 상한), 외부 계약(서버 와이어 값). 한 줄이면 `//`, 두 줄을 넘기면 다시 의심한다.
 - 완료 보고에 감사 결과를 한 줄 적는다: "추가 주석 N줄, 남긴 근거: …" 또는 "추가된 주석 없음".
 
-## 3. 전체 검증 (PR 직전)
+## 3. 최종 검증 (PR 직전, 최종 입력에 한 번)
 
 ```bash
 ./gradlew :app:assembleDevDebug :app:assembleProdRelease :app:lintDevDebug
@@ -56,7 +63,20 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 - 프로젝트 불변(두 축 assemble green)을 실제로 확인하는 유일한 자리다 — GitHub Actions 워크플로가 없어 로컬 외 관문이 없다. prodRelease를 빠뜨리면 R8·리소스 축소·lintVital 실패를 못 잡는다.
 - 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDevDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-devDebug.html`.
-- 유닛 테스트는 `./gradlew testDevDebugUnitTest`(전 모듈) — 테스트를 건드린 턴은 이것도 돈다.
+- 리뷰에서 반영할 코드·테스트 수정과 문서 동조를 끝낸 **최종 입력**에 이 관문을 한 번 실행한다. 수정 전 기준선을 잡거나 중간 커밋마다 이 관문을 반복하지 않는다. 실패 재현과 RED/GREEN은 §1의 대상 테스트로 확인한다.
+
+### 최종 유닛 테스트 범위
+
+| 변경 영향 | 최종 명령 | 이유 |
+|---|---|---|
+| 한 `app` 또는 `feature` 모듈의 production/test만 변경 | `./gradlew :<module>:testDevDebugUnitTest` | 다른 피처 테스트는 이 모듈의 회귀를 관찰하지 못하고 앱 조립은 위 assemble 축이 확인함 |
+| 한 모듈의 test만 변경 | `./gradlew :<module>:testDevDebugUnitTest` | 바뀐 테스트와 같은 소스셋 전체를 확인하면 됨 |
+| 어느 모듈이든 `res/values*/strings.xml` 변경 | 소유 모듈 suite + `./gradlew :app:testDevDebugUnitTest --tests '*StringResourceHygieneTest*'` | 모듈 내부 값 중복 검사는 app의 저장소 hygiene 테스트가 소유함 |
+| `core/*`·`:sync` production, 둘 이상의 product 모듈, 공용 테스트 기반 변경 | `./gradlew testDevDebugUnitTest` | 수정하지 않은 소비 모듈의 테스트 동작도 바뀔 수 있음 |
+| `build-logic`·Gradle 설정·버전 카탈로그·의존성 그래프·Room schema/migration 변경 | `./gradlew testDevDebugUnitTest` | 여러 모듈의 생성·실행 입력이 함께 바뀜 |
+| 문서·하네스만 변경 | 실행하지 않음 | 코드·테스트 입력이 바뀌지 않음 |
+
+테스트 파일을 건드렸다는 사실만으로 전 모듈 집계 태스크를 고르지 않는다. 저장소 전체 입력을 읽는 hygiene 테스트는 그 입력이 바뀔 때 해당 클래스만 추가한다. 이 저장소에서 "프로젝트 테스트"는 위 영향 범위의 suite를 뜻한다. 어떤 행인지 애매하면 변경된 production 경로와 그 소비자를 먼저 특정하고, 특정할 수 없을 때만 전 모듈로 올린다.
 
 ## 4. 결과 처리
 
