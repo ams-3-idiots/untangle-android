@@ -64,12 +64,15 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
+import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
+import com.untangle.core.navigation.newRequestId
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
@@ -251,17 +254,14 @@ private fun UntangleApp(
     LaunchedEffect(pendingExternalUri) {
         val encoded = pendingExternalUri ?: return@LaunchedEffect
         val uri = encoded.toUri()
-        val reminderTodoId = taskIdFromReminderUri(uri)
-        if (reminderTodoId != null) {
-            navigator.requestOpenPlanTodo(reminderTodoId)
-        } else {
-            when (val widgetEntry = widgetEntryFrom(uri)) {
-                null -> Unit
-                is WidgetEntry.Home -> navigator.requestPlanToday()
-                is WidgetEntry.AddTodo -> navigator.requestPlanAddToday()
-                is WidgetEntry.OpenTodo -> navigator.requestOpenPlanTodo(widgetEntry.taskId)
+        val request = taskIdFromReminderUri(uri)?.let { PlanRequest.OpenTask(it, newRequestId()) }
+            ?: when (val widgetEntry = widgetEntryFrom(uri)) {
+                is WidgetEntry.Home -> PlanRequest.ShowToday(newRequestId())
+                is WidgetEntry.AddTodo -> PlanRequest.AddToday(newRequestId())
+                is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(widgetEntry.taskId, newRequestId())
+                null -> null
             }
-        }
+        request?.let { navigator.openFromOutside(PlanRoute(it)) }
         onPendingExternalUriTaken(encoded)
     }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -284,24 +284,14 @@ private fun UntangleApp(
     // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
     // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
-    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys && !(topKey == TodoRoute && todoSelecting)
+    val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(
-        topKey == TodoRoute &&
-            navigator.state.chatOverlay == null &&
-            !navigator.state.pendingAddTodo &&
-            !navigator.state.pendingDismissTodoSheets,
-    )
-    val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
-    val pendingPlanTodoId = rememberUpdatedState(navigator.state.pendingPlanTodoId)
-    val pendingPlanToday = rememberUpdatedState(navigator.state.pendingPlanToday)
-    val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
-    val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
+    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.chatOverlay == null)
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -311,7 +301,7 @@ private fun UntangleApp(
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
                         UntangleBottomBarItem(
-                            selected = navKey == topKey,
+                            selected = navKey::class == topKey?.let { it::class },
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
@@ -377,12 +367,6 @@ private fun UntangleApp(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                         homeUncovered = homeUncovered,
-                        pendingTodoId = pendingTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingTodo,
-                        pendingAddTodo = pendingAddTodo,
-                        onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
-                        pendingDismissTodoSheets = pendingDismissTodoSheets,
-                        onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                         onSelectionModeChange = { todoSelecting = it },
                     )
                     settingsEntry(
@@ -397,11 +381,6 @@ private fun UntangleApp(
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
-                        pendingTodoId = pendingPlanTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingPlanTodo,
-                        pendingToday = pendingPlanToday,
-                        onPendingTodayConsumed = navigator::consumePendingPlanToday,
-                        onOpenTodoFromReminder = navigator::requestOpenTodo,
                     )
                 },
             )
@@ -469,8 +448,8 @@ private fun RequestNotificationPermissionEffect(
  * 빠지면 `unknown`으로 뭉친다.
  */
 private fun NavKey?.analyticsScreenName(): String = when (this) {
-    TodoRoute -> "home"
-    PlanRoute -> "plan"
+    is TodoRoute -> "home"
+    is PlanRoute -> "plan"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"

@@ -113,21 +113,6 @@ internal class TodoViewModel @Inject constructor(
                 }
             }
 
-            is TodoContract.Intent.OpenFromReminder -> {
-                cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
-                // launch 앞에서 끝낸다 — 뒤의 EditTodo가 선택 모드 가드에 걸리지 않게.
-                dispatch(TodoContract.Event.SelectionEnded)
-                viewModelScope.launch {
-                    val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                    if (loaded.items.any { it.id == intent.id }) {
-                        handleIntent(TodoContract.Intent.EditTodo(intent.id))
-                    } else {
-                        dispatch(TodoContract.Event.SheetsDismissed)
-                    }
-                }
-            }
-
             TodoContract.Intent.OpenAddSheet -> {
                 cancelFeedbackCheck()
                 chatAutoOpenGate.tryConsume()

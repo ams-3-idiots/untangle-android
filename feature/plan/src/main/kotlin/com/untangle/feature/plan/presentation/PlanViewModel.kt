@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
@@ -8,6 +9,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.plan.R
@@ -50,6 +52,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class PlanViewModel @Inject constructor(
@@ -57,6 +61,7 @@ internal class PlanViewModel @Inject constructor(
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
     PlanContract.State(today = planRepository.today()),
 ) {
@@ -116,10 +121,6 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
-            is PlanContract.Intent.OpenFromReminder -> {
-                dispatch(PlanContract.Event.AddClosed)
-                openTask(intent.id, fromReminder = true)
-            }
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -196,6 +197,23 @@ internal class PlanViewModel @Inject constructor(
                     }
                 }
             }
+        }
+    }
+
+    fun onExternalRequest(request: PlanRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
+        when (request) {
+            is PlanRequest.ShowToday -> {
+                handleIntent(PlanContract.Intent.OpenToday)
+                markHandled()
+            }
+            is PlanRequest.AddToday -> {
+                handleIntent(PlanContract.Intent.OpenAddToday)
+                markHandled()
+            }
+            // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
+            is PlanRequest.OpenTask -> openTask(request.taskId, fromReminder = true, onRead = markHandled)
         }
     }
 
@@ -282,20 +300,21 @@ internal class PlanViewModel @Inject constructor(
         selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
-    private fun openTask(id: String, fromReminder: Boolean = false) {
+    private fun openTask(id: String, fromReminder: Boolean = false, onRead: () -> Unit = {}) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
-        if (currentState.edit?.origin?.id == id) return
+        if (currentState.edit?.origin?.id == id) {
+            onRead()
+            return
+        }
         openJob = viewModelScope.launch {
             val task = planRepository.getTaskDetail(id)
-            if (task == null) {
-                if (fromReminder) {
-                    dispatch(PlanContract.Event.EditClosed)
-                    setSideEffect(PlanContract.SideEffect.OpenTodoFromReminder(id))
-                }
-                return@launch
+            onRead()
+            if (task == null) return@launch
+            if (fromReminder) {
+                dispatch(PlanContract.Event.AddClosed)
+                selectDay(task.plannedFor)
             }
-            if (fromReminder) selectDay(task.plannedFor)
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
             val isSplit = task.subtasks.isNotEmpty()
             analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
