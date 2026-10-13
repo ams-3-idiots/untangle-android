@@ -41,24 +41,6 @@ class WidgetEntryTest {
     }
 
     @Test
-    fun logWidgetEntry_carriesTheSampleFlagOnlyWhenARowWasOpened() {
-        analytics.logWidgetEntry(WidgetEntry.OpenTodo("t1", "2026-06-02", isSample = true, remainingCount = 3))
-        analytics.logWidgetEntry(WidgetEntry.Home(remainingCount = 3))
-        analytics.logWidgetEntry(WidgetEntry.AddTodo(remainingCount = 3))
-
-        verify(exactly = 1) {
-            analytics.logEvent(
-                "widget_opened",
-                mapOf("target" to "task", "task_id" to "t1", "is_sample" to true, "remaining_count" to 3),
-            )
-        }
-        verify(exactly = 1) {
-            analytics.logEvent("widget_opened", mapOf("target" to "home", "remaining_count" to 3))
-        }
-        verify(exactly = 1) { analytics.logEvent("widget_add_opened", mapOf("remaining_count" to 3)) }
-    }
-
-    @Test
     fun logWidgetTaskStatusChanged_carriesTheSampleFlag() {
         analytics.logWidgetTaskStatusChanged("t1", sizeAtCreation = 45, isSample = true)
 

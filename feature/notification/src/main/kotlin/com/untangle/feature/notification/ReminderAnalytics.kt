@@ -8,7 +8,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
  */
 
 private const val EVENT_REMINDER_SHOWN = "reminder_shown"
-private const val EVENT_REMINDER_OPENED = "reminder_opened"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_DELAY_SECONDS = "delay_seconds"
@@ -30,16 +29,6 @@ internal fun AnalyticsHelper.logReminderShown(
         "reservation_id" to reminderReservationId(taskId, scheduledAt),
         "scheduled_at_ms" to java.time.Instant.parse(scheduledAt).toEpochMilli(),
     ),
-)
-
-/** 알림 탭은 `app`이 인텐트를 받는 자리에서만 알 수 있어 이 함수만 공개다. */
-fun AnalyticsHelper.logReminderOpened(
-    taskId: String,
-    isSample: Boolean,
-    reservationId: String? = null,
-) = logEvent(
-    type = EVENT_REMINDER_OPENED,
-    params = mapOf(PARAM_TASK_ID to taskId, PARAM_IS_SAMPLE to isSample, "reservation_id" to reservationId),
 )
 
 internal fun reminderReservationId(taskId: String, scheduledAt: String): String =
