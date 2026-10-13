@@ -1,6 +1,5 @@
 plugins {
-    id("untangle.android.library")
-    id("untangle.android.hilt")
+    id("untangle.android.feature")
     id("untangle.android.room")
     alias(libs.plugins.kotlin.serialization)
 }
