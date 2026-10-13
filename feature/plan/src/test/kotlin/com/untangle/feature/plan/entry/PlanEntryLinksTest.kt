@@ -63,8 +63,8 @@ class PlanEntryLinksTest {
         ).inOrder()
 
         val link = published().first()
-        val first = (links.match(link) as PlanRoute).request!!.id
-        val second = (links.match(link) as PlanRoute).request!!.id
+        val first = requireNotNull((links.match(link) as PlanRoute).request).id
+        val second = requireNotNull((links.match(link) as PlanRoute).request).id
         assertThat(first).isNotEqualTo(second)
     }
 
