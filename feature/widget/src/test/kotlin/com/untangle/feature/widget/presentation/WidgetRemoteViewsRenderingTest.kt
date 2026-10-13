@@ -18,9 +18,10 @@ import androidx.glance.appwidget.composeForPreview
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.deeplink.EntrySource
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.feature.widget.domain.model.WidgetTask
+import io.mockk.every
+import io.mockk.mockk
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -66,18 +67,10 @@ class WidgetRemoteViewsRenderingTest {
                 remindAt = if (index <= timedCount) Instant.parse("2026-10-07T05:00:00Z") else null,
             )
         }
-        val planLinks = object : PlanLinks {
-            override fun today(source: EntrySource, remainingCount: Int?): Uri = Uri.EMPTY
-
-            override fun add(source: EntrySource, remainingCount: Int?): Uri = Uri.EMPTY
-
-            override fun task(
-                taskId: String,
-                source: EntrySource,
-                isSample: Boolean,
-                remainingCount: Int?,
-                reservationId: String?,
-            ): Uri = Uri.EMPTY
+        val planLinks = mockk<PlanLinks> {
+            every { today(any(), any()) } returns Uri.EMPTY
+            every { add(any(), any()) } returns Uri.EMPTY
+            every { task(any(), any(), any(), any(), any()) } returns Uri.EMPTY
         }
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {

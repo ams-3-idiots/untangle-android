@@ -39,13 +39,13 @@ internal sealed interface PlanLink {
 private const val WIDGET_SCHEME = "untangle-widget"
 private const val REMINDER_SCHEME = "untangle-reminder"
 
-// 할 일 ID 는 경로에 둔다 — 쿼리나 extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
 private const val WIDGET_HOME = "$WIDGET_SCHEME://home"
 private const val WIDGET_ADD = "$WIDGET_SCHEME://add"
+// 할 일 ID 는 경로에 둔다 — 이미 게시된 알림·그려진 위젯의 링크 형식이다. extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
 private const val WIDGET_TASK = "$WIDGET_SCHEME://task/{taskId}"
 private const val REMINDER_TASK = "$REMINDER_SCHEME://task/{taskId}"
 
-// 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터가 빠지면 맞지 않는다.
+// 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
 private const val REMAINING = "remaining"
 private const val RESERVATION_ID = "reservation_id"
 private const val IS_SAMPLE = "is_sample"
