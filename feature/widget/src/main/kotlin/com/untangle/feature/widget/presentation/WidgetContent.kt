@@ -56,7 +56,7 @@ internal fun TodayTasksWidgetContent(
             .appWidgetBackground()
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
-            // 헤더·빈 상태·여백은 앱 홈만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
+            // 헤더·빈 상태·여백은 계획 탭의 오늘만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
             .clickable(openApp(widgetHomeUri(tasks.size)))
             .padding(metrics.padding),
     ) {

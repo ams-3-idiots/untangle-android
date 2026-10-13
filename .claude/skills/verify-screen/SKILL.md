@@ -100,9 +100,9 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-10-06 -->
 ## 위젯 진입·구성 변경을 재현할 때
 
-- 위젯 탭 진입은 위젯을 홈 화면에 두지 않고 `"$ADB" shell am start -a android.intent.action.VIEW -d "untangle-widget://home?remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity`로 재현한다. 경로와 파라미터의 정본은 `feature/widget/.../WidgetEntry.kt`다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 타고, 홈 진입은 백스택을 루트로 비우므로 다른 탭의 엔트리가 pop된다.
+- 위젯 탭 진입은 위젯을 홈 화면에 두지 않고 `"$ADB" shell am start -a android.intent.action.VIEW -d "untangle-widget://home?remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity`로 재현한다. 경로와 파라미터의 정본은 `feature/widget/.../WidgetEntry.kt`다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 위젯의 세 진입은 계획 탭으로 간다(#641): 홈 진입은 백스택을 루트로 비운 뒤 계획 탭을 다시 열고 그 탭의 열린 시트를 저장 없이 닫는다.
 - Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 없어 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
-- 이 둘로 `isChangingConfigurations` 분기를 가른다: uimode 토글은 구성 변경이고(초안이 남아야 한다), 위젯 홈 진입은 엔트리 pop이다(초안이 정리돼야 한다).
+- 이 둘로 `isChangingConfigurations` 분기를 가른다: uimode 토글은 구성 변경이고(초안이 남아야 한다), 위젯 홈 진입은 계획 탭 시트를 닫는다(초안이 정리돼야 한다).
 - 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다.
   ```bash
   for f in untangle-database untangle-database-wal untangle-database-shm; do "$ADB" exec-out run-as untangle.ai.kr.dev cat databases/$f > <스크래치패드>/$f; done

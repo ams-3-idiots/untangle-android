@@ -22,9 +22,10 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - **단일 백스택**: `NavigationState.backStack: NavBackStack<NavKey>`, 홈 = `TodoRoute`(`startKey`). `rememberNavBackStack(TodoRoute)`로 생성 — 백스택 자체는 saveable. 하단 바의 계획 탭 `PlanRoute`는 `TodoRoute` 위에 push되는 목적지이고 탭별 스택은 없다(`navigate(TodoRoute)`가 루트까지 pop).
 - **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값(`internal set`). 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
 - **홈 밖 상세 열기 요청**: 목적지마다 단일 nullable 값 하나(`internal set`)다. 오버레이와 달리 백스택 목적지도 렌더 대상도 아니다.
-  - `pendingTodoId: String?`(#302): 할 일 탭 시트로 여는 요청(위젯 행 탭, 계획 탭이 못 읽은 알림). `feature:todo`의 `todoEntry`가 소비해 `EditTodo` 인텐트로 번역한다.
-  - `pendingPlanTodoId: String?`(#539): 알림 탭으로 계획 탭 수정 시트를 여는 요청. `feature:plan`의 `planEntry`가 소비해 `OpenFromReminder` 인텐트로 번역한다.
-- **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 위젯의 `+`와 Home 진입을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
+  - `pendingTodoId: String?`(#302): 할 일 탭 시트로 여는 요청(계획 탭이 그 할 일을 못 읽었을 때의 폴백). `feature:todo`의 `todoEntry`가 소비해 `EditTodo` 인텐트로 번역한다.
+  - `pendingPlanTodoId: String?`(#539, #641): 알림 탭과 위젯 행 탭으로 계획 탭 수정 시트를 여는 요청. `feature:plan`의 `planEntry`가 소비해 `OpenFromReminder` 인텐트로 번역한다.
+  - `pendingPlanToday: PlanTodayRequest?`(#641): 위젯 머리(`Open`)와 `+`(`Add`)로 계획 탭의 오늘을 여는 요청. `planEntry`가 소비해 `OpenToday`·`OpenAddToday` 인텐트로 번역한다.
+- **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 추가 시트 요청과 시트 닫기 요청을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. #641 뒤로 `requestAddTodo`·`requestHome`은 호출처가 없고, 닫기 신호는 계획 탭 요청들이 함께 세운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
   @Serializable data object TodoRoute : NavKey
@@ -44,7 +45,8 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - `fun requestOpenTodo(id: String)` — Chat을 닫고 `navigate(state.startKey)`로 홈까지 clear-to-root 후 `pendingTodoId = id` 세팅(#302). 홈 위에 다른 화면이 떠 있으면 요청이 보이지 않는 곳에 잠들지 않도록 먼저 홈으로 되돌린다.
 - `fun consumePendingTodo()` — `pendingTodoId = null`.
 - `fun requestOpenPlanTodo(id: String)` / `consumePendingPlanTodo()` — Chat을 닫고 홈까지 clear-to-root한 뒤 `PlanRoute`를 열고 `pendingPlanTodoId = id`와 할 일 탭 시트 닫기 신호를 함께 세운다(#539). 계획 탭 위에서는 홈 ViewModel이 요청을 못 보므로, 닫기 신호가 없으면 홈으로 돌아왔을 때 낡은 시트가 남는다.
-- 외부 요청은 모두 private `replacePendingExternalEntry`로 pending 넷(`todoId`·`planTodoId`·`addTodo`·`dismissTodoSheets`)을 한 번에 갈아 끼운다. 앞선 요청이 소비되지 않은 채 다른 목적지 요청이 오면 앞선 값이 남아 엉뚱한 시트가 열리기 때문이다.
+- 외부 요청은 모두 private `replacePendingExternalEntry`로 pending 다섯(`todoId`·`planTodoId`·`planToday`·`addTodo`·`dismissTodoSheets`)을 한 번에 갈아 끼운다. 앞선 요청이 소비되지 않은 채 다른 목적지 요청이 오면 앞선 값이 남아 엉뚱한 시트가 열리기 때문이다.
+- `fun requestPlanToday()` / `requestPlanAddToday()` / `consumePendingPlanToday()` — `requestOpenPlanTodo`와 같은 순서로 계획 탭을 열고 `pendingPlanToday`(`Open`/`Add`)와 할 일 탭 시트 닫기 신호를 함께 세운다(#641).
 - `fun requestAddTodo()` / `consumePendingAddTodo()` — Chat을 닫고 홈으로 돌아가 추가 시트 요청을 한 번 전달한다.
 - `fun requestHome()` / `consumePendingDismissTodoSheets()` — Chat을 닫고 홈으로 돌아가 기존 Todo Add/Edit 시트를 닫는 요청을 한 번 전달한다.
 - `@Composable fun rememberNavigator(): Navigator` — app 셸의 단일 진입점
@@ -68,7 +70,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
    ```
    후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 `TodoViewModel`은 여전히 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
 8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(app `ui/ScreenTransitions.kt`, 값은 `UntangleTheme.motion`). 지정하지 않으면 Nav3 기본값이 push·pop을 700ms 크로스페이드로, 스와이프 back만 spring+0.7 축소로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받지만 무시하고 pop과 같은 결과를 낸다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
-9. **홈 밖에서 온 상세 열기 요청은 목적지별 단일 nullable 값(`pendingTodoId`·`pendingPlanTodoId`) 하나로만 표현하고 그 목적지의 엔트리가 소비한다.** 상세 전용 NavKey·`TodoRoute`·`PlanRoute` 인자 금지(#302, #539) — 상세는 화면이 아니라 홈 안의 시트라 상세 전용 NavKey를 두면 홈의 `editTargetId`와 이중 관리가 되고, `TodoRoute`에 인자를 붙이면 시작 키 동일성으로 clear-to-root를 판정하는 `navigate`가 깨져 백스택에 id가 잔존한다.
+9. **홈 밖에서 온 상세 열기 요청은 목적지별 단일 nullable 값(`pendingTodoId`·`pendingPlanTodoId`·`pendingPlanToday`) 하나로만 표현하고 그 목적지의 엔트리가 소비한다.** 상세 전용 NavKey·`TodoRoute`·`PlanRoute` 인자 금지(#302, #539) — 상세는 화면이 아니라 홈 안의 시트라 상세 전용 NavKey를 두면 홈의 `editTargetId`와 이중 관리가 되고, `TodoRoute`에 인자를 붙이면 시작 키 동일성으로 clear-to-root를 판정하는 `navigate`가 깨져 백스택에 id가 잔존한다.
 
 ### 새 화면 추가 — shape 2가지
 
@@ -143,6 +145,6 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - [ ] 새 NavKey가 `@Serializable`인가; 새 오버레이/보존 상태에 커스텀 Saver를 붙였는가 (불변식 3)
 - [ ] 오버레이 상태가 단일 nullable 값인가 — Boolean/id 분리 금지 (불변식 1·2)
 - [ ] `navigate`의 bring-to-front/clear-to-root 분기를 우회하지 않았는가 (§A 중복 키)
-- [ ] 홈 밖 상세 열기 요청이면: 목적지별 단일 pending 값(`pendingTodoId`·`pendingPlanTodoId`) 하나로만 표현하고 `replacePendingExternalEntry`로 세웠는가 — 상세 전용 NavKey·Route 인자 금지 (§A 불변식 9)
+- [ ] 홈 밖 상세 열기 요청이면: 목적지별 단일 pending 값(`pendingTodoId`·`pendingPlanTodoId`·`pendingPlanToday`) 하나로만 표현하고 `replacePendingExternalEntry`로 세웠는가 — 상세 전용 NavKey·Route 인자 금지 (§A 불변식 9)
 - [ ] 딥링크 작업이면: 매칭 로직 순수 Kotlin + 유닛테스트, synthetic 스택 단일 소스, Chat은 오버레이로 (§B)
 - [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`)을 갱신했는가, iOS parity issue(`cross-repo-parity`)를 만들었는가

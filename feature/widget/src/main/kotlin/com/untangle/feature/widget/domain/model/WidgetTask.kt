@@ -14,7 +14,7 @@ internal data class WidgetTask(
     val remindAt: Instant?,
     /**
      * 이 행이 배정된 논리 날짜. 위젯은 논리적 오늘에 배정된 행만 읽으므로 화면을 만든 날짜와 같다.
-     * 행 URI에 실어, 앱이 열릴 때 날짜가 바뀌었으면 상세 시트 대신 홈으로 정규화한다.
+     * 행 URI의 `day` 쿼리로 실려 PendingIntent를 날짜마다 가른다.
      */
     val plannedFor: String,
     val isSample: Boolean = false,

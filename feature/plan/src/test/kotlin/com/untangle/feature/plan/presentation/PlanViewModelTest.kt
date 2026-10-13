@@ -2435,6 +2435,108 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `위젯 머리 진입은 다른 날을 보고 있어도 오늘로 옮기고 입력 시트는 열지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.add).isNull()
+    }
+
+    @Test
+    fun `위젯 머리 진입은 State의 today가 낡아도 처리 순간의 오늘을 고른다`() {
+        val viewModel = viewModel()
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.today).isEqualTo(DAY)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+    }
+
+    @Test
+    fun `위젯 머리 진입은 열린 입력 시트와 수정 시트를 닫는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.add).isNull()
+        assertThat(viewModel.state.edit).isNull()
+    }
+
+    @Test
+    fun `위젯 머리 진입은 고친 수정 초안을 저장하지 않고 버린다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.edit).isNull()
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `위젯 + 진입은 오늘 날짜의 시작 시각 없는 입력 시트를 소요시간 15분으로 연다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.add)
+            .isEqualTo(PlanAddUiState(day = DAY, today = DAY, startTime = null, estimatedMinutes = 15))
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `위젯 + 진입은 다른 날을 보고 있고 State의 today가 낡아도 처리 순간의 오늘로 연다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.minusDays(2)))
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.today).isEqualTo(DAY)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.add)
+            .isEqualTo(PlanAddUiState(day = DAY.plusDays(1), today = DAY.plusDays(1), startTime = null, estimatedMinutes = 15))
+    }
+
+    @Test
+    fun `위젯 + 진입은 입력 시트가 이미 열려 있으면 초안을 버리고 키가 바뀐 새 시트를 연다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+        val keyBefore = viewModel.state.addSheetKey
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.addSheetKey).isNotEqualTo(keyBefore)
+        assertThat(viewModel.state.add?.estimatedMinutes).isEqualTo(15)
+    }
+
+    @Test
+    fun `위젯 + 진입은 수정 시트가 열려 있으면 닫고 입력 시트를 연다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(viewModel.state.add?.day).isEqualTo(DAY)
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+    }
+
+    @Test
     fun `같은 id로 다시 열면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
         val viewModel = editViewModel()
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))

@@ -2,7 +2,6 @@ package com.untangle.feature.widget
 
 import android.net.Uri
 import androidx.core.net.toUri
-import com.untangle.core.common.time.logicalTodayKey
 
 /** URI identity로 동작을 가르며, 알림 탭 계측과 섞이지 않도록 알림 스킴과 분리한다. */
 internal const val WIDGET_SCHEME: String = "untangle-widget"
@@ -15,22 +14,22 @@ sealed interface WidgetEntry {
      */
     val remainingCount: Int?
 
-    /** 헤더·빈 상태·여백 — 앱 홈만 연다. */
+    /** 헤더·빈 상태·여백 — 계획 탭의 오늘을 연다. */
     data class Home(override val remainingCount: Int?) : WidgetEntry
 
-    /** `+` — 앱 홈을 열면서 추가 시트를 편다. */
+    /** `+` — 계획 탭에서 오늘을 고르고 시작 시각 없는 추가 시트를 연다. */
     data class AddTodo(override val remainingCount: Int?) : WidgetEntry
 
-    /** 행의 제목 — 그 할 일의 수정 시트를 연다. [logicalDay] 는 행이 배정된 날이고 옛 URI 에는 없다. */
+    /**
+     * 행의 제목 — 계획 탭이 그 할 일의 날짜로 옮겨 수정 시트를 연다. [logicalDay] 는 PendingIntent 동일성용
+     * `day` 쿼리 값이며 앱 동작은 읽지 않는다. 옛 URI 에는 없다.
+     */
     data class OpenTodo(
         val taskId: String,
         val logicalDay: String?,
         val isSample: Boolean,
         override val remainingCount: Int?,
-    ) : WidgetEntry {
-        val isCurrentLogicalDay: Boolean
-            get() = logicalDay == null || logicalDay == logicalTodayKey()
-    }
+    ) : WidgetEntry
 }
 
 private const val HOME_HOST = "home"

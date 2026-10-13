@@ -104,6 +104,11 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
+            PlanContract.Intent.OpenToday -> openToday()
+            PlanContract.Intent.OpenAddToday -> {
+                openToday()
+                openAdd()
+            }
             PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
@@ -208,7 +213,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
-            PlanContract.Event.AddClosed -> state.copy(add = null)
+            PlanContract.Event.AddClosed -> state.copy(add = null, addSheetKey = state.addSheetKey + 1)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
             is PlanContract.Event.AddScheduleChanged ->
                 state.copy(
@@ -541,6 +546,13 @@ internal class PlanViewModel @Inject constructor(
             runCatchingCancellable { planRepository.setAnytimeCollapsed(collapsed) }
                 .onFailure { crashReporter.recordException(it) }
         }
+    }
+
+    // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
+    private fun openToday() {
+        dispatch(PlanContract.Event.AddClosed)
+        closeEdit()
+        selectDay(planRepository.today())
     }
 
     private fun openAdd() {

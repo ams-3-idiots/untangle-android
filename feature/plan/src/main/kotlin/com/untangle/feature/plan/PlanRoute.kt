@@ -17,6 +17,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.navigation.PlanTodayRequest
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
@@ -34,6 +35,8 @@ fun PlanRoute(
     onShowSnackbar: suspend (String, String?) -> Boolean,
     pendingTodoId: String?,
     onPendingTodoConsumed: () -> Unit,
+    pendingToday: PlanTodayRequest?,
+    onPendingTodayConsumed: () -> Unit,
     onOpenTodoFromReminder: (String) -> Unit,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -106,6 +109,17 @@ fun PlanRoute(
         onPendingTodoConsumed()
     }
 
+    LaunchedEffect(pendingToday) {
+        val request = pendingToday ?: return@LaunchedEffect
+        viewModel.handleIntent(
+            when (request) {
+                PlanTodayRequest.Open -> PlanContract.Intent.OpenToday
+                PlanTodayRequest.Add -> PlanContract.Intent.OpenAddToday
+            },
+        )
+        onPendingTodayConsumed()
+    }
+
     PlanScreen(
         state = state,
         onIntent = viewModel::handleIntent,
@@ -113,12 +127,14 @@ fun PlanRoute(
     )
 }
 
-/** @param pendingTodoId 값이 아니라 [State]로 받는다 — 이유는 `todoEntry`의 `homeUncovered`와 같다. */
+/** @param pendingTodoId 값이 아니라 [State]로 받는다 — 이유는 `todoEntry`의 `homeUncovered`와 같다. [pendingToday]도 같다. */
 fun EntryProviderScope<NavKey>.planEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     pendingTodoId: State<String?>,
     onPendingTodoConsumed: () -> Unit,
+    pendingToday: State<PlanTodayRequest?>,
+    onPendingTodayConsumed: () -> Unit,
     onOpenTodoFromReminder: (String) -> Unit,
 ) {
     entry<PlanNavKey> {
@@ -127,6 +143,8 @@ fun EntryProviderScope<NavKey>.planEntry(
             onShowSnackbar = onShowSnackbar,
             pendingTodoId = pendingTodoId.value,
             onPendingTodoConsumed = onPendingTodoConsumed,
+            pendingToday = pendingToday.value,
+            onPendingTodayConsumed = onPendingTodayConsumed,
             onOpenTodoFromReminder = onOpenTodoFromReminder,
         )
     }
