@@ -7,6 +7,7 @@
 - 출처는 링크 문자열도 탭 키도 모르고(탭 키를 만들려면 `core:navigation`에 의존해야 하는데 계약이 금지한다), app은 링크 형식·출처 이름·요청 타입을 모른다. 링크 형식을 바꾸거나 진입을 더하는 일이 목적지 피처 안에서 끝나게 하는 것이 이 모듈의 존재 이유다.
 - 핸들러끼리 패턴의 scheme·host가 겹치면 안 된다. app의 `EntryLinkHandlersTest`가 잠근다.
 - **출처 이름과 진입 값은 `Source` 하나가 갖는다**(`value`가 링크에 싣는 출처 이름). `PlanLinks.today`·`add`는 `Source.Widget`만 받는다.
+- 알람 식별 URI도 이 계약으로 만들고 읽는다: `PlanLinks.alarmUri`(새 형식)·`legacyAlarmUri`(지난 빌드가 예약한 옛 형식, 옛 알람을 취소하는 데에만 쓴다)·`taskIdOf`(새·옛 형식에서 할 일 ID). 알람을 예약하는 피처도 링크 문자열을 갖지 않는다.
 - `core:navigation`의 `PlanRequest.source`가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
 
 ## 여기 두지 않는 것

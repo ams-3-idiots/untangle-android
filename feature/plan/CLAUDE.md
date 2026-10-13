@@ -26,7 +26,7 @@
 ## 입력 시트
 - 입력 시트의 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다.
 - 고른 알림 간격은 `State.add.remindBeforeMinutes`에 담기고 `submitAdd`가 `remindAt`으로 바꾼다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
 
 ## 언제든지 줄
@@ -49,15 +49,16 @@
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. 놓을 때만 `Intent.DropTask`가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 길이 조절은 `Intent.ResizeTask`가 `placeTask(Set(분), Shift, Keep)`를 한 번 쓴다 — 끌어 놓은 시각을 찍지 않아 칸 순서가 그대로다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 끝이 24:00 안으로 들어와 길이가 몇 시간씩 줄어든다.
 - 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 되어(`isDraggable`) `blockSelectGesture`로 선택한다. `ResizeHandle`은 down을 소비해 빈 곳 탭(선택 해제)과 스크롤이 받지 않게 한다.
-- `State.pendingStarts: Map<String, LocalTime?>`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것). 파생값 `blocks`·`anytime`이 반영하고, 시각을 받은 항목은 칸 순서 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다(쓰기가 `droppedAt`을 가장 늦게 찍는다). 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같되 줄 높이가 바뀌지 않아 아래 보정 표시는 켜지 않는다).
-- `State.pendingResizes`는 `pendingStarts`와 따로 시작·길이를 덮고 칸 순서 비교자에는 넣지 않는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다(아래쪽 점은 시작이 그대로다).
+- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것). 파생값 `blocks`·`anytime`이 반영하고, 시각을 받은 항목은 칸 순서 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다(쓰기가 `droppedAt`을 가장 늦게 찍는다). 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같다).
+- `State.pendingResizes`는 `pendingStarts`와 따로 시작·길이를 덮고 칸 순서 비교자에는 넣지 않는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다.
 - 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정해 타임라인 내용의 화면 위치를 지킨다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않는다. 되돌림도 보정하도록 `PlanRoute`가 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소(`UndoDrop` 전)에서 표시를 켠다.
-- 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)를 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(dropId, UndoMessage)`를 낸다(실패·null은 `DropFailed`·`ResizeFailed`만, 놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않고, 완료 순서가 뒤집혀도 마지막에 보낸 놓기만 기록된다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값(`pendingStarts`·`pendingResizes`)은 넣지 않으며, 실패하거나 행이 없으면 `SideEffect.UndoFailed`를 내고 `PlanRoute`가 안내한다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`를 내 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
+- 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)를 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo`를 낸다(놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않고, 완료 순서가 뒤집혀도 마지막에 보낸 놓기만 기록된다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값(`pendingStarts`·`pendingResizes`)은 넣지 않는다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`를 내 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
 
 ## 외부 진입 링크 (`entry/`)
-- `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 `@Binds`·`@Binds @IntoSet`으로 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`(Robolectric, `@Config(sdk = [34])`)가 잠근다.
+- `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`(Robolectric, `@Config(sdk = [34])`)가 잠근다.
 - 만드는 링크는 `untangle://plan`·`untangle://plan/tasks/add`·`untangle://plan/tasks/{taskId}` 셋이다. 쿼리는 `source`가 맨 앞, 나머지는 키 이름순이고 값 없는 파라미터는 쓰지 않는다. 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
-- `patterns`는 새 셋이 앞, 옛 넷(`untangle-widget`·`untangle-reminder` scheme)이 뒤다. 게시된 알림과 그려진 위젯이 들고 있어 받기만 하고 만들지 않는다.
+- `patterns`는 새 셋이 앞, 옛 넷(`untangle-widget`·`untangle-reminder` scheme)이 뒤다. 옛 넷은 게시된 알림과 그려진 위젯이 들고 있어 받기만 하고 링크로는 만들지 않는다. 옛 알림 패턴만 `legacyAlarmUri`도 쓰므로 옛 알람의 취소·수신을 걷어낼 때까지 남는다.
+- `alarmUri`는 할 일 열기 패턴을 쿼리 없이, `legacyAlarmUri`는 옛 알림 패턴을 **ID 인코딩 없이** 채운다 — 지난 빌드가 예약한 문자열과 모든 ID에서 같아야 옛 알람이 취소된다. `taskIdOf`는 `match`와 같은 `linkOf`로 새·옛 할 일 링크에서 ID를 꺼낸다.
 - 출처는 새 링크면 `source` 값, 옛 링크면 scheme으로 판정한다(옛 scheme 링크의 `source`는 무시). 위젯은 세 링크 모두, 알림은 할 일 열기만 진입 값을 싣고, `source`가 없거나 모르는 값이거나 그 출처가 만들지 않는 링크는 진입 값 없이 목적지로 간다.
 - `source`와 진입 값(`remaining`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다(빠진 링크가 맞지 않게 된다). 이 이름들은 서로, 그리고 패턴 변수와 겹치지 않게 짓는다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
 
@@ -73,5 +74,5 @@
 - 배치·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
-- `core:database`·`core:datastore`·`core:deeplink`(외부 진입 링크, `entry/`)를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
+- `core:database`·`core:datastore`·`core:deeplink`(외부 진입 링크, `entry/`)를 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
 - 금지: 다른 `feature:*`, `app`.
