@@ -5,7 +5,6 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-/** 시간 축(duration·easing)은 [UntangleMotion]이 소유한다. */
 @Immutable
 data class UntangleDimens(
     val space1: Dp = 4.dp,

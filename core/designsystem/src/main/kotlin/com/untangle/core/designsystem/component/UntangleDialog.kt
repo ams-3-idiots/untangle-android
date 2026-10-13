@@ -3,6 +3,7 @@ package com.untangle.core.designsystem.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
@@ -61,11 +62,10 @@ fun UntangleDialog(
         // 등장만 애니메이션한다 — 퇴장은 호출부가 `if (flag)`로 컴포저블을 걷어내며 Dialog
         // 윈도우째 사라져 그려질 틈이 없고, 주려면 아톰 시그니처가 바뀐다.
         val visible = remember { MutableTransitionState(false) }.apply { targetState = true }
-        val motion = UntangleTheme.motion
         AnimatedVisibility(
             visibleState = visible,
-            enter = fadeIn(motion.spec(motion.durationFast)) +
-                scaleIn(motion.spec(motion.durationFast), initialScale = DIALOG_ENTER_SCALE),
+            enter = fadeIn(tween(durationMillis = DIALOG_ENTER_MILLIS)) +
+                scaleIn(tween(durationMillis = DIALOG_ENTER_MILLIS), initialScale = DIALOG_ENTER_SCALE),
             exit = ExitTransition.None,
         ) {
             UntangleDialogContent(
@@ -83,6 +83,7 @@ fun UntangleDialog(
 }
 
 private const val DIALOG_ENTER_SCALE = 0.92f
+private const val DIALOG_ENTER_MILLIS = 180
 
 @Composable
 private fun UntangleDialogContent(

@@ -70,6 +70,13 @@ digraph parity {
 
 **구현 issue (②)** — 위 4요소 + 5. **플랫폼 완료 현황**(Android ✅ / iOS ⬜)
 
+**PR 본문에 캡처가 있으면 ①·② 모두 `## Android 캡처` 절을 더한다** — iOS 세션이 Android APK를 설치하고 DB를 시드해 같은 화면을 다시 찍지 않게 한다(2026-10-13 사용자 지시).
+- PR 본문의 캡처를 같은 raw URL(`https://github.com/ams-3-idiots/untangle-android/raw/<SHA>/<경로>`)로 다시 싣고, 장마다 무슨 상태인지 한 줄 적는다.
+- 촬영 조건을 한 줄 적는다: 기기, `adb shell wm density`, `adb shell settings get system font_scale`. iOS는 이 값으로 px를 dp로 바꿔 치수를 잰다(Galaxy S21은 `font_scale` 1.15라 글자가 크게 찍힌다).
+- 내려받는 명령을 한 줄 적는다: `gh api "repos/ams-3-idiots/untangle-android/contents/<경로>?ref=<SHA>" -H "Accept: application/vnd.github.raw" > <파일>`. private 저장소라 iOS 세션은 이 경로로만 받을 수 있다.
+- iOS가 맞춰야 할 상태가 PR 캡처에 없으면 issue를 만들 때 더 찍어 같은 보관 브랜치에 올린다. PR은 바뀐 것만 싣기 때문이다.
+- 리뷰를 반영하며 PR 캡처를 바꾸면 issue의 그 장도 새 SHA로 고친다.
+
 ## 실행은 분리한다
 
 - **정본 저장소 PR:** 정본 저장소 파일만 고친다. 미러 저장소의 매핑 문서(포팅 가이드)는 고치지 않고, 바뀌어야 할 내용을 issue ③ 번안 포인트에 적는다.
@@ -91,6 +98,7 @@ digraph parity {
 - PR을 올리면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
 - "구조 변경이 아니다"로 ②까지 함께 기각
 - 미러 issue에 "Android 참고해서 구현" 한 줄만 — 4요소 없음
+- PR에 캡처가 있는데 iOS issue에 `## Android 캡처` 절이 없음
 - 같은 세션에서 미러 저장소 코드를 함께 수정
 - 스킵 판정을 내리고 **근거를 어디에도 안 남김**
 - 역반영에 대해 미러 저장소에 issue를 또 생성(순환)

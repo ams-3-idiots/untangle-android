@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation.component
 
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
 import androidx.compose.foundation.gestures.AnchoredDraggableState
@@ -56,7 +57,7 @@ internal fun TodoSwipeBox(
     content: @Composable () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val snapSpec = UntangleTheme.motion.spec<Float>()
+    val snapSpec = tween<Float>(durationMillis = 250)
     val openOffsetPx = with(LocalDensity.current) { -OpenWidth.toPx() }
     val state = remember(openOffsetPx) {
         AnchoredDraggableState(
