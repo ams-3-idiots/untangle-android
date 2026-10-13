@@ -1,6 +1,7 @@
 package com.untangle.feature.notice.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
@@ -12,7 +13,11 @@ import com.untangle.feature.notice.domain.model.NoticeFailure
 import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
@@ -23,7 +28,23 @@ class NoticeRepositoryImplTest {
 
     private val noticeRemoteDataSource = mockk<NoticeRemoteDataSource>()
     private val noticeLocalStore = mockk<NoticeLocalStore>(relaxed = true)
-    private val noticeRepository = NoticeRepositoryImpl(noticeRemoteDataSource, noticeLocalStore)
+    private val crashReporter = mockk<CrashReporter>(relaxed = true)
+    private val noticeRepository = NoticeRepositoryImpl(noticeRemoteDataSource, noticeLocalStore, crashReporter)
+
+    @Test
+    fun `single notice observation retries a database failure and records it`() = runTest {
+        val failure = IOException("disk")
+        var subscriptions = 0
+        every { noticeLocalStore.observeNotice(NOTICE_ID) } returns flow {
+            if (subscriptions++ == 0) throw failure
+            emit(storedNotice())
+        }
+
+        val observed = noticeRepository.observeNotice(NOTICE_ID).first()
+
+        assertThat(observed).isEqualTo(storedNotice())
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
 
     @Test
     fun `fetch decodes the returned notices with one remote call`() = runTest {
@@ -141,6 +162,15 @@ class NoticeRepositoryImplTest {
         imageUrl = "https://example.com/image.png",
         createdAt = "2026-10-13T09:00:00+09:00",
         personal = true,
+    )
+
+    private fun storedNotice() = Notice(
+        id = NOTICE_ID,
+        title = "title",
+        body = "body",
+        imageUrl = null,
+        createdAt = Instant.parse("2026-10-13T00:00:00Z"),
+        isPersonal = false,
     )
 
     private companion object {

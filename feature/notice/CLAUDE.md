@@ -8,6 +8,7 @@
 
 - `core:network`의 구성된 `Retrofit`, `checkResponse`, 전송 예외 계약을 사용한다.
 - `core:auth`의 인증 상태만 관찰한다. 토큰 문자열은 읽지 않으며 `Unauthenticated`에서 자기 DB를 비운다.
+- `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
 - service·DTO가 직접 사용하는 Retrofit과 kotlinx.serialization을 선언한다. 테스트의 전송 계약 검증에 MockWebServer와 Retrofit converter를 사용한다.
 - 상세 화면은 feature convention의 Compose·Nav3·designsystem·UI 의존을 사용한다. 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
 - 다른 피처·app을 의존하지 않는다.
@@ -23,4 +24,4 @@ Room이 화면의 정본이다. 성공적으로 해석한 응답만 저장 목�
 
 유효한 빈 목록과 해석 불가능한 응답은 서로 다른 결과다. 응답 필터링·기본값·저장 교체·읽음 보존 계약은 data 층 테스트가 고정한다.
 
-상세 화면은 Room의 단일 소식을 관찰하고 진입 때 읽음으로 바꾼다. id가 없거나 표시 중 삭제되면 뒤로 가며, 이미지 로드가 실패하면 이미지 영역과 간격을 함께 제거한다. 본문은 서버 문자열을 그대로 표시하고 별도 마크다운 해석을 하지 않는다.
+상세 화면은 Room의 단일 소식을 관찰하고 진입 때 읽음으로 바꾼다. 관찰 실패는 기록하고 재구독하며, 읽음 저장 실패는 기록하되 화면을 닫지 않는다. id가 없거나 표시 중 삭제되면 뒤로 가며, 이미지 로드가 실패하면 이미지 영역과 간격을 함께 제거한다. 본문은 서버 문자열을 그대로 표시하고 별도 마크다운 해석을 하지 않는다.

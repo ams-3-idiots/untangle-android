@@ -1,6 +1,7 @@
 package com.untangle.feature.notice.presentation.detail
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import io.mockk.Runs
@@ -23,11 +24,13 @@ import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.time.Instant
+import java.util.concurrent.CancellationException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class NoticeDetailViewModelTest {
 
     private val noticeRepository: NoticeRepository = mockk()
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val stored = MutableStateFlow<Notice?>(notice())
 
     @Before
@@ -61,6 +64,28 @@ class NoticeDetailViewModelTest {
 
         assertThat(vm.uiState.value.notice?.isRead).isTrue()
         coVerify(exactly = 1) { noticeRepository.markRead("notice-1") }
+    }
+
+    @Test
+    fun `읽음 저장이 실패해도 소식을 표시하고 실패를 기록한다`() = runTest {
+        val failure = IllegalStateException("disk")
+        coEvery { noticeRepository.markRead("notice-1") } throws failure
+        val vm = viewModel()
+
+        vm.handleIntent(NoticeDetailContract.Intent.Enter("notice-1"))
+
+        assertThat(vm.uiState.value.notice).isEqualTo(stored.value)
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `읽음 저장 취소는 실패로 기록하지 않는다`() = runTest {
+        coEvery { noticeRepository.markRead("notice-1") } throws CancellationException("cancel")
+        val vm = viewModel()
+
+        vm.handleIntent(NoticeDetailContract.Intent.Enter("notice-1"))
+
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
@@ -106,7 +131,7 @@ class NoticeDetailViewModelTest {
         assertThat(effects).containsExactly(NoticeDetailContract.SideEffect.NavigateBack)
     }
 
-    private fun viewModel() = NoticeDetailViewModel(noticeRepository)
+    private fun viewModel() = NoticeDetailViewModel(noticeRepository, crashReporter)
 
     private fun TestScope.collectSideEffects(
         vm: NoticeDetailViewModel,

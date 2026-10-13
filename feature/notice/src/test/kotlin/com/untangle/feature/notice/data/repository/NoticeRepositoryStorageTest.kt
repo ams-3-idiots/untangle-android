@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.feature.notice.data.local.NoticeDatabase
@@ -48,6 +49,7 @@ class NoticeRepositoryStorageTest {
         noticeRepository = NoticeRepositoryImpl(
             noticeRemoteDataSource = noticeRemoteDataSource,
             noticeLocalStore = NoticeLocalStore(tokenManager, db, db.noticeDao()),
+            crashReporter = mockk<CrashReporter>(relaxed = true),
         )
     }
 
