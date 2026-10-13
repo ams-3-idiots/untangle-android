@@ -150,7 +150,9 @@ class MainActivity : ComponentActivity() {
                         val authState by viewModel.authState.collectAsStateWithLifecycle()
                         UntangleApp(
                             authState = authState,
-                            onRestartApplication = { restartApplication(this@MainActivity) },
+                            onRestartApplication = { pendingDeepLink ->
+                                restartApplication(this@MainActivity, pendingDeepLink)
+                            },
                             notificationPermissionPending = notificationPermissionPending,
                             onNotificationPermissionRequested =
                                 viewModel::markNotificationPermissionRequested,
@@ -210,7 +212,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun UntangleApp(
     authState: AuthState,
-    onRestartApplication: () -> Unit,
+    onRestartApplication: (String?) -> Unit,
     notificationPermissionPending: Boolean,
     onNotificationPermissionRequested: () -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
@@ -221,7 +223,7 @@ private fun UntangleApp(
     val navigator = rememberNavigator()
     val restartRequired = shouldRestartApplication(authState, navigator.state.backStack)
     LaunchedEffect(restartRequired) {
-        if (restartRequired) onRestartApplication()
+        if (restartRequired) onRestartApplication(pendingDeepLink)
     }
     val productBackStackReady = canOpenPendingDeepLink(navigator.state.backStack)
     LaunchedEffect(pendingDeepLink, productBackStackReady) {
@@ -401,9 +403,17 @@ internal fun shouldRestartApplication(
     backStack: Iterable<NavKey>,
 ): Boolean = authState == AuthState.Unauthenticated && canOpenPendingDeepLink(backStack)
 
-internal fun restartApplication(context: Context) {
+internal fun restartApplication(
+    context: Context,
+    pendingDeepLink: String?,
+) {
+    val restartIntent = Intent.makeRestartActivityTask(
+        ComponentName(context, MainActivity::class.java),
+    ).apply {
+        pendingDeepLink?.let { data = it.toUri() }
+    }
     context.startActivity(
-        Intent.makeRestartActivityTask(ComponentName(context, MainActivity::class.java)),
+        restartIntent,
     )
 }
 

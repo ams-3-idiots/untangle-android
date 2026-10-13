@@ -60,10 +60,11 @@ class SessionLossRestartTest {
     }
 
     @Test
-    fun `restartApplication은 MainActivity 태스크를 새로 시작한다`() {
+    fun `restartApplication은 보류한 진입을 실어 MainActivity 태스크를 새로 시작한다`() {
         val application = RuntimeEnvironment.getApplication()
+        val pendingDeepLink = "untangle://plan/tasks/task-1?source=reminder"
 
-        restartApplication(application)
+        restartApplication(application, pendingDeepLink)
 
         val intent = shadowOf(application).nextStartedActivity
         assertThat(intent.component).isEqualTo(ComponentName(application, MainActivity::class.java))
@@ -72,7 +73,16 @@ class SessionLossRestartTest {
         assertThat(intent.flags).isEqualTo(
             Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK,
         )
-        assertThat(intent.data).isNull()
+        assertThat(intent.data.toString()).isEqualTo(pendingDeepLink)
         assertThat(intent.extras).isNull()
+    }
+
+    @Test
+    fun `보류한 진입이 없으면 재시작 Intent에도 data가 없다`() {
+        val application = RuntimeEnvironment.getApplication()
+
+        restartApplication(application, pendingDeepLink = null)
+
+        assertThat(shadowOf(application).nextStartedActivity.data).isNull()
     }
 }
