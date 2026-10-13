@@ -168,7 +168,7 @@ class MainActivity : ComponentActivity() {
                                     val notificationPermissionPending by
                                         viewModel.notificationPermissionPending
                                             .collectAsStateWithLifecycle()
-                                    val pendingExternalUri by viewModel.pendingExternalUri
+                                    val pendingDeepLink by viewModel.pendingDeepLink
                                         .collectAsStateWithLifecycle()
                                     UntangleApp(
                                         notificationPermissionPending = notificationPermissionPending,
@@ -177,9 +177,9 @@ class MainActivity : ComponentActivity() {
                                         onNotificationPermissionResult =
                                             viewModel::onNotificationPermissionResult,
                                         entryLinkHandlers = entryLinkHandlers,
-                                        pendingExternalUri = pendingExternalUri,
-                                        onPendingExternalUriTaken =
-                                            viewModel::consumePendingExternalUri,
+                                        pendingDeepLink = pendingDeepLink,
+                                        onPendingDeepLinkTaken =
+                                            viewModel::consumePendingDeepLink,
                                     )
                                 }
                             }
@@ -220,7 +220,7 @@ class MainActivity : ComponentActivity() {
     private fun handleEntryIntent(intent: Intent?) {
         val data = intent?.data ?: return
         if (entryLinkHandlers.none { it.match(data) != null }) return
-        viewModel.replacePendingExternalUri(data.toString())
+        viewModel.replacePendingDeepLink(data.toString())
     }
 }
 
@@ -238,15 +238,15 @@ private fun UntangleApp(
     onNotificationPermissionRequested: () -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
     entryLinkHandlers: Set<EntryLinkHandler>,
-    pendingExternalUri: String?,
-    onPendingExternalUriTaken: (String) -> Unit,
+    pendingDeepLink: String?,
+    onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    LaunchedEffect(pendingExternalUri) {
-        val encoded = pendingExternalUri ?: return@LaunchedEffect
+    LaunchedEffect(pendingDeepLink) {
+        val encoded = pendingDeepLink ?: return@LaunchedEffect
         val uri = encoded.toUri()
         entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }?.let(navigator::openFromOutside)
-        onPendingExternalUriTaken(encoded)
+        onPendingDeepLinkTaken(encoded)
     }
     val snackbarHostState = remember { SnackbarHostState() }
 

@@ -43,8 +43,8 @@ internal class MainActivityViewModel @Inject constructor(
     installAttribution: InstallAttribution,
 ) : ViewModel() {
 
-    private val pendingExternalEntry = PendingExternalEntryState(savedStateHandle)
-    val pendingExternalUri: StateFlow<String?> = pendingExternalEntry.uri
+    private val pendingDeepLinkState = PendingDeepLinkState(savedStateHandle)
+    val pendingDeepLink: StateFlow<String?> = pendingDeepLinkState.deepLink
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
@@ -118,12 +118,12 @@ internal class MainActivityViewModel @Inject constructor(
         )
     }
 
-    fun replacePendingExternalUri(uri: String) {
-        pendingExternalEntry.replace(uri)
+    fun replacePendingDeepLink(deepLink: String) {
+        pendingDeepLinkState.replace(deepLink)
     }
 
-    fun consumePendingExternalUri(uri: String) {
-        pendingExternalEntry.consume(uri)
+    fun consumePendingDeepLink(deepLink: String) {
+        pendingDeepLinkState.consume(deepLink)
     }
 }
 
