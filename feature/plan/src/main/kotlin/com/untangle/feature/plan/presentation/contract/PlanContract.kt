@@ -163,8 +163,6 @@ internal interface PlanContract {
 
         data class OpenTask(val id: String) : Intent
 
-        data class OpenFromReminder(val id: String) : Intent
-
         data class DraftTitleChanged(val title: String) : Intent
 
         data class DraftMemoChanged(val memo: String) : Intent

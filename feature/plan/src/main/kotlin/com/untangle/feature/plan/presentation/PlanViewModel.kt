@@ -121,7 +121,6 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
-            is PlanContract.Intent.OpenFromReminder -> openTask(intent.id, fromReminder = true)
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -203,11 +202,18 @@ internal class PlanViewModel @Inject constructor(
 
     fun onExternalRequest(request: PlanRequest) {
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
-        savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
+        val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
         when (request) {
-            is PlanRequest.ShowToday -> handleIntent(PlanContract.Intent.OpenToday)
-            is PlanRequest.AddToday -> handleIntent(PlanContract.Intent.OpenAddToday)
-            is PlanRequest.OpenTask -> handleIntent(PlanContract.Intent.OpenFromReminder(request.taskId))
+            is PlanRequest.ShowToday -> {
+                handleIntent(PlanContract.Intent.OpenToday)
+                markHandled()
+            }
+            is PlanRequest.AddToday -> {
+                handleIntent(PlanContract.Intent.OpenAddToday)
+                markHandled()
+            }
+            // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
+            is PlanRequest.OpenTask -> openTask(request.taskId, fromReminder = true, onRead = markHandled)
         }
     }
 
@@ -294,12 +300,17 @@ internal class PlanViewModel @Inject constructor(
         selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
-    private fun openTask(id: String, fromReminder: Boolean = false) {
+    private fun openTask(id: String, fromReminder: Boolean = false, onRead: () -> Unit = {}) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
-        if (currentState.edit?.origin?.id == id) return
+        if (currentState.edit?.origin?.id == id) {
+            onRead()
+            return
+        }
         openJob = viewModelScope.launch {
-            val task = planRepository.getTaskDetail(id) ?: return@launch
+            val task = planRepository.getTaskDetail(id)
+            onRead()
+            if (task == null) return@launch
             if (fromReminder) {
                 dispatch(PlanContract.Event.AddClosed)
                 selectDay(task.plannedFor)
