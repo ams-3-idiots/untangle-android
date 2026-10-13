@@ -3,14 +3,11 @@ package com.untangle.core.navigation
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
-/** 하단 바 탭 키. [Navigator]는 클래스로 같은 목적지를 찾고, 탭 entry는 contentKey를 클래스 이름으로 고정한다. */
-sealed interface TabRoute : NavKey
+@Serializable
+data object TodoRoute : NavKey
 
 @Serializable
-data object TodoRoute : TabRoute
-
-@Serializable
-data object PlanRoute : TabRoute
+data object PlanRoute : NavKey
 
 /**
  * 백스택 목적지가 아니라 **오버레이 키** — app 라우터가 가로채 자기 ModalBottomSheet로 연다.

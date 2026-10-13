@@ -182,7 +182,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onPendingDismissTodoSheetsConsumed: () -> Unit,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
-    entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) {
+    entry<TodoNavKey> {
         TodoRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,

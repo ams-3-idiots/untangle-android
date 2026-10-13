@@ -17,13 +17,19 @@ class Navigator(val state: NavigationState) {
             return
         }
         dismissChat()
-        when (val index = state.backStack.indexOfFirst { it.isSameDestination(key) }) {
-            -1 -> state.backStack.add(key)
-            0 -> while (state.backStack.size > 1) state.backStack.removeLastOrNull()
-            else -> {
-                state.backStack.removeAt(index)
+        when (key) {
+            state.startKey -> {
+                while (state.backStack.size > 1) {
+                    state.backStack.removeLastOrNull()
+                }
+            }
+
+            in state.backStack -> {
+                state.backStack.remove(key)
                 state.backStack.add(key)
             }
+
+            else -> state.backStack.add(key)
         }
     }
 
@@ -96,9 +102,6 @@ class Navigator(val state: NavigationState) {
         // 계획 탭 위에서는 할 일 탭 VM이 닫기를 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 함께 세운다.
         replacePendingExternalEntry(planToday = request, dismissTodoSheets = true)
     }
-
-    private fun NavKey.isSameDestination(other: NavKey): Boolean =
-        if (this is TabRoute) this::class == other::class else this == other
 
     private fun replacePendingExternalEntry(
         todoId: String? = null,

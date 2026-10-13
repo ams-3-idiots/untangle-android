@@ -137,7 +137,7 @@ fun EntryProviderScope<NavKey>.planEntry(
     onPendingTodayConsumed: () -> Unit,
     onOpenTodoFromReminder: (String) -> Unit,
 ) {
-    entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) {
+    entry<PlanNavKey> {
         PlanRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
