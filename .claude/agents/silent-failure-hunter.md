@@ -1,6 +1,6 @@
 ---
 name: silent-failure-hunter
-description: "PR 전 최종 리뷰에서 `kotlin-reviewer`와 병렬로 부르는 침묵 실패 탐지기 — 삼켜진 예외, 나쁜 폴백, 에러 전파 누락을 찾는다. 우리 에러 모델(`api-dto-code-gen`의 RemoteDataSource 언랩 + Repository의 runCatching 단일 번역 지점)을 벗어난 지점을 찾는다. `untangle-workflow`의 최종 리뷰 단계에서 호출."
+description: "예외 번역·취소 전파·재시도·폴백·트랜잭션 실패 경로를 바꾸어 별도 검토가 필요할 때만 호출하는 전문 리뷰어. 네트워크 파일을 만졌다는 이유만으로 호출하지 않는다. 호출 기준은 `untangle-workflow`다."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---

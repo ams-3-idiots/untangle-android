@@ -1,6 +1,6 @@
 ---
 name: kotlin-reviewer
-description: "PR 전 최종 리뷰에서 부르는 Kotlin/Compose/Android 코드 리뷰어. diff 범위(base..head)를 입력으로 받아 코루틴·Flow·Compose·아키텍처 경계 위반을 확신도 80% 이상만 보고한다. `untangle-workflow`의 최종 리뷰 단계에서 호출."
+description: "동작을 바꾸는 코드의 PR 전 독립 최종 리뷰에서 한 번 호출하는 Kotlin/Compose/Android 리뷰어. 전체 코드·테스트·완성된 문서 diff를 검토하며 확신도 80% 이상인 실제 이슈만 보고한다. 태스크별 리뷰는 하지 않으며 전문 리뷰 추가 조건은 `untangle-workflow`다."
 tools: Read, Grep, Glob, Bash
 model: sonnet
 ---
