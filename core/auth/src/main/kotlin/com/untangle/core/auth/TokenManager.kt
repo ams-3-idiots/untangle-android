@@ -64,6 +64,7 @@ class TokenManager internal constructor(
     )
 
     private val mutex = Mutex()
+    private val sessionMutationMutex = Mutex()
 
     private val scope = scope
     private val started = AtomicBoolean(false)
@@ -126,7 +127,8 @@ class TokenManager internal constructor(
      *
      * **검사가 락 안에 있어야 한다** — 밖이면 두 호출이 동시에 "없음"을 읽고 둘 다 발급을 보낸다.
      *
-     * [persist]는 mutex를 잡지 않으므로 락 안에서 불러도 재진입이 아니다.
+     * [persist]는 이 네트워크 [mutex]가 아니라 세션 변이 락을 잡으므로 락 안에서 불러도 재진입이
+     * 아니다. 직접 로그인 커밋·로그아웃·늦은 refresh 커밋은 그 별도 락에서 직렬화된다.
      */
     suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
         // 커밋 전에 실패하면 아무것도 남지 않아 다음 호출이 그대로 재시도한다.
@@ -165,7 +167,11 @@ class TokenManager internal constructor(
      * @throws IllegalArgumentException 토큰이 비었을 때. 빈 토큰을 세션으로 커밋하면 게이트는
      *   인증됐다고 판단하는데 모든 요청이 401을 받는다.
      */
-    suspend fun persist(tokens: AuthTokens) {
+    suspend fun persist(tokens: AuthTokens) = sessionMutationMutex.withLock {
+        persistSession(tokens)
+    }
+
+    private suspend fun persistSession(tokens: AuthTokens) {
         require(tokens.accessToken.isNotBlank() && tokens.refreshToken.isNotBlank()) {
             "empty token"
         }
@@ -210,10 +216,7 @@ class TokenManager internal constructor(
      * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
      */
     suspend fun forgetSession() = withContext(NonCancellable) {
-        // 대기 중인 재시도가 비워진 파일에 옛 세션을 되살리지 못하도록 clear보다 먼저 무효화한다.
-        pending.set(null)
-        store.clear()
-        cache.set(null)
+        sessionMutationMutex.withLock { forgetSessionLocked() }
     }
 
     /**
@@ -225,8 +228,9 @@ class TokenManager internal constructor(
         mutex.withLock {
             val current = cache.token()
             if (current != null && current != staleAccessToken) return@withLock current
-            val refreshToken = cache.refreshToken() ?: return@withLock forceLogout()
-            // 취소는 실패가 아니다 — 삼키면 forceLogout()으로 접혀 정상 사용자가 쫓겨난다.
+            val refreshToken = cache.refreshToken() ?: return@withLock null
+            val sessionInstanceId = cache.sessionInstanceId()
+            // 취소는 실패가 아니다 — 삼키면 세션 폐기로 접혀 정상 사용자가 쫓겨난다.
             runCatchingCancellable { remote.refresh(RefreshRequestDto(refreshToken)) }.fold(
                 onSuccess = { dto ->
                     val access = dto.accessToken
@@ -234,18 +238,43 @@ class TokenManager internal constructor(
                     if (access.isNullOrBlank() || refresh.isNullOrBlank()) {
                         // persist()의 require를 여기서 앞당겨 판정한다 — 던지면 OkHttp
                         // `Authenticator` 안에서 터져 요청이 인증 실패가 아니라 크래시가 된다.
-                        forceLogout()
+                        forgetIfCurrentSession(refreshToken, sessionInstanceId)
                     } else {
-                        persist(AuthTokens(accessToken = access, refreshToken = refresh))
-                        cache.token()
+                        val committed = persistIfCurrentSession(
+                            expectedRefreshToken = refreshToken,
+                            expectedSessionInstanceId = sessionInstanceId,
+                            tokens = AuthTokens(accessToken = access, refreshToken = refresh),
+                        )
+                        cache.token().takeIf { committed }
                     }
                 },
                 // 서버가 이 토큰을 거절한 것만 세션 파기다. 오프라인·5xx는 토큰이 멀쩡한데 닿지
                 // 못한 것이라 비우면 안 된다 — 게스트에는 재로그인이 없어 복구가 곧 **새 계정**이고,
                 // 그 순간 서버에 쌓인 대화와 계측 신원이 영구히 끊긴다.
-                onFailure = { error -> if (error.isSessionRejected()) forceLogout() else null },
+                onFailure = { error ->
+                    if (error.isSessionRejected()) {
+                        forgetIfCurrentSession(refreshToken, sessionInstanceId)
+                    } else {
+                        null
+                    }
+                },
             )
         }
+    }
+
+    private suspend fun persistIfCurrentSession(
+        expectedRefreshToken: String,
+        expectedSessionInstanceId: String?,
+        tokens: AuthTokens,
+    ): Boolean = sessionMutationMutex.withLock {
+        if (
+            cache.refreshToken() != expectedRefreshToken ||
+            cache.sessionInstanceId() != expectedSessionInstanceId
+        ) {
+            return@withLock false
+        }
+        persistSession(tokens.copy(sessionInstanceId = expectedSessionInstanceId))
+        true
     }
 
     /**
@@ -256,15 +285,25 @@ class TokenManager internal constructor(
     private fun Throwable.isSessionRejected(): Boolean =
         this is HttpResponseException && (rawCode == 401 || rawCode == 403)
 
-    /**
-     * 갱신이 거절됐을 때의 강제 로그아웃 — 토큰이 사라진다(재발급 = 새 계정 = 서버 기록 단절).
-     *
-     * **세션이 애초에 없었으면 아무것도 지우지 않는다.** 미인증 요청도 401을 받고, 그 401이 여기까지
-     * 오면(예: 로그인 교환 자체의 401) 지울 세션은 없는데 계정 상태만 날아간다.
-     */
-    private suspend fun forceLogout(): String? {
-        if (cache.refreshToken() != null) forgetSession()
-        return null
+    /** 갱신을 시작한 세션이 아직 현재 세션일 때만 폐기한다. 늦은 A 응답이 새 B 세션을 지우면 안 된다. */
+    private suspend fun forgetIfCurrentSession(
+        expectedRefreshToken: String,
+        expectedSessionInstanceId: String?,
+    ): String? = sessionMutationMutex.withLock {
+        if (
+            cache.refreshToken() == expectedRefreshToken &&
+            cache.sessionInstanceId() == expectedSessionInstanceId
+        ) {
+            forgetSessionLocked()
+        }
+        null
+    }
+
+    private suspend fun forgetSessionLocked() {
+        // 대기 중인 재시도가 비워진 파일에 옛 세션을 되살리지 못하도록 clear보다 먼저 무효화한다.
+        pending.set(null)
+        store.clear()
+        cache.set(null)
     }
 
 }

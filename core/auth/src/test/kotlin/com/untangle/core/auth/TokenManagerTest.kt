@@ -139,6 +139,57 @@ class TokenManagerTest {
     }
 
     @Test
+    fun `refresh - old success response does not overwrite a new session`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        val requestEntered = CountDownLatch(1)
+        val releaseResponse = CompletableDeferred<Unit>()
+        coEvery { remote.refresh(any()) } coAnswers {
+            requestEntered.countDown()
+            releaseResponse.await()
+            tokens()
+        }
+        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        assertThat(withContext(Dispatchers.IO) {
+            requestEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }).isTrue()
+
+        manager.forgetSession()
+        manager.persist(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
+        releaseResponse.complete(Unit)
+
+        assertThat(refresh.await()).isNull()
+        assertThat(cache.token()).isEqualTo(B_ACCESS)
+        assertThat(persisted.value).isEqualTo(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
+    }
+
+    @Test
+    fun `refresh - old rejection does not clear a new session`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        val requestEntered = CountDownLatch(1)
+        val releaseResponse = CompletableDeferred<Unit>()
+        coEvery { remote.refresh(any()) } coAnswers {
+            requestEntered.countDown()
+            releaseResponse.await()
+            throw httpError(401)
+        }
+        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        assertThat(withContext(Dispatchers.IO) {
+            requestEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }).isTrue()
+
+        manager.forgetSession()
+        manager.persist(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
+        releaseResponse.complete(Unit)
+
+        assertThat(refresh.await()).isNull()
+        assertThat(cache.token()).isEqualTo(B_ACCESS)
+        assertThat(persisted.value).isEqualTo(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
+        coVerify(exactly = 1) { store.clear() }
+    }
+
+    @Test
     fun `refresh - 회전은 access·refresh 두 토큰을 모두 교체한다`() = runTest {
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -749,6 +800,8 @@ class TokenManagerTest {
         const val NEW_ACCESS = "access-new"
         const val OLD_REFRESH = "refresh-old"
         const val NEW_REFRESH = "refresh-new"
+        const val B_ACCESS = "access-b"
+        const val B_REFRESH = "refresh-b"
 
         const val USER_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
         const val SESSION_A = "session-a"
