@@ -52,7 +52,7 @@ substantive 작업의 커밋은 **작업 단위별로 쪼갠다**(배선·모듈
 **사용자에게 보이는 화면을 바꾼 PR은 캡처를 반드시 싣는다** — 표면이 새로 생겼으면 **생긴 것만**, 이미 있던 것을 고쳤으면 **전후를 나란히** 놓고 무엇이 달라졌는지 한 줄로 적는다. 글로만 적으면 리뷰어가 무엇이 달라졌는지 앱을 켜 봐야 알고, 머지 뒤에는 그 시점의 화면을 되살릴 방법이 없다. 비공개 저장소라 캡처는 **보관 브랜치에 올려 같은 저장소 raw URL로 임베드**한다(`git hash-object -w` → `mktree` → `commit-tree` → `refs/heads/assets/<이름>` push, 워크트리 무관). GitHub는 자기 도메인 URL을 camo로 치환하지 않아 로그인 사용자에게 그대로 보인다 — 외부 호스트는 camo가 대신 가져가며 비공개 콘텐츠에 닿지 못한다(2026-09-16 #405, 2026-09-17 사용자 지시).
 
 <!-- learn-eval 2026-09-28 -->
-캡처 세부: URL은 `https://github.com/<owner>/<repo>/raw/<커밋SHA>/<파일>` 형태다(비인증 `raw.githubusercontent.com`은 404이고, 웹 드래그 `user-attachments`는 CLI 경로가 없다). 보관 브랜치는 `assets/<이슈>-screens`처럼 머지 대상과 구분되게 짓는다(`git update-ref refs/heads/assets/<이름>` → push). 본문에는 `<img width="240">`로 폭을 줄여 표에 나란히 둔다. 캡처는 PR 전 실기기 확인 때 함께 찍는다. 이미 있던 표면의 '전' 캡처와 픽셀 비교는 `verify-screen`의 "이미 있던 화면의 전후를 비교할 때"를 따른다.
+캡처 세부: URL은 `https://github.com/<owner>/<repo>/raw/<커밋SHA>/<파일>` 형태다(비인증 `raw.githubusercontent.com`은 404이고, 웹 드래그 `user-attachments`는 CLI 경로가 없다). 보관 브랜치는 `assets/<이슈>-screens`처럼 머지 대상과 구분되게 짓는다(`git update-ref refs/heads/assets/<이름>` → push). 본문에는 `<img width="240">`로 폭을 줄여 표에 나란히 둔다. 캡처는 PR 전 실기기 확인 때 함께 찍는다. 찍을 때 `wm density`·`font_scale`도 함께 적어 두고, 같은 URL을 iOS issue의 `## Android 캡처` 절에도 싣는다(`cross-repo-parity`). 이미 있던 표면의 '전' 캡처와 픽셀 비교는 `verify-screen`의 "이미 있던 화면의 전후를 비교할 때"를 따른다.
 
 <!-- learn-eval 2026-10-06 -->
 이미 올린 캡처 한 장만 바꿀 때도 새 커밋의 부모를 보관 브랜치 끝으로 둔다(`git commit-tree <트리> -p assets/<이름>`). 트리는 `git ls-tree assets/<이름>` 출력에서 그 파일 줄의 blob만 `git hash-object -w <새 캡처>` 값으로 바꿔 `git mktree`로 만든다. 부모 없이 ref를 옮기면 옛 커밋이 어느 ref에서도 닿지 않아, 그 SHA를 쓰는 PR 본문의 다른 캡처가 저장소 정리 뒤 깨질 수 있다. 본문에서는 바꾼 장의 URL만 새 SHA로 고친다(#538).
