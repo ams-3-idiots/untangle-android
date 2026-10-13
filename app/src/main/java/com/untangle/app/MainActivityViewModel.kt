@@ -43,7 +43,6 @@ internal class MainActivityViewModel @Inject constructor(
     installAttribution: InstallAttribution,
 ) : ViewModel() {
 
-    /** 로그인 게이트를 지나는 최신 딥 링크 하나. */
     val pendingDeepLink: StateFlow<String?> = savedStateHandle.getStateFlow(PENDING_DEEP_LINK, null)
 
     init {
