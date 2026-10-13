@@ -2514,6 +2514,33 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `찾지 못한 할 일 열기 요청도 처리한 것으로 기록해 복원 때 다시 읽지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("gone") } returns null
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+
+        coVerify(exactly = 1) { repository.getTaskDetail("gone") }
+    }
+
+    @Test
+    fun `이미 열린 할 일의 열기 요청도 처리한 것으로 기록해 복원 때 다시 열지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("p1") } returns parent
+        val opened = viewModel(savedStateHandle = savedStateHandle)
+        opened.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        opened.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+        opened.handleIntent(PlanContract.Intent.CloseEdit)
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+
+        assertThat(recreated.state.edit).isNull()
+    }
+
+    @Test
     fun `위젯 머리 진입은 다른 날을 보고 있어도 오늘로 옮기고 입력 시트는 열지 않는다`() {
         val viewModel = viewModel()
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
