@@ -31,14 +31,10 @@ class UntangleApplication : Application() {
     @Inject
     lateinit var onboardingCompletion: OnboardingCompletion
 
-    @Inject
-    internal lateinit var sessionLossActivityRestarter: SessionLossActivityRestarter
-
     override fun onCreate() {
         super.onCreate()
         // SDK 계약상 메인 스레드의 Application.onCreate에서 가장 먼저 — AttributionTracker KDoc 참조.
         attributionTracker.start()
-        sessionLossActivityRestarter.start()
         // 조건 판정·조회는 전부 :notification 안에 있다 — 루트는 시작 시점만 정한다.
         taskReminders.start()
         chatHistoryWipe.start()

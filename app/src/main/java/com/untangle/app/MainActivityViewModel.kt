@@ -7,7 +7,6 @@ import com.untangle.app.attribution.InstallAttribution
 import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
-import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -18,20 +17,6 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-/**
- * 루트가 무엇을 그릴지 — 값을 싣지 않는다. `App`이 값을 나르면 그 값이 바뀔 때마다 `AnimatedContent`의
- * `targetState`가 바뀌어 **화면 전환**으로 읽히고, 앱 콘텐츠의 `NavDisplay` 백스택·`Navigator`가 통째로 유실된다.
- */
-internal sealed interface MainActivityUiState {
-    data object Loading : MainActivityUiState
-    data object Login : MainActivityUiState
-    data object App : MainActivityUiState
-}
-
-/**
- * 로그인 게이트를 피처가 아니라 **컴포지션 루트**가 소유한다 — 무엇을 그릴지 고르는 일은 조립이고,
- * 그 판단에 필요한 신호는 어느 한 피처의 것이 아니다.
- */
 @HiltViewModel
 internal class MainActivityViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
@@ -44,6 +29,7 @@ internal class MainActivityViewModel @Inject constructor(
 ) : ViewModel() {
 
     val pendingDeepLink: StateFlow<String?> = savedStateHandle.getStateFlow(PENDING_DEEP_LINK, null)
+    val authState = tokenManager.authState
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
@@ -62,28 +48,13 @@ internal class MainActivityViewModel @Inject constructor(
             }
         }
 
-        // 유입 경로는 설치당 1회, fire-and-forget — 게이트 판정을 기다리게 하지 않는다. 실패·재시도 정책은
+        // 유입 경로는 설치당 1회, fire-and-forget이다. 실패·재시도 정책은
         // InstallAttribution이 쥔다. Activity 재생성마다 다시 불리지만 마커가 두 번째부터를 no-op으로 만든다.
         viewModelScope.launch { installAttribution.captureOnce() }
     }
 
-    val uiState: StateFlow<MainActivityUiState> = tokenManager.authState
-        .map { auth ->
-            when (auth) {
-                AuthState.Loading -> MainActivityUiState.Loading
-                AuthState.Unauthenticated -> MainActivityUiState.Login
-                AuthState.Authenticated -> MainActivityUiState.App
-            }
-        }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = MainActivityUiState.Loading,
-        )
-
     /**
      * 초기값 `false`가 계약이다 — 저장된 값을 읽기 전에 권한 요청이 튀어나가지 않게 한다.
-     * [uiState]에 prefs 신호를 섞지 않는 것도 계약이다 — 첫 방출이 늦어져 스플래시가 길어진다.
      */
     val notificationPermissionPending: StateFlow<Boolean> = settingsPreferences
         .notificationPermissionRequestCount

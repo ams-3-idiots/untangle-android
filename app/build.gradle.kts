@@ -114,7 +114,8 @@ dependencies {
     // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
     implementation(projects.sync)
 
-    // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
+    // 루트 전용 — 하이드레이션·계측 신원(core:auth), 알림 권한 요청 횟수와 설치 유입
+    // 마커(core:datastore)를 읽는다(계약 §2 예외). 시작 화면의 세션 판정은 feature:splash 몫이다.
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 
@@ -127,7 +128,6 @@ dependencies {
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
     implementation(libs.androidx.lifecycle.viewmodel.navigation3)
-    implementation(libs.androidx.lifecycle.process)
 
     // Meta 앱 설치 광고 어트리뷰션(#214). 초기화는 SDK 의 FacebookInitProvider 가 하고 구성은
     // 매니페스트 meta-data 로 준다 — 우리 코드에 com.facebook 참조는 0건이다.
