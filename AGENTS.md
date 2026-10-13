@@ -24,10 +24,14 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ./gradlew :app:assembleProdRelease          # R8 포함 전체 조립 — PR 직전, 의존성·keep 규칙 변경 시
 ```
 
-> 루트 `CLAUDE.md`의 하네스 절(superpowers · `.claude/agents` · 스킬 위임 · issue/spec 절차)은 Claude Code 세션 전용이다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서만 따른다.
+> 루트 `CLAUDE.md`의 Claude Code 전용 도구·모델 설정은 Codex에 적용하지 않는다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서를 따르고, 작업 절차는 동조된 `.agents/skills/untangle-workflow/SKILL.md`를 사용한다.
 
 ## 작업 방식
 
+- 범위·설계·검증 방법이 명확하고 새 모듈·소유권 이관·의존성 방향·저장 마이그레이션 같은 구조 결정이 없는 소규모 작업은 메인이 계획·구현·테스트·문서를 직접 처리한다. 합의된 issue의 구현 요청은 계획 재승인을 기다리지 않고 진행하며, 미결정·범위 변경은 먼저 묻는다. 줄 수만으로 소규모를 판정하지 않는다.
+- 위임은 넓은 탐색·구조 결정·독립적인 구현의 병렬화 이점이 있을 때만 한다. 동작을 바꾸는 코드는 독립 최종 리뷰 한 번을 기본으로 하고, 실패 경로·복잡한 주석/문서의 전문 리뷰는 확인할 구체적 위험이 있을 때만 추가한다. 태스크마다 리뷰하지 않는다. 인증·복원·동시성은 코드가 적어도 위험 검증과 독립 리뷰를 유지한다.
+- 테스트·빌드·실화면 검증의 기준은 유지한다. 동일 코드·빌드 입력에서 확인한 결과는 문서 수정이나 보고만을 이유로 다시 실행하지 않는다. 문서·하네스만 바꾸면 메인이 구조·참조·동조를 검사한다.
+- 하네스 정본은 `.claude/skills`·`.claude/agents`다. `.agents/skills`는 정본을 참조하고 `.codex/agents`는 생성한 Codex 어댑터이므로 사본을 직접 수정하지 않는다. 정본 변경 뒤 `python3 scripts/sync-codex-harness.py`와 `python3 scripts/sync-codex-harness.py --check`로 동조한다. Codex의 경로별 규율은 자동 주입을 가정하지 않고 해당 `.claude/rules/` 문서를 직접 읽으며, 모델·도구는 Codex 런타임 지침을 따른다.
 - 브랜치 이름은 `{종류}/tea-{번호}-{짧은-설명}`이다(예: `feat/tea-755-card-view-queue`). 종류는 변경의 성격을 나타내는 짧은 영어 단어로 고른다: `feat`(새 기능) · `fix`(버그 수정) · `refactor` · `chore` · `docs` · `test` · `perf` 등.
 - `tea-{번호}`는 부모 issue 첫 줄에 적힌 Linear 플랫폼 이슈 번호다. Linear의 GitHub 연동이 이 번호로 PR을 그 이슈에 붙인다. Linear 티켓을 새로 만들지 않는다 — 작업 추적은 GitHub issue가 하고, Linear 번호는 연결에만 쓴다.
 - PR 본문에서 GitHub issue는 `Closes #번호`로 닫는다. Linear 이슈는 중간 PR이면 `Part of TEA-번호`, 그 플랫폼 이슈의 마지막 PR이면 `Fixes TEA-번호`로 잇는다.

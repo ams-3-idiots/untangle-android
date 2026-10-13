@@ -1,6 +1,6 @@
 ---
 name: doc-updater
-description: "구현을 마친 뒤 한 번, 최종 리뷰의 `kotlin-reviewer`·`silent-failure-hunter`와 병렬로 부르는 문서 동조 에이전트 — diff(base..head)가 바꾼 사실을 영향받는 모듈 `CLAUDE.md`에 덮어쓰고, 구조·계약·제품 결정이 있으면 `docs/decisions/changelog.md` 행을 맞춘다. 기준은 모듈 문서 규율(`.claude/rules/module-docs.md`)이다. `untangle-workflow`의 문서 단계에서 호출."
+description: "여러 모듈의 소유권·소비처 문서 동조가 넓어 별도 작업이 필요할 때 호출하는 문서 에이전트. 작은 문서는 메인이 직접 수정한다. 모듈 `CLAUDE.md`와 결정 이력을 동조하며 호출 기준은 `untangle-workflow`다."
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: sonnet
 ---

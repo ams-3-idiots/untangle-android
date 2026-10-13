@@ -1,6 +1,6 @@
 ---
 name: planner
-description: "substantive 작업마다 태스크·검증 명령·위험·산출물 4범주를 담은 구현 플랜을 낸다. 사용자와 대화할 수 없으므로 입력(issue 본문·탐색 결과·구조 결정)은 프롬프트로 받고, 모호한 점은 추측하지 않고 '미결정' 절로 돌려준다. 파일을 쓰지 않고 본문으로 돌려주며, 메인이 스크래치패드에 저장하고 사용자 승인을 받는다. `untangle-workflow`의 플랜 단계에서 substantive 작업마다 호출."
+description: "여러 단계의 의존성과 미결정을 별도로 분석해야 할 때 호출하는 계획 에이전트. 소규모 작업의 계획은 메인이 직접 작성한다. 입력은 issue·탐색 결과·구조 결정이며 파일을 쓰지 않고 계획과 미결정을 보고한다. 호출 기준은 `untangle-workflow`다."
 tools: Read, Grep, Glob
 model: opus
 ---

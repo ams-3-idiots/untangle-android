@@ -1,6 +1,6 @@
 ---
 name: code-explorer
-description: "substantive 작업에서 계획을 세우기 전에 관련 코드의 진입점·실행 경로·재사용할 코드를 추적하는 탐색 에이전트. `untangle-workflow`의 계획 단계에서 issue가 건드리는 코드를 조사할 때 호출한다(넓은 이름 검색은 `Explore`). 결과는 메인이 읽고 버리며 파일로 남기지 않는다."
+description: "변경 경로를 아직 특정하지 못해 여러 모듈의 실행 흐름을 추적해야 할 때 호출하는 탐색 에이전트. 경로·심볼이 정해진 조회는 메인이 직접 한다. 결과는 파일로 남기지 않으며 호출 기준은 `untangle-workflow`다."
 tools: Read, Grep, Glob
 model: sonnet
 ---
