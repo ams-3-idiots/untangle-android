@@ -28,9 +28,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - **홈 밖 추가·Home 요청**: `pendingAddTodo: Boolean`과 `pendingDismissTodoSheets: Boolean`은 추가 시트 요청과 시트 닫기 요청을 홈 ViewModel에 한 번 전달하고 소비 즉시 비운다. #641 뒤로 `requestAddTodo`·`requestHome`은 호출처가 없고, 닫기 신호는 계획 탭 요청들이 함께 세운다. Home 신호가 없으면 start destination에 이미 있던 ViewModel의 Add/Edit 시트를 외부 Home 탭이 닫을 방법이 없다.
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
-  sealed interface TabRoute : NavKey   // 하단 바 탭 키 — Navigator가 클래스로 비교한다
-  @Serializable data object TodoRoute : TabRoute
-  @Serializable data object PlanRoute : TabRoute
+  @Serializable data object TodoRoute : NavKey
   @Serializable data class ChatRoute(val itemId: String? = null) : NavKey
   ```
 
@@ -40,10 +38,9 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 - `fun navigate(key: NavKey)` —
   - `key is ChatRoute` → `state.chatOverlay = key` 하고 끝 (**오버레이로 가로채기** — 백스택에 절대 push하지 않고, 백스택도 건드리지 않음)
   - 그 밖의 모든 키 → 먼저 `dismissChat()`. Chat이 아닌 화면은 언제나 Chat 없이 보이므로, 이동하는 쪽이 Chat 닫기를 따로 알 필요가 없다.
-  - 이어서 백스택에서 같은 목적지의 index를 찾는다(`isSameDestination`: 탭 키(`TabRoute`)는 `this::class == other::class`, 나머지는 값 비교).
-    - `-1` → `state.backStack.add(key)` (push)
-    - `0` → 루트 위 전부 pop(홈 복귀는 clear-to-root, 홈이 중복 entry로 쌓이지 않음)
-    - 그 밖 → `removeAt(index)` 후 `add` (**bring-to-front — 중복 push 방지 내장**)
+  - `key == state.startKey` → 루트 위 전부 pop(홈 복귀는 clear-to-root, 홈이 중복 entry로 쌓이지 않음)
+  - `key in state.backStack` → `remove` 후 `add` (**bring-to-front — 중복 push 방지 내장**)
+  - 그 외 → `state.backStack.add(key)` (push)
 - `fun openFromOutside(key: NavKey)` — 외부 진입(알림·위젯)의 이동. `navigate(state.startKey)`로 Chat을 닫고 루트까지 되돌린 뒤 `navigate(key)`. 처리가 끝난 백스택은 홈 하나이거나 홈 위에 목적지 하나다. app이 Chat 닫기와 루트 복귀의 순서를 알면 진입 경로를 더할 때 하나를 빠뜨릴 수 있어, 외부 진입의 이동은 이 메서드 하나로만 한다.
 - `fun goBack()` — 오버레이 열림 → 오버레이만 닫음; 스택 크기 ≤ 1 → no-op(시스템 back에 양보, throw하지 않음); 그 외 → pop
 - `fun dismissChat()` — `state.chatOverlay = null` (가시성+itemId 원자적 클리어)
@@ -95,7 +92,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 5. 오버레이가 2개 이상 동시에 열릴 수 있는 설계는 금지 — 겹침 순서·back 우선순위가 모호해진다. 필요해지면 이 스킬을 먼저 개정하라.
 
 ### 중복 키/백스택 주의
-Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 스택에 2번) 크래시한다. **현재 코드는 이미 방어한다**: `Navigator.navigate`가 같은 목적지를 `indexOfFirst`로 찾아 -1이 아니면 pop 또는 `removeAt` 후 `add`(bring-to-front)하므로 같은 목적지는 스택에 최대 1번만 존재한다. 이 분기를 제거·우회하지 말 것. 탭 키(`TabRoute`)는 클래스로 찾으므로 키에 인자가 생겨도 같은 탭은 하나만 쌓이고, 탭 entry는 `entry<…>(clazzContentKey = { …::class.java.name })`로 contentKey를 클래스 이름에 고정해 인자가 바뀌어도 화면 상태와 ViewModel이 유지된다. 탭이 아닌 `data class` NavKey는 args가 같으면 동일 키임에 주의 — args가 다르면(`TimerRoute("a")` vs `TimerRoute("b")`) 서로 다른 키로 취급돼 공존 가능하다. 이것이 문제가 되는 화면(동일 상세의 다중 인스턴스 등)은 키 설계 단계에서 판단하라.
+Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 스택에 2번) 크래시한다. **현재 코드는 이미 방어한다**: `Navigator.navigate`가 `key in state.backStack`이면 `remove` 후 `add`(bring-to-front)하므로 같은 키는 스택에 최대 1번만 존재한다. 이 분기를 제거·우회하지 말 것. `data class` NavKey는 args가 같으면 동일 키임에 주의 — args가 다르면(`ChatRoute("a")` vs `ChatRoute("b")`) 서로 다른 키로 취급돼 공존 가능하다. 이것이 문제가 되는 화면(동일 상세의 다중 인스턴스 등)은 키 설계 단계에서 판단하라.
 
 ## B. 딥링크 도입 플레이북 (현재 미구현 — 도입 시 이 설계를 따른다)
 

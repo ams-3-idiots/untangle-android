@@ -13,8 +13,8 @@
 | --- | --- |
 | `TodoRoute` / `todoEntry` | 홈(Nav3 entry helper) |
 
-- **`todoEntry`는 값이 아니라 `State<…>`를 받는다**(`homeUncovered`와 외부 진입 pending 신호). `entry { }`가 **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않아 굳은 `false`가 챗 자동 오픈을 막는다. entry의 contentKey는 클래스 이름으로 고정한다(`clazzContentKey`) — 인자가 바뀌어도 상태가 유지된다.
-- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다**(app만 아는 사실이고, 배선은 `app/CLAUDE.md`). 빈 홈의 챗 자동 오픈과 피드백 시트는 이 신호가 참일 때만 동작한다.
+- **`todoEntry`는 값이 아니라 `State<…>`를 받는다**(`homeUncovered`와 외부 진입 pending 신호). `entry { }`가 **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다 — 홈이 덮인 첫 컴포지션의 `false`가 굳어 챗 자동 오픈이 영영 막힌다.
+- "지금 챗을 띄워도 되는 상황인가"는 **호스트가 준다** — 챗 오버레이 개폐·외부 요청 대기·할 일 탭이 맨 위인지는 app만 아는 사실이다(배선은 `app/CLAUDE.md`). 빈 홈의 챗 자동 오픈과 피드백 시트는 이 신호가 참일 때만 동작한다.
 
 ### 패키지
 | 패키지 | 내용 |
@@ -43,7 +43,7 @@
 - **챗 자동 오픈은 홈이 `Empty`로 보이는 것만으로는 부족하다.** 홈은 날짜 없는 할 일만 읽어서 오늘 할 일을 계획 탭에만 둔 사용자도 `Empty`다 — `TodoRepository.hasTodayTodos()`도 false일 때만 연다. 실행 취소 스낵바가 떠 있거나 곧 뜰 동안(`undoActionId != null`)에도 열지 않는다(챗 시트가 스낵바를 덮는다). 조회가 도는 사이 상황이 바뀔 수 있어, 조회 뒤 같은 조건을 다시 보고 그 뒤 마지막에 `ChatAutoOpenGate`를 소비한다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
 - **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 띄운 코루틴(`undoJob`)을 취소해 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄우며 그 `finally`가 `Undo`/`UndoClosed`를 보낸다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.
-- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 `topKey is TodoRoute`일 때만 이 값을 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 시작은 하위 작업을 펼친 카드를 접고 `lastAction`을 비우며 떠 있는 실행 취소 스낵바를 `DismissUndo`로 닫는다. 완료·수정·펼치기·하위 작업·밀기·날짜·삭제 의도는 `handleIntent`가 버린다 — 화면이 선택 중 밀기·사용자 지정 동작을 내지 않고, ViewModel 가드는 안전망이다. 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 외부 진입(`OpenFromReminder`·추가 시트·`SheetsDismissed`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
+- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 `topKey == TodoRoute`일 때만 이 값을 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 시작은 하위 작업을 펼친 카드를 접고 `lastAction`을 비우며 떠 있는 실행 취소 스낵바를 `DismissUndo`로 닫는다. 완료·수정·펼치기·하위 작업·밀기·날짜·삭제 의도는 `handleIntent`가 버린다 — 화면이 선택 중 밀기·사용자 지정 동작을 내지 않고, ViewModel 가드는 안전망이다. 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 외부 진입(`OpenFromReminder`·추가 시트·`SheetsDismissed`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
