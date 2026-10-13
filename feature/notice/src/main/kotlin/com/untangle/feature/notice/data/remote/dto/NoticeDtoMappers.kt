@@ -1,19 +1,19 @@
 package com.untangle.feature.notice.data.remote.dto
 
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.domain.model.NoticeFetchFailureReason
-import com.untangle.feature.notice.domain.model.NoticeFetchResult
+import com.untangle.feature.notice.domain.model.NoticeFailure
+import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
-internal fun NoticeResponseDto.toFetchResult(): NoticeFetchResult {
-    val dtos = notices ?: return NoticeFetchResult.Failure(NoticeFetchFailureReason.INVALID_RESPONSE)
+internal fun NoticeResponseDto.toNotices(): List<Notice> {
+    val dtos = notices ?: throw NoticeFailure(NoticeFailureReason.INVALID_RESPONSE)
     val mapped = dtos.mapNotNull { it.toNotice() }
     if (dtos.isNotEmpty() && mapped.isEmpty()) {
-        return NoticeFetchResult.Failure(NoticeFetchFailureReason.INVALID_RESPONSE)
+        throw NoticeFailure(NoticeFailureReason.INVALID_RESPONSE)
     }
-    return NoticeFetchResult.Success(mapped)
+    return mapped
 }
 
 private fun NoticeDto.toNotice(): Notice? {

@@ -2,9 +2,10 @@ package com.untangle.feature.notice.data.repository
 
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
-import com.untangle.feature.notice.data.remote.dto.toFetchResult
-import com.untangle.feature.notice.domain.model.NoticeFetchFailureReason
-import com.untangle.feature.notice.domain.model.NoticeFetchResult
+import com.untangle.feature.notice.data.remote.dto.toNotices
+import com.untangle.feature.notice.domain.model.Notice
+import com.untangle.feature.notice.domain.model.NoticeFailure
+import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import java.io.IOException
 import java.util.concurrent.CancellationException
@@ -14,19 +15,20 @@ internal class NoticeRepositoryImpl @Inject constructor(
     private val noticeRemoteDataSource: NoticeRemoteDataSource,
 ) : NoticeRepository {
 
-    override suspend fun fetchNotices(): NoticeFetchResult =
+    override suspend fun fetchNotices(): Result<List<Notice>> =
         runCatching {
-            noticeRemoteDataSource.getNotices().toFetchResult()
+            noticeRemoteDataSource.getNotices().toNotices()
         }.fold(
-            onSuccess = { it },
+            onSuccess = { Result.success(it) },
             onFailure = { exception ->
-                val reason = when (exception) {
+                val failure = when (exception) {
                     is CancellationException -> throw exception
-                    is HttpResponseException -> NoticeFetchFailureReason.REMOTE
-                    is IOException -> NoticeFetchFailureReason.OFFLINE
-                    else -> NoticeFetchFailureReason.UNKNOWN
+                    is NoticeFailure -> exception
+                    is HttpResponseException -> NoticeFailure(NoticeFailureReason.REMOTE, exception)
+                    is IOException -> NoticeFailure(NoticeFailureReason.OFFLINE, exception)
+                    else -> NoticeFailure(NoticeFailureReason.UNKNOWN, exception)
                 }
-                NoticeFetchResult.Failure(reason)
+                Result.failure(failure)
             },
         )
 }

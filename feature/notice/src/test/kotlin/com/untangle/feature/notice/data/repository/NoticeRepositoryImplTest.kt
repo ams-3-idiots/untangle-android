@@ -7,8 +7,8 @@ import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
 import com.untangle.feature.notice.data.remote.dto.NoticeDto
 import com.untangle.feature.notice.data.remote.dto.NoticeResponseDto
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.domain.model.NoticeFetchFailureReason
-import com.untangle.feature.notice.domain.model.NoticeFetchResult
+import com.untangle.feature.notice.domain.model.NoticeFailure
+import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -29,20 +29,16 @@ class NoticeRepositoryImplTest {
             notices = listOf(validNoticeDto()),
         )
 
-        val result = noticeRepository.fetchNotices()
+        val result: Result<List<Notice>> = noticeRepository.fetchNotices()
 
-        assertThat(result).isEqualTo(
-            NoticeFetchResult.Success(
-                listOf(
-                    Notice(
-                        id = NOTICE_ID,
-                        title = "title",
-                        body = "body",
-                        imageUrl = "https://example.com/image.png",
-                        createdAt = Instant.parse("2026-10-13T00:00:00Z"),
-                        isPersonal = true,
-                    ),
-                ),
+        assertThat(result.getOrThrow()).containsExactly(
+            Notice(
+                id = NOTICE_ID,
+                title = "title",
+                body = "body",
+                imageUrl = "https://example.com/image.png",
+                createdAt = Instant.parse("2026-10-13T00:00:00Z"),
+                isPersonal = true,
             ),
         )
         coVerify(exactly = 1) { noticeRemoteDataSource.getNotices() }
@@ -52,7 +48,7 @@ class NoticeRepositoryImplTest {
     fun `empty notices is a successful empty list`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns NoticeResponseDto(emptyList())
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(NoticeFetchResult.Success(emptyList()))
+        assertThat(noticeRepository.fetchNotices().getOrThrow()).isEmpty()
     }
 
     @Test
@@ -61,10 +57,7 @@ class NoticeRepositoryImplTest {
             notices = listOf(NoticeDto(), validNoticeDto()),
         )
 
-        val result = noticeRepository.fetchNotices()
-
-        assertThat(result).isInstanceOf(NoticeFetchResult.Success::class.java)
-        assertThat((result as NoticeFetchResult.Success).notices.map { it.id })
+        assertThat(noticeRepository.fetchNotices().getOrThrow().map { it.id })
             .containsExactly(NOTICE_ID)
     }
 
@@ -72,49 +65,55 @@ class NoticeRepositoryImplTest {
     fun `null notices is invalid response`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns NoticeResponseDto()
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(
-            NoticeFetchResult.Failure(NoticeFetchFailureReason.INVALID_RESPONSE),
-        )
+        val failure = failure(noticeRepository.fetchNotices())
+
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.INVALID_RESPONSE)
     }
 
     @Test
     fun `all invalid notices is invalid response`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns NoticeResponseDto(listOf(NoticeDto()))
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(
-            NoticeFetchResult.Failure(NoticeFetchFailureReason.INVALID_RESPONSE),
-        )
+        val failure = failure(noticeRepository.fetchNotices())
+
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.INVALID_RESPONSE)
     }
 
     @Test
     fun `HTTP exception becomes remote failure`() = runTest {
-        coEvery { noticeRemoteDataSource.getNotices() } throws HttpResponseException(
+        val exception = HttpResponseException(
             status = HttpResponseStatus.ServiceUnavailable,
             rawCode = 503,
             errorRequestUrl = "https://example.com/api/v1/notices",
         )
+        coEvery { noticeRemoteDataSource.getNotices() } throws exception
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(
-            NoticeFetchResult.Failure(NoticeFetchFailureReason.REMOTE),
-        )
+        val failure = failure(noticeRepository.fetchNotices())
+
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.REMOTE)
+        assertThat(failure.cause).isSameInstanceAs(exception)
     }
 
     @Test
     fun `IO exception becomes offline failure`() = runTest {
-        coEvery { noticeRemoteDataSource.getNotices() } throws IOException("offline")
+        val exception = IOException("offline")
+        coEvery { noticeRemoteDataSource.getNotices() } throws exception
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(
-            NoticeFetchResult.Failure(NoticeFetchFailureReason.OFFLINE),
-        )
+        val failure = failure(noticeRepository.fetchNotices())
+
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.OFFLINE)
+        assertThat(failure.cause).isSameInstanceAs(exception)
     }
 
     @Test
     fun `unexpected exception becomes unknown failure`() = runTest {
-        coEvery { noticeRemoteDataSource.getNotices() } throws IllegalStateException("missing body")
+        val exception = IllegalStateException("missing body")
+        coEvery { noticeRemoteDataSource.getNotices() } throws exception
 
-        assertThat(noticeRepository.fetchNotices()).isEqualTo(
-            NoticeFetchResult.Failure(NoticeFetchFailureReason.UNKNOWN),
-        )
+        val failure = failure(noticeRepository.fetchNotices())
+
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.UNKNOWN)
+        assertThat(failure.cause).isSameInstanceAs(exception)
     }
 
     @Test
@@ -125,6 +124,12 @@ class NoticeRepositoryImplTest {
         val result = runCatching { noticeRepository.fetchNotices() }
 
         assertThat(result.exceptionOrNull()).isSameInstanceAs(cancellation)
+    }
+
+    private fun failure(result: Result<List<Notice>>): NoticeFailure {
+        val exception = result.exceptionOrNull()
+        assertThat(exception).isInstanceOf(NoticeFailure::class.java)
+        return exception as NoticeFailure
     }
 
     private fun validNoticeDto() = NoticeDto(

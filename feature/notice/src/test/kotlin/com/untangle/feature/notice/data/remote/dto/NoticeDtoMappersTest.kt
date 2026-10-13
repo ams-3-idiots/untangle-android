@@ -2,32 +2,32 @@ package com.untangle.feature.notice.data.remote.dto
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.domain.model.NoticeFetchFailureReason
-import com.untangle.feature.notice.domain.model.NoticeFetchResult
+import com.untangle.feature.notice.domain.model.NoticeFailure
+import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import java.time.Instant
 import kotlinx.serialization.json.Json
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class NoticeDtoMappersTest {
 
     @Test
     fun `null notices is an invalid response`() {
-        assertThat(NoticeResponseDto(notices = null).toFetchResult()).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(notices = null))
     }
 
     @Test
     fun `empty notices succeeds with an empty list`() {
-        assertThat(NoticeResponseDto(notices = emptyList()).toFetchResult())
-            .isEqualTo(NoticeFetchResult.Success(emptyList()))
+        assertThat(NoticeResponseDto(notices = emptyList()).toNotices()).isEmpty()
     }
 
     @Test
     fun `nonempty notices with no valid item is an invalid response`() {
-        val result = NoticeResponseDto(
+        val response = NoticeResponseDto(
             notices = listOf(NoticeDto(), validDto().copy(id = "bad"), validDto().copy(createdAt = "bad")),
-        ).toFetchResult()
+        )
 
-        assertThat(result).isEqualTo(invalidResponse())
+        assertInvalidResponse(response)
     }
 
     @Test
@@ -40,10 +40,10 @@ class NoticeDtoMappersTest {
                 validDto().copy(title = "first"),
                 NoticeDto(),
             ),
-        ).toFetchResult()
+        ).toNotices()
 
-        assertThat(success(result).notices.map { it.id }).containsExactly(SECOND_ID, ID).inOrder()
-        assertThat(success(result).notices.map { it.title }).containsExactly("second", "first").inOrder()
+        assertThat(result.map { it.id }).containsExactly(SECOND_ID, ID).inOrder()
+        assertThat(result.map { it.title }).containsExactly("second", "first").inOrder()
     }
 
     @Test
@@ -53,9 +53,9 @@ class NoticeDtoMappersTest {
                 validDto().copy(title = " title ", body = "body\ntext", imageUrl = "https://example.com/a.png", personal = true),
                 validDto().copy(id = SECOND_ID, title = "second", body = "second body", personal = false),
             ),
-        ).toFetchResult()
+        ).toNotices()
 
-        assertThat(success(result).notices).containsExactly(
+        assertThat(result).containsExactly(
             Notice(ID, " title ", "body\ntext", "https://example.com/a.png", Instant.parse(CREATED_AT), true),
             Notice(SECOND_ID, "second", "second body", null, Instant.parse(CREATED_AT), false),
         ).inOrder()
@@ -84,7 +84,7 @@ class NoticeDtoMappersTest {
     @Test
     fun `missing and explicit null wrapper keys decode to an invalid response`() {
         listOf("{}", """{"notices":null}""").forEach { json ->
-            assertThat(Json.decodeFromString<NoticeResponseDto>(json).toFetchResult()).isEqualTo(invalidResponse())
+            assertInvalidResponse(Json.decodeFromString<NoticeResponseDto>(json))
         }
     }
 
@@ -97,7 +97,7 @@ class NoticeDtoMappersTest {
             val response = Json.decodeFromString<NoticeResponseDto>(json)
 
             assertThat(response.notices).containsExactly(NoticeDto())
-            assertThat(response.toFetchResult()).isEqualTo(invalidResponse())
+            assertInvalidResponse(response)
         }
     }
 
@@ -107,7 +107,7 @@ class NoticeDtoMappersTest {
             """{"notices":[{"id":"$ID","title":"title","body":"body","imageUrl":"image","createdAt":"$CREATED_AT","personal":true}]}""",
         )
 
-        assertThat(success(response.toFetchResult()).notices).containsExactly(
+        assertThat(response.toNotices()).containsExactly(
             Notice(ID, "title", "body", "image", Instant.parse(CREATED_AT), true),
         )
     }
@@ -148,13 +148,13 @@ class NoticeDtoMappersTest {
 
     @Test
     fun `null UUID excludes the item`() {
-        assertThat(NoticeResponseDto(listOf(validDto().copy(id = null))).toFetchResult()).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(id = null))))
     }
 
     @Test
     fun `malformed UUID excludes the item`() {
         listOf("", " ", "not-a-uuid", "550e8400-e29b-41d4-a716-44665544000g").forEach { id ->
-            assertThat(NoticeResponseDto(listOf(validDto().copy(id = id))).toFetchResult()).isEqualTo(invalidResponse())
+            assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(id = id))))
         }
     }
 
@@ -165,9 +165,7 @@ class NoticeDtoMappersTest {
 
     @Test
     fun `shortened UUID is excluded rather than expanded to a valid ID`() {
-        val result = NoticeResponseDto(listOf(validDto().copy(id = "1-1-1-1-1"))).toFetchResult()
-
-        assertThat(result).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(id = "1-1-1-1-1"))))
     }
 
     @Test
@@ -175,9 +173,9 @@ class NoticeDtoMappersTest {
         val canonicalId = "00000001-0001-0001-0001-000000000001"
         val result = NoticeResponseDto(
             listOf(validDto().copy(id = "1-1-1-1-1"), validDto().copy(id = canonicalId)),
-        ).toFetchResult()
+        ).toNotices()
 
-        assertThat(success(result).notices.map { it.id }).containsExactly(canonicalId)
+        assertThat(result.map { it.id }).containsExactly(canonicalId)
     }
 
     @Test
@@ -187,29 +185,24 @@ class NoticeDtoMappersTest {
 
     @Test
     fun `null creation time excludes the item`() {
-        assertThat(NoticeResponseDto(listOf(validDto().copy(createdAt = null))).toFetchResult()).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(createdAt = null))))
     }
 
     @Test
     fun `malformed creation time excludes the item`() {
         listOf("", " ", "not-a-date").forEach { createdAt ->
-            assertThat(NoticeResponseDto(listOf(validDto().copy(createdAt = createdAt))).toFetchResult())
-                .isEqualTo(invalidResponse())
+            assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(createdAt = createdAt))))
         }
     }
 
     @Test
     fun `creation time without offset excludes the item`() {
-        val result = NoticeResponseDto(listOf(validDto().copy(createdAt = "2026-10-13T00:00:00"))).toFetchResult()
-
-        assertThat(result).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(createdAt = "2026-10-13T00:00:00"))))
     }
 
     @Test
     fun `invalid calendar date excludes the item`() {
-        val result = NoticeResponseDto(listOf(validDto().copy(createdAt = "2026-02-30T00:00:00Z"))).toFetchResult()
-
-        assertThat(result).isEqualTo(invalidResponse())
+        assertInvalidResponse(NoticeResponseDto(listOf(validDto().copy(createdAt = "2026-02-30T00:00:00Z"))))
     }
 
     @Test
@@ -223,15 +216,12 @@ class NoticeDtoMappersTest {
 
     private fun validDto(): NoticeDto = NoticeDto(id = ID, createdAt = CREATED_AT)
 
-    private fun mapped(dto: NoticeDto): Notice = success(NoticeResponseDto(listOf(dto)).toFetchResult()).notices.single()
+    private fun mapped(dto: NoticeDto): Notice = NoticeResponseDto(listOf(dto)).toNotices().single()
 
-    private fun success(result: NoticeFetchResult): NoticeFetchResult.Success {
-        assertThat(result).isInstanceOf(NoticeFetchResult.Success::class.java)
-        return result as NoticeFetchResult.Success
+    private fun assertInvalidResponse(response: NoticeResponseDto) {
+        val failure = assertThrows(NoticeFailure::class.java) { response.toNotices() }
+        assertThat(failure.reason).isEqualTo(NoticeFailureReason.INVALID_RESPONSE)
     }
-
-    private fun invalidResponse(): NoticeFetchResult.Failure =
-        NoticeFetchResult.Failure(NoticeFetchFailureReason.INVALID_RESPONSE)
 
     private companion object {
         const val ID = "550e8400-e29b-41d4-a716-446655440000"
