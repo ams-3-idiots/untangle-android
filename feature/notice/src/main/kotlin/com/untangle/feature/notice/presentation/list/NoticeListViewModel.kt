@@ -1,7 +1,9 @@
 package com.untangle.feature.notice.presentation.list
 
 import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -12,6 +14,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class NoticeListViewModel @Inject constructor(
     private val noticeRepository: NoticeRepository,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<
     NoticeListContract.State,
     NoticeListContract.Intent,
@@ -39,7 +42,11 @@ internal class NoticeListViewModel @Inject constructor(
         is NoticeListContract.Event.StoredStateChanged -> state.copy(
             notices = event.notices.sortedByDescending { it.createdAt },
             hasFetchedNotices = event.hasFetchedNotices,
-            expandedNoticeIds = state.expandedNoticeIds.intersect(event.notices.mapTo(mutableSetOf()) { it.id }),
+            expandedNoticeIds = state.expandedNoticeIds.intersect(
+                event.notices
+                    .filter { it.isExpandableInList() }
+                    .mapTo(mutableSetOf()) { it.id },
+            ),
         )
 
         NoticeListContract.Event.FetchStarted -> state.copy(
@@ -109,7 +116,10 @@ internal class NoticeListViewModel @Inject constructor(
         val isExpanding = noticeId !in currentState.expandedNoticeIds
         dispatch(NoticeListContract.Event.NoticeExpansionToggled(noticeId))
         if (isExpanding && !notice.isRead) {
-            viewModelScope.launch { noticeRepository.markRead(noticeId) }
+            viewModelScope.launch {
+                runCatchingCancellable { noticeRepository.markRead(noticeId) }
+                    .onFailure(crashReporter::recordException)
+            }
         }
     }
 }

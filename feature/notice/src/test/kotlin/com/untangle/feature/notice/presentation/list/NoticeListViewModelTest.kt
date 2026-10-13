@@ -1,6 +1,7 @@
 package com.untangle.feature.notice.presentation.list
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
@@ -10,6 +11,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,6 +30,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.util.concurrent.CancellationException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -35,6 +38,7 @@ import java.time.Instant
 class NoticeListViewModelTest {
 
     private val noticeRepository: NoticeRepository = mockk()
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
     private lateinit var storedNotices: MutableStateFlow<List<Notice>>
     private lateinit var hasFetchedNotices: MutableStateFlow<Boolean>
     private lateinit var fetchResult: CompletableDeferred<Result<List<Notice>>>
@@ -172,6 +176,44 @@ class NoticeListViewModelTest {
     }
 
     @Test
+    fun `펼친 소식이 재수신에서 상세 대상이 되면 펼침을 해제한다`() = runTest {
+        val shortNotice = notice()
+        storedNotices.value = listOf(shortNotice)
+        val vm = viewModel()
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(shortNotice.id))
+
+        storedNotices.value = listOf(shortNotice.copy(body = "a".repeat(151)))
+
+        assertThat(vm.uiState.value.expandedNoticeIds).isEmpty()
+    }
+
+    @Test
+    fun `읽음 저장 실패는 기록하고 펼친 목록을 유지한다`() = runTest {
+        val failure = IllegalStateException("disk")
+        val shortNotice = notice()
+        storedNotices.value = listOf(shortNotice)
+        coEvery { noticeRepository.markRead(shortNotice.id) } throws failure
+        val vm = viewModel()
+
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(shortNotice.id))
+
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(shortNotice.id)
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `읽음 저장 취소는 실패로 기록하지 않는다`() = runTest {
+        val shortNotice = notice()
+        storedNotices.value = listOf(shortNotice)
+        coEvery { noticeRepository.markRead(shortNotice.id) } throws CancellationException("cancel")
+        val vm = viewModel()
+
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(shortNotice.id))
+
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
     fun `사용자가 한 글자로 보는 이모지 150개는 목록에서 펼친다`() = runTest {
         val familyEmoji = "👨‍👩‍👧‍👦"
         val shortNotice = notice(body = familyEmoji.repeat(150))
@@ -251,7 +293,7 @@ class NoticeListViewModelTest {
         assertThat(effects).containsExactly(NoticeListContract.SideEffect.NavigateBack)
     }
 
-    private fun viewModel() = NoticeListViewModel(noticeRepository)
+    private fun viewModel() = NoticeListViewModel(noticeRepository, crashReporter)
 
     private fun TestScope.collectSideEffects(
         vm: NoticeListViewModel,
