@@ -10,7 +10,8 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `NavKeys.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다), 요청 타입 `TabRequest`·`PlanRequest`, `newRequestId()`. 키는 전부 `@Serializable` + `NavKey`. |
+| `key/NavKeys.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
+| `request/TabRequest.kt` | 탭 키에 싣는 요청 타입 `TabRequest`·`PlanRequest`와 `newRequestId()`. 키가 아니라 키의 인자라 `key/`와 패키지를 나눈다. |
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?`, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작, 외부 진입의 이동 `openFromOutside`, `rememberNavigator()`. |
 | `util/ScreenTransitions.kt` | 화면 전환 3종 `pushTransition()`·`popTransition()`·`predictivePopTransition()` — app이 `NavDisplay`의 세 spec 인자에 그대로 꽂는다. 목적지별 오버라이드(`entry(metadata = …)`)는 두지 않는다: 같은 back이 화면마다 다르게 보인다. 템포 250ms는 이 파일의 private 값이다(designsystem 토큰이 아니다). |

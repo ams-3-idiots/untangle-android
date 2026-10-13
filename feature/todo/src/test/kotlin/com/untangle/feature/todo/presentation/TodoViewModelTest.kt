@@ -5,7 +5,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
-import com.untangle.core.navigation.ChatRoute
+import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo

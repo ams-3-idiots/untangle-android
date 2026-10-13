@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.untangle.feature.notification"
 
-    // Robolectric(알림 URI 왕복 테스트)에는 병합된 Android 리소스·매니페스트가 필요하다.
+    // Robolectric(알람 예약·수신 테스트)에는 병합된 Android 리소스·매니페스트가 필요하다.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true

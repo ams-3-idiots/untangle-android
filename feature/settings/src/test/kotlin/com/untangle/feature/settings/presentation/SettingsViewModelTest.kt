@@ -2,7 +2,7 @@ package com.untangle.feature.settings.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.navigation.PrivacyRoute
+import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository

@@ -10,7 +10,8 @@
 
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
-- **공개 표면은 `TaskReminders` · `TASK_REMINDER_SCHEME`/`taskReminderUri()`/`taskIdFromReminderUri()`뿐** — 나머지는 전부 `internal`. URI 함수와 상수는 알람 예약·취소·수신이 이 모듈 안에서 쓰는 알람 식별 전용이고, app은 쓰지 않는다.
+- **공개 표면은 `TaskReminders`뿐** — 나머지는 전부 `internal`.
+- **알람 식별 키 `taskReminderUri()`(`untangle-reminder://task/{taskId}`)는 링크가 아니다** — 알람 예약·취소·수신만 쓰고 화면 이동에는 쓰지 않으며, 계획 탭의 옛 알림 링크 패턴과 문자열이 같은 것은 이 형식이 탭 링크를 겸하던 흔적이다. 형식을 바꾸지 않는다: 앱 업데이트는 지난 빌드가 예약한 알람을 남기므로(Galaxy S21, Android 15 확인), 바꾸면 그 알람을 교체·취소하지 못해 한 예약 시각에 알람이 둘 남는다.
 - 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 예약 대상 판정

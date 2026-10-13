@@ -20,7 +20,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsContract
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsScreen
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsViewModel
-import com.untangle.core.navigation.NotificationSettingsRoute as NotificationSettingsNavKey
+import com.untangle.core.navigation.key.NotificationSettingsRoute as NotificationSettingsNavKey
 
 @Composable
 fun NotificationSettingsRoute(
