@@ -45,6 +45,12 @@ sealed interface PlanRequest : TabRequest {
 fun newRequestId(): String = UUID.randomUUID().toString()
 
 @Serializable
+data object SplashRoute : NavKey
+
+@Serializable
+data object LoginRoute : NavKey
+
+@Serializable
 data object TodoRoute : TabRoute {
     override val request: TabRequest? get() = null
 }

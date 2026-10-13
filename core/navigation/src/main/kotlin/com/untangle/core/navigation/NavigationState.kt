@@ -12,11 +12,12 @@ import androidx.navigation3.runtime.rememberNavBackStack
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.util.UUID
+
+private val processToken = UUID.randomUUID().toString()
 
 /**
- * [TodoRoute]에 뿌리내린 **단일** 백스택 + 오버레이 하나. 오버레이의 가시성과 인자를 nullable
- * 필드 하나로 접어 "닫혔는데 itemId가 남은" 상태를 **표현 불가능**하게 만든다.
- * 불변식 정본: navigation-conventions 스킬 · core/navigation/CLAUDE.md.
+ * fresh 백스택은 [SplashRoute]에서 시작하고, 제품 루트 [TodoRoute]는 [startKey]로 유지된다.
  */
 class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
@@ -39,14 +40,38 @@ class NavigationState internal constructor(
 
 @Composable
 fun rememberNavigationState(): NavigationState {
-    val backStack = rememberNavBackStack(TodoRoute)
+    val backStack = rememberNavBackStack(*initialBackStackKeys())
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
+    val savedProcessToken = rememberSaveable { mutableStateOf(processToken) }
+    applyProcessRestorePolicy(
+        backStack = backStack,
+        chatOverlayState = chatOverlay,
+        savedProcessTokenState = savedProcessToken,
+        currentProcessToken = processToken,
+    )
     return remember(backStack) {
         NavigationState(
             backStack = backStack,
             chatOverlayState = chatOverlay,
         )
     }
+}
+
+internal fun initialBackStackKeys(): Array<NavKey> = arrayOf(SplashRoute)
+
+internal fun applyProcessRestorePolicy(
+    backStack: NavBackStack<NavKey>,
+    chatOverlayState: MutableState<ChatRoute?>,
+    savedProcessTokenState: MutableState<String>,
+    currentProcessToken: String,
+) {
+    if (savedProcessTokenState.value == currentProcessToken) return
+
+    if (backStack.lastOrNull() != SplashRoute) {
+        backStack.add(SplashRoute)
+        chatOverlayState.value = null
+    }
+    savedProcessTokenState.value = currentProcessToken
 }
 
 /**
