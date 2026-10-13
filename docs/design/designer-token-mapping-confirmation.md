@@ -3,18 +3,18 @@
 > "[Design] UX-UI" Figma의 Font/Palette 시스템을 앱 토큰에 반영하면서 개발이 판단했던 매핑 문서입니다.
 > **#96 갱신(2026-07-10)**: Figma에 **Color 시맨틱 레이어(🔺07/10)가 추가**되어, 아래 TEA-293 표의 "개발 판단 시맨틱"을 폐기하고 **디자이너 시맨틱 구조를 그대로 채택**했습니다(코드 `UntangleColors`가 Static/Label/Line/Background/Primary/Secondary/Priority 그룹을 1:1 미러). 아래 §#96 절이 현행 정본이고, 그 아래 TEA-293/TEA-295 표는 **이력 보존용**입니다.
 
-## #217 모션 토큰 신설 — 화면 전환·다이얼로그 (2026-08-05)
+## #217 모션 값 — 화면 전환·다이얼로그 (2026-08-05)
 
-디자인 정본에 **모션 스펙이 없어** 전환·애니메이션 값이 그동안 라이브러리 기본값과 컴포넌트별 하드코딩으로 흩어져 있었습니다. 이번에 duration·easing을 `UntangleMotion` 토큰으로 모으고 화면 전환을 한 규칙으로 통일했는데, **아래 값은 전부 개발 판단**입니다.
+디자인 정본에 **모션 스펙이 없어** 전환·애니메이션 값이 그동안 라이브러리 기본값과 컴포넌트별 하드코딩으로 흩어져 있었습니다. 화면 전환은 한 규칙으로 통일했는데, **아래 값은 전부 개발 판단**입니다. 값은 디자인 시스템 토큰이 아니라 쓰는 자리에 직접 선언돼 있습니다 — 화면 전환은 `core:navigation`의 `ScreenTransitions.kt`, 그 밖에는 각 소비처의 `tween`입니다.
 
 고치기 전 상태: 화면 전환이 Nav3 기본값 그대로여서 push·pop은 **700ms 크로스페이드**, 스와이프 뒤로가기는 **spring 페이드 + 0.7배 축소**로 **같은 뒤로가기인데 버튼과 제스처가 서로 다르게** 보였습니다. 700ms는 Material 권장(200~400ms)의 2배이고 앱이 쓰던 다른 값(90/180/200/320ms) 어디와도 무관했습니다.
 
-| 토큰 | 값 | 쓰이는 곳 | 근거 |
+| 구분 | 값 | 쓰이는 곳 | 근거 |
 |---|---|---|---|
-| `durationFast` | 180ms | 다이얼로그 등장 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 — 그 래퍼는 삭제돼 `TodoCard`가 `AnimatedVisibility`로 인라인하며, 펼침만 200ms tween이고 접힘은 애니메이션하지 않는다 |
-| `durationMedium` | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 회고 덮기 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
-| `durationSlow` | 320ms | 진행률 칸 채움 | 기존 `TodayProgressSegments` 320ms 승계. 소비처가 없어 토큰 삭제(2026-10-06) |
-| `easing` | `FastOutSlowIn` | 위 전부 | 기존 `UntangleExpandVisibility` 승계(지금은 그 래퍼 대신 `TodoCard`의 인라인 `AnimatedVisibility`가 같은 이징을 쓴다) |
+| 짧은 전환 | 180ms | 다이얼로그 등장 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 — 그 래퍼는 삭제돼 `TodoCard`가 `AnimatedVisibility`로 인라인하며, 펼침만 200ms tween이고 접힘은 애니메이션하지 않는다 |
+| 화면 단위 전환 | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 할 일 화면의 목록 교체, 카드 밀기 스냅 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
+| 진행률 칸 채움 | 320ms | (소비처 없음) | 기존 `TodayProgressSegments` 320ms 승계. 소비처가 없어 삭제(2026-10-06) |
+| 이징 | `FastOutSlowIn` | 위 전부 | `tween`의 기본 이징이라 소비처가 따로 적지 않는다. 기존 `UntangleExpandVisibility` 승계(지금은 그 래퍼 대신 `TodoCard`의 인라인 `AnimatedVisibility`가 같은 이징을 쓴다) |
 
 **화면 전환 형태**: Material **shared-axis X**(수평 슬라이드) — 앞으로 갈 때 새 화면이 오른쪽에서 들어오고 기존 화면은 왼쪽으로 **1/4만** 밀리며(패럴럭스) 페이드, 뒤로 갈 때 정확한 역방향. **버튼 뒤로가기와 스와이프 뒤로가기가 같은 모양**이 되도록 예측형 뒤로가기에도 같은 스펙을 씁니다.
 
