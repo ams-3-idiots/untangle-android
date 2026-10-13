@@ -20,4 +20,6 @@ paths:
 
 **스킬·에이전트 사본 동조:** 절차 정본은 `.claude/skills`·`.claude/agents`다. Codex의 `.agents/skills`는 정본 디렉터리를 상대 링크로 참조하며, `.codex/agents`는 `python3 scripts/sync-codex-harness.py`로 생성한다. 사본을 직접 편집하지 않는다. 정본 변경 뒤 생성과 `--check`를 수행하고, 새 링크·생성 파일도 같은 하네스 커밋에 넣는다. 변환은 경로별 규율을 직접 읽는 Codex 실행 전제를 더하고, 명시된 `effort`를 `model_reasoning_effort`로 옮긴다. Claude 전용 모델 이름은 옮기지 않는다. 이전 사본은 생성기가 표시하는 임시 백업에 보존한다.
 
+`code-explorer`·`planner`의 Codex 어댑터는 조회 기준·근거·적용 제약이 입력에 있는 규율을 재사용하고 누락·충돌·대상 파일 변경 때만 직접 보충한다. 나머지 역할의 직접 읽기 전제는 유지해 독립 리뷰를 탐색 요약으로 대체하지 않는다. 두 역할의 근거 전달·완료·출력 계약은 `untangle-workflow`와 정본 역할 정의를 따른다.
+
 **고정분:** 루트 `CLAUDE.md`와 `paths` 없는 룰은 매 세션·매 서브에이전트에 실린다. 특정 경로에서만 필요한 규율은 `paths` 룰로, 절차는 스킬로 두고, 루트에는 모든 세션이 알아야 하는 사실만 둔다.
