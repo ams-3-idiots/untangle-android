@@ -25,10 +25,10 @@ internal class NoticeRepositoryImpl @Inject constructor(
     override fun observeHasFetchedNotices(): Flow<Boolean> = noticeLocalStore.observeHasFetchedNotices()
 
     override suspend fun fetchNotices(): Result<List<Notice>> {
-        val sessionGeneration = noticeLocalStore.authenticatedSessionGeneration()
+        val sessionInstanceId = noticeLocalStore.authenticatedSessionInstanceId()
         return runCatching {
             noticeRemoteDataSource.getNotices().toNotices().also {
-                if (sessionGeneration != null) noticeLocalStore.replaceIfCurrentSession(sessionGeneration, it)
+                if (sessionInstanceId != null) noticeLocalStore.replaceIfCurrentSession(sessionInstanceId, it)
             }
         }.fold(
             onSuccess = { Result.success(it) },

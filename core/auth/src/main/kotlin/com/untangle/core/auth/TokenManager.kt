@@ -21,6 +21,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.IOException
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
@@ -46,6 +47,7 @@ class TokenManager internal constructor(
     private val remote: AuthRemoteDataSource,
     /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
     scope: CoroutineScope,
+    private val newSessionInstanceId: () -> String = { UUID.randomUUID().toString() },
 ) {
 
     // 생성자 파라미터가 internal이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
@@ -85,17 +87,24 @@ class TokenManager internal constructor(
                 .retryWhen { cause, _ ->
                     (cause is IOException).also { if (it) delay(READ_RETRY_DELAY_MS) }
                 }
-                .collect { tokens -> cache.set(tokens) }
+                .collect { tokens ->
+                    if (tokens != null && tokens.sessionInstanceId == null) {
+                        // 이 키가 생기기 전 설치본도 첫 하이드레이션에서 같은 세션으로 승격한다.
+                        persist(tokens)
+                    } else {
+                        cache.set(tokens)
+                    }
+                }
         }
     }
 
     val authState: StateFlow<AuthState> get() = cache.authState
 
-    /** 인증 세션이 끝날 때 증가한다. 같은 세션의 토큰 갱신에서는 바뀌지 않는다. */
-    val sessionGeneration: StateFlow<Long> get() = cache.sessionGeneration
+    /** 토큰 갱신과 콜드스타트에서는 유지되고, 세션 폐기 뒤 새 커밋에서 바뀐다. */
+    val sessionInstanceId: StateFlow<String?> get() = cache.sessionInstanceId
 
-    /** 현재 인증 세션의 세대. 인증 세션이 없으면 null이다. */
-    fun authenticatedSessionGeneration(): Long? = cache.authenticatedSessionGeneration()
+    /** 현재 인증 세션의 비민감 로컬 식별자. 인증 세션이 없으면 null이다. */
+    fun authenticatedSessionInstanceId(): String? = cache.authenticatedSessionInstanceId()
 
     /**
      * 계측 신원의 정본 — 세션이 바뀌는 **모든** 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가
@@ -161,7 +170,10 @@ class TokenManager internal constructor(
             "empty token"
         }
         // 부재는 "모른다"이지 "없다"가 아니다 — 서버가 필드를 빠뜨린 응답 하나에 계측 신원이 사라진다.
-        val session = tokens.copy(userId = tokens.userId ?: cache.userId())
+        val session = tokens.copy(
+            userId = tokens.userId ?: cache.userId(),
+            sessionInstanceId = tokens.sessionInstanceId ?: cache.sessionInstanceId() ?: newSessionInstanceId(),
+        )
         cache.set(session)
         pending.set(session)
         try {

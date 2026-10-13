@@ -33,7 +33,7 @@ class NoticeRepositoryStorageTest {
 
     private lateinit var db: NoticeDatabase
     private lateinit var authState: MutableStateFlow<AuthState>
-    private lateinit var sessionGeneration: MutableStateFlow<Long>
+    private lateinit var sessionInstanceId: MutableStateFlow<String?>
     private lateinit var noticeRemoteDataSource: NoticeRemoteDataSource
     private lateinit var noticeRepository: NoticeRepositoryImpl
 
@@ -44,12 +44,12 @@ class NoticeRepositoryStorageTest {
             NoticeDatabase::class.java,
         ).allowMainThreadQueries().build()
         authState = MutableStateFlow(AuthState.Authenticated)
-        sessionGeneration = MutableStateFlow(0L)
+        sessionInstanceId = MutableStateFlow(SESSION_A)
         val tokenManager: TokenManager = mockk {
             every { this@mockk.authState } returns this@NoticeRepositoryStorageTest.authState
-            every { this@mockk.sessionGeneration } returns this@NoticeRepositoryStorageTest.sessionGeneration
-            every { authenticatedSessionGeneration() } answers {
-                this@NoticeRepositoryStorageTest.sessionGeneration.value
+            every { this@mockk.sessionInstanceId } returns this@NoticeRepositoryStorageTest.sessionInstanceId
+            every { authenticatedSessionInstanceId() } answers {
+                this@NoticeRepositoryStorageTest.sessionInstanceId.value
                     .takeIf { this@NoticeRepositoryStorageTest.authState.value == AuthState.Authenticated }
             }
         }
@@ -99,21 +99,22 @@ class NoticeRepositoryStorageTest {
         requestStarted.await()
 
         authState.value = AuthState.Unauthenticated
-        sessionGeneration.value += 1
+        sessionInstanceId.value = null
+        sessionInstanceId.value = SESSION_B
         authState.value = AuthState.Authenticated
         releaseResponse.complete(Unit)
 
         fetch.await().getOrThrow()
         assertThat(db.noticeDao().noticeCount()).isEqualTo(0)
-        assertThat(db.noticeDao().fetchedStorageOwnerId()).isNull()
+        assertThat(db.noticeDao().fetchedSessionInstanceId()).isNull()
     }
 
     @Test
-    fun `cached notices are hidden until a changed session generation is reconciled`() = runTest {
+    fun `cached notices are hidden until a changed session instance is reconciled`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "cached")
         noticeRepository.fetchNotices().getOrThrow()
 
-        sessionGeneration.value += 1
+        sessionInstanceId.value = SESSION_B
 
         assertThat(noticeRepository.observeNotices().first()).isEmpty()
         assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
@@ -158,6 +159,8 @@ class NoticeRepositoryStorageTest {
     )
 
     private companion object {
+        const val SESSION_A = "session-a"
+        const val SESSION_B = "session-b"
         const val NOTICE_ID = "9a0c7a26-98b1-49d6-927f-3656edb946db"
     }
 }

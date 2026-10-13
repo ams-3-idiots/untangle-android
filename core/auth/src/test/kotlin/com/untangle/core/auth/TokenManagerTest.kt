@@ -83,6 +83,7 @@ class TokenManagerTest {
         store = store,
         remote = remote,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        newSessionInstanceId = { SESSION_B },
     ).apply { start() }
 
     @Test
@@ -231,18 +232,39 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `session generation changes when an authenticated session ends but not when tokens rotate`() = runTest {
+    fun `session instance id survives token rotation and changes after logout`() = runTest {
         persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
         val manager = tokenManager()
-        val authenticatedGeneration = manager.sessionGeneration.value
+        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
 
         manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
 
-        assertThat(manager.sessionGeneration.value).isEqualTo(authenticatedGeneration)
+        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
 
         manager.forgetSession()
+        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
 
-        assertThat(manager.sessionGeneration.value).isEqualTo(authenticatedGeneration + 1)
+        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_B)
+    }
+
+    @Test
+    fun `cold start assigns and persists an id to a legacy session`() = runTest {
+        persisted.value = storedSession().copy(sessionInstanceId = null)
+
+        val manager = tokenManager()
+
+        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_B)
+        assertThat(persisted.value?.sessionInstanceId).isEqualTo(SESSION_B)
+    }
+
+    @Test
+    fun `cold start preserves the persisted session instance id`() = runTest {
+        persisted.value = storedSession(sessionInstanceId = SESSION_A)
+
+        val manager = tokenManager()
+
+        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
+        assertThat(persisted.value?.sessionInstanceId).isEqualTo(SESSION_A)
     }
 
     @Test
@@ -308,7 +330,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH, sessionInstanceId = SESSION_A))
     }
 
     @Test
@@ -340,7 +362,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(newer)
+        assertThat(persisted.value).isEqualTo(newer.copy(sessionInstanceId = SESSION_B))
         assertThat(cache.token()).isEqualTo(NEW_ACCESS)
     }
 
@@ -366,7 +388,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH, sessionInstanceId = SESSION_B))
     }
 
     @Test
@@ -700,10 +722,12 @@ class TokenManagerTest {
         accessToken: String = NEW_ACCESS,
         refreshToken: String = NEW_REFRESH,
         userId: String? = null,
+        sessionInstanceId: String = SESSION_A,
     ): AuthTokens = AuthTokens(
         accessToken = accessToken,
         refreshToken = refreshToken,
         userId = userId,
+        sessionInstanceId = sessionInstanceId,
     )
 
     private fun tokens(
@@ -727,5 +751,7 @@ class TokenManagerTest {
         const val NEW_REFRESH = "refresh-new"
 
         const val USER_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
+        const val SESSION_A = "session-a"
+        const val SESSION_B = "session-b"
     }
 }

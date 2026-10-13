@@ -14,6 +14,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 
 @Singleton
@@ -38,7 +39,9 @@ class NoticeStorageWipe internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            combine(tokenManager.authState, tokenManager.sessionGeneration) { _, _ -> Unit }
+            combine(tokenManager.authState, tokenManager.sessionInstanceId) { authState, sessionInstanceId ->
+                authState to sessionInstanceId
+            }.distinctUntilChanged()
                 .collect { reconciliationRequests.trySend(Unit) }
         }
         scope.launch {

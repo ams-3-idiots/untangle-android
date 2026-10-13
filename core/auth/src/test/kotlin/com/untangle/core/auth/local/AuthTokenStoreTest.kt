@@ -46,8 +46,14 @@ class AuthTokenStoreTest {
         val ACCESS_KEY = stringPreferencesKey("accessToken")
         val REFRESH_KEY = stringPreferencesKey("refreshToken")
         val USER_ID_KEY = stringPreferencesKey("userId")
+        val SESSION_INSTANCE_ID_KEY = stringPreferencesKey("sessionInstanceId")
 
-        val TOKENS = AuthTokens(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1")
+        val TOKENS = AuthTokens(
+            accessToken = "access-1",
+            refreshToken = "refresh-1",
+            userId = "user-1",
+            sessionInstanceId = "session-1",
+        )
 
         val CORRUPT_BYTES = ByteArray(32) { 0xFF.toByte() }
     }
@@ -83,6 +89,17 @@ class AuthTokenStoreTest {
         store.write(TOKENS)
 
         assertThat(store.session.first()).isEqualTo(TOKENS)
+    }
+
+    @Test
+    fun `옛 파일에 세션 식별자 키가 없어도 토큰 세션을 읽는다`() = runTest {
+        dataStore.edit {
+            it[ACCESS_KEY] = "access-1"
+            it[REFRESH_KEY] = "refresh-1"
+            it[USER_ID_KEY] = "user-1"
+        }
+
+        assertThat(store.session.first()).isEqualTo(TOKENS.copy(sessionInstanceId = null))
     }
 
     @Test
@@ -215,6 +232,7 @@ class AuthTokenStoreTest {
         assertThat(raw[ACCESS_KEY]).isEqualTo("access-1")
         assertThat(raw[REFRESH_KEY]).isEqualTo("refresh-1")
         assertThat(raw[USER_ID_KEY]).isEqualTo("user-1")
+        assertThat(raw[SESSION_INSTANCE_ID_KEY]).isEqualTo("session-1")
     }
 
     @Test
@@ -223,6 +241,7 @@ class AuthTokenStoreTest {
             it[ACCESS_KEY] = "access-1"
             it[REFRESH_KEY] = "refresh-1"
             it[USER_ID_KEY] = "user-1"
+            it[SESSION_INSTANCE_ID_KEY] = "session-1"
         }
 
         assertThat(store.session.first()).isEqualTo(TOKENS)

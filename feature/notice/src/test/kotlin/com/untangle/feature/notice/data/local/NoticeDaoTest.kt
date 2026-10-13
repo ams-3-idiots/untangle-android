@@ -105,8 +105,8 @@ class NoticeDaoTest {
     )
 
     private companion object {
-        const val OWNER_ID = "storage-owner-a"
-        const val OTHER_OWNER_ID = "storage-owner-b"
+        const val OWNER_ID = "session-a"
+        const val OTHER_OWNER_ID = "session-b"
         const val OLDER_ID = "11111111-1111-4111-8111-111111111111"
         const val NEWER_ID = "22222222-2222-4222-8222-222222222222"
         const val ADDED_ID = "33333333-3333-4333-8333-333333333333"

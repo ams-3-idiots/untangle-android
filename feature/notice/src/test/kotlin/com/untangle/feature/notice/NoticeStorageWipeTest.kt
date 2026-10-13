@@ -51,59 +51,43 @@ class NoticeStorageWipeTest {
     @Test
     fun `Loading keeps stored notices and fetched marker`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Loading)
-        val sessionGeneration = MutableStateFlow(0L)
-        val store = store(authState, sessionGeneration)
-        db.noticeDao().replaceNotices(OWNER_ID, listOf(noticeEntity()))
+        val sessionInstanceId = MutableStateFlow<String?>(SESSION_A)
+        val store = store(authState, sessionInstanceId)
+        db.noticeDao().replaceNotices(SESSION_A, listOf(noticeEntity()))
 
-        NoticeStorageWipe(tokenManager(authState, sessionGeneration), store, backgroundScope).start()
+        NoticeStorageWipe(tokenManager(authState, sessionInstanceId), store, backgroundScope).start()
         runCurrent()
 
-        assertThat(db.noticeDao().observeNotices(OWNER_ID).first()).isNotEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices(OWNER_ID).first()).isTrue()
+        assertThat(db.noticeDao().observeNotices(SESSION_A).first()).isNotEmpty()
+        assertThat(db.noticeDao().observeHasFetchedNotices(SESSION_A).first()).isTrue()
     }
 
     @Test
     fun `initial Unauthenticated clears stored notices and fetched marker`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
-        val sessionGeneration = MutableStateFlow(0L)
-        val store = store(authState, sessionGeneration)
-        db.noticeDao().replaceNotices(OWNER_ID, listOf(noticeEntity()))
+        val sessionInstanceId = MutableStateFlow<String?>(null)
+        val store = store(authState, sessionInstanceId)
+        db.noticeDao().replaceNotices(SESSION_A, listOf(noticeEntity()))
 
-        NoticeStorageWipe(tokenManager(authState, sessionGeneration), store, backgroundScope).start()
+        NoticeStorageWipe(tokenManager(authState, sessionInstanceId), store, backgroundScope).start()
         runCurrent()
 
-        assertThat(db.noticeDao().observeNotices(OWNER_ID).first()).isEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices(OWNER_ID).first()).isFalse()
+        assertThat(db.noticeDao().observeNotices(SESSION_A).first()).isEmpty()
+        assertThat(db.noticeDao().observeHasFetchedNotices(SESSION_A).first()).isFalse()
     }
 
     @Test
-    fun `transition to Unauthenticated clears stored notices and fetched marker`() = runTest {
+    fun `logout and new session request reconciliation even when intermediate state is conflated`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
-        val sessionGeneration = MutableStateFlow(0L)
-        val store = store(authState, sessionGeneration)
-        db.noticeDao().replaceNotices(OWNER_ID, listOf(noticeEntity()))
-        NoticeStorageWipe(tokenManager(authState, sessionGeneration), store, backgroundScope).start()
-        runCurrent()
-
-        sessionGeneration.value += 1
-        authState.value = AuthState.Unauthenticated
-        runCurrent()
-
-        assertThat(db.noticeDao().observeNotices(OWNER_ID).first()).isEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices(OWNER_ID).first()).isFalse()
-    }
-
-    @Test
-    fun `session change requests reconciliation even when intermediate unauthenticated state is conflated`() = runTest {
-        val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
-        val sessionGeneration = MutableStateFlow(0L)
+        val sessionInstanceId = MutableStateFlow<String?>(SESSION_A)
         val store: NoticeLocalStore = mockk()
         coEvery { store.reconcileAccountState() } returns Unit
-        NoticeStorageWipe(tokenManager(authState, sessionGeneration), store, backgroundScope).start()
+        NoticeStorageWipe(tokenManager(authState, sessionInstanceId), store, backgroundScope).start()
         runCurrent()
 
-        sessionGeneration.value += 1
+        sessionInstanceId.value = null
         authState.value = AuthState.Unauthenticated
+        sessionInstanceId.value = SESSION_B
         authState.value = AuthState.Authenticated
         runCurrent()
 
@@ -111,29 +95,29 @@ class NoticeStorageWipeTest {
     }
 
     @Test
-    fun `reconciliation clears storage after session generation changes`() = runTest {
+    fun `new process hides and clears storage from the previous session`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
-        val sessionGeneration = MutableStateFlow(0L)
-        val store = store(authState, sessionGeneration)
-        store.reconcileAccountState()
-        db.noticeDao().replaceNotices(OWNER_ID, listOf(noticeEntity()))
+        val sessionInstanceId = MutableStateFlow<String?>(SESSION_B)
+        db.noticeDao().replaceNotices(SESSION_A, listOf(noticeEntity()))
+        val recreatedStore = store(authState, sessionInstanceId)
 
-        sessionGeneration.value += 1
+        assertThat(recreatedStore.observeNotices().first()).isEmpty()
+        assertThat(recreatedStore.observeHasFetchedNotices().first()).isFalse()
 
-        store.reconcileAccountState()
+        recreatedStore.reconcileAccountState()
 
-        assertThat(db.noticeDao().observeNotices(OWNER_ID).first()).isEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices(OWNER_ID).first()).isFalse()
+        assertThat(db.noticeDao().observeNotices(SESSION_A).first()).isEmpty()
+        assertThat(db.noticeDao().observeHasFetchedNotices(SESSION_A).first()).isFalse()
     }
 
     @Test
     fun `failed reconciliation is retried`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
-        val sessionGeneration = MutableStateFlow(0L)
+        val sessionInstanceId = MutableStateFlow<String?>(null)
         val store: NoticeLocalStore = mockk()
         coEvery { store.reconcileAccountState() } throws IOException("busy") andThen Unit
 
-        NoticeStorageWipe(tokenManager(authState, sessionGeneration), store, backgroundScope).start()
+        NoticeStorageWipe(tokenManager(authState, sessionInstanceId), store, backgroundScope).start()
         runCurrent()
         advanceTimeBy(1_000)
         runCurrent()
@@ -144,19 +128,21 @@ class NoticeStorageWipeTest {
     @Test
     fun `failed unauthenticated clear is still required after the same account reauthenticates`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
-        val sessionGeneration = MutableStateFlow(0L)
+        val sessionInstanceId = MutableStateFlow<String?>(SESSION_A)
         val failingDb: NoticeDatabase = mockk()
         coEvery { failingDb.clearAllTables() } throws IOException("busy") andThen Unit
+        val noticeDao: NoticeDao = mockk(relaxed = true)
+        coEvery { noticeDao.fetchedSessionInstanceId() } returns SESSION_A
         val store = NoticeLocalStore(
-            tokenManager(authState, sessionGeneration),
+            tokenManager(authState, sessionInstanceId),
             failingDb,
-            mockk<NoticeDao>(relaxed = true),
+            noticeDao,
         )
-        store.reconcileAccountState()
-        sessionGeneration.value += 1
+        sessionInstanceId.value = null
         authState.value = AuthState.Unauthenticated
 
         assertThat(runCatching { store.reconcileAccountState() }.isFailure).isTrue()
+        sessionInstanceId.value = SESSION_B
         authState.value = AuthState.Authenticated
 
         store.reconcileAccountState()
@@ -165,17 +151,17 @@ class NoticeStorageWipeTest {
 
     private fun store(
         authState: MutableStateFlow<AuthState>,
-        sessionGeneration: MutableStateFlow<Long>,
-    ): NoticeLocalStore = NoticeLocalStore(tokenManager(authState, sessionGeneration), db, db.noticeDao())
+        sessionInstanceId: MutableStateFlow<String?>,
+    ): NoticeLocalStore = NoticeLocalStore(tokenManager(authState, sessionInstanceId), db, db.noticeDao())
 
     private fun tokenManager(
         authState: MutableStateFlow<AuthState>,
-        sessionGeneration: MutableStateFlow<Long>,
+        sessionInstanceId: MutableStateFlow<String?>,
     ): TokenManager = mockk {
         every { this@mockk.authState } returns authState
-        every { this@mockk.sessionGeneration } returns sessionGeneration
-        every { authenticatedSessionGeneration() } answers {
-            sessionGeneration.value.takeIf { authState.value == AuthState.Authenticated }
+        every { this@mockk.sessionInstanceId } returns sessionInstanceId
+        every { authenticatedSessionInstanceId() } answers {
+            sessionInstanceId.value.takeIf { authState.value == AuthState.Authenticated }
         }
     }
 
@@ -190,6 +176,7 @@ class NoticeStorageWipeTest {
     )
 
     private companion object {
-        const val OWNER_ID = "storage-owner-a"
+        const val SESSION_A = "session-a"
+        const val SESSION_B = "session-b"
     }
 }

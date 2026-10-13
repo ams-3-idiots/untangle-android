@@ -15,36 +15,36 @@ internal interface NoticeDao {
         SELECT * FROM notices
         WHERE EXISTS (
             SELECT 1 FROM notice_fetch_state
-            WHERE id = 0 AND storage_owner_id = :storageOwnerId
+            WHERE id = 0 AND session_instance_id = :sessionInstanceId
         )
         ORDER BY created_at_epoch_millis DESC
         """,
     )
-    fun observeNotices(storageOwnerId: String): Flow<List<NoticeEntity>>
+    fun observeNotices(sessionInstanceId: String): Flow<List<NoticeEntity>>
 
     @Query(
         """
         SELECT * FROM notices
         WHERE id = :id AND EXISTS (
             SELECT 1 FROM notice_fetch_state
-            WHERE notice_fetch_state.id = 0 AND storage_owner_id = :storageOwnerId
+            WHERE notice_fetch_state.id = 0 AND session_instance_id = :sessionInstanceId
         )
         """,
     )
-    fun observeNotice(id: String, storageOwnerId: String): Flow<NoticeEntity?>
+    fun observeNotice(id: String, sessionInstanceId: String): Flow<NoticeEntity?>
 
     @Query(
         """
         SELECT EXISTS(
             SELECT 1 FROM notice_fetch_state
-            WHERE id = 0 AND storage_owner_id = :storageOwnerId
+            WHERE id = 0 AND session_instance_id = :sessionInstanceId
         )
         """,
     )
-    fun observeHasFetchedNotices(storageOwnerId: String): Flow<Boolean>
+    fun observeHasFetchedNotices(sessionInstanceId: String): Flow<Boolean>
 
-    @Query("SELECT storage_owner_id FROM notice_fetch_state WHERE id = 0")
-    suspend fun fetchedStorageOwnerId(): String?
+    @Query("SELECT session_instance_id FROM notice_fetch_state WHERE id = 0")
+    suspend fun fetchedSessionInstanceId(): String?
 
     @Query("SELECT COUNT(*) FROM notices")
     suspend fun noticeCount(): Int
@@ -65,10 +65,10 @@ internal interface NoticeDao {
     suspend fun markFetched(state: NoticeFetchStateEntity)
 
     @Transaction
-    suspend fun replaceNotices(storageOwnerId: String, notices: List<NoticeEntity>) {
-        val readIds = if (fetchedStorageOwnerId() == storageOwnerId) readNoticeIds().toSet() else emptySet()
+    suspend fun replaceNotices(sessionInstanceId: String, notices: List<NoticeEntity>) {
+        val readIds = if (fetchedSessionInstanceId() == sessionInstanceId) readNoticeIds().toSet() else emptySet()
         deleteNotices()
         insertNotices(notices.map { it.copy(isRead = it.id in readIds) })
-        markFetched(NoticeFetchStateEntity(storageOwnerId = storageOwnerId))
+        markFetched(NoticeFetchStateEntity(sessionInstanceId = sessionInstanceId))
     }
 }
