@@ -2,22 +2,31 @@ package com.untangle.core.deeplink
 
 import android.net.Uri
 import androidx.navigation3.runtime.NavKey
+import kotlinx.serialization.Serializable
 
-enum class EntrySource(val value: String) { WIDGET("widget"), NOTIFICATION("notification") }
+@Serializable
+sealed interface Source {
+    /** 링크에 싣는 출처 이름. */
+    val value: String
 
-/** 출처는 링크 문자열도 탭 키도 모른다. `today`·`add` 는 `WIDGET` 만 받는다(그 밖은 IllegalArgumentException). */
+    @Serializable
+    data class Widget(val remainingCount: Int?) : Source {
+        override val value get() = "widget"
+    }
+
+    @Serializable
+    data class Reminder(val reservationId: String?) : Source {
+        override val value get() = "notification"
+    }
+}
+
+/** 출처는 링크 문자열도 탭 키도 모른다. */
 interface PlanLinks {
-    fun today(source: EntrySource, remainingCount: Int? = null): Uri
+    fun today(source: Source.Widget): Uri
 
-    fun add(source: EntrySource, remainingCount: Int? = null): Uri
+    fun add(source: Source.Widget): Uri
 
-    fun task(
-        taskId: String,
-        source: EntrySource,
-        isSample: Boolean = false,
-        remainingCount: Int? = null,
-        reservationId: String? = null,
-    ): Uri
+    fun task(taskId: String, isSample: Boolean, source: Source): Uri
 }
 
 /** app 은 Hilt `Set<EntryLinkHandler>` 로 모아 쓴다. */

@@ -8,8 +8,8 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.common.time.toWallClockTime
-import com.untangle.core.deeplink.EntrySource
 import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.time.Instant
 import java.time.LocalTime
@@ -135,9 +135,8 @@ internal class SystemReminderNotifier @Inject constructor(
                 .setData(
                     planLinks.task(
                         taskId,
-                        EntrySource.NOTIFICATION,
                         isSample = isSample,
-                        reservationId = "$taskId:${remindAt.toEpochMilli()}",
+                        source = Source.Reminder("$taskId:${remindAt.toEpochMilli()}"),
                     ),
                 )
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),

@@ -7,11 +7,10 @@ import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.DeepLinkUri
 import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.core.deeplink.EntrySource
 import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.newRequestId
 import dagger.Binds
 import dagger.Module
@@ -72,17 +71,12 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
 
     override val patterns: List<String> = routes.map { it.first }
 
-    override fun today(source: EntrySource, remainingCount: Int?): Uri = widgetLink(TODAY, source, remainingCount)
+    override fun today(source: Source.Widget): Uri = link(TODAY, source)
 
-    override fun add(source: EntrySource, remainingCount: Int?): Uri = widgetLink(ADD, source, remainingCount)
+    override fun add(source: Source.Widget): Uri = link(ADD, source)
 
-    override fun task(
-        taskId: String,
-        source: EntrySource,
-        isSample: Boolean,
-        remainingCount: Int?,
-        reservationId: String?,
-    ): Uri = link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample, remainingCount, reservationId)
+    override fun task(taskId: String, isSample: Boolean, source: Source): Uri =
+        link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample)
 
     override fun match(uri: Uri): NavKey? {
         val request = DeepLinkRequest(uri)
@@ -105,39 +99,28 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
         )
     }
 
-    private fun widgetLink(pattern: String, source: EntrySource, remainingCount: Int?): Uri {
-        require(source == EntrySource.WIDGET) { "$source 출처는 $pattern 링크를 발행하지 않는다" }
-        return link(pattern, source, remainingCount = remainingCount)
-    }
-
-    private fun link(
-        path: String,
-        source: EntrySource,
-        isSample: Boolean? = null,
-        remainingCount: Int? = null,
-        reservationId: String? = null,
-    ): Uri = path.toUri().buildUpon().apply {
-        appendQueryParameter(SOURCE, source.value)
-        isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
-        remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
-        reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
-    }.build()
+    private fun link(path: String, source: Source, isSample: Boolean? = null): Uri =
+        path.toUri().buildUpon().apply {
+            appendQueryParameter(SOURCE, source.value)
+            isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
+            when (source) {
+                is Source.Widget -> source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
+                is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
+            }
+        }.build()
 
     // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다 — 그 출처가 만드는 링크에만 진입 값을 싣지 않으면 출처 집계가 틀어진다.
     private fun sourceOf(uri: Uri, link: PlanLink): Source? {
-        val entrySource = when {
+        val widget = Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull())
+        val reminder = Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
+        val source = when {
             uri.scheme.equals(SCHEME, ignoreCase = true) ->
-                EntrySource.entries.firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
-            uri.scheme.equals(LEGACY_WIDGET_SCHEME, ignoreCase = true) -> EntrySource.WIDGET
-            uri.scheme.equals(LEGACY_REMINDER_SCHEME, ignoreCase = true) -> EntrySource.NOTIFICATION
+                listOf(widget, reminder).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
+            uri.scheme.equals(LEGACY_WIDGET_SCHEME, ignoreCase = true) -> widget
+            uri.scheme.equals(LEGACY_REMINDER_SCHEME, ignoreCase = true) -> reminder
             else -> null
         }
-        return when (entrySource) {
-            EntrySource.WIDGET -> Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull())
-            EntrySource.NOTIFICATION ->
-                if (link is PlanLink.Task) Source.Reminder(uri.getQueryParameter(RESERVATION_ID)) else null
-            null -> null
-        }
+        return source?.takeIf { it is Source.Widget || link is PlanLink.Task }
     }
 
     private fun <T : PlanLink> route(pattern: String, serializer: KSerializer<T>) =

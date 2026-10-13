@@ -1,6 +1,7 @@
 package com.untangle.core.navigation
 
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.deeplink.Source
 import kotlinx.serialization.Serializable
 import java.util.UUID
 
@@ -15,18 +16,9 @@ sealed interface TabRequest {
     val id: String
 }
 
-/** [PlanRequest.source]이 null이면 진입 이벤트를 기록하지 않는다. */
-@Serializable
-sealed interface Source {
-    @Serializable
-    data class Widget(val remainingCount: Int?) : Source
-
-    @Serializable
-    data class Reminder(val reservationId: String?) : Source
-}
-
 @Serializable
 sealed interface PlanRequest : TabRequest {
+    /** null이면 진입 이벤트를 기록하지 않는다. */
     val source: Source?
 
     @Serializable

@@ -68,9 +68,9 @@ class WidgetRemoteViewsRenderingTest {
             )
         }
         val planLinks = mockk<PlanLinks> {
-            every { today(any(), any()) } returns Uri.EMPTY
-            every { add(any(), any()) } returns Uri.EMPTY
-            every { task(any(), any(), any(), any(), any()) } returns Uri.EMPTY
+            every { today(any()) } returns Uri.EMPTY
+            every { add(any()) } returns Uri.EMPTY
+            every { task(any(), any(), any()) } returns Uri.EMPTY
         }
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {

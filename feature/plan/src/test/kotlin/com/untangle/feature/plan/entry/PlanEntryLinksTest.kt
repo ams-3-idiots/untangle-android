@@ -5,10 +5,9 @@ import androidx.core.net.toUri
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.untangle.core.deeplink.EntrySource
+import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.Source
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,10 +20,10 @@ class PlanEntryLinksTest {
     private val links = PlanEntryLinks()
 
     private fun published(): List<Uri> = listOf(
-        links.today(EntrySource.WIDGET, 3),
-        links.add(EntrySource.WIDGET, 3),
-        links.task("t1", EntrySource.WIDGET, isSample = true, remainingCount = 3),
-        links.task("t1", EntrySource.NOTIFICATION, isSample = false, reservationId = "t1:1780000000000"),
+        links.today(Source.Widget(3)),
+        links.add(Source.Widget(3)),
+        links.task("t1", isSample = true, source = Source.Widget(3)),
+        links.task("t1", isSample = false, source = Source.Reminder("t1:1780000000000")),
     )
 
     private val publishedRequests = listOf(
@@ -58,10 +57,10 @@ class PlanEntryLinksTest {
 
     @Test
     fun `값이 없는 파라미터는 쓰지 않고 나머지는 키 이름순으로 붙인다`() {
-        assertThat(links.today(EntrySource.WIDGET, null).toString()).isEqualTo("untangle://plan?source=widget")
-        val withAll = links.task("t1", EntrySource.WIDGET, isSample = true, remainingCount = 3, reservationId = "r1")
-        assertThat(withAll.toString())
-            .isEqualTo("untangle://plan/tasks/t1?source=widget&is_sample=true&remaining=3&reservation_id=r1")
+        assertThat(links.today(Source.Widget(null)).toString()).isEqualTo("untangle://plan?source=widget")
+        val reminderWithoutId = links.task("t1", isSample = false, source = Source.Reminder(null))
+        assertThat(reminderWithoutId.toString())
+            .isEqualTo("untangle://plan/tasks/t1?source=notification&is_sample=false")
     }
 
     @Test
@@ -128,7 +127,7 @@ class PlanEntryLinksTest {
         val decodedNew = requestOf("untangle://plan/tasks/a%20b?source=widget") as PlanRequest.OpenTask
         assertThat(decodedNew.taskId).isEqualTo("a b")
 
-        val roundTrip = requestOf(links.task("a b", EntrySource.WIDGET, remainingCount = 1)) as PlanRequest.OpenTask
+        val roundTrip = requestOf(links.task("a b", isSample = false, source = Source.Widget(1))) as PlanRequest.OpenTask
         assertThat(roundTrip.taskId).isEqualTo("a b")
     }
 
