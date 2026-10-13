@@ -19,7 +19,7 @@ dependencies {
     implementation(projects.core.common)
     implementation(libs.kotlinx.coroutines.android)
 
-    // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이다 — Robolectric 테스트 클래스에
+    // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — Robolectric 테스트 클래스에
     // @Config(sdk = [34])를 달지 않으면 부팅 단계에서 실패한다.
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -13,7 +13,7 @@ import org.junit.Before
  * 파일에 넣고, 어느 가족도 아니면 파일을 새로 만든다.
  *
  * 하위 클래스는 `@RunWith(RobolectricTestRunner::class)` 와 `@Config(sdk = [34])` 를 직접 단다 —
- * Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이라 기본값으로는 부팅이 실패한다.
+ * Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 37 이라 기본값으로는 부팅이 실패한다.
  */
 internal abstract class TaskDaoTestBase {
 
