@@ -2467,6 +2467,28 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `오늘 보기 외부 요청은 다른 날을 보고 있어도 오늘을 고른다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.add).isNull()
+    }
+
+    @Test
+    fun `할 일 열기 외부 요청은 그 할 일의 날짜를 고르고 수정 시트를 연다`() {
+        val nextWeek = DAY.plusDays(7)
+        val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
+
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("r1")
+    }
+
+    @Test
     fun `저장된 마지막 요청 id와 같은 요청은 ViewModel을 다시 만들어도 처리하지 않는다`() {
         val savedStateHandle = SavedStateHandle()
         viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.ShowToday("a"))
