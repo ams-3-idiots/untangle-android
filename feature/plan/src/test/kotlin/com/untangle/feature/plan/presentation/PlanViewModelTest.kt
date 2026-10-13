@@ -2521,8 +2521,8 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `위젯 행 요청은 시트가 열린 뒤 widget_opened를 task와 할 일 정보로 기록한다`() {
-        val viewModel = editViewModel(parent.copy(id = "t", isSample = true))
+    fun `위젯 행 요청은 시트가 열린 뒤 widget_opened를 요청이 실은 is_sample로 기록한다`() {
+        val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
 
         viewModel.onExternalRequest(
             PlanRequest.OpenTask("t", "a", isSample = true, origin = EntryOrigin.Widget(remainingCount = 3)),
@@ -2537,14 +2537,14 @@ class PlanViewModelTest {
 
     @Test
     fun `알림 요청은 reminder_opened를 상세 계측보다 앞서 기록한다`() {
-        val viewModel = editViewModel(parent.copy(id = "t"))
+        val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
 
         viewModel.onExternalRequest(
-            PlanRequest.OpenTask("t", "a", isSample = false, origin = EntryOrigin.Reminder(reservationId = "t:123")),
+            PlanRequest.OpenTask("t", "a", isSample = true, origin = EntryOrigin.Reminder(reservationId = "t:123")),
         )
 
         assertThat(single("reminder_opened"))
-            .containsExactly("task_id", "t", "is_sample", false, "reservation_id", "t:123")
+            .containsExactly("task_id", "t", "is_sample", true, "reservation_id", "t:123")
             .inOrder()
         assertThat(eventsOf("widget_opened")).isEmpty()
         assertThat(events.map { it.first }.filter { it in setOf("reminder_opened", "task_detail_viewed", "todo_edit_opened") })
@@ -2637,6 +2637,35 @@ class PlanViewModelTest {
 
         assertThat(viewModel.state.edit).isNull()
         assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
+    fun `읽는 중에 다른 할 일 요청이 오면 앞 요청의 읽기가 끝나도 앞 요청의 진입 이벤트를 남기지 않는다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
+        coEvery { repository.getTaskDetail("p2") } returns detail("p2")
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
+
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p2", "b", origin = EntryOrigin.Widget(remainingCount = 2)))
+        slowRead.complete(parent)
+
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("p2")
+        assertThat(eventsOf("widget_opened").map { it["task_id"] }).containsExactly("p2")
+    }
+
+    @Test
+    fun `읽는 중에 위젯 머리 요청이 오면 앞 요청의 읽기가 끝나도 시트를 열지 않고 머리 진입만 남긴다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("b", EntryOrigin.Widget(remainingCount = 3)))
+        slowRead.complete(parent)
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
     }
 
     @Test
