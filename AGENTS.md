@@ -3,7 +3,7 @@
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
 멀티모듈 + vertical slice 아키텍처. 모듈 목록의 정본은 `settings.gradle.kts`.
 
-**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit + OkHttp + kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
+**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit + OkHttp + kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 37 / Java 17.
 
 **정본 문서**
 
