@@ -28,8 +28,8 @@ import androidx.glance.layout.width
 import androidx.glance.layout.wrapContentHeight
 import androidx.glance.text.Text
 import com.untangle.core.common.time.toWallClockTime
-import com.untangle.core.deeplink.EntrySource
 import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
@@ -57,7 +57,7 @@ internal fun TodayTasksWidgetContent(
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
             // 헤더·빈 상태·여백은 계획 탭의 오늘만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
-            .clickable(openApp(planLinks.today(EntrySource.WIDGET, tasks.size)))
+            .clickable(openApp(planLinks.today(Source.Widget(tasks.size))))
             .padding(metrics.padding),
     ) {
         WidgetHeader(layout = layout, remainingCount = tasks.size, planLinks = planLinks)
@@ -87,7 +87,7 @@ private fun WidgetAddButton(compact: Boolean, remainingCount: Int, planLinks: Pl
             .size(diameter)
             .background(WidgetColors.accent)
             .cornerRadius(diameter / 2)
-            .clickable(openApp(planLinks.add(EntrySource.WIDGET, remainingCount))),
+            .clickable(openApp(planLinks.add(Source.Widget(remainingCount)))),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -303,7 +303,7 @@ private fun CompactTaskRow(
                 .defaultWeight()
                 .clickable(
                     openApp(
-                        planLinks.task(task.id, EntrySource.WIDGET, isSample = task.isSample, remainingCount = remainingCount),
+                        planLinks.task(task.id, isSample = task.isSample, source = Source.Widget(remainingCount)),
                     ),
                 ),
         ) {
@@ -342,7 +342,7 @@ private fun WideTaskRow(
                 .defaultWeight()
                 .clickable(
                     openApp(
-                        planLinks.task(task.id, EntrySource.WIDGET, isSample = task.isSample, remainingCount = remainingCount),
+                        planLinks.task(task.id, isSample = task.isSample, source = Source.Widget(remainingCount)),
                     ),
                 ),
         ) {

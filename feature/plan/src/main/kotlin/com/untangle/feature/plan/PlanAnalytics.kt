@@ -1,8 +1,8 @@
 package com.untangle.feature.plan
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.PlanRequest
-import com.untangle.core.navigation.Source
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import java.time.Instant
 

@@ -5,10 +5,9 @@ import androidx.core.net.toUri
 import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
-import com.untangle.core.deeplink.EntrySource
+import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.Source
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -21,10 +20,10 @@ class PlanEntryLinksTest {
     private val links = PlanEntryLinks()
 
     private fun published(): List<Uri> = listOf(
-        links.today(EntrySource.WIDGET, 3),
-        links.add(EntrySource.WIDGET, 3),
-        links.task("t1", EntrySource.WIDGET, isSample = true, remainingCount = 3),
-        links.task("t1", EntrySource.NOTIFICATION, isSample = false, reservationId = "t1:1780000000000"),
+        links.today(Source.Widget(3)),
+        links.add(Source.Widget(3)),
+        links.task("t1", isSample = true, source = Source.Widget(3)),
+        links.task("t1", isSample = false, source = Source.Reminder("t1:1780000000000")),
     )
 
     private fun requestOf(uri: Uri): PlanRequest? {
@@ -98,7 +97,7 @@ class PlanEntryLinksTest {
         val decoded = requestOf("untangle-widget://task/a%20b?remaining=1&is_sample=false") as PlanRequest.OpenTask
         assertThat(decoded.taskId).isEqualTo("a b")
 
-        val roundTrip = requestOf(links.task("a b", EntrySource.WIDGET, remainingCount = 1)) as PlanRequest.OpenTask
+        val roundTrip = requestOf(links.task("a b", isSample = false, source = Source.Widget(1))) as PlanRequest.OpenTask
         assertThat(roundTrip.taskId).isEqualTo("a b")
     }
 

@@ -7,11 +7,10 @@ import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import androidx.navigation3.runtime.deeplink.DeepLinkUri
 import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.core.deeplink.EntrySource
 import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.newRequestId
 import dagger.Binds
 import dagger.Module
@@ -62,22 +61,16 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
 
     override val patterns: List<String> = routes.map { it.first }
 
-    override fun today(source: EntrySource, remainingCount: Int?): Uri = widgetLink(WIDGET_HOME, source, remainingCount)
+    override fun today(source: Source.Widget): Uri = link(WIDGET_HOME, source)
 
-    override fun add(source: EntrySource, remainingCount: Int?): Uri = widgetLink(WIDGET_ADD, source, remainingCount)
+    override fun add(source: Source.Widget): Uri = link(WIDGET_ADD, source)
 
-    override fun task(
-        taskId: String,
-        source: EntrySource,
-        isSample: Boolean,
-        remainingCount: Int?,
-        reservationId: String?,
-    ): Uri {
+    override fun task(taskId: String, isSample: Boolean, source: Source): Uri {
         val pattern = when (source) {
-            EntrySource.WIDGET -> WIDGET_TASK
-            EntrySource.NOTIFICATION -> REMINDER_TASK
+            is Source.Widget -> WIDGET_TASK
+            is Source.Reminder -> REMINDER_TASK
         }
-        return link(pattern.replace("{taskId}", Uri.encode(taskId)), remainingCount, reservationId, isSample)
+        return link(pattern.replace("{taskId}", Uri.encode(taskId)), source, isSample)
     }
 
     override fun match(uri: Uri): NavKey? {
@@ -101,21 +94,14 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
         )
     }
 
-    private fun widgetLink(pattern: String, source: EntrySource, remainingCount: Int?): Uri {
-        require(source == EntrySource.WIDGET) { "$source 출처는 $pattern 링크를 발행하지 않는다" }
-        return link(pattern, remainingCount = remainingCount)
-    }
-
-    private fun link(
-        path: String,
-        remainingCount: Int? = null,
-        reservationId: String? = null,
-        isSample: Boolean? = null,
-    ): Uri = path.toUri().buildUpon().apply {
-        remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
-        reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
-        isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
-    }.build()
+    private fun link(path: String, source: Source, isSample: Boolean? = null): Uri =
+        path.toUri().buildUpon().apply {
+            when (source) {
+                is Source.Widget -> source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
+                is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
+            }
+            isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
+        }.build()
 
     private fun sourceOf(uri: Uri): Source? = when {
         uri.scheme.equals(WIDGET_SCHEME, ignoreCase = true) ->
