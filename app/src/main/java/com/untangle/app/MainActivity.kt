@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -73,6 +74,9 @@ import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.navigation.util.popTransition
+import com.untangle.core.navigation.util.predictivePopTransition
+import com.untangle.core.navigation.util.pushTransition
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
 import com.untangle.core.ui.TrackPageJank
@@ -82,9 +86,6 @@ import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
-import com.untangle.app.ui.popTransition
-import com.untangle.app.ui.predictivePopTransition
-import com.untangle.app.ui.pushTransition
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.settings.notificationSettingsEntry
@@ -144,13 +145,13 @@ class MainActivity : ComponentActivity() {
                         color = UntangleTheme.colors.background.gray,
                     ) {
                         val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                        val motion = UntangleTheme.motion
                         // targetState가 값을 나르지 않는 것이 계약이다(MainActivityUiState 참조).
                         AnimatedContent(
                             targetState = uiState,
                             modifier = Modifier.fillMaxSize(),
                             transitionSpec = {
-                                fadeIn(motion.spec()) togetherWith fadeOut(motion.spec()) using null
+                                fadeIn(tween(MAIN_STAGE_FADE_MILLIS)) togetherWith
+                                    fadeOut(tween(MAIN_STAGE_FADE_MILLIS)) using null
                             },
                             label = "main_stage",
                         ) { stage ->
@@ -328,7 +329,6 @@ private fun UntangleApp(
     ) { padding ->
         // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-            val motion = UntangleTheme.motion
             NavDisplay(
                 backStack = navigator.state.backStack,
                 // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
@@ -342,10 +342,10 @@ private fun UntangleApp(
                     rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
                     rememberViewModelStoreNavEntryDecorator<NavKey>(),
                 ),
-                transitionSpec = pushTransition(motion),
-                popTransitionSpec = popTransition(motion),
+                transitionSpec = pushTransition(),
+                popTransitionSpec = popTransition(),
                 // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
-                predictivePopTransitionSpec = predictivePopTransition(motion),
+                predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
                     todoEntry(
                         onNavigate = navigator::navigate,
@@ -451,3 +451,5 @@ private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 private const val SNACKBAR_DURATION_MILLIS = 3_000L
+
+private const val MAIN_STAGE_FADE_MILLIS = 250
