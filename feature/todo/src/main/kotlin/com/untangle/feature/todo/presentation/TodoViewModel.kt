@@ -7,9 +7,9 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.TimerRoute
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
