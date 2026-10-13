@@ -29,6 +29,7 @@ internal interface LoginContract {
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
+        data object LoginCompleted : SideEffect
         data class ShowMessage(val message: UiText) : SideEffect
     }
 
