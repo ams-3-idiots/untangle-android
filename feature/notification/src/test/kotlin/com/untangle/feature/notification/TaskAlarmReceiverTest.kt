@@ -9,6 +9,7 @@ import dagger.hilt.android.EntryPointAccessors
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
+import io.mockk.slot
 import io.mockk.spyk
 import io.mockk.unmockkStatic
 import io.mockk.verify
@@ -28,6 +29,7 @@ class TaskAlarmReceiverTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val publisher = mockk<ReminderPublisher>(relaxed = true)
     private val planLinks = mockk<PlanLinks>()
+    private val pending = mockk<BroadcastReceiver.PendingResult>(relaxed = true)
     private val receiver = spyk(TaskAlarmReceiver())
 
     @Before
@@ -38,7 +40,8 @@ class TaskAlarmReceiverTest {
         }
         mockkStatic(EntryPointAccessors::class)
         every { EntryPointAccessors.fromApplication(any<Context>(), TaskAlarmReceiver.Deps::class.java) } returns deps
-        every { receiver.goAsync() } returns mockk<BroadcastReceiver.PendingResult>(relaxed = true)
+        every { planLinks.taskIdOf(any()) } returns null
+        every { receiver.goAsync() } returns pending
     }
 
     @After
@@ -53,38 +56,44 @@ class TaskAlarmReceiverTest {
         }
 
     @Test
-    fun `새 형식 data 에서 판정된 할 일 id 로 게시한다`() {
-        every { planLinks.taskIdOf(any()) } returns "t1"
+    fun `새 형식 data 에서 판정된 할 일 id 로 게시하고 끝나면 pending 을 닫는다`() {
+        every { planLinks.taskIdOf("untangle://plan/tasks/t1".toUri()) } returns "t1"
+        val onDone = slot<() -> Unit>()
 
         receiver.onReceive(context, alarm("untangle://plan/tasks/t1"))
 
-        verify(exactly = 1) { publisher.publishAsync("t1", scheduledAt, any()) }
+        verify(exactly = 1) { receiver.goAsync() }
+        verify(exactly = 1) { publisher.publishAsync("t1", scheduledAt, capture(onDone)) }
+        verify(exactly = 0) { pending.finish() }
+        onDone.captured()
+        verify(exactly = 1) { pending.finish() }
     }
 
     @Test
     fun `옛 형식 data 에서 판정된 할 일 id 로 게시한다`() {
-        every { planLinks.taskIdOf(any()) } returns "t1"
+        every { planLinks.taskIdOf("untangle-reminder://task/t1".toUri()) } returns "t1"
 
         receiver.onReceive(context, alarm("untangle-reminder://task/t1"))
 
+        verify(exactly = 1) { receiver.goAsync() }
         verify(exactly = 1) { publisher.publishAsync("t1", scheduledAt, any()) }
     }
 
     @Test
     fun `할 일 id 를 못 꺼내면 게시하지 않는다`() {
-        every { planLinks.taskIdOf(any()) } returns null
-
         receiver.onReceive(context, alarm("untangle://plan/tasks/t1"))
 
+        verify(exactly = 0) { receiver.goAsync() }
         verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 
     @Test
     fun `예약 시각 extra 가 없으면 게시하지 않는다`() {
-        every { planLinks.taskIdOf(any()) } returns "t1"
+        every { planLinks.taskIdOf("untangle://plan/tasks/t1".toUri()) } returns "t1"
 
         receiver.onReceive(context, alarm("untangle://plan/tasks/t1", withScheduledAt = false))
 
+        verify(exactly = 0) { receiver.goAsync() }
         verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 
@@ -94,6 +103,7 @@ class TaskAlarmReceiverTest {
 
         receiver.onReceive(context, alarm(null))
 
+        verify(exactly = 0) { receiver.goAsync() }
         verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 }

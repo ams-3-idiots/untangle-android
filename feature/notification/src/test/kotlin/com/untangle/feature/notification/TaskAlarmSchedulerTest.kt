@@ -82,12 +82,13 @@ class TaskAlarmSchedulerTest {
     }
 
     @Test
-    fun `다른 할 일의 알람은 서로를 취소하지 않는다`() {
-        plant("test-old://alarm/t2".toUri(), "t2")
-        scheduler.schedule("t1", at)
+    fun `요청 코드가 같은 다른 할 일의 알람은 서로를 취소하지 않는다`() {
+        assertThat("Aa".hashCode()).isEqualTo("BB".hashCode())
+        plant("test-old://alarm/BB".toUri(), "BB")
+        scheduler.schedule("Aa", at)
 
-        scheduler.cancel("t1")
+        scheduler.cancel("Aa")
 
-        assertThat(scheduledDatas()).containsExactly("test-old://alarm/t2".toUri())
+        assertThat(scheduledDatas()).containsExactly("test-old://alarm/BB".toUri())
     }
 }
