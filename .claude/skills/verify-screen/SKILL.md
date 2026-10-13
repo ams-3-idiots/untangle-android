@@ -39,7 +39,7 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 ```
 
 - applicationId = `untangle.ai.kr`(#143) + dev flavor의 `applicationIdSuffix ".dev"` → **개발 빌드는 `untangle.ai.kr.dev`**(스토어 빌드만 접미사가 없다), 런처 액티비티 FQCN = `com.untangle.app.MainActivity`(소스 패키지는 `com.untangle.*` 유지 — namespace만 전환). **둘의 접두가 다르므로 `pkg/.Activity` 축약형은 동작하지 않는다** — 위처럼 FQCN을 전부 적는다.
-- **외부 진입은 위젯(`untangle-widget://`)·알림(`untangle-reminder://`) 스킴뿐이다**: 그 밖의 화면 이동은 UI 조작(`adb shell input tap x y`)으로 한다. 스킴 진입은 아래 "위젯 진입·구성 변경을 재현할 때"를 본다.
+- **외부 진입은 위젯·알림이 만드는 `untangle://plan` 링크뿐이다**(옛 `untangle-widget://`·`untangle-reminder://`도 받지만 만들지 않는다): 그 밖의 화면 이동은 UI 조작(`adb shell input tap x y`)으로 한다. 스킴 진입은 아래 "위젯 진입·구성 변경을 재현할 때"를 본다.
 - 첫 설치 시 Today 리스트는 **빈 상태**다(#123에서 데모 seed 제거 — 빈 상태 UI가 렌더된다). 화면에 데이터가 필요하면 앱에서 직접 할 일을 추가하거나 chat으로 담는다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear untangle.ai.kr.dev` 후 재실행.
 
 ## 4. 화면 진입 방법 (실제 앱 구조 기준)
@@ -100,7 +100,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-10-06 -->
 ## 위젯 진입·구성 변경을 재현할 때
 
-- 위젯 탭 진입은 위젯을 홈 화면에 두지 않고 `"$ADB" shell am start -a android.intent.action.VIEW -d "untangle-widget://home?remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity`로 재현한다. 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 위젯의 세 진입은 계획 탭으로 간다(#641): 홈 진입은 백스택을 루트로 비운 뒤 계획 탭을 다시 열고 그 탭의 열린 시트를 저장 없이 닫는다.
+- 위젯 탭 진입은 위젯을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 위젯의 세 진입은 계획 탭으로 간다(#641): 홈 진입은 백스택을 루트로 비운 뒤 계획 탭을 다시 열고 그 탭의 열린 시트를 저장 없이 닫는다.
 - Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 없어 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
 - 이 둘로 `isChangingConfigurations` 분기를 가른다: uimode 토글은 구성 변경이고(초안이 남아야 한다), 위젯 홈 진입은 계획 탭 시트를 닫는다(초안이 정리돼야 한다).
 - 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다.
