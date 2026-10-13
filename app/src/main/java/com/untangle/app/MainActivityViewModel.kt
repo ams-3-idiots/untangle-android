@@ -34,7 +34,7 @@ internal sealed interface MainActivityUiState {
  */
 @HiltViewModel
 internal class MainActivityViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+    private val savedStateHandle: SavedStateHandle,
     tokenManager: TokenManager,
     private val settingsPreferences: SettingsPreferencesDataSource,
     private val analytics: AnalyticsHelper,
@@ -43,8 +43,8 @@ internal class MainActivityViewModel @Inject constructor(
     installAttribution: InstallAttribution,
 ) : ViewModel() {
 
-    private val pendingExternalEntry = PendingExternalEntryState(savedStateHandle)
-    val pendingExternalUri: StateFlow<String?> = pendingExternalEntry.uri
+    /** 로그인 게이트를 지나는 최신 딥 링크 하나. */
+    val pendingDeepLink: StateFlow<String?> = savedStateHandle.getStateFlow(PENDING_DEEP_LINK, null)
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
@@ -118,12 +118,13 @@ internal class MainActivityViewModel @Inject constructor(
         )
     }
 
-    fun replacePendingExternalUri(uri: String) {
-        pendingExternalEntry.replace(uri)
+    fun replacePendingDeepLink(deepLink: String) {
+        savedStateHandle[PENDING_DEEP_LINK] = deepLink
     }
 
-    fun consumePendingExternalUri(uri: String) {
-        pendingExternalEntry.consume(uri)
+    /** 같은 값일 때만 지운다 — 오래된 소비자가 그사이 들어온 새 딥 링크를 지우지 못하게. */
+    fun consumePendingDeepLink(deepLink: String) {
+        if (pendingDeepLink.value == deepLink) savedStateHandle[PENDING_DEEP_LINK] = null
     }
 }
 
@@ -142,3 +143,5 @@ private const val MAX_NOTIFICATION_PERMISSION_REQUESTS = 2
 private const val PROP_APP_USER_ID = "app_user_id"
 
 private const val STOP_TIMEOUT_MS = 5_000L
+
+private const val PENDING_DEEP_LINK = "pending_deep_link"
