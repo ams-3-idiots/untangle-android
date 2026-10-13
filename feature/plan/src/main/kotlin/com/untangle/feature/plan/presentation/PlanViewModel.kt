@@ -22,6 +22,7 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
+import com.untangle.feature.plan.logPlanEntry
 import com.untangle.feature.plan.logPlanReminderChanged
 import com.untangle.feature.plan.logPlanSubtaskCreated
 import com.untangle.feature.plan.logPlanTaskCreated
@@ -207,13 +208,16 @@ internal class PlanViewModel @Inject constructor(
             is PlanRequest.ShowToday -> {
                 handleIntent(PlanContract.Intent.OpenToday)
                 markHandled()
+                analyticsHelper.logPlanEntry(request)
             }
             is PlanRequest.AddToday -> {
                 handleIntent(PlanContract.Intent.OpenAddToday)
                 markHandled()
+                analyticsHelper.logPlanEntry(request)
             }
             // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
-            is PlanRequest.OpenTask -> openTask(request.taskId, fromReminder = true, onRead = markHandled)
+            is PlanRequest.OpenTask ->
+                openTask(request.taskId, fromReminder = true, entry = request, onRead = markHandled)
         }
     }
 
@@ -300,11 +304,17 @@ internal class PlanViewModel @Inject constructor(
         selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
-    private fun openTask(id: String, fromReminder: Boolean = false, onRead: () -> Unit = {}) {
+    private fun openTask(
+        id: String,
+        fromReminder: Boolean = false,
+        entry: PlanRequest? = null,
+        onRead: () -> Unit = {},
+    ) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
         if (currentState.edit?.origin?.id == id) {
             onRead()
+            entry?.let(analyticsHelper::logPlanEntry)
             return
         }
         openJob = viewModelScope.launch {
@@ -316,6 +326,7 @@ internal class PlanViewModel @Inject constructor(
                 selectDay(task.plannedFor)
             }
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
+            entry?.let(analyticsHelper::logPlanEntry)
             val isSplit = task.subtasks.isNotEmpty()
             analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
             analyticsHelper.logPlanTodoEditOpened(taskId = task.id, isSample = task.isSample, isSplit = isSplit)

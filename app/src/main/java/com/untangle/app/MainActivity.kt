@@ -69,6 +69,7 @@ import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
@@ -89,10 +90,8 @@ import com.untangle.app.ui.pushTransition
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notification.isSampleFromReminderUri
-import com.untangle.feature.notification.logReminderOpened
 import com.untangle.feature.notification.taskIdFromReminderUri
 import com.untangle.feature.widget.WidgetEntry
-import com.untangle.feature.widget.logWidgetEntry
 import com.untangle.feature.widget.widgetEntryFrom
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
@@ -222,13 +221,7 @@ class MainActivity : ComponentActivity() {
 
     private fun handleEntryIntent(intent: Intent?) {
         val data = intent?.data
-        taskIdFromReminderUri(data)?.let {
-            analyticsHelper.logReminderOpened(it, isSampleFromReminderUri(data), data?.getQueryParameter("reservation_id"))
-            viewModel.replacePendingExternalUri(data.toString())
-            return
-        }
-        widgetEntryFrom(data)?.let {
-            analyticsHelper.logWidgetEntry(it)
+        if (taskIdFromReminderUri(data) != null || widgetEntryFrom(data) != null) {
             viewModel.replacePendingExternalUri(data.toString())
         }
     }
@@ -254,11 +247,29 @@ private fun UntangleApp(
     LaunchedEffect(pendingExternalUri) {
         val encoded = pendingExternalUri ?: return@LaunchedEffect
         val uri = encoded.toUri()
-        val request = taskIdFromReminderUri(uri)?.let { PlanRequest.OpenTask(it, newRequestId()) }
+        val request = taskIdFromReminderUri(uri)?.let {
+            PlanRequest.OpenTask(
+                it,
+                newRequestId(),
+                isSample = isSampleFromReminderUri(uri),
+                source = Source.Reminder(uri.getQueryParameter("reservation_id")),
+            )
+        }
             ?: when (val widgetEntry = widgetEntryFrom(uri)) {
-                is WidgetEntry.Home -> PlanRequest.ShowToday(newRequestId())
-                is WidgetEntry.AddTodo -> PlanRequest.AddToday(newRequestId())
-                is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(widgetEntry.taskId, newRequestId())
+                is WidgetEntry.Home -> PlanRequest.ShowToday(
+                    newRequestId(),
+                    source = Source.Widget(widgetEntry.remainingCount),
+                )
+                is WidgetEntry.AddTodo -> PlanRequest.AddToday(
+                    newRequestId(),
+                    source = Source.Widget(widgetEntry.remainingCount),
+                )
+                is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(
+                    widgetEntry.taskId,
+                    newRequestId(),
+                    isSample = widgetEntry.isSample,
+                    source = Source.Widget(widgetEntry.remainingCount),
+                )
                 null -> null
             }
         request?.let { navigator.openFromOutside(PlanRoute(it)) }

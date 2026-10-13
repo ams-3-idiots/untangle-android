@@ -15,16 +15,39 @@ sealed interface TabRequest {
     val id: String
 }
 
+/** [PlanRequest.source]이 null이면 진입 이벤트를 기록하지 않는다. */
+@Serializable
+sealed interface Source {
+    @Serializable
+    data class Widget(val remainingCount: Int?) : Source
+
+    @Serializable
+    data class Reminder(val reservationId: String?) : Source
+}
+
 @Serializable
 sealed interface PlanRequest : TabRequest {
-    @Serializable
-    data class ShowToday(override val id: String) : PlanRequest
+    val source: Source?
 
     @Serializable
-    data class AddToday(override val id: String) : PlanRequest
+    data class ShowToday(
+        override val id: String,
+        override val source: Source? = null,
+    ) : PlanRequest
 
     @Serializable
-    data class OpenTask(val taskId: String, override val id: String) : PlanRequest
+    data class AddToday(
+        override val id: String,
+        override val source: Source? = null,
+    ) : PlanRequest
+
+    @Serializable
+    data class OpenTask(
+        val taskId: String,
+        override val id: String,
+        val isSample: Boolean = false,
+        override val source: Source? = null,
+    ) : PlanRequest
 }
 
 fun newRequestId(): String = UUID.randomUUID().toString()

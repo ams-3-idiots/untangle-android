@@ -3,7 +3,7 @@ package com.untangle.feature.widget
 import android.net.Uri
 import androidx.core.net.toUri
 
-/** URI identity로 동작을 가르며, 알림 탭 계측과 섞이지 않도록 알림 스킴과 분리한다. */
+/** URI identity로 동작을 가르며, 알림 진입으로 읽히지 않도록 알림 스킴과 분리한다. */
 internal const val WIDGET_SCHEME: String = "untangle-widget"
 
 sealed interface WidgetEntry {

@@ -52,6 +52,23 @@ class NavigatorTest {
         assertThat(older).isEqualTo(PlanRoute(null))
     }
 
+    @Test
+    fun planRequestOrigin_survivesSerialization_andOlderRequestRestoresWithoutIt() {
+        val routes = listOf(
+            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
+            PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
+            PlanRoute(PlanRequest.AddToday("r3")),
+        )
+
+        val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }
+        val older = Json.decodeFromString<PlanRoute>(
+            """{"request":{"type":"com.untangle.core.navigation.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
+        )
+
+        assertThat(restored).isEqualTo(routes)
+        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, source = null)))
+    }
+
     private fun navigator() = Navigator(
         NavigationState(
             backStack = NavBackStack<NavKey>(TodoRoute),
