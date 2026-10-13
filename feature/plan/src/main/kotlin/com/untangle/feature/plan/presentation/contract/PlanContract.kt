@@ -3,7 +3,6 @@ package com.untangle.feature.plan.presentation.contract
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.core.navigation.PlanRequest
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
@@ -163,8 +162,6 @@ internal interface PlanContract {
         data object ToggleAnytime : Intent
 
         data class OpenTask(val id: String) : Intent
-
-        data class OpenFromReminder(val id: String, val entry: PlanRequest.OpenTask? = null) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
 

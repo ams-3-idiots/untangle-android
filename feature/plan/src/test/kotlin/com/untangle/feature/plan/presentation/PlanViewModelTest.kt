@@ -2368,7 +2368,7 @@ class PlanViewModelTest {
         val nextWeek = DAY.plusDays(7)
         val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("r1")
         assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
@@ -2382,7 +2382,7 @@ class PlanViewModelTest {
         val lastFriday = DAY.minusDays(3)
         val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = lastFriday))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         assertThat(viewModel.visibleWeek.first().date).isEqualTo(DAY.minusWeeks(1))
         assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(lastFriday)
@@ -2398,7 +2398,7 @@ class PlanViewModelTest {
         val before = viewModel.state
 
         viewModel.sideEffect.test {
-            viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("gone"))
+            viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
 
             expectNoEvents()
             cancelAndIgnoreRemainingEvents()
@@ -2414,7 +2414,7 @@ class PlanViewModelTest {
         val viewModel = editViewModel()
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
 
         assertThat(viewModel.uiState.value.add).isNull()
         assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("p1")
@@ -2424,7 +2424,7 @@ class PlanViewModelTest {
     fun `알림으로 열어도 열람 계측 둘이 블록을 눌러 열 때와 같이 나간다`() {
         val viewModel = editViewModel(parent.copy(id = "r1", isSample = true, plannedFor = DAY.plusDays(1)))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         val expected = mapOf("task_id" to "r1", "is_sample" to true, "is_split" to true, "source" to "plan")
         assertThat(single("task_detail_viewed")).containsExactlyEntriesIn(expected)
@@ -2432,12 +2432,12 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `알림이 같은 id로 다시 오면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
+    fun `알림이 같은 할 일로 다시 오면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
         val viewModel = editViewModel()
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
         viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "b"))
 
         assertThat(viewModel.draft().title).isEqualTo("고친 제목")
         coVerify(exactly = 1) { repository.getTaskDetail("p1") }
@@ -2666,6 +2666,46 @@ class PlanViewModelTest {
 
         assertThat(viewModel.state.edit).isNull()
         assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
+    }
+
+    @Test
+    fun `할 일 열기 요청은 읽는 중에 ViewModel이 다시 만들어져도 복원 때 다시 처리한다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { CompletableDeferred<PlanTaskDetail?>().await() }
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
+        coEvery { repository.getTaskDetail("p1") } returns parent
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
+
+        assertThat(recreated.state.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `찾지 못한 할 일 열기 요청도 처리한 것으로 기록해 복원 때 다시 읽지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("gone") } returns null
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+
+        coVerify(exactly = 1) { repository.getTaskDetail("gone") }
+    }
+
+    @Test
+    fun `이미 열린 할 일의 열기 요청도 처리한 것으로 기록해 복원 때 다시 열지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("p1") } returns parent
+        val opened = viewModel(savedStateHandle = savedStateHandle)
+        opened.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        opened.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+        opened.handleIntent(PlanContract.Intent.CloseEdit)
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+
+        assertThat(recreated.state.edit).isNull()
     }
 
     @Test
