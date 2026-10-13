@@ -14,8 +14,6 @@ import com.untangle.feature.notice.data.remote.dto.NoticeResponseDto
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -33,7 +31,6 @@ class NoticeRepositoryStorageTest {
 
     private lateinit var db: NoticeDatabase
     private lateinit var authState: MutableStateFlow<AuthState>
-    private lateinit var sessionInstanceId: MutableStateFlow<String?>
     private lateinit var noticeRemoteDataSource: NoticeRemoteDataSource
     private lateinit var noticeRepository: NoticeRepositoryImpl
 
@@ -44,14 +41,8 @@ class NoticeRepositoryStorageTest {
             NoticeDatabase::class.java,
         ).allowMainThreadQueries().build()
         authState = MutableStateFlow(AuthState.Authenticated)
-        sessionInstanceId = MutableStateFlow(SESSION_A)
         val tokenManager: TokenManager = mockk {
             every { this@mockk.authState } returns this@NoticeRepositoryStorageTest.authState
-            every { this@mockk.sessionInstanceId } returns this@NoticeRepositoryStorageTest.sessionInstanceId
-            every { authenticatedSessionInstanceId() } answers {
-                this@NoticeRepositoryStorageTest.sessionInstanceId.value
-                    .takeIf { this@NoticeRepositoryStorageTest.authState.value == AuthState.Authenticated }
-            }
         }
         noticeRemoteDataSource = mockk()
         noticeRepository = NoticeRepositoryImpl(
@@ -77,44 +68,12 @@ class NoticeRepositoryStorageTest {
 
     @Test
     fun `response arriving while unauthenticated is not stored`() = runTest {
-        authState.value = AuthState.Unauthenticated
-        coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "previous account")
-
-        noticeRepository.fetchNotices().getOrThrow()
-
-        assertThat(noticeRepository.observeNotices().first()).isEmpty()
-        assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
-    }
-
-    @Test
-    fun `response from a previous session is not stored after the same account reauthenticates`() = runTest {
-        val requestStarted = CompletableDeferred<Unit>()
-        val releaseResponse = CompletableDeferred<Unit>()
         coEvery { noticeRemoteDataSource.getNotices() } coAnswers {
-            requestStarted.complete(Unit)
-            releaseResponse.await()
+            authState.value = AuthState.Unauthenticated
             response(title = "previous account")
         }
-        val fetch = async { noticeRepository.fetchNotices() }
-        requestStarted.await()
 
-        authState.value = AuthState.Unauthenticated
-        sessionInstanceId.value = null
-        sessionInstanceId.value = SESSION_B
-        authState.value = AuthState.Authenticated
-        releaseResponse.complete(Unit)
-
-        fetch.await().getOrThrow()
-        assertThat(db.noticeDao().noticeCount()).isEqualTo(0)
-        assertThat(db.noticeDao().fetchedSessionInstanceId()).isNull()
-    }
-
-    @Test
-    fun `cached notices are hidden until a changed session instance is reconciled`() = runTest {
-        coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "cached")
         noticeRepository.fetchNotices().getOrThrow()
-
-        sessionInstanceId.value = SESSION_B
 
         assertThat(noticeRepository.observeNotices().first()).isEmpty()
         assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
@@ -159,8 +118,6 @@ class NoticeRepositoryStorageTest {
     )
 
     private companion object {
-        const val SESSION_A = "session-a"
-        const val SESSION_B = "session-b"
         const val NOTICE_ID = "9a0c7a26-98b1-49d6-927f-3656edb946db"
     }
 }

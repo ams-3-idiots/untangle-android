@@ -21,7 +21,6 @@ internal const val AUTH_FILE_NAME = "untangle_auth"
 internal val ACCESS_TOKEN = stringPreferencesKey("accessToken")
 internal val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
 internal val USER_ID = stringPreferencesKey("userId")
-internal val SESSION_INSTANCE_ID = stringPreferencesKey("sessionInstanceId")
 
 internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
 
@@ -35,12 +34,6 @@ internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
             prefs[REFRESH_TOKEN] = tokens.refreshToken
             val userId = tokens.userId
             if (userId == null) prefs.remove(USER_ID) else prefs[USER_ID] = userId
-            val sessionInstanceId = tokens.sessionInstanceId
-            if (sessionInstanceId == null) {
-                prefs.remove(SESSION_INSTANCE_ID)
-            } else {
-                prefs[SESSION_INSTANCE_ID] = sessionInstanceId
-            }
         }
     }
 
@@ -49,7 +42,6 @@ internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
             prefs.remove(ACCESS_TOKEN)
             prefs.remove(REFRESH_TOKEN)
             prefs.remove(USER_ID)
-            prefs.remove(SESSION_INSTANCE_ID)
         }
     }
 }
@@ -58,12 +50,7 @@ internal fun Preferences.toAuthTokens(): AuthTokens? {
     val access = this[ACCESS_TOKEN]
     val refresh = this[REFRESH_TOKEN]
     if (access.isNullOrBlank() || refresh.isNullOrBlank()) return null
-    return AuthTokens(
-        accessToken = access,
-        refreshToken = refresh,
-        userId = this[USER_ID],
-        sessionInstanceId = this[SESSION_INSTANCE_ID],
-    )
+    return AuthTokens(accessToken = access, refreshToken = refresh, userId = this[USER_ID])
 }
 
 // 파싱 도중 스트림이 던진 I/O 에러도 손상으로 온다 — 비우지 않고 다시 던진다.

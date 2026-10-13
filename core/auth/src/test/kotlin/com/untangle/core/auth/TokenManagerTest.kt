@@ -83,7 +83,6 @@ class TokenManagerTest {
         store = store,
         remote = remote,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
-        newSessionInstanceId = { SESSION_B },
     ).apply { start() }
 
     @Test
@@ -136,57 +135,6 @@ class TokenManagerTest {
         assertThat(second.await()).isEqualTo(NEW_ACCESS)
         // 두 번째가 다시 나가면 소비된 refresh 토큰 재사용 — 서버가 도난으로 보고 로그아웃시킨다.
         coVerify(exactly = 1) { remote.refresh(any()) }
-    }
-
-    @Test
-    fun `refresh - old success response does not overwrite a new session`() = runTest {
-        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        val requestEntered = CountDownLatch(1)
-        val releaseResponse = CompletableDeferred<Unit>()
-        coEvery { remote.refresh(any()) } coAnswers {
-            requestEntered.countDown()
-            releaseResponse.await()
-            tokens()
-        }
-        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
-        assertThat(withContext(Dispatchers.IO) {
-            requestEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
-        }).isTrue()
-
-        manager.forgetSession()
-        manager.persist(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
-        releaseResponse.complete(Unit)
-
-        assertThat(refresh.await()).isNull()
-        assertThat(cache.token()).isEqualTo(B_ACCESS)
-        assertThat(persisted.value).isEqualTo(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
-    }
-
-    @Test
-    fun `refresh - old rejection does not clear a new session`() = runTest {
-        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        val requestEntered = CountDownLatch(1)
-        val releaseResponse = CompletableDeferred<Unit>()
-        coEvery { remote.refresh(any()) } coAnswers {
-            requestEntered.countDown()
-            releaseResponse.await()
-            throw httpError(401)
-        }
-        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
-        assertThat(withContext(Dispatchers.IO) {
-            requestEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
-        }).isTrue()
-
-        manager.forgetSession()
-        manager.persist(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
-        releaseResponse.complete(Unit)
-
-        assertThat(refresh.await()).isNull()
-        assertThat(cache.token()).isEqualTo(B_ACCESS)
-        assertThat(persisted.value).isEqualTo(AuthTokens(B_ACCESS, B_REFRESH, sessionInstanceId = SESSION_B))
-        coVerify(exactly = 1) { store.clear() }
     }
 
     @Test
@@ -283,42 +231,6 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `session instance id survives token rotation and changes after logout`() = runTest {
-        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
-        val manager = tokenManager()
-        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
-
-        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
-
-        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
-
-        manager.forgetSession()
-        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
-
-        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_B)
-    }
-
-    @Test
-    fun `cold start assigns and persists an id to a legacy session`() = runTest {
-        persisted.value = storedSession().copy(sessionInstanceId = null)
-
-        val manager = tokenManager()
-
-        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_B)
-        assertThat(persisted.value?.sessionInstanceId).isEqualTo(SESSION_B)
-    }
-
-    @Test
-    fun `cold start preserves the persisted session instance id`() = runTest {
-        persisted.value = storedSession(sessionInstanceId = SESSION_A)
-
-        val manager = tokenManager()
-
-        assertThat(manager.sessionInstanceId.value).isEqualTo(SESSION_A)
-        assertThat(persisted.value?.sessionInstanceId).isEqualTo(SESSION_A)
-    }
-
-    @Test
     fun `refresh - 세션이 없으면 저장소를 건드리지 않는다`() = runTest {
         val manager = tokenManager()
 
@@ -381,7 +293,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH, sessionInstanceId = SESSION_A))
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
     }
 
     @Test
@@ -413,7 +325,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(newer.copy(sessionInstanceId = SESSION_B))
+        assertThat(persisted.value).isEqualTo(newer)
         assertThat(cache.token()).isEqualTo(NEW_ACCESS)
     }
 
@@ -439,7 +351,7 @@ class TokenManagerTest {
         advanceTimeBy(WRITE_RETRY_MS)
         runCurrent()
 
-        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH, sessionInstanceId = SESSION_B))
+        assertThat(persisted.value).isEqualTo(AuthTokens(NEW_ACCESS, NEW_REFRESH))
     }
 
     @Test
@@ -773,12 +685,10 @@ class TokenManagerTest {
         accessToken: String = NEW_ACCESS,
         refreshToken: String = NEW_REFRESH,
         userId: String? = null,
-        sessionInstanceId: String = SESSION_A,
     ): AuthTokens = AuthTokens(
         accessToken = accessToken,
         refreshToken = refreshToken,
         userId = userId,
-        sessionInstanceId = sessionInstanceId,
     )
 
     private fun tokens(
@@ -800,11 +710,7 @@ class TokenManagerTest {
         const val NEW_ACCESS = "access-new"
         const val OLD_REFRESH = "refresh-old"
         const val NEW_REFRESH = "refresh-new"
-        const val B_ACCESS = "access-b"
-        const val B_REFRESH = "refresh-b"
 
         const val USER_ID = "9b1deb4d-3b7d-4bad-9bdd-2b0d7b3dcb6d"
-        const val SESSION_A = "session-a"
-        const val SESSION_B = "session-b"
     }
 }

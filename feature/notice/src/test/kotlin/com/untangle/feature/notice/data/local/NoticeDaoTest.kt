@@ -37,9 +37,9 @@ class NoticeDaoTest {
 
     @Test
     fun `first replacement stores notices unread in newest-first order`() = runTest {
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID, "2026-10-12T00:00:00Z"), noticeEntity(NEWER_ID, "2026-10-13T00:00:00Z")))
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID, "2026-10-12T00:00:00Z"), noticeEntity(NEWER_ID, "2026-10-13T00:00:00Z")))
 
-        val notices = dao.observeNotices(OWNER_ID).first()
+        val notices = dao.observeNotices().first()
 
         assertThat(notices.map { it.id }).containsExactly(NEWER_ID, OLDER_ID).inOrder()
         assertThat(notices.all { !it.isRead }).isTrue()
@@ -47,48 +47,35 @@ class NoticeDaoTest {
 
     @Test
     fun `replacement preserves read notices and removes missing notices`() = runTest {
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID), noticeEntity(NEWER_ID)))
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID), noticeEntity(NEWER_ID)))
         dao.markRead(OLDER_ID)
 
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID), noticeEntity(ADDED_ID)))
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID), noticeEntity(ADDED_ID)))
 
-        val notices = dao.observeNotices(OWNER_ID).first()
+        val notices = dao.observeNotices().first()
         assertThat(notices.map { it.id }).containsExactly(OLDER_ID, ADDED_ID)
         assertThat(notices.single { it.id == OLDER_ID }.isRead).isTrue()
         assertThat(notices.single { it.id == ADDED_ID }.isRead).isFalse()
     }
 
     @Test
-    fun `different storage owner hides old rows and does not preserve their read state`() = runTest {
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID)))
-        dao.markRead(OLDER_ID)
-
-        assertThat(dao.observeNotices(OTHER_OWNER_ID).first()).isEmpty()
-        assertThat(dao.observeHasFetchedNotices(OTHER_OWNER_ID).first()).isFalse()
-
-        dao.replaceNotices(OTHER_OWNER_ID, listOf(noticeEntity(OLDER_ID)))
-
-        assertThat(dao.observeNotices(OTHER_OWNER_ID).first().single().isRead).isFalse()
-    }
-
-    @Test
     fun `empty replacement clears notices but keeps fetched marker`() = runTest {
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID)))
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
 
-        dao.replaceNotices(OWNER_ID, emptyList())
+        dao.replaceNotices(emptyList())
 
-        assertThat(dao.observeNotices(OWNER_ID).first()).isEmpty()
-        assertThat(dao.observeHasFetchedNotices(OWNER_ID).first()).isTrue()
+        assertThat(dao.observeNotices().first()).isEmpty()
+        assertThat(dao.observeHasFetchedNotices().first()).isTrue()
     }
 
     @Test
     fun `clearing database removes notices and fetched marker`() = runTest {
-        dao.replaceNotices(OWNER_ID, listOf(noticeEntity(OLDER_ID)))
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
 
         db.clearAllTables()
 
-        assertThat(dao.observeNotices(OWNER_ID).first()).isEmpty()
-        assertThat(dao.observeHasFetchedNotices(OWNER_ID).first()).isFalse()
+        assertThat(dao.observeNotices().first()).isEmpty()
+        assertThat(dao.observeHasFetchedNotices().first()).isFalse()
     }
 
     private fun noticeEntity(
@@ -105,8 +92,6 @@ class NoticeDaoTest {
     )
 
     private companion object {
-        const val OWNER_ID = "session-a"
-        const val OTHER_OWNER_ID = "session-b"
         const val OLDER_ID = "11111111-1111-4111-8111-111111111111"
         const val NEWER_ID = "22222222-2222-4222-8222-222222222222"
         const val ADDED_ID = "33333333-3333-4333-8333-333333333333"

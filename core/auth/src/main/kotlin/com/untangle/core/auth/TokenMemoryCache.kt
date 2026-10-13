@@ -26,9 +26,6 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
     private val _userId = MutableStateFlow<String?>(null)
     val userId: StateFlow<String?> = _userId.asStateFlow()
 
-    private val _sessionInstanceId = MutableStateFlow<String?>(null)
-    val sessionInstanceId: StateFlow<String?> = _sessionInstanceId.asStateFlow()
-
     /** null이면 그 요청은 미인증으로 나간다. */
     override fun token(): String? = ref.get()?.accessToken
 
@@ -36,20 +33,12 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
 
     fun userId(): String? = ref.get()?.userId
 
-    fun sessionInstanceId(): String? = ref.get()?.sessionInstanceId
-
-    fun authenticatedSessionInstanceId(): String? =
-        ref.get()?.let { tokens ->
-            tokens.sessionInstanceId.takeIf { !tokens.refreshToken.isBlank() }
-        }
-
     /**
      * 인증 여부의 기준은 access가 아니라 **refresh** 토큰이다 — access는 만료돼도 갱신되지만
      * refresh가 없으면 그 세션은 되살릴 수 없다.
      */
     fun set(tokens: AuthTokens?) {
         ref.set(tokens)
-        _sessionInstanceId.value = tokens?.sessionInstanceId
         _userId.value = tokens?.userId
         _authState.value = if (!tokens?.refreshToken.isNullOrBlank()) {
             AuthState.Authenticated
