@@ -1,6 +1,6 @@
 ---
 name: implementer
-description: "플랜의 구현 태스크 하나를 코드로 옮기는 범용 구현 에이전트 — feature·core·app 어느 모듈이든 디스패치 프롬프트가 정한 파일 범위 안에서 구현하고 빌드로 확인한 뒤 보고한다. 작성 규율은 `.claude/rules/`(대상 파일을 Read하면 로드)와 모듈 `CLAUDE.md`에서 받는다. `untangle-workflow`의 구현 단계에서 태스크마다 호출."
+description: "독립 구현을 위임해 병렬화 이점이 있을 때 호출하는 구현 에이전트. 소규모 작업은 메인이 직접 처리한다. 지정한 파일 범위·검증 명령을 따르고 실제 변경 파일과 결과를 보고한다. 호출 기준은 `untangle-workflow`다."
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: sonnet
 ---

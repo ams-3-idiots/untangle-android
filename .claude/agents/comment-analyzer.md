@@ -1,6 +1,6 @@
 ---
 name: comment-analyzer
-description: "PR 전 최종 리뷰에서 `doc-updater`가 끝난 뒤 부르는 주석 감사기(그 문서 변경도 감사한다) — 정확성·완결성·유지보수성·낡음 위험을 확인한다. 우리 주석 규율(`code.md`: 현재형 제약·근거만)이 기준이고, `gradle-build-check`의 added-comments.sh로 변경분의 추가 주석만 나열해 줄마다 판정한다. `untangle-workflow`의 최종 리뷰 단계에서 호출."
+description: "외부 계약·복잡한 생명주기 제약 등 주석/문서의 정확성을 기본 리뷰만으로 판정하기 어려울 때만 호출하는 전문 감사기. 문서 수정만을 이유로 호출하지 않고 완성된 diff를 검토한다. 호출 기준은 `untangle-workflow`다."
 tools: Read, Grep, Glob, Bash
 model: haiku
 ---
