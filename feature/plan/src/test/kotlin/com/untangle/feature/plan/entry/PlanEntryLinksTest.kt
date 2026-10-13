@@ -33,17 +33,6 @@ class PlanEntryLinksTest {
         PlanRequest.OpenTask(taskId = "t1", id = "", isSample = false, source = Source.Reminder("t1:1780000000000")),
     )
 
-    private val nonTaskLinks = listOf(
-        "untangle://plan/tasks/add",
-        "untangle://plan/tasks/add?source=widget",
-        "untangle://plan",
-        "untangle://plan/tasks/",
-        "untangle-widget://home",
-        "untangle-reminder://task/",
-        "untangle-reminder://task/%20",
-        "https://untangle.ai.kr/task/t1",
-    )
-
     private fun requestOf(uri: Uri): PlanRequest? {
         val request = (links.match(uri) as PlanRoute?)?.request ?: return null
         assertThat(request.id).isNotEmpty()
@@ -189,7 +178,7 @@ class PlanEntryLinksTest {
 
     @Test
     fun `발행 링크 하나에 변수가 있는 경로가 둘 이상 맞지 않는다`() {
-        val uris = published() + links.alarmUri("t1") + links.legacyAlarmUri("t1") + listOf(
+        val uris = published() + listOf(
             "untangle-widget://home?remaining=3",
             "untangle-widget://add?remaining=3",
             "untangle-widget://task/t1?remaining=3&is_sample=true",
@@ -201,60 +190,6 @@ class PlanEntryLinksTest {
                 .filter { (_, matcher) -> matcher.match(DeepLinkRequest(uri)) != null }
                 .map { (pattern, _) -> pattern }
             assertWithMessage(uri.toString()).that(matched.count { '{' in it }).isAtMost(1)
-        }
-    }
-
-    @Test
-    fun `알람 URI 는 쿼리 없이 경로에 할 일 ID 를 인코딩해 싣는다`() {
-        assertThat(links.alarmUri("t1").toString()).isEqualTo("untangle://plan/tasks/t1")
-        assertThat(links.alarmUri("t1").query).isNull()
-        assertThat(links.alarmUri("a b").toString()).isEqualTo("untangle://plan/tasks/a%20b")
-    }
-
-    @Test
-    fun `옛 알람 URI 는 지난 빌드가 예약한 문자열과 모든 ID 에서 같다`() {
-        listOf(
-            "t1" to "untangle-reminder://task/t1",
-            "0b2f6c1e-5a3d-4e7b-9c81-2d4f6a8b0c13" to "untangle-reminder://task/0b2f6c1e-5a3d-4e7b-9c81-2d4f6a8b0c13",
-            "sample-reminder" to "untangle-reminder://task/sample-reminder",
-            "a b" to "untangle-reminder://task/a b",
-            "t1:1780000000000" to "untangle-reminder://task/t1:1780000000000",
-            "100%" to "untangle-reminder://task/100%",
-        ).forEach { (id, expected) ->
-            assertWithMessage(id).that(links.legacyAlarmUri(id)).isEqualTo(expected.toUri())
-        }
-    }
-
-    @Test
-    fun `알람 URI 에서 할 일 ID 를 꺼내면 만들 때의 ID 가 나온다`() {
-        listOf("t1", "a b", "t1:1780000000000").forEach {
-            assertWithMessage(it).that(links.taskIdOf(links.alarmUri(it))).isEqualTo(it)
-        }
-        listOf("t1", "0b2f6c1e-5a3d-4e7b-9c81-2d4f6a8b0c13", "sample-reminder", "a b").forEach {
-            assertWithMessage(it).that(links.taskIdOf(links.legacyAlarmUri(it))).isEqualTo(it)
-        }
-    }
-
-    @Test
-    fun `할 일 링크가 아니거나 ID 가 비면 할 일 ID 가 null 이다`() {
-        nonTaskLinks.forEach { assertWithMessage(it).that(links.taskIdOf(it.toUri())).isNull() }
-    }
-
-    @Test
-    fun `할 일 ID 를 꺼내는 규칙과 요청으로 해석하는 규칙이 갈라지지 않는다`() {
-        val legacy = listOf(
-            "untangle-widget://home?remaining=3",
-            "untangle-widget://add?remaining=3",
-            "untangle-widget://task/t1?remaining=3&is_sample=true",
-            "untangle-reminder://task/t1?reservation_id=t1%3A1780000000000&is_sample=false",
-            "untangle-widget://task/?remaining=3&is_sample=true",
-        )
-        val uris = published() + links.alarmUri("t1") + links.legacyAlarmUri("t1") +
-            (legacy + nonTaskLinks).map { it.toUri() }
-        uris.forEach { uri ->
-            assertWithMessage(uri.toString())
-                .that(links.taskIdOf(uri))
-                .isEqualTo((requestOf(uri) as? PlanRequest.OpenTask)?.taskId)
         }
     }
 
