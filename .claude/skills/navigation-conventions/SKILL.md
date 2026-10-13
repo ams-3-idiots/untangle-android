@@ -9,7 +9,7 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/Navigator.kt`
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/NavigationState.kt`
-- `core/navigation/src/main/kotlin/com/untangle/core/navigation/NavKeys.kt`
+- `core/navigation/src/main/kotlin/com/untangle/core/navigation/key/NavKeys.kt`
 - 소비 지점: `app/src/main/java/com/untangle/app/MainActivity.kt`의 `UntangleApp()`
 
 스캐폴딩(Route 파일·`EntryProviderScope` entry 헬퍼·MVI 배선 절차)은 `feature-module-scaffold` 스킬 소관이다. 모듈 의존 규칙(피처 간 이동은 core:navigation NavKey로만)은 `module-dependency-contract`가 정본이다. 여기서는 **런타임 모델과 불변식**만 다룬다.
