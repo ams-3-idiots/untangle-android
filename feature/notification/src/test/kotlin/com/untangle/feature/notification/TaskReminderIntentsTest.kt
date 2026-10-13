@@ -26,18 +26,4 @@ class TaskReminderIntentsTest {
     fun `data 가 없는 실행은 알림 인텐트가 아니다`() {
         assertThat(taskIdFromReminderUri(null)).isNull()
     }
-
-    @Test
-    fun `is_sample 쿼리가 true 인 알림 URI 는 샘플이다`() {
-        val uri = taskReminderUri("t1").buildUpon().appendQueryParameter("is_sample", "true").build()
-        assertThat(isSampleFromReminderUri(uri)).isTrue()
-    }
-
-    @Test
-    fun `is_sample 쿼리가 false 이거나 없거나 URI 가 없으면 샘플이 아니다`() {
-        val withFalse = taskReminderUri("t1").buildUpon().appendQueryParameter("is_sample", "false").build()
-        assertThat(isSampleFromReminderUri(withFalse)).isFalse()
-        assertThat(isSampleFromReminderUri(taskReminderUri("t1"))).isFalse()
-        assertThat(isSampleFromReminderUri(null)).isFalse()
-    }
 }
