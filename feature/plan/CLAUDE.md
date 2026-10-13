@@ -55,10 +55,10 @@
 - 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)를 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(dropId, UndoMessage)`를 낸다(실패·null은 `DropFailed`·`ResizeFailed`만, 놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않고, 완료 순서가 뒤집혀도 마지막에 보낸 놓기만 기록된다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값(`pendingStarts`·`pendingResizes`)은 넣지 않으며, 실패하거나 행이 없으면 `SideEffect.UndoFailed`를 내고 `PlanRoute`가 안내한다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`를 내 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
 
 ## 외부 진입 링크 (`entry/`)
-- `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 `@Binds`·`@Binds @IntoSet`으로 묶는다. 패턴 넷(`untangle-widget://home`·`://add`·`://task/{taskId}`, `untangle-reminder://task/{taskId}`)을 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.**
-- 패턴에는 쿼리 파라미터를 적지 않고 진입 값(`remaining`·`reservation_id`·`is_sample`)은 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입 필드에 기본값이 있어야 하고(nullable만으로는 선택 인자가 아니다), 진입 값 파라미터 이름은 패턴 변수 이름과 겹치지 않게 짓는다.
-- 출처는 scheme으로 판정한다(대소문자 무시). 빈 할 일 ID는 **맞춘 결과에서 거른다** — 링크 타입 생성자에서 검사하면 matcher가 잡지 못해 앱이 죽는다. 순위가 같은 패턴은 목록 앞의 것이다.
-- `taskId`는 `Uri.encode`해 경로에 둔다(PendingIntent 동일성). 쿼리 순서는 `remaining` → `reservation_id` → `is_sample`이고 `today`·`add`는 위젯 출처만 받는다. 해석은 `PlanEntryLinksTest`(Robolectric, `@Config(sdk = [34])`)가 잠근다.
+- `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 `@Binds`·`@Binds @IntoSet`으로 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.**
+- 진입 값(`remaining`·`reservation_id`·`is_sample`)은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
+- 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
+- 이미 발행된 링크 형식이라 할 일 ID는 경로에 둔다. 해석은 `PlanEntryLinksTest`(Robolectric, `@Config(sdk = [34])`)가 잠근다.
 
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.

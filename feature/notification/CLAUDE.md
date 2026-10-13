@@ -11,7 +11,7 @@
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
 - **공개 표면은 `TaskReminders` · `TASK_REMINDER_SCHEME`/`taskReminderUri()`/`taskIdFromReminderUri()`뿐** — 나머지는 전부 `internal`. URI 함수와 상수는 알람 예약·취소·수신이 이 모듈 안에서 쓰는 알람 식별 전용이고, app은 쓰지 않는다.
-- 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 PendingIntent의 data는 `SystemReminderNotifier`가 생성자로 받은 `PlanLinks.task(taskId, EntrySource.NOTIFICATION, isSample, reservationId = "$taskId:${remindAt.toEpochMilli()}")`로 만든다 — 게시 시점의 `is_sample`을 링크에 실어 app이 DB를 읽지 않게 하고, 링크 형식과 해석은 `feature:plan`이 갖는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
+- 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks`(`EntrySource.NOTIFICATION`)가 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 예약 대상 판정
 - 토글이 켜져 있고 `status = 'active'` ∧ `deleted_at IS NULL` ∧ `parent_id IS NULL` ∧ `remind_at`이 미래 — **넷을 모두 만족하는 행마다 알람 하나**, 하나라도 어긋나면 취소. 토글이 꺼져 있으면 대상이 없다(`remind_at`은 지우지 않아 다시 켜면 정해 둔 시각이 살아난다. 토글은 OS 권한과 별개 상태다).
