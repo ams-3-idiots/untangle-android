@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 1,
-    "identityHash": "306a64db81cbf895cb2f7bf956240afa",
+    "identityHash": "63622235799e85aa5be88f1a9f943e0f",
     "entities": [
       {
         "tableName": "notices",
@@ -59,12 +59,18 @@
       },
       {
         "tableName": "notice_fetch_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_id` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
             "columnName": "id",
             "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "accountId",
+            "columnName": "account_id",
+            "affinity": "TEXT",
             "notNull": true
           }
         ],
@@ -78,7 +84,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '306a64db81cbf895cb2f7bf956240afa')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '63622235799e85aa5be88f1a9f943e0f')"
     ]
   }
 }

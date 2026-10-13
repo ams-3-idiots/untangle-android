@@ -14,6 +14,8 @@ import com.untangle.feature.notice.data.remote.dto.NoticeResponseDto
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -31,6 +33,7 @@ class NoticeRepositoryStorageTest {
 
     private lateinit var db: NoticeDatabase
     private lateinit var authState: MutableStateFlow<AuthState>
+    private lateinit var userId: MutableStateFlow<String?>
     private lateinit var noticeRemoteDataSource: NoticeRemoteDataSource
     private lateinit var noticeRepository: NoticeRepositoryImpl
 
@@ -41,8 +44,10 @@ class NoticeRepositoryStorageTest {
             NoticeDatabase::class.java,
         ).allowMainThreadQueries().build()
         authState = MutableStateFlow(AuthState.Authenticated)
+        userId = MutableStateFlow(ACCOUNT_A)
         val tokenManager: TokenManager = mockk {
             every { this@mockk.authState } returns this@NoticeRepositoryStorageTest.authState
+            every { this@mockk.userId } returns this@NoticeRepositoryStorageTest.userId
         }
         noticeRemoteDataSource = mockk()
         noticeRepository = NoticeRepositoryImpl(
@@ -69,9 +74,44 @@ class NoticeRepositoryStorageTest {
     @Test
     fun `response arriving while unauthenticated is not stored`() = runTest {
         authState.value = AuthState.Unauthenticated
+        userId.value = null
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "previous account")
 
         noticeRepository.fetchNotices().getOrThrow()
+
+        assertThat(noticeRepository.observeNotices().first()).isEmpty()
+        assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
+    }
+
+    @Test
+    fun `response from previous account is not stored after a new account authenticates`() = runTest {
+        val requestStarted = CompletableDeferred<Unit>()
+        val releaseResponse = CompletableDeferred<Unit>()
+        coEvery { noticeRemoteDataSource.getNotices() } coAnswers {
+            requestStarted.complete(Unit)
+            releaseResponse.await()
+            response(title = "previous account")
+        }
+        val fetch = async { noticeRepository.fetchNotices() }
+        requestStarted.await()
+
+        authState.value = AuthState.Unauthenticated
+        userId.value = null
+        userId.value = ACCOUNT_B
+        authState.value = AuthState.Authenticated
+        releaseResponse.complete(Unit)
+
+        fetch.await().getOrThrow()
+        assertThat(db.noticeDao().observeNotices().first()).isEmpty()
+        assertThat(db.noticeDao().observeHasFetchedNotices().first()).isFalse()
+    }
+
+    @Test
+    fun `cached notices are hidden when the authenticated account changes`() = runTest {
+        coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "account a")
+        noticeRepository.fetchNotices().getOrThrow()
+
+        userId.value = ACCOUNT_B
 
         assertThat(noticeRepository.observeNotices().first()).isEmpty()
         assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
@@ -116,6 +156,8 @@ class NoticeRepositoryStorageTest {
     )
 
     private companion object {
+        const val ACCOUNT_A = "account-a"
+        const val ACCOUNT_B = "account-b"
         const val NOTICE_ID = "9a0c7a26-98b1-49d6-927f-3656edb946db"
     }
 }

@@ -19,6 +19,12 @@ internal interface NoticeDao {
     @Query("SELECT EXISTS(SELECT 1 FROM notice_fetch_state WHERE id = 0)")
     fun observeHasFetchedNotices(): Flow<Boolean>
 
+    @Query("SELECT * FROM notice_fetch_state WHERE id = 0")
+    fun observeFetchState(): Flow<NoticeFetchStateEntity?>
+
+    @Query("SELECT account_id FROM notice_fetch_state WHERE id = 0")
+    suspend fun fetchedAccountId(): String?
+
     @Query("UPDATE notices SET is_read = 1 WHERE id = :id AND is_read = 0")
     suspend fun markRead(id: String)
 
@@ -35,10 +41,10 @@ internal interface NoticeDao {
     suspend fun markFetched(state: NoticeFetchStateEntity)
 
     @Transaction
-    suspend fun replaceNotices(notices: List<NoticeEntity>) {
-        val readIds = readNoticeIds().toSet()
+    suspend fun replaceNotices(accountId: String, notices: List<NoticeEntity>) {
+        val readIds = if (fetchedAccountId() == accountId) readNoticeIds().toSet() else emptySet()
         deleteNotices()
         insertNotices(notices.map { it.copy(isRead = it.id in readIds) })
-        markFetched(NoticeFetchStateEntity())
+        markFetched(NoticeFetchStateEntity(accountId = accountId))
     }
 }
