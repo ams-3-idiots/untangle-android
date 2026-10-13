@@ -23,6 +23,7 @@ private fun NoticeDto.toNotice(): Notice? {
     } catch (_: IllegalArgumentException) {
         return null
     }
+    if (!noticeId.equals(rawId, ignoreCase = true)) return null
     val rawCreatedAt = createdAt ?: return null
     val noticeCreatedAt = try {
         OffsetDateTime.parse(rawCreatedAt).toInstant()

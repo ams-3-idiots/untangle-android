@@ -164,6 +164,23 @@ class NoticeDtoMappersTest {
     }
 
     @Test
+    fun `shortened UUID is excluded rather than expanded to a valid ID`() {
+        val result = NoticeResponseDto(listOf(validDto().copy(id = "1-1-1-1-1"))).toFetchResult()
+
+        assertThat(result).isEqualTo(invalidResponse())
+    }
+
+    @Test
+    fun `shortened UUID in a partial response leaves only canonical IDs`() {
+        val canonicalId = "00000001-0001-0001-0001-000000000001"
+        val result = NoticeResponseDto(
+            listOf(validDto().copy(id = "1-1-1-1-1"), validDto().copy(id = canonicalId)),
+        ).toFetchResult()
+
+        assertThat(success(result).notices.map { it.id }).containsExactly(canonicalId)
+    }
+
+    @Test
     fun `uppercase UUID is normalized to canonical lowercase`() {
         assertThat(mapped(validDto().copy(id = ID.uppercase())).id).isEqualTo(ID)
     }
