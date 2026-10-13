@@ -1,5 +1,7 @@
 package com.untangle.feature.notice.data.repository
 
+import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.database.retryOnError
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notice.data.local.NoticeLocalStore
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
@@ -16,11 +18,13 @@ import kotlinx.coroutines.flow.Flow
 internal class NoticeRepositoryImpl @Inject constructor(
     private val noticeRemoteDataSource: NoticeRemoteDataSource,
     private val noticeLocalStore: NoticeLocalStore,
+    private val crashReporter: CrashReporter,
 ) : NoticeRepository {
 
     override fun observeNotices(): Flow<List<Notice>> = noticeLocalStore.observeNotices()
 
-    override fun observeNotice(id: String): Flow<Notice?> = noticeLocalStore.observeNotice(id)
+    override fun observeNotice(id: String): Flow<Notice?> =
+        noticeLocalStore.observeNotice(id).retryOnError(crashReporter::recordException)
 
     override fun observeHasFetchedNotices(): Flow<Boolean> = noticeLocalStore.observeHasFetchedNotices()
 

@@ -1,7 +1,9 @@
 package com.untangle.feature.notice.presentation.detail
 
+import com.untangle.core.analytics.crash.api.CrashReporter
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
@@ -12,6 +14,7 @@ import javax.inject.Inject
 @HiltViewModel
 internal class NoticeDetailViewModel @Inject constructor(
     private val noticeRepository: NoticeRepository,
+    private val crashReporter: CrashReporter,
 ) : BaseViewModel<
     NoticeDetailContract.State,
     NoticeDetailContract.Intent,
@@ -53,7 +56,8 @@ internal class NoticeDetailViewModel @Inject constructor(
                 dispatch(NoticeDetailContract.Event.NoticeChanged(notice))
                 if (!hasMarkedRead) {
                     hasMarkedRead = true
-                    noticeRepository.markRead(noticeId)
+                    runCatchingCancellable { noticeRepository.markRead(noticeId) }
+                        .onFailure(crashReporter::recordException)
                 }
             }
         }
