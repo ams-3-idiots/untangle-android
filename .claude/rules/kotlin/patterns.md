@@ -23,6 +23,6 @@ todoRepository.observeHomeTasks()
 <!-- learn-eval 2026-10-06 -->
 **시트 초안과 프로세스 데스:** 시트의 열림을 ViewModel 메모리 State가 쥐고(SavedStateHandle 아님) 초안을 시트 안 `rememberSaveable`이 쥐면, 프로세스 데스 뒤 State는 닫힌 채 시작하지만 저장된 초안은 남아 있다가 다음에 시트를 열 때 그 자리에 되살아난다. 시트를 `key(state.<프로세스마다 다른 값>)`로 감싸 저장 키를 가른다. State 기본값을 `System.nanoTime()`으로 두면 구성 변경 때는 같은 ViewModel이 남아 값이 유지되고, 프로세스가 바뀌면 달라진다(#537 `PlanContract.State.addSheetKey`).
 
-**레이어 위치:** Repository(인터페이스=`domain/repository`, 구현=`data/repository/`) · UseCase(`domain/usecase`, thin pass-through) · RemoteDataSource(`data/remote/datasource`, service 호출+`checkResponse` 언랩만) — "어디에 두는가"는 `module-dependency-contract`·`api-dto-code-gen` 스킬이 정본이다.
+**레이어 위치:** Repository(인터페이스=`domain/repository`, 구현=`data/repository/`) · UseCase(`domain/usecase`, 조합·규칙이 있을 때만 — Repository를 그대로 위임하는 UseCase는 두지 않고 ViewModel이 Repository를 직접 주입한다) · RemoteDataSource(`data/remote/datasource`, service 호출+`checkResponse` 언랩만) — "어디에 두는가"는 `module-dependency-contract`·`api-dto-code-gen` 스킬이 정본이다.
 
 출처: affaan-m/ECC@e482e579 rules/kotlin/patterns.md 형식 (MIT, 고지는 .claude/hooks/LICENSE-ECC)

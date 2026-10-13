@@ -5,7 +5,8 @@
 ## 역할
 - `tasks`·`focus_records`를 서버와 맞춘다. 무엇을 어떤 순서로 보내는지, 충돌한 행을 어떻게 다루는지, 언제 도는지가 이 모듈 소유다.
 - 밖으로 나가는 심볼은 `app`이 부르는 시작 신호 하나뿐이고 나머지는 전부 `internal`이다.
-- `tasks`를 쓰는 다섯 피처(todo·chat·login·timer·settings)는 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블뿐이다.
+- `tasks`를 쓰는 다섯 피처(todo·chat·login·timer·settings)는 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블뿐이다. 미전송 판정이 행의 `updated_at`에 있어 피처가 동기화에 변경을 알릴 필요가 없다.
+- **core도 feature도 app도 아닌 최상위 층이다** — 충돌 처리와 전송 순서는 전송 요소가 아니라 제품 규칙이라 core가 아니고, 사용자 표면이 없으며 여러 피처의 데이터(할 일·집중 기록)를 올리므로 한 피처에 두면 그 피처가 다른 피처 데이터의 주인이 된다. app은 제품 데이터 계층을 직접 만지지 않는다.
 
 ## 여기 두는 것
 
@@ -51,4 +52,4 @@
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
-- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: feature · app. 다른 core 를 더하려면 계약 매트릭스를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
+- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.

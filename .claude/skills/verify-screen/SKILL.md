@@ -1,6 +1,6 @@
 ---
 name: verify-screen
-description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — UI를 구현/수정했다면 반드시 이 절차로 실화면을 확인하고 보고하라. '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여', UI 구현 완료 직후 + 후속(다시 찍어/수정 후 재검증) 시 사용. 경계: 컴파일 확인은 gradle-build-check, 모듈 계약 QA는 module-dependency-contract 기준 리뷰 — 이 스킬은 픽셀/레이아웃의 시각 정합만 다룬다. 주의: 현 UI는 claude.ai/design 목업 기반 예시 구현[TEA-246]이므로 비교 대상은 목업 스크린샷/디자인 파일(사용자 제공)이다."
+description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — UI를 구현/수정했다면 반드시 이 절차로 실화면을 확인하고 보고하라. '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여', UI 구현 완료 직후 + 후속(다시 찍어/수정 후 재검증) 시 사용. 경계: 컴파일 확인은 gradle-build-check, 모듈 계약 QA는 module-dependency-contract 기준 리뷰 — 이 스킬은 픽셀/레이아웃의 시각 정합만 다룬다. 비교 대상은 Figma 화면(정본)의 스크린샷이나 사용자가 준 디자인 이미지다."
 ---
 
 # Verify Screen — 에뮬레이터 시각 검증
@@ -9,7 +9,7 @@ description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼�
 
 ## 0. 비교 대상 확보 (선행)
 
-현 Today·Chat UI는 claude.ai/design 목업의 예시 구현[TEA-246] — 저장소 안에 목업 이미지는 없다(`docs/`엔 아키텍처 문서뿐). 디자인 레퍼런스(목업 스크린샷/디자인 파일)가 대화에 없으면 **먼저 사용자에게 요청**하라. 레퍼런스 없이는 절대 기준이 없으므로 "구현 화면 캡처 + 자체 점검"까지만 하고 그렇게 보고한다.
+화면과 문구의 정본은 Figma다(루트 `CLAUDE.md`). 비교 대상은 그 Figma 화면의 스크린샷이나 사용자가 준 디자인 이미지다. 레퍼런스가 대화에 없으면 **먼저 사용자에게 요청**하라. 레퍼런스 없이는 절대 기준이 없으므로 "구현 화면 캡처 + 자체 점검"까지만 하고 그렇게 보고한다.
 
 ## 1. SDK 경로 확정
 
@@ -20,7 +20,7 @@ ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 ```
 
 <!-- learn-eval 2026-10-01 -->
-bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라운드로 기다릴 때도 `until "$ADB" devices | grep -qw 'device$'; do sleep 5; done`처럼 `$ADB`를 쓴다 — bare `adb`면 `command not found`가 grep에 걸리지 않아 루프가 오류 없이 영원히 돈다(#498).
+bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라운드로 기다릴 때도 `until "$ADB" devices | grep -qw 'device$'; do sleep 5; done`처럼 `$ADB`를 쓴다 — bare `adb`면 `command not found`가 grep에 걸리지 않아 루프가 오류 없이 영원히 돈다.
 
 ## 2. 에뮬레이터 부팅/재사용
 
@@ -38,18 +38,15 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 "$ADB" shell am start -n untangle.ai.kr.dev/com.untangle.app.MainActivity
 ```
 
-- applicationId = `untangle.ai.kr`(#143) + dev flavor의 `applicationIdSuffix ".dev"` → **개발 빌드는 `untangle.ai.kr.dev`**(스토어 빌드만 접미사가 없다), 런처 액티비티 FQCN = `com.untangle.app.MainActivity`(소스 패키지는 `com.untangle.*` 유지 — namespace만 전환). **둘의 접두가 다르므로 `pkg/.Activity` 축약형은 동작하지 않는다** — 위처럼 FQCN을 전부 적는다.
-- **외부 진입은 위젯·알림이 만드는 `untangle://plan` 링크뿐이다**(옛 `untangle-widget://`·`untangle-reminder://`도 받지만 만들지 않는다): 그 밖의 화면 이동은 UI 조작(`adb shell input tap x y`)으로 한다. 스킴 진입은 아래 "위젯 진입·구성 변경을 재현할 때"를 본다.
-- 첫 설치 시 Today 리스트는 **빈 상태**다(#123에서 데모 seed 제거 — 빈 상태 UI가 렌더된다). 화면에 데이터가 필요하면 앱에서 직접 할 일을 추가하거나 chat으로 담는다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear untangle.ai.kr.dev` 후 재실행.
+- 개발 빌드의 패키지는 applicationId에 dev flavor 접미사(`.dev`)가 붙은 것이고, 스토어 빌드만 접미사가 없다. 런처 액티비티 FQCN의 패키지(`com.untangle.*`)는 applicationId와 접두가 다르므로 **`pkg/.Activity` 축약형은 동작하지 않는다** — 위처럼 FQCN을 전부 적는다. 위 값의 정본: applicationId는 `app/build.gradle.kts`, dev 접미사는 `build-logic/convention/src/main/kotlin/com/untangle/Flavor.kt`, 런처 액티비티는 `app/src/main/AndroidManifest.xml`.
+- 외부 진입(딥 링크)의 링크 형식·진입점 정본은 `core/deeplink/CLAUDE.md`와 목적지 피처의 `*EntryLinks.kt`다(`find core feature -name '*EntryLinks.kt' -not -path '*/build/*'`). 그 밖의 화면 이동은 UI 조작(`adb shell input tap x y`)으로 한다. adb로 링크를 여는 방법은 "위젯 진입·구성 변경을 재현할 때"를 본다.
+- 첫 설치(또는 `pm clear`) 직후의 데이터 상태(빈 상태인지, 시드 항목이 있는지)는 코드가 정한다. 화면에 필요한 데이터는 앱에서 직접 만든다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear untangle.ai.kr.dev` 후 재실행.
 
-## 4. 화면 진입 방법 (실제 앱 구조 기준)
+## 4. 화면 진입 방법
 
-- **Today(Todo)** = 시작 화면. `NavigationState`의 start key가 `TodoRoute` — 실행하면 바로 이 화면이다. 하단 바(할 일 · 계획 · 채팅)가 이 화면과 계획 탭(`PlanRoute`)에서 보인다.
-- **Chat** = 화면이 아니라 **ModalBottomSheet 오버레이**(`chatOverlay: ChatRoute?`). 진입 경로 2가지:
-  1. 하단 바의 **채팅 항목 탭** → 빈 컨텍스트 Chat (`ChatRoute(source = "fab")`)
-  2. todo 행 **long-press** → 옵션 시트 → **"할 일 쪼개기"** 탭 → 해당 todo 컨텍스트 Chat (`SheetSplit`)
+- 시작 화면·탭 구성·오버레이(시트) 구조는 코드가 바뀌면 달라진다. 정본은 `core/navigation/CLAUDE.md`(백스택 목적지·오버레이), `app/CLAUDE.md`(오버레이 조립), `navigation-conventions` 스킬이다. 실행 직후 화면을 먼저 캡처해 실제 구성을 확인한 뒤 조작한다.
 - long-press는 `input swipe x y x y 800`(같은 좌표로 800ms)로 시뮬레이션. 시트/오버레이 닫기는 `input keyevent 4`(back) 또는 시트 밖 탭.
-- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. Compose 트리는 testTag/`testTagsAsResourceId`가 없어(이 프로젝트엔 미사용) `uiautomator dump`에 resource-id가 없다. 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
+- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. `uiautomator dump`에 resource-id가 잡히는 노드는 `testTagsAsResourceId`가 켜진 루트 아래의 testTag뿐이다(켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`). 그 밖의 노드도 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
 
 ## 5. 스크린샷 캡처 → 비교
 
@@ -59,10 +56,10 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 
 캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
 
-1. **구조** — 컴포넌트 유무/배치(헤더, priority 섹션, 카드, 하단 바, 시트 구성)
-2. **색/타이포** — warm-paper 배경, Nunito, priority pill 색, 강조색
-3. **간격/정렬** — 패딩, 카드 radius(pill/16dp), 리스트 간격
-4. **상태** — 체크 완료 스타일, 시트 열림, Chat 말풍선/입력바
+1. **구조** — 컴포넌트 유무/배치
+2. **색/타이포** — 배경·강조색·글꼴·글자 크기(토큰 정본: `core/designsystem/CLAUDE.md`)
+3. **간격/정렬** — 패딩, 모서리 반경, 리스트 간격
+4. **상태** — 체크·선택·시트 열림·입력 중 같은 변형
 
 2·3은 전체 화면 한 장으로 판정하지 않는다 — 글자 크기·1~2dp 간격·아이콘 정렬 차이가 묻힌다. 전체 캡처에서 영역 좌표를 잡고, 구현 캡처와 레퍼런스를 같은 영역으로 잘라 둘 다 Read한다. `sips`는 macOS 기본 도구이고 `--cropOffset`은 **y가 먼저**다.
 
@@ -76,34 +73,34 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 
 | 위치 | 디자인 | 구현 | 원인 추정 | 수정안 |
 |---|---|---|---|---|
-| Today 헤더 | ... | ... | 예: 테마 토큰 미적용 | 예: `UntangleTheme.colors.x`로 교체 |
+| 상단 헤더 | ... | ... | 예: 테마 토큰 미적용 | 예: 하드코딩 값을 토큰으로 교체 |
 
 ## 7. Fix 루프 (최대 2회)
 
-수정 → `./gradlew :app:installDevDebug` → 앱 재실행 → 재캡처 → 재비교. **2회 반복 후에도 남는 차이는 스스로 계속 돌지 말고** 표와 스크린샷을 첨부해 사용자 판단으로 넘긴다(목업이 "예시"라 의도적 차이일 수 있음 — 디자인 확정 스펙이 아니다).
+수정 → `./gradlew :app:installDevDebug` → 앱 재실행 → 재캡처 → 재비교. **2회 반복 후에도 남는 차이는 스스로 계속 돌지 말고** 표와 스크린샷을 첨부해 사용자 판단으로 넘긴다(레퍼런스가 확정 스펙이 아니거나 의도적 차이일 수 있다).
 
 ## 주의
 
-- 에뮬레이터 밀도/해상도에 따라 목업과 비율이 다를 수 있다 — 절대 픽셀이 아니라 비례·위계로 비교.
+- 에뮬레이터 밀도/해상도에 따라 레퍼런스와 비율이 다를 수 있다 — 절대 픽셀이 아니라 비례·위계로 비교.
 - 코드 수정이 있었다면 캡처 전 반드시 gradle-build-check 관문 통과.
 
 <!-- learn-eval 2026-09-28 -->
 ## 날짜를 옮겨 재현할 때
 
-날짜 조건이 있는 기능(피드백 요청 시트 등)은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("시트 미노출" 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401 → `core:auth` 강제 로그아웃 → 온보딩부터 다시 시작된다. 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공·감사 시트)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다.
+날짜 조건이 있는 기능은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("기능이 안 뜬다"는 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401이 되고 `core:auth`가 세션을 끊는다(동작 정본: `core/auth/CLAUDE.md`). 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공 등)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다. 파일 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/di/DatabaseModule.kt`와 `core/datastore/src/main/kotlin/com/untangle/core/datastore/di/DataStoreModule.kt`다.
 
 <!-- learn-eval 2026-09-28 -->
 ## 글자 크기를 비교할 때
 
-플랫폼 간 텍스트 크기·스크린샷을 대조하기 전에 `adb shell settings get system font_scale`과 `adb shell wm density`를 먼저 본다. 테스트 폰(Galaxy S21)은 `font_scale=1.15`이고, Android 타이포 토큰은 sp라 이 배율을 받지만 iOS는 Dynamic Type을 쓰지 않는 고정 pt라 영향이 없다(토큰 값과 Pretendard 버전은 두 플랫폼이 같다). 에뮬은 override density(490, 물리 440) 때문에 글자가 커 보인 적이 있다. 남는 코드 차이는 줄 높이 적용 방식이다 — Android는 한 줄도 lineHeight 박스, iOS는 `.lineSpacing`이라 한 줄은 자연 행높이다. 배율을 존중할지 iOS에 Dynamic Type을 도입할지는 사용자 결정이다.
+플랫폼 간 텍스트 크기·스크린샷을 대조하기 전에 `adb shell settings get system font_scale`과 `adb shell wm density`를 먼저 본다. 글자 배율과 override density가 크기 차이를 만든다: 테스트 폰(Galaxy S21)은 `font_scale=1.15`였고, 에뮬은 override density(490, 물리 440) 때문에 글자가 커 보인 적이 있다. 이 배율을 Android 타이포 토큰이 받는지, iOS가 같은 배율을 따르는지, 줄 높이를 어떻게 적용하는지는 각 플랫폼 코드가 정본이다(Android: `core/designsystem/src/main/kotlin/com/untangle/core/designsystem/theme/UntangleType.kt`, iOS: 별도 저장소). 배율을 존중할지는 사용자 결정이므로 결함으로 단정하지 않고 차이로 보고한다.
 
 <!-- learn-eval 2026-10-06 -->
 ## 위젯 진입·구성 변경을 재현할 때
 
-- 위젯 탭 진입은 위젯을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 위젯의 세 진입은 계획 탭으로 간다(#641): 홈 진입은 백스택을 루트로 비운 뒤 계획 탭을 다시 열고 그 탭의 열린 시트를 저장 없이 닫는다.
-- Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 없어 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
-- 이 둘로 `isChangingConfigurations` 분기를 가른다: uimode 토글은 구성 변경이고(초안이 남아야 한다), 위젯 홈 진입은 계획 탭 시트를 닫는다(초안이 정리돼야 한다).
-- 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다.
+- 딥 링크 진입은 위젯·알림을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 위 URI는 예시다. 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`이므로 코드가 바뀌었으면 거기서 다시 읽는다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 진입 뒤 이동의 기대 동작은 `core/navigation/CLAUDE.md`와 목적지 피처 `CLAUDE.md`가 정본이다.
+- Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 선언되지 않은 동안 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
+- 이 둘로 `isChangingConfigurations` 분기의 두 갈래를 가른다: uimode 토글은 구성 변경이고, 딥 링크 재진입은 구성 변경이 아니다. 각 갈래에서 어떤 상태가 남고 정리돼야 하는지는 그 분기를 가진 화면의 코드와 테스트가 정본이다(`grep -rn isChangingConfigurations app core feature --include='*.kt'`).
+- 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다. 테이블·컬럼 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/model/*Entity.kt`다.
   ```bash
   for f in untangle-database untangle-database-wal untangle-database-shm; do "$ADB" exec-out run-as untangle.ai.kr.dev cat databases/$f > <스크래치패드>/$f; done
   sqlite3 <스크래치패드>/untangle-database 'select title, planned_for from tasks order by created_at desc limit 3'
@@ -136,7 +133,7 @@ PY
 <!-- learn-eval 2026-10-06 -->
 ## 실기기를 여러 세션이 함께 쓸 때
 
-같은 기기에 다른 세션이 자기 브랜치 APK를 설치하면 확인 도중 앱이 조용히 바뀐다(#537: 날짜 칩이 눌리지 않아 원인을 찾아보니 #525의 APK였고, 두 번째 덮어쓰기는 데이터도 비웠다). 확인을 시작할 때와 캡처 묶음마다 설치 시각을 보고, 내가 설치한 시각과 다르면 다른 세션의 APK다.
+같은 기기에 다른 세션이 자기 브랜치 APK를 설치하면 확인 도중 앱이 조용히 바뀐다(실사례: 칩이 눌리지 않아 원인을 찾아보니 다른 브랜치의 APK였고, 두 번째 덮어쓰기는 데이터도 비웠다). 확인을 시작할 때와 캡처 묶음마다 설치 시각을 보고, 내가 설치한 시각과 다르면 다른 세션의 APK다.
 
 ```bash
 "$ADB" -s <시리얼> shell dumpsys package untangle.ai.kr.dev | grep lastUpdateTime
@@ -145,7 +142,7 @@ PY
 ```
 
 - 다시 설치하기 전에 사용자에게 알리고, 그 세션의 설치를 멈춰 달라고 요청한다.
-- `input tap`을 묶어 보낼 때, 레이아웃을 바꿀 수 있는 조작(칩 글자가 길어지는 확정, 시트 열림·닫힘, 키보드 오르내림) 뒤의 좌표는 이전 캡처로 잡지 않는다. 그 조작에서 묶음을 끊고 새 캡처로 좌표를 다시 잡는다(#537: 칩이 두 줄로 넘어간 뒤 묶어 보낸 탭이 메모 칩과 시트 밖을 눌러 입력 시트가 닫혔다).
+- `input tap`을 묶어 보낼 때, 레이아웃을 바꿀 수 있는 조작(칩 글자가 길어지는 확정, 시트 열림·닫힘, 키보드 오르내림) 뒤의 좌표는 이전 캡처로 잡지 않는다. 그 조작에서 묶음을 끊고 새 캡처로 좌표를 다시 잡는다(실사례: 칩이 두 줄로 넘어간 뒤 묶어 보낸 탭이 다른 칩과 시트 밖을 눌러 입력 시트가 닫혔다).
 
 <!-- learn-eval 2026-10-06 -->
 ## 알림을 확인하고 캡처할 때
@@ -155,7 +152,7 @@ PY
   until "$ADB" -s <시리얼> shell 'dumpsys notification --noredact 2>/dev/null' | grep -A30 "pkg=untangle.ai.kr.dev" | grep -q "<기대 문구>"; do sleep 10; done
   "$ADB" -s <시리얼> shell 'dumpsys notification --noredact 2>/dev/null' | grep -A30 "pkg=untangle.ai.kr.dev" | grep -E "android.title|android.text"
   ```
-- 알림이 오지 않으면 먼저 예약을 확인한다. 그 시각의 `TaskAlarmReceiver` 알람이 없다면 할 일이 아직 만들어지지 않았거나 알림이 거절된 것이다. 정확 알람 권한이 없어 `window=+1h`가 붙으므로, 몇 분 늦게 오는 것은 결함이 아니다(`feature/notification/CLAUDE.md`).
+- 알림이 오지 않으면 먼저 예약을 확인한다. 그 시각의 알람 수신자(`TaskAlarmReceiver`, 이름의 정본은 `feature/notification/CLAUDE.md`) 알람이 없다면 할 일이 아직 만들어지지 않았거나 알림이 거절된 것이다. 이 앱은 정확 알람을 쓰지 않아 예약에 지연 창이 붙으므로, 몇 분 늦게 오는 것은 결함이 아니다(근거: `feature/notification/CLAUDE.md`).
   ```bash
   "$ADB" -s <시리얼> shell dumpsys alarm | grep -A3 'untangle.ai.kr.dev/com.untangle.feature.notification.TaskAlarmReceiver' | grep origWhen
   ```
@@ -177,4 +174,4 @@ ls -l app/build/outputs/apk/dev/debug/app-dev-debug.apk
 "$ADB" shell cat /sdcard/ui.xml | tr '>' '\n' | grep -oE '(text="[^"]*"|scrollable="true")[^/]*bounds="[^"]*"'
 ```
 
-실측(2026-10-07): 인트로 Pager의 좌우 여백을 Column padding에서 `contentPadding`으로 옮겼는데도 여전히 잘렸다. dump를 보니 스크롤 노드가 `[63,…][1017,…]`이었다. `HorizontalPager`는 Column 안처럼 최소 폭이 0이면 장 폭으로 줄어들어 가운데 정렬된다(`PagerMeasure`의 `constrainWidth(currentMainAxisOffset)`). 그래서 `contentPadding`을 줄 때는 `Modifier.fillMaxWidth()`를 함께 준다.
+실사례: `HorizontalPager`의 좌우 여백을 Column padding에서 `contentPadding`으로 옮겼는데도 여전히 잘렸다. dump를 보니 스크롤 노드가 화면 폭보다 좁게 가운데 정렬돼 있었다. `HorizontalPager`는 Column 안처럼 최소 폭이 0이면 장 폭으로 줄어들어 가운데 정렬된다(`PagerMeasure`의 `constrainWidth(currentMainAxisOffset)`). 그래서 `contentPadding`을 줄 때는 `Modifier.fillMaxWidth()`를 함께 준다.
