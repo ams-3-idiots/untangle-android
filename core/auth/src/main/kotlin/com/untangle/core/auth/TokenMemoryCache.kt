@@ -18,7 +18,7 @@ import javax.inject.Singleton
 @Singleton
 internal class TokenMemoryCache @Inject constructor() : TokenProvider {
 
-    private val ref = AtomicReference<AuthTokens?>(null)
+    private val ref = AtomicReference(SessionSnapshot())
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.Loading)
     val authState: StateFlow<AuthState> = _authState.asStateFlow()
@@ -26,19 +26,28 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
     private val _userId = MutableStateFlow<String?>(null)
     val userId: StateFlow<String?> = _userId.asStateFlow()
 
+    private val _sessionGeneration = MutableStateFlow(0L)
+    val sessionGeneration: StateFlow<Long> = _sessionGeneration.asStateFlow()
+
     /** null이면 그 요청은 미인증으로 나간다. */
-    override fun token(): String? = ref.get()?.accessToken
+    override fun token(): String? = ref.get().tokens?.accessToken
 
-    fun refreshToken(): String? = ref.get()?.refreshToken
+    fun refreshToken(): String? = ref.get().tokens?.refreshToken
 
-    fun userId(): String? = ref.get()?.userId
+    fun userId(): String? = ref.get().tokens?.userId
+
+    fun authenticatedSessionGeneration(): Long? =
+        ref.get().let { snapshot ->
+            snapshot.generation.takeIf { !snapshot.tokens?.refreshToken.isNullOrBlank() }
+        }
 
     /**
      * 인증 여부의 기준은 access가 아니라 **refresh** 토큰이다 — access는 만료돼도 갱신되지만
      * refresh가 없으면 그 세션은 되살릴 수 없다.
      */
     fun set(tokens: AuthTokens?) {
-        ref.set(tokens)
+        val snapshot = nextSnapshot(tokens)
+        _sessionGeneration.value = snapshot.generation
         _userId.value = tokens?.userId
         _authState.value = if (!tokens?.refreshToken.isNullOrBlank()) {
             AuthState.Authenticated
@@ -46,4 +55,21 @@ internal class TokenMemoryCache @Inject constructor() : TokenProvider {
             AuthState.Unauthenticated
         }
     }
+
+    private fun nextSnapshot(tokens: AuthTokens?): SessionSnapshot {
+        while (true) {
+            val previous = ref.get()
+            val sessionEnded = !previous.tokens?.refreshToken.isNullOrBlank() && tokens?.refreshToken.isNullOrBlank()
+            val next = SessionSnapshot(
+                tokens = tokens,
+                generation = previous.generation + if (sessionEnded) 1 else 0,
+            )
+            if (ref.compareAndSet(previous, next)) return next
+        }
+    }
+
+    private data class SessionSnapshot(
+        val tokens: AuthTokens? = null,
+        val generation: Long = 0L,
+    )
 }

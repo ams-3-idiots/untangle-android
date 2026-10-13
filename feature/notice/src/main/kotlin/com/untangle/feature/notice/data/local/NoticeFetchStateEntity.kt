@@ -7,8 +7,8 @@ import androidx.room.PrimaryKey
 @Entity(tableName = "notice_fetch_state")
 internal data class NoticeFetchStateEntity(
     @PrimaryKey val id: Int = SINGLETON_ID,
-    @ColumnInfo(name = "account_id")
-    val accountId: String,
+    @ColumnInfo(name = "storage_owner_id")
+    val storageOwnerId: String,
 ) {
     private companion object {
         const val SINGLETON_ID = 0

@@ -91,6 +91,12 @@ class TokenManager internal constructor(
 
     val authState: StateFlow<AuthState> get() = cache.authState
 
+    /** 인증 세션이 끝날 때 증가한다. 같은 세션의 토큰 갱신에서는 바뀌지 않는다. */
+    val sessionGeneration: StateFlow<Long> get() = cache.sessionGeneration
+
+    /** 현재 인증 세션의 세대. 인증 세션이 없으면 null이다. */
+    fun authenticatedSessionGeneration(): Long? = cache.authenticatedSessionGeneration()
+
     /**
      * 계측 신원의 정본 — 세션이 바뀌는 **모든** 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가
      * 여기로 수렴하므로 이것만 관찰하면 GA4·리플레이 신원이 갈리지 않는다.

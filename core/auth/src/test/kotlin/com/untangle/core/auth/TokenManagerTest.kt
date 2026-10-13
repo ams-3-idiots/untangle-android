@@ -231,6 +231,21 @@ class TokenManagerTest {
     }
 
     @Test
+    fun `session generation changes when an authenticated session ends but not when tokens rotate`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val manager = tokenManager()
+        val authenticatedGeneration = manager.sessionGeneration.value
+
+        manager.persist(AuthTokens(NEW_ACCESS, NEW_REFRESH))
+
+        assertThat(manager.sessionGeneration.value).isEqualTo(authenticatedGeneration)
+
+        manager.forgetSession()
+
+        assertThat(manager.sessionGeneration.value).isEqualTo(authenticatedGeneration + 1)
+    }
+
+    @Test
     fun `refresh - 세션이 없으면 저장소를 건드리지 않는다`() = runTest {
         val manager = tokenManager()
 

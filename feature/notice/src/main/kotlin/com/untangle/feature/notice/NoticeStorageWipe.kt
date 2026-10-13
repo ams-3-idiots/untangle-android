@@ -38,7 +38,7 @@ class NoticeStorageWipe internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            combine(tokenManager.authState, tokenManager.userId) { _, _ -> Unit }
+            combine(tokenManager.authState, tokenManager.sessionGeneration) { _, _ -> Unit }
                 .collect { reconciliationRequests.trySend(Unit) }
         }
         scope.launch {

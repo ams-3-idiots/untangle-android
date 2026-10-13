@@ -8,7 +8,7 @@
 |---|---|
 | 엔드포인트 | `POST auth/guest` · `POST auth/refresh` — 둘 다 **토큰 수명주기**다. 익명 발급엔 교환할 자격 증명이 없어 로그인 프로토콜이 아니고, 호출 조건(저장된 세션이 있으면 금지 · single-flight)이 토큰 캐시와 원자적이어야 해 그 mutex를 쥔 쪽만 지킬 수 있다 |
 | 토큰 파일 | 세션 토큰 세 키(`accessToken`·`refreshToken`·`userId`)는 이 모듈의 `untangle_auth` 파일에 산다. 마이그레이션 경로를 빼면 토큰 문자열을 읽고 쓰는 곳이 여기뿐이다 |
-| public | `TokenManager`(구체 클래스) · `AuthTokens` · `AuthState` |
+| public | `TokenManager`(구체 클래스: 인증 상태·세션 세대 포함) · `AuthTokens` · `AuthState` |
 | internal | `TokenMemoryCache`(=`TokenProvider` 구현) · `AuthTokenRefresher` · `local/`(`AuthTokenStore` · `authDataStore()` · `LegacyTokenMigration`) · `remote/` · `di/AuthModule.kt`(`AuthTokenStoreModule` 포함) |
 
 토큰 파일의 DataStore와 키는 `local/`이 소유한다 — `TokenManager`는 `AuthTokenStore`만 쓰고, 파일을 여는 곳은 `AuthTokenStoreModule`뿐이다. 그 밖에는 api/impl로 가르지 않는다(구현 하나 · buildType 변형 0).
@@ -35,6 +35,7 @@
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `authState`(루트 게이트) · `userId`(계측 신원 배선) |
 | `:feature:chat` | `authState` — `Unauthenticated`면 채팅 기록을 비우고 `Loading`은 거른다 |
+| `:feature:notice` | `authState`·`sessionGeneration` — 인증 해제 때 저장소를 비우고 끝난 세션의 늦은 응답을 거절한다 |
 | `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 |
 | `:feature:settings` | 계정 삭제(`DELETE me`) 뒤 `forgetSession()` |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |
