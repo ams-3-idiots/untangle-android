@@ -17,12 +17,15 @@ class Navigator(val state: NavigationState) {
             return
         }
         dismissChat()
-        when (val index = state.backStack.indexOfFirst { it.isSameDestination(key) }) {
-            -1 -> state.backStack.add(key)
+        val index = state.backStack.indexOfFirst { it.isSameDestination(key) }
+        // 요청 없는 탭 키(하단 탭 이동)가 쌓인 키를 갈아 끼우면 아직 처리하지 않은 요청이 사라진다.
+        val next = if (index >= 0 && key is TabRoute && key.request == null) state.backStack[index] else key
+        when (index) {
+            -1 -> state.backStack.add(next)
             0 -> while (state.backStack.size > 1) state.backStack.removeLastOrNull()
             else -> {
                 state.backStack.removeAt(index)
-                state.backStack.add(key)
+                state.backStack.add(next)
             }
         }
     }
@@ -48,7 +51,7 @@ class Navigator(val state: NavigationState) {
     }
 
     fun requestOpenPlanTodo(id: String) {
-        openFromOutside(PlanRoute)
+        openFromOutside(PlanRoute())
         // 계획 탭 위에서는 할 일 탭 VM이 이 요청을 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 닫기도 함께 세운다.
         replacePendingExternalEntry(planTodoId = id, dismissTodoSheets = true)
     }
@@ -92,7 +95,7 @@ class Navigator(val state: NavigationState) {
     }
 
     private fun requestPlanTodayEntry(request: PlanTodayRequest) {
-        openFromOutside(PlanRoute)
+        openFromOutside(PlanRoute())
         // 계획 탭 위에서는 할 일 탭 VM이 닫기를 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 함께 세운다.
         replacePendingExternalEntry(planToday = request, dismissTodoSheets = true)
     }

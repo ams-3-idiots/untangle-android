@@ -41,6 +41,17 @@ class NavigatorTest {
         assertThat(restored.splitIntro).isTrue()
     }
 
+    @Test
+    fun planRouteRequest_survivesSerialization_andOlderPlanRouteRestoresWithoutRequest() {
+        val route = PlanRoute(PlanRequest.OpenTask(taskId = "task", id = "a"))
+
+        val restored = Json.decodeFromString<PlanRoute>(Json.encodeToString(route))
+        val older = Json.decodeFromString(PlanRoute.serializer(), "{}")
+
+        assertThat(restored).isEqualTo(route)
+        assertThat(older).isEqualTo(PlanRoute(null))
+    }
+
     private fun navigator() = Navigator(
         NavigationState(
             backStack = NavBackStack<NavKey>(TodoRoute),
@@ -163,18 +174,18 @@ class NavigatorTest {
     fun navigateToPlan_fromTodo_pushesOnTopOfTodo() {
         val navigator = navigator()
 
-        navigator.navigate(PlanRoute)
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
     }
 
     @Test
     fun navigateToPlan_whenOnPlan_keepsSingleEntry() {
         val navigator = navigatorOnPlan()
 
-        navigator.navigate(PlanRoute)
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
     }
 
     @Test
@@ -202,7 +213,7 @@ class NavigatorTest {
 
         navigator.navigate(chat)
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isEqualTo(chat)
     }
 
@@ -244,7 +255,7 @@ class NavigatorTest {
 
         navigator.requestOpenPlanTodo("a")
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
         assertThat(navigator.state.chatOverlay).isNull()
     }
@@ -264,7 +275,7 @@ class NavigatorTest {
 
         navigator.requestOpenPlanTodo("a")
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
     }
 
@@ -315,7 +326,7 @@ class NavigatorTest {
 
         navigator.requestPlanToday()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Open)
         assertThat(navigator.state.chatOverlay).isNull()
     }
@@ -328,7 +339,7 @@ class NavigatorTest {
 
         navigator.requestPlanAddToday()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
         assertThat(navigator.state.chatOverlay).isNull()
     }
@@ -339,7 +350,7 @@ class NavigatorTest {
 
         navigator.requestPlanToday()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Open)
     }
 
@@ -349,7 +360,7 @@ class NavigatorTest {
 
         navigator.requestPlanAddToday()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.pendingPlanToday).isEqualTo(PlanTodayRequest.Add)
     }
 
@@ -434,9 +445,9 @@ class NavigatorTest {
         navigator.navigate(SettingsRoute)
         navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.openFromOutside(PlanRoute)
+        navigator.openFromOutside(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
@@ -450,6 +461,43 @@ class NavigatorTest {
 
         assertThat(navigator.state.backStack).containsExactly(TodoRoute)
         assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun openFromOutside_withPlanRequest_stacksThatKeyOnTodo() {
+        val navigator = navigator()
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
+        val target = PlanRoute(PlanRequest.ShowToday("a"))
+
+        navigator.openFromOutside(target)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target).inOrder()
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
+        val navigator = navigator()
+        val target = PlanRoute(PlanRequest.AddToday("a"))
+        navigator.openFromOutside(target)
+        navigator.navigate(SettingsRoute)
+
+        navigator.navigate(PlanRoute())
+
+        assertThat(navigator.state.backStack.last()).isEqualTo(target)
+    }
+
+    @Test
+    fun sameTab_staysSingleInTheBackStack() {
+        val navigator = navigator()
+        navigator.openFromOutside(PlanRoute(PlanRequest.ShowToday("a")))
+        val second = PlanRoute(PlanRequest.ShowToday("b"))
+        navigator.openFromOutside(second)
+
+        navigator.navigate(PlanRoute())
+
+        assertThat(navigator.state.backStack.filterIsInstance<PlanRoute>()).containsExactly(second)
     }
 
     @Test
@@ -471,8 +519,8 @@ class NavigatorTest {
         navigator.navigate(ChatRoute("chat-task"))
 
         assertThat(navigator.state.backStack)
-            .containsExactly(TodoRoute, PlanRoute, SettingsRoute).inOrder()
+            .containsExactly(TodoRoute, PlanRoute(), SettingsRoute).inOrder()
     }
 
-    private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute) }
+    private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute()) }
 }
