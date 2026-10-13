@@ -10,11 +10,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -86,8 +81,6 @@ import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
-import com.untangle.app.ui.SplashScreen
-import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.settings.notificationSettingsEntry
@@ -148,44 +141,18 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                        // targetState가 값을 나르지 않는 것이 계약이다(MainActivityUiState 참조).
-                        AnimatedContent(
-                            targetState = uiState,
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = {
-                                fadeIn(tween(MAIN_STAGE_FADE_MILLIS)) togetherWith
-                                    fadeOut(tween(MAIN_STAGE_FADE_MILLIS)) using null
-                            },
-                            label = "main_stage",
-                        ) { stage ->
-                            when (stage) {
-                                MainActivityUiState.Loading -> {
-                                    SplashScreen()
-                                }
-
-                                MainActivityUiState.Login -> LoginRoute(onLoginCompleted = {})
-
-                                MainActivityUiState.App -> {
-                                    val notificationPermissionPending by
-                                        viewModel.notificationPermissionPending
-                                            .collectAsStateWithLifecycle()
-                                    val pendingDeepLink by viewModel.pendingDeepLink
-                                        .collectAsStateWithLifecycle()
-                                    UntangleApp(
-                                        notificationPermissionPending = notificationPermissionPending,
-                                        onNotificationPermissionRequested =
-                                            viewModel::markNotificationPermissionRequested,
-                                        onNotificationPermissionResult =
-                                            viewModel::onNotificationPermissionResult,
-                                        entryLinkHandlers = entryLinkHandlers,
-                                        pendingDeepLink = pendingDeepLink,
-                                        onPendingDeepLinkTaken =
-                                            viewModel::consumePendingDeepLink,
-                                    )
-                                }
-                            }
-                        }
+                        val notificationPermissionPending by
+                            viewModel.notificationPermissionPending.collectAsStateWithLifecycle()
+                        val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
+                        UntangleApp(
+                            notificationPermissionPending = notificationPermissionPending,
+                            onNotificationPermissionRequested =
+                                viewModel::markNotificationPermissionRequested,
+                            onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
+                            entryLinkHandlers = entryLinkHandlers,
+                            pendingDeepLink = pendingDeepLink,
+                            onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
+                        )
                     }
                 }
             }
@@ -244,8 +211,8 @@ private fun UntangleApp(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    val pendingDeepLinkReady = canOpenPendingDeepLink(navigator.state.backStack)
-    LaunchedEffect(pendingDeepLink, pendingDeepLinkReady) {
+    val productBackStackReady = canOpenPendingDeepLink(navigator.state.backStack)
+    LaunchedEffect(pendingDeepLink, productBackStackReady) {
         openPendingDeepLinkIfReady(
             pendingDeepLink = pendingDeepLink,
             backStack = navigator.state.backStack,
@@ -257,7 +224,10 @@ private fun UntangleApp(
     val snackbarHostState = remember { SnackbarHostState() }
 
     RequestNotificationPermissionEffect(
-        shouldRequest = notificationPermissionPending,
+        shouldRequest = shouldRequestNotificationPermission(
+            notificationPermissionPending = notificationPermissionPending,
+            backStack = navigator.state.backStack,
+        ),
         onRequested = onNotificationPermissionRequested,
         onResult = onNotificationPermissionResult,
     )
@@ -414,6 +384,11 @@ internal fun canOpenPendingDeepLink(backStack: Iterable<NavKey>): Boolean =
     backStack.any { it == TodoRoute } &&
         backStack.none { it == SplashRoute || it == LoginNavKey }
 
+internal fun shouldRequestNotificationPermission(
+    notificationPermissionPending: Boolean,
+    backStack: Iterable<NavKey>,
+): Boolean = notificationPermissionPending && canOpenPendingDeepLink(backStack)
+
 internal fun openPendingDeepLinkIfReady(
     pendingDeepLink: String?,
     backStack: Iterable<NavKey>,
@@ -484,5 +459,3 @@ private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 private const val SNACKBAR_DURATION_MILLIS = 3_000L
-
-private const val MAIN_STAGE_FADE_MILLIS = 250
