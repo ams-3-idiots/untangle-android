@@ -10,23 +10,33 @@ import androidx.navigation3.runtime.NavKey
  */
 class Navigator(val state: NavigationState) {
 
+    /** Chat이 아닌 화면은 언제나 Chat 없이 보이므로, [ChatRoute] 말고는 오버레이를 먼저 닫는다. */
     fun navigate(key: NavKey) {
-        when {
-            key is ChatRoute -> state.chatOverlay = key
-
-            key == state.startKey -> {
+        if (key is ChatRoute) {
+            state.chatOverlay = key
+            return
+        }
+        dismissChat()
+        when (key) {
+            state.startKey -> {
                 while (state.backStack.size > 1) {
                     state.backStack.removeLastOrNull()
                 }
             }
 
-            key in state.backStack -> {
+            in state.backStack -> {
                 state.backStack.remove(key)
                 state.backStack.add(key)
             }
 
             else -> state.backStack.add(key)
         }
+    }
+
+    /** 외부 진입(알림·위젯)의 유일한 이동 경로 — 끝나면 Chat 오버레이는 닫히고 백스택은 루트 하나이거나 루트 위 목적지 하나다. */
+    fun openFromOutside(key: NavKey) {
+        navigate(state.startKey)
+        navigate(key)
     }
 
     /** 홈(size ≤ 1)에서의 no-op은 의도 — 시스템이 back을 받아 앱을 종료한다(throw 금지). */
@@ -39,15 +49,12 @@ class Navigator(val state: NavigationState) {
     }
 
     fun requestOpenTodo(id: String) {
-        dismissChat()
-        navigate(state.startKey)
+        openFromOutside(state.startKey)
         replacePendingExternalEntry(todoId = id)
     }
 
     fun requestOpenPlanTodo(id: String) {
-        dismissChat()
-        navigate(state.startKey)
-        navigate(PlanRoute)
+        openFromOutside(PlanRoute)
         // 계획 탭 위에서는 할 일 탭 VM이 이 요청을 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 닫기도 함께 세운다.
         replacePendingExternalEntry(planTodoId = id, dismissTodoSheets = true)
     }
@@ -57,8 +64,7 @@ class Navigator(val state: NavigationState) {
     fun requestPlanAddToday() = requestPlanTodayEntry(PlanTodayRequest.Add)
 
     fun requestHome() {
-        dismissChat()
-        navigate(state.startKey)
+        openFromOutside(state.startKey)
         replacePendingExternalEntry(dismissTodoSheets = true)
     }
 
@@ -75,8 +81,7 @@ class Navigator(val state: NavigationState) {
     }
 
     fun requestAddTodo() {
-        dismissChat()
-        navigate(state.startKey)
+        openFromOutside(state.startKey)
         replacePendingExternalEntry(addTodo = true)
     }
 
@@ -93,9 +98,7 @@ class Navigator(val state: NavigationState) {
     }
 
     private fun requestPlanTodayEntry(request: PlanTodayRequest) {
-        dismissChat()
-        navigate(state.startKey)
-        navigate(PlanRoute)
+        openFromOutside(PlanRoute)
         // 계획 탭 위에서는 할 일 탭 VM이 닫기를 못 보므로, 홈으로 돌아왔을 때 낡은 시트가 남지 않게 함께 세운다.
         replacePendingExternalEntry(planToday = request, dismissTodoSheets = true)
     }
