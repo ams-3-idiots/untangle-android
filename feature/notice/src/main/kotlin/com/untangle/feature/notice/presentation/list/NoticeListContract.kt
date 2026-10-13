@@ -12,6 +12,7 @@ internal interface NoticeListContract {
         val isFetching: Boolean = true,
         val hasFetchFailed: Boolean = false,
         val expandedNoticeIds: Set<String> = emptySet(),
+        val optimisticReadNoticeIds: Set<String> = emptySet(),
     ) : BaseContract.State {
 
         val content: Content

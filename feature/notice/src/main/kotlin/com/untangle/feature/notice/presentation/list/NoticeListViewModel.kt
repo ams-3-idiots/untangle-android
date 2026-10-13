@@ -39,15 +39,25 @@ internal class NoticeListViewModel @Inject constructor(
         state: NoticeListContract.State,
         event: NoticeListContract.Event,
     ): NoticeListContract.State = when (event) {
-        is NoticeListContract.Event.StoredStateChanged -> state.copy(
-            notices = event.notices.sortedByDescending { it.createdAt },
-            hasFetchedNotices = event.hasFetchedNotices,
-            expandedNoticeIds = state.expandedNoticeIds.intersect(
-                event.notices
-                    .filter { it.isExpandableInList() }
-                    .mapTo(mutableSetOf()) { it.id },
-            ),
-        )
+        is NoticeListContract.Event.StoredStateChanged -> {
+            val optimisticReadNoticeIds = state.optimisticReadNoticeIds.filterTo(mutableSetOf()) { id ->
+                event.notices.any { notice -> notice.id == id && !notice.isRead }
+            }
+            state.copy(
+                notices = event.notices
+                    .map { notice ->
+                        if (notice.id in state.optimisticReadNoticeIds) notice.copy(isRead = true) else notice
+                    }
+                    .sortedByDescending { it.createdAt },
+                hasFetchedNotices = event.hasFetchedNotices,
+                expandedNoticeIds = state.expandedNoticeIds.intersect(
+                    event.notices
+                        .filter { it.isExpandableInList() }
+                        .mapTo(mutableSetOf()) { it.id },
+                ),
+                optimisticReadNoticeIds = optimisticReadNoticeIds,
+            )
+        }
 
         NoticeListContract.Event.FetchStarted -> state.copy(
             isFetching = true,
@@ -66,6 +76,9 @@ internal class NoticeListViewModel @Inject constructor(
 
         is NoticeListContract.Event.NoticeExpansionToggled -> {
             val isExpanding = event.noticeId !in state.expandedNoticeIds
+            val shouldMarkRead = isExpanding && state.notices
+                .firstOrNull { it.id == event.noticeId }
+                ?.isRead == false
             state.copy(
                 notices = if (isExpanding) {
                     state.notices.map { notice ->
@@ -78,6 +91,11 @@ internal class NoticeListViewModel @Inject constructor(
                     state.expandedNoticeIds + event.noticeId
                 } else {
                     state.expandedNoticeIds - event.noticeId
+                },
+                optimisticReadNoticeIds = if (shouldMarkRead) {
+                    state.optimisticReadNoticeIds + event.noticeId
+                } else {
+                    state.optimisticReadNoticeIds
                 },
             )
         }

@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
@@ -40,20 +41,37 @@ internal fun NoticeCard(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
-    val unreadDescription = stringResource(R.string.notice_card_state_unread)
+    val isExpandable = notice.isExpandableInList()
+    val unreadDescription = stringResource(R.string.notice_card_cd_unread)
+    val expandedDescription = stringResource(R.string.notice_card_cd_expanded)
+    val collapsedDescription = stringResource(R.string.notice_card_cd_collapsed)
+    val clickLabel = stringResource(
+        when {
+            !isExpandable -> R.string.notice_card_cd_open_detail_action
+            isExpanded -> R.string.notice_card_cd_collapse_action
+            else -> R.string.notice_card_cd_expand_action
+        },
+    )
+    val cardStateDescription = listOfNotNull(
+        unreadDescription.takeUnless { notice.isRead },
+        if (isExpandable) {
+            if (isExpanded) expandedDescription else collapsedDescription
+        } else {
+            null
+        },
+    ).joinToString()
 
     UntangleCard(
         onClick = onClick,
         contentPadding = androidx.compose.foundation.layout.PaddingValues(),
         modifier = modifier
             .fillMaxWidth()
-            .then(
-                if (notice.isRead) {
-                    Modifier
-                } else {
-                    Modifier.semantics { stateDescription = unreadDescription }
-                },
-            ),
+            .semantics {
+                if (cardStateDescription.isNotEmpty()) {
+                    stateDescription = cardStateDescription
+                }
+                onClick(label = clickLabel, action = null)
+            },
     ) {
         Row(
             modifier = Modifier
@@ -121,7 +139,7 @@ internal fun NoticeCard(
 
             Icon(
                 imageVector = when {
-                    !notice.isExpandableInList() -> UntangleIcons.ArrowRight
+                    !isExpandable -> UntangleIcons.ArrowRight
                     isExpanded -> UntangleIcons.ArrowUp
                     else -> UntangleIcons.ArrowDown
                 },

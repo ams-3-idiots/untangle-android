@@ -202,6 +202,20 @@ class NoticeListViewModelTest {
     }
 
     @Test
+    fun `읽음 저장 실패 뒤 안 읽은 저장값이 다시 방출돼도 화면에서는 읽음으로 유지한다`() = runTest {
+        val shortNotice = notice()
+        storedNotices.value = listOf(shortNotice)
+        coEvery { noticeRepository.markRead(shortNotice.id) } throws IllegalStateException("disk")
+        val vm = viewModel()
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(shortNotice.id))
+
+        storedNotices.value = listOf(shortNotice.copy(title = "갱신된 제목"))
+
+        val displayed = (vm.uiState.value.content as NoticeListContract.Content.Notices).items.single()
+        assertThat(displayed.isRead).isTrue()
+    }
+
+    @Test
     fun `읽음 저장 취소는 실패로 기록하지 않는다`() = runTest {
         val shortNotice = notice()
         storedNotices.value = listOf(shortNotice)
