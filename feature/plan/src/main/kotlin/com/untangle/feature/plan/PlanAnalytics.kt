@@ -1,12 +1,15 @@
 package com.untangle.feature.plan
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.navigation.EntryOrigin
+import com.untangle.core.navigation.PlanRequest
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import java.time.Instant
 
 /**
  * 이름·키·wire 값은 todo·timer·widget의 같은 이벤트와 한 BigQuery 컬럼을 쓴다. 한쪽만 바꾸면
- * 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
+ * 컴파일과 테스트는 통과하고 데이터에서만 갈린다. 진입 이벤트(`widget_opened`·`widget_add_opened`·
+ * `reminder_opened`)는 출처가 widget·notification이어도 여기서만 기록한다.
  */
 
 private const val EVENT_TASK_CREATED = "task_created"
@@ -14,6 +17,9 @@ private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 private const val EVENT_TASK_DETAIL_VIEWED = "task_detail_viewed"
 private const val EVENT_TASK_EDITED = "task_edited"
 private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
+private const val EVENT_WIDGET_OPENED = "widget_opened"
+private const val EVENT_WIDGET_ADD_OPENED = "widget_add_opened"
+private const val EVENT_REMINDER_OPENED = "reminder_opened"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_PARENT_ID = "parent_id"
@@ -31,11 +37,16 @@ private const val PARAM_COMPLETED_SUBTASKS = "completed_subtasks"
 private const val PARAM_SOURCE = "source"
 private const val PARAM_FIELDS = "fields"
 private const val PARAM_ELAPSED_MS = "elapsed_ms"
+private const val PARAM_TARGET = "target"
+private const val PARAM_REMAINING_COUNT = "remaining_count"
+private const val PARAM_RESERVATION_ID = "reservation_id"
 
 private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
 private const val SOURCE_PLAN = "plan"
 private const val SOURCE_MANUAL = "manual"
+private const val TARGET_TASK = "task"
+private const val TARGET_HOME = "home"
 
 /** 온보딩 챗이 없어 언제나 false다. todo의 `task_created`와 같은 필터 컬럼을 채운다. */
 private const val PLAN_ONBOARDING = false
@@ -67,6 +78,46 @@ internal fun AnalyticsHelper.logPlanTaskStatusChanged(
         PARAM_SOURCE to SOURCE_PLAN,
     ),
 )
+
+/** 위젯의 `+`는 진입과 합치지 않고 별개 이벤트다 — 열고 아무것도 적지 않고 닫은 이탈이 `+`의 쓸모를 가른다. */
+internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
+    when (val origin = request.origin) {
+        null -> Unit
+        is EntryOrigin.Widget -> when (request) {
+            // `task_id`는 `target`이 task일 때만 싣는다 — 머리·여백 진입에 id를 실으면 그 할 일을 열어 본 것으로 읽힌다.
+            is PlanRequest.ShowToday -> logEvent(
+                type = EVENT_WIDGET_OPENED,
+                params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to origin.remainingCount),
+            )
+
+            is PlanRequest.AddToday -> logEvent(
+                type = EVENT_WIDGET_ADD_OPENED,
+                params = mapOf(PARAM_REMAINING_COUNT to origin.remainingCount),
+            )
+
+            is PlanRequest.OpenTask -> logEvent(
+                type = EVENT_WIDGET_OPENED,
+                params = mapOf(
+                    PARAM_TARGET to TARGET_TASK,
+                    PARAM_TASK_ID to request.taskId,
+                    PARAM_IS_SAMPLE to request.isSample,
+                    PARAM_REMAINING_COUNT to origin.remainingCount,
+                ),
+            )
+        }
+
+        is EntryOrigin.Reminder -> if (request is PlanRequest.OpenTask) {
+            logEvent(
+                type = EVENT_REMINDER_OPENED,
+                params = mapOf(
+                    PARAM_TASK_ID to request.taskId,
+                    PARAM_IS_SAMPLE to request.isSample,
+                    PARAM_RESERVATION_ID to origin.reservationId,
+                ),
+            )
+        }
+    }
+}
 
 internal fun AnalyticsHelper.logPlanTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,

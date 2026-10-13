@@ -22,6 +22,7 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
+import com.untangle.feature.plan.logPlanEntry
 import com.untangle.feature.plan.logPlanReminderChanged
 import com.untangle.feature.plan.logPlanSubtaskCreated
 import com.untangle.feature.plan.logPlanTaskCreated
@@ -121,7 +122,7 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
-            is PlanContract.Intent.OpenFromReminder -> openTask(intent.id, fromReminder = true)
+            is PlanContract.Intent.OpenFromReminder -> openTask(intent.id, fromReminder = true, entry = intent.entry)
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -205,9 +206,18 @@ internal class PlanViewModel @Inject constructor(
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
         when (request) {
-            is PlanRequest.ShowToday -> handleIntent(PlanContract.Intent.OpenToday)
-            is PlanRequest.AddToday -> handleIntent(PlanContract.Intent.OpenAddToday)
-            is PlanRequest.OpenTask -> handleIntent(PlanContract.Intent.OpenFromReminder(request.taskId))
+            is PlanRequest.ShowToday -> {
+                handleIntent(PlanContract.Intent.OpenToday)
+                analyticsHelper.logPlanEntry(request)
+            }
+
+            is PlanRequest.AddToday -> {
+                handleIntent(PlanContract.Intent.OpenAddToday)
+                analyticsHelper.logPlanEntry(request)
+            }
+
+            is PlanRequest.OpenTask ->
+                handleIntent(PlanContract.Intent.OpenFromReminder(request.taskId, entry = request))
         }
     }
 
@@ -294,10 +304,13 @@ internal class PlanViewModel @Inject constructor(
         selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
-    private fun openTask(id: String, fromReminder: Boolean = false) {
+    private fun openTask(id: String, fromReminder: Boolean = false, entry: PlanRequest? = null) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
-        if (currentState.edit?.origin?.id == id) return
+        if (currentState.edit?.origin?.id == id) {
+            entry?.let(analyticsHelper::logPlanEntry)
+            return
+        }
         openJob = viewModelScope.launch {
             val task = planRepository.getTaskDetail(id) ?: return@launch
             if (fromReminder) {
@@ -305,6 +318,7 @@ internal class PlanViewModel @Inject constructor(
                 selectDay(task.plannedFor)
             }
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
+            entry?.let(analyticsHelper::logPlanEntry)
             val isSplit = task.subtasks.isNotEmpty()
             analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
             analyticsHelper.logPlanTodoEditOpened(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
