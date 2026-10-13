@@ -38,7 +38,6 @@ internal sealed interface PlanLink {
 
 private const val SCHEME = "untangle"
 private const val TODAY = "$SCHEME://plan"
-// tasks/{taskId} 에도 id "add" 로 맞지만 Navigation 3 이 변수 없는 경로를 앞세워 추가 시트로 해석된다.
 private const val ADD = "$SCHEME://plan/tasks/add"
 // 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
 private const val TASK = "$SCHEME://plan/tasks/{taskId}"
@@ -124,7 +123,7 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
         reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
     }.build()
 
-    // 다른 앱도 런처로 임의의 source 를 붙여 보낼 수 있다 — 그 출처가 만드는 링크에만 진입 값을 실어야 출처 집계가 틀어지지 않는다. 모르는 값은 예외 없이 null.
+    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다 — 그 출처가 만드는 링크에만 진입 값을 싣지 않으면 출처 집계가 틀어진다.
     private fun sourceOf(uri: Uri, link: PlanLink): Source? {
         val entrySource = when {
             uri.scheme.equals(SCHEME, ignoreCase = true) ->
