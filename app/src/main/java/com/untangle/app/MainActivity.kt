@@ -291,15 +291,7 @@ private fun UntangleApp(
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(
-        topKey is TodoRoute &&
-            navigator.state.chatOverlay == null &&
-            !navigator.state.pendingAddTodo &&
-            !navigator.state.pendingDismissTodoSheets,
-    )
-    val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
-    val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
-    val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
+    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.chatOverlay == null)
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -375,12 +367,6 @@ private fun UntangleApp(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                         homeUncovered = homeUncovered,
-                        pendingTodoId = pendingTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingTodo,
-                        pendingAddTodo = pendingAddTodo,
-                        onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
-                        pendingDismissTodoSheets = pendingDismissTodoSheets,
-                        onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                         onSelectionModeChange = { todoSelecting = it },
                     )
                     settingsEntry(

@@ -566,7 +566,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 추가 진입은 열려 있던 편집 시트를 대체한다`() = runTest {
+    fun `추가 시트 열기는 열려 있던 편집 시트를 대체한다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
 
@@ -577,31 +577,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 할 일 진입은 열려 있던 추가 시트를 대체한다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
-
-        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
-
-        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
-        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
-    }
-
-    @Test
-    fun `외부 할 일 진입은 대상이 목록에 없어도 열려 있던 시트를 닫는다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
-        analytics.events.clear()
-
-        vm.handleIntent(TodoContract.Intent.OpenFromReminder("missing"))
-
-        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
-        assertThat(vm.uiState.value.edit).isNull()
-        assertThat(analytics.ofType("task_detail_viewed")).isEmpty()
-    }
-
-    @Test
-    fun `외부 홈 진입은 열려 있던 시트를 닫는다`() = runTest {
+    fun `떠날 때의 시트 닫기는 열려 있던 시트를 닫는다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
 
@@ -612,7 +588,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 추가 진입은 피드백 시트를 닫고 추가 시트를 연다`() = runTest {
+    fun `추가 시트를 열면 피드백 시트가 닫히고 추가 시트가 뜬다`() = runTest {
         val feedbackDue = mockk<CheckFeedbackDueUseCase>()
         coEvery { feedbackDue() } returns true
         val vm = viewModel(checkFeedbackDue = feedbackDue)
@@ -625,7 +601,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `피드백 판정 중 외부 추가 진입이 오면 판정 완료 뒤에도 피드백 시트를 열지 않는다`() = runTest {
+    fun `피드백 판정 중 추가 시트가 열리면 판정 완료 뒤에도 피드백 시트를 열지 않는다`() = runTest {
         val feedbackDue = mockk<CheckFeedbackDueUseCase>()
         val checkStarted = CompletableDeferred<Unit>()
         val checkResult = CompletableDeferred<Boolean>()
@@ -646,20 +622,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 할 일 진입은 피드백 시트를 닫고 편집 시트를 연다`() = runTest {
-        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
-        coEvery { feedbackDue() } returns true
-        val vm = viewModel(checkFeedbackDue = feedbackDue)
-        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
-
-        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
-
-        assertThat(vm.uiState.value.feedbackStage).isNull()
-        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
-    }
-
-    @Test
-    fun `외부 홈 진입은 피드백 시트도 닫는다`() = runTest {
+    fun `떠날 때의 시트 닫기는 피드백 시트도 닫는다`() = runTest {
         val feedbackDue = mockk<CheckFeedbackDueUseCase>()
         coEvery { feedbackDue() } returns true
         val vm = viewModel(checkFeedbackDue = feedbackDue)
@@ -671,7 +634,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 추가 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+    fun `추가 시트 열기 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
         val vm = viewModel(home = flowOf(emptyList()))
 
         vm.sideEffect.test {
@@ -683,7 +646,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 홈 진입 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
+    fun `떠날 때의 시트 닫기 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
         val vm = viewModel(home = flowOf(emptyList()))
 
         vm.sideEffect.test {
@@ -1134,7 +1097,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 홈·추가 요청은 날짜 시트와 열린 밀기를 닫는다`() = runTest {
+    fun `시트 닫기·추가 시트 열기는 날짜 시트와 열린 밀기를 닫는다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.OpenDateSheet("p1"))
         vm.handleIntent(TodoContract.Intent.DismissSheets)
@@ -1322,7 +1285,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `외부 수정·추가·닫기 요청은 쓰기 없이 선택 모드를 끝낸다`() = runTest {
+    fun `추가 시트 열기·시트 닫기는 쓰기 없이 선택 모드를 끝낸다`() = runTest {
         val vm = viewModel()
         fun selectWithDateSheet() {
             vm.select("p1")
@@ -1341,11 +1304,6 @@ class TodoViewModelTest {
         selectWithDateSheet()
         vm.handleIntent(TodoContract.Intent.DismissSheets)
         assertSelectionEnded()
-
-        selectWithDateSheet()
-        vm.handleIntent(TodoContract.Intent.OpenFromReminder("p1"))
-        assertSelectionEnded()
-        assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
 
         coVerify(exactly = 0) { todoRepository.setSchedules(any(), any(), any()) }
         coVerify(exactly = 0) { todoRepository.delete(any()) }

@@ -1,6 +1,8 @@
 package com.untangle.feature.todo
 
 import android.content.Context
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,14 +33,9 @@ fun TodoRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     homeUncovered: Boolean,
-    pendingTodoId: String?,
-    onPendingTodoConsumed: () -> Unit,
-    pendingAddTodo: Boolean,
-    onPendingAddTodoConsumed: () -> Unit,
-    pendingDismissTodoSheets: Boolean,
-    onPendingDismissTodoSheetsConsumed: () -> Unit,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
+    val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -54,6 +51,16 @@ fun TodoRoute(
             .collect { currentOnSelectionModeChange(it) }
     }
     DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
+
+    // 할 일 탭은 다른 화면에 가려지면(전환이 끝나면) dispose되고, Chat 오버레이·백그라운드에서는 dispose되지 않는다.
+    // 다른 Feature가 할 일 탭에 정리를 알리지 않으므로 떠날 때 스스로 시트를 닫는다. 회전은 시트와 초안을 남긴다.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if (!activity.isChangingConfigurations) {
+                viewModel.handleIntent(TodoContract.Intent.DismissSheets)
+            }
+        }
+    }
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {
@@ -78,25 +85,6 @@ fun TodoRoute(
         if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
             viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         }
-    }
-
-    LaunchedEffect(pendingTodoId) {
-        val id = pendingTodoId ?: return@LaunchedEffect
-        viewModel.handleIntent(TodoContract.Intent.OpenFromReminder(id))
-        onPendingTodoConsumed()
-    }
-
-    // 신호를 비우지 않으면 화면이 다시 구성될 때마다 시트가 또 열린다.
-    LaunchedEffect(pendingAddTodo) {
-        if (!pendingAddTodo) return@LaunchedEffect
-        viewModel.handleIntent(TodoContract.Intent.OpenAddSheet)
-        onPendingAddTodoConsumed()
-    }
-
-    LaunchedEffect(pendingDismissTodoSheets) {
-        if (!pendingDismissTodoSheets) return@LaunchedEffect
-        viewModel.handleIntent(TodoContract.Intent.DismissSheets)
-        onPendingDismissTodoSheetsConsumed()
     }
 
     LaunchedEffect(viewModel) {
@@ -174,12 +162,6 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     homeUncovered: State<Boolean>,
-    pendingTodoId: State<String?>,
-    onPendingTodoConsumed: () -> Unit,
-    pendingAddTodo: State<Boolean>,
-    onPendingAddTodoConsumed: () -> Unit,
-    pendingDismissTodoSheets: State<Boolean>,
-    onPendingDismissTodoSheetsConsumed: () -> Unit,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
     entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) {
@@ -187,12 +169,6 @@ fun EntryProviderScope<NavKey>.todoEntry(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
             homeUncovered = homeUncovered.value,
-            pendingTodoId = pendingTodoId.value,
-            onPendingTodoConsumed = onPendingTodoConsumed,
-            pendingAddTodo = pendingAddTodo.value,
-            onPendingAddTodoConsumed = onPendingAddTodoConsumed,
-            pendingDismissTodoSheets = pendingDismissTodoSheets.value,
-            onPendingDismissTodoSheetsConsumed = onPendingDismissTodoSheetsConsumed,
             onSelectionModeChange = onSelectionModeChange,
         )
     }
