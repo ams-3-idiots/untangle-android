@@ -2,7 +2,12 @@
 <resources>
     <string name="notice_screen_title">소식</string>
     <string name="notice_personal_label">나에게</string>
-    <string name="notice_card_state_unread">읽지 않음</string>
+    <string name="notice_card_cd_unread">읽지 않음</string>
+    <string name="notice_card_cd_expanded">펼쳐짐</string>
+    <string name="notice_card_cd_collapsed">접힘</string>
+    <string name="notice_card_cd_expand_action">본문 펼치기</string>
+    <string name="notice_card_cd_collapse_action">본문 접기</string>
+    <string name="notice_card_cd_open_detail_action">상세 보기</string>
     <string name="notice_empty_title">아직 도착한 소식이 없어요</string>
     <string name="notice_empty_description">업데이트나 고친 내용이 생기면 여기서 알려드릴게요</string>
     <string name="notice_error_title">소식을 불러오지 못했어요</string>
