@@ -271,9 +271,7 @@ private fun UntangleApp(
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
     val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
-    topKey.analyticsScreenName()?.let { screenName ->
-        TrackScreenViewEvent(screenName = screenName)
-    }
+    TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
@@ -350,8 +348,8 @@ private fun UntangleApp(
                 predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
                     splashEntry(
-                        onSessionAvailable = navigator::removePreStartRoutes,
-                        onSessionUnavailable = { navigator.replaceAll(LoginNavKey) },
+                        onNavigateToApp = navigator::removePreStartRoutes,
+                        onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
                     )
                     todoEntry(
                         onNavigate = navigator::navigate,
@@ -437,8 +435,8 @@ private fun RequestNotificationPermissionEffect(
  * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
  * 빠지면 `unknown`으로 뭉친다.
  */
-internal fun NavKey?.analyticsScreenName(): String? = when (this) {
-    SplashRoute -> null
+internal fun NavKey?.analyticsScreenName(): String = when (this) {
+    SplashRoute -> "splash"
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"

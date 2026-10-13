@@ -8,8 +8,8 @@ import org.junit.Test
 
 class MainActivityAnalyticsTest {
     @Test
-    fun splashRoute_hasNoAppShellScreenName() {
-        assertThat(SplashRoute.analyticsScreenName()).isNull()
+    fun splashRoute_hasSplashScreenName() {
+        assertThat(SplashRoute.analyticsScreenName()).isEqualTo("splash")
     }
 
     @Test

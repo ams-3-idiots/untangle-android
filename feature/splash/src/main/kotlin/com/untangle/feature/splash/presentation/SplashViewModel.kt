@@ -22,8 +22,8 @@ internal class SplashViewModel @Inject constructor(
     init {
         viewModelScope.launch {
             when (tokenManager.authState.first { it != AuthState.Loading }) {
-                AuthState.Authenticated -> setSideEffect(SplashContract.SideEffect.SessionAvailable)
-                AuthState.Unauthenticated -> setSideEffect(SplashContract.SideEffect.SessionUnavailable)
+                AuthState.Authenticated -> setSideEffect(SplashContract.SideEffect.NavigateToApp)
+                AuthState.Unauthenticated -> setSideEffect(SplashContract.SideEffect.NavigateToLogin)
                 AuthState.Loading -> Unit
             }
         }
