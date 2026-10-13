@@ -29,6 +29,9 @@ dependencies {
     // 예약 대상 판정의 나머지 입력 — 리마인더 토글(꺼져 있으면 예약 대상이 없다).
     implementation(projects.core.datastore)
 
+    // 알림 탭 링크는 `PlanLinks` 로 만든다 — 링크 문자열과 계획 탭 키를 이 모듈이 알지 않는다.
+    implementation(projects.core.deeplink)
+
     implementation(libs.kotlinx.coroutines.android)
 
     // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — Robolectric 테스트 클래스에

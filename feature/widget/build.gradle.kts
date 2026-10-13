@@ -37,6 +37,9 @@ dependencies {
     // 위젯 이벤트 넷과 보유 수 사용자 속성을 이 모듈이 소유한다(`WidgetAnalytics`).
     implementation(projects.core.analytics)
 
+    // 앱을 여는 링크는 `PlanLinks` 로 만든다 — 링크 문자열과 계획 탭 키를 이 모듈이 알지 않는다.
+    implementation(projects.core.deeplink)
+
     implementation(libs.androidx.glance.appwidget)
     implementation(libs.kotlinx.coroutines.android)
 

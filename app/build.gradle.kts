@@ -118,6 +118,7 @@ dependencies {
     implementation(projects.core.datastore)
 
     implementation(projects.core.analytics)
+    implementation(projects.core.deeplink)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)
     implementation(projects.core.ui)
