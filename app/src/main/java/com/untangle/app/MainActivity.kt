@@ -88,6 +88,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
+import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
@@ -163,7 +164,7 @@ class MainActivity : ComponentActivity() {
                                     SplashScreen()
                                 }
 
-                                MainActivityUiState.Login -> LoginRoute()
+                                MainActivityUiState.Login -> LoginRoute(onLoginCompleted = {})
 
                                 MainActivityUiState.App -> {
                                     val notificationPermissionPending by
@@ -353,6 +354,9 @@ private fun UntangleApp(
                         onSessionAvailable = navigator::removePreStartRoutes,
                         onSessionUnavailable = { navigator.replaceAll(LoginNavKey) },
                     )
+                    loginEntry(
+                        onLoginCompleted = { navigator.replaceAll(TodoRoute) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -439,6 +443,7 @@ private fun RequestNotificationPermissionEffect(
  */
 internal fun NavKey?.analyticsScreenName(): String? = when (this) {
     SplashRoute -> null
+    LoginNavKey -> null
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"

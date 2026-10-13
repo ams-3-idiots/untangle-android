@@ -15,15 +15,18 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.EntryProviderScope
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
-// 자체 SnackbarHostState — 게이트가 app Scaffold 위라 app 스낵바가 닿지 않는다.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LoginRoute() {
-    // 백스택 목적지가 아니라 app의 screen_view에 잡히지 않는다.
+fun LoginRoute(
+    onLoginCompleted: () -> Unit,
+) {
     TrackScreenViewEvent(screenName = "login")
 
     val viewModel: LoginViewModel = hiltViewModel()
@@ -35,6 +38,7 @@ fun LoginRoute() {
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
+                LoginContract.SideEffect.LoginCompleted -> onLoginCompleted()
                 is LoginContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
             }
@@ -61,5 +65,13 @@ fun LoginRoute() {
             onPrivacyClick = { viewModel.handleIntent(LoginContract.Intent.PrivacyTapped) },
             modifier = Modifier.padding(padding),
         )
+    }
+}
+
+fun EntryProviderScope<NavKey>.loginEntry(
+    onLoginCompleted: () -> Unit,
+) {
+    entry<LoginNavKey> {
+        LoginRoute(onLoginCompleted = onLoginCompleted)
     }
 }
