@@ -60,11 +60,11 @@
 | reminder_schedule_cancelled | 예정 시각 이전 시스템 예약 취소 | task_id, reservation_id, scheduled_at_ms |
 | reminder_shown | 알림 허용 상태에서 게시 API 성공 | 기존 task_id, delay_seconds + reservation_id, scheduled_at_ms |
 | reminder_blocked | 앱 알림 또는 채널이 차단되어 게시 생략 | task_id, reservation_id, reason=notifications_disabled |
-| reminder_opened | 알림 탭으로 앱 진입 | 기존 task_id + reservation_id |
+| reminder_opened | 계획 탭이 알림 탭의 요청을 처리해 그 할 일의 수정 시트를 연 뒤, 또는 이미 열려 있을 때 | task_id, is_sample, reservation_id |
 | widget_placed | 보유 수가 0에서 1 이상이 됨 | widget_count |
 | widget_removed | 위젯이 떨어져 보유 수가 줄어듦 | widget_count |
-| widget_opened | 위젯 탭으로 앱 진입 | target, task_id, remaining_count |
-| widget_add_opened | 위젯의 + 탭으로 앱 진입 | remaining_count |
+| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때 | target, remaining_count + target=task일 때만 task_id, is_sample |
+| widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget |
 | task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
 | task_detail_viewed · todo_edit_opened · task_edited | 계획 탭 수정 시트를 열었을 때 · 저장이 값을 바꾼 뒤 | 할 일 탭과 같은 파라미터 + source=plan. 할 일 탭은 source가 없다 |
@@ -83,6 +83,7 @@
 - 위젯 경로의 task_status_changed는 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id를 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
 - 위젯 경로의 task_created는 따로 두지 않는다. 실제 생성은 앱의 추가 시트에서 일어나 기존 이벤트가 그대로 남고, 위젯 경유 여부는 widget_add_opened와의 조인으로 센다. 위젯의 +는 계획 탭 입력 시트를 열어 저장하므로 그 생성은 source=plan이다. #641 배포 전에는 위젯 +가 할 일 탭 추가 시트를 열어 그 생성이 source=manual이었으므로, source별 생성 비중은 #641 배포 시점을 경계로 위젯 + 생성분이 manual에서 plan으로 옮겨 간다. 진입과 생성을 한 이벤트로 합치면 +를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로 위젯의 +가 쓸모 있는지를 가르는 값이다.
 - 위젯의 행 탭은 알림과 같은 경로로 들어가도 reminder_opened를 남기지 않는다. 두 진입은 서로 다른 지표의 분자다.
+- 진입 이벤트 셋은 계획 탭이 요청을 처리해 화면을 연 뒤 요청 하나에 한 번 남기므로, 로그인 게이트에서 멈춘 채 끝난 진입·계획 탭이 찾지 못한 할 일의 진입·조회가 끝나기 전에 계획 탭을 떠나 취소된 진입은 세지 않는다. 기록 시점도 Intent를 받은 순간에서 화면을 연 순간으로 늦어져, #637 배포 시점을 경계로 진입 이벤트 수가 줄어든다. 알람 탭률(reminder_opened가 분자)과 추가 진입의 위젯 비중(widget_add_opened가 모집단)은 이 경계에서 끊어 읽는다.
 - 계획 탭 생성의 is_today는 고른 날이 **저장 시점**의 논리적 오늘인지이고 시트를 연 때의 오늘이 아니다. has_start_time은 시작 시각을 정해 저장했는지다. 두 키는 이 경로에만 실리며 할 일 탭·채팅 경로의 task_created에는 없다 — **키가 없는 것은 false가 아니다**. 계획 탭 생성만 보려면 source=plan으로 거르고, 생성 수는 같은 이벤트라 다른 경로와 한 컬럼에서 합산된다.
 
 ## 수집 한계와 GA 설정
