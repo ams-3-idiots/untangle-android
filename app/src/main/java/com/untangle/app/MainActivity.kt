@@ -64,6 +64,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
+import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
@@ -71,6 +72,7 @@ import com.untangle.core.navigation.SettingsRoute
 import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
+import com.untangle.core.navigation.newRequestId
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
@@ -252,17 +254,14 @@ private fun UntangleApp(
     LaunchedEffect(pendingExternalUri) {
         val encoded = pendingExternalUri ?: return@LaunchedEffect
         val uri = encoded.toUri()
-        val reminderTodoId = taskIdFromReminderUri(uri)
-        if (reminderTodoId != null) {
-            navigator.requestOpenPlanTodo(reminderTodoId)
-        } else {
-            when (val widgetEntry = widgetEntryFrom(uri)) {
-                null -> Unit
-                is WidgetEntry.Home -> navigator.requestPlanToday()
-                is WidgetEntry.AddTodo -> navigator.requestPlanAddToday()
-                is WidgetEntry.OpenTodo -> navigator.requestOpenPlanTodo(widgetEntry.taskId)
+        val request = taskIdFromReminderUri(uri)?.let { PlanRequest.OpenTask(it, newRequestId()) }
+            ?: when (val widgetEntry = widgetEntryFrom(uri)) {
+                is WidgetEntry.Home -> PlanRequest.ShowToday(newRequestId())
+                is WidgetEntry.AddTodo -> PlanRequest.AddToday(newRequestId())
+                is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(widgetEntry.taskId, newRequestId())
+                null -> null
             }
-        }
+        request?.let { navigator.openFromOutside(PlanRoute(it)) }
         onPendingExternalUriTaken(encoded)
     }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -299,8 +298,6 @@ private fun UntangleApp(
             !navigator.state.pendingDismissTodoSheets,
     )
     val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
-    val pendingPlanTodoId = rememberUpdatedState(navigator.state.pendingPlanTodoId)
-    val pendingPlanToday = rememberUpdatedState(navigator.state.pendingPlanToday)
     val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
     val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
 
@@ -398,11 +395,6 @@ private fun UntangleApp(
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
-                        pendingTodoId = pendingPlanTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingPlanTodo,
-                        pendingToday = pendingPlanToday,
-                        onPendingTodayConsumed = navigator::consumePendingPlanToday,
-                        onOpenTodoFromReminder = navigator::requestOpenTodo,
                     )
                 },
             )
