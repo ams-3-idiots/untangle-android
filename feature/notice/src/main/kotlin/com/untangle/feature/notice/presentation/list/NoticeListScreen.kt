@@ -48,7 +48,7 @@ internal fun NoticeListScreen(
             .statusBarsPadding(),
     ) {
         UntangleScreenHeader(
-            title = stringResource(R.string.notice_title),
+            title = stringResource(R.string.notice_screen_title),
             onBack = { onIntent(NoticeListContract.Intent.Back) },
         )
 

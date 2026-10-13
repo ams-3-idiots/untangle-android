@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notice_title">소식</string>
+    <string name="notice_screen_title">소식</string>
     <string name="notice_personal_label">나에게</string>
     <string name="notice_card_state_unread">읽지 않음</string>
     <string name="notice_empty_title">아직 도착한 소식이 없어요</string>
