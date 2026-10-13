@@ -18,18 +18,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.TrackScreenViewEvent
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 import com.untangle.core.ui.component.resolve
 import kotlinx.coroutines.launch
-import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LoginRoute(
     onLoginCompleted: () -> Unit,
 ) {
-    TrackScreenViewEvent(screenName = "login")
-
     val viewModel: LoginViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 

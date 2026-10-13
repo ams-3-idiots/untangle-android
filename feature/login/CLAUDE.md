@@ -44,7 +44,7 @@
 - `login_failed`의 `reason`은 `LoginFailureReason.wire` 값이 전부다(고정 집합 — 서버 메시지를 그대로 실으면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 `toFailure()` 한 곳에서만 붙는다.
 - 실패 발화 지점은 `LoginViewModel.reportFailure()` 하나 — **계측과 스낵바는 한쪽만 빠질 수 없다**.
 - 약관·개인정보 링크 탭 계측은 `LoginViewModel`, URL 열기는 `LegalConsentNotice`가 소유한다. `LinkAnnotation.Url`에 클릭 콜백을 달면 Compose 기본 URL 열기를 대체하므로, 콜백에서 `LocalUriHandler`로 주소를 열어야 한다.
-- `intro_page_viewed`(`page` = "1"~"3")는 `PageSettled` 처리 한 곳에서만 보내고, 같은 장에 다시 오면 다시 보낸다. `screen_view` `login`은 그대로다.
+- `intro_page_viewed`(`page` = "1"~"3")는 `PageSettled` 처리 한 곳에서만 보내고, 같은 장에 다시 오면 다시 보낸다. `screen_view(login)`은 app의 공통 top-key 매핑이 소유하며 `LoginRoute`는 따로 보내지 않는다.
 - `onboarding_completed`(`elapsed_ms` = 완료 대기 시각 → 전송 시각)는 `OnboardingCompletion`에서만 발화하고 `trackTutorialCompleted()`를 함께 부른다. `saved_count`는 싣지 않는다.
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 

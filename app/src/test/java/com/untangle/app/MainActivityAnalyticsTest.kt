@@ -9,13 +9,13 @@ import org.junit.Test
 
 class MainActivityAnalyticsTest {
     @Test
-    fun splashRoute_hasNoAppShellScreenName() {
-        assertThat(SplashRoute.analyticsScreenName()).isNull()
+    fun splashRoute_hasSplashScreenName() {
+        assertThat(SplashRoute.analyticsScreenName()).isEqualTo("splash")
     }
 
     @Test
-    fun loginRoute_hasNoAppShellScreenName() {
-        assertThat(LoginRoute.analyticsScreenName()).isNull()
+    fun loginRoute_hasLoginScreenName() {
+        assertThat(LoginRoute.analyticsScreenName()).isEqualTo("login")
     }
 
     @Test

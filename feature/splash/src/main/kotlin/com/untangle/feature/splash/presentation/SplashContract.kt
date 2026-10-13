@@ -10,8 +10,8 @@ internal interface SplashContract {
     sealed interface Event : BaseContract.ReducerEvent
 
     sealed interface SideEffect : BaseContract.SideEffect {
-        data object SessionAvailable : SideEffect
+        data object NavigateToApp : SideEffect
 
-        data object SessionUnavailable : SideEffect
+        data object NavigateToLogin : SideEffect
     }
 }

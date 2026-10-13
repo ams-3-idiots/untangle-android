@@ -40,27 +40,27 @@ class SplashViewModelTest {
     }
 
     @Test
-    fun `초기 Authenticated이면 SessionAvailable을 정확히 한 번 보낸다`() = runTest {
+    fun `초기 Authenticated이면 NavigateToApp을 정확히 한 번 보낸다`() = runTest {
         val viewModel = viewModel(MutableStateFlow<AuthState>(AuthState.Authenticated))
         val effects = collectSideEffects(viewModel)
 
         runCurrent()
 
-        assertThat(effects).containsExactly(SplashContract.SideEffect.SessionAvailable)
+        assertThat(effects).containsExactly(SplashContract.SideEffect.NavigateToApp)
     }
 
     @Test
-    fun `초기 Unauthenticated이면 SessionUnavailable을 정확히 한 번 보낸다`() = runTest {
+    fun `초기 Unauthenticated이면 NavigateToLogin을 정확히 한 번 보낸다`() = runTest {
         val viewModel = viewModel(MutableStateFlow<AuthState>(AuthState.Unauthenticated))
         val effects = collectSideEffects(viewModel)
 
         runCurrent()
 
-        assertThat(effects).containsExactly(SplashContract.SideEffect.SessionUnavailable)
+        assertThat(effects).containsExactly(SplashContract.SideEffect.NavigateToLogin)
     }
 
     @Test
-    fun `Loading 뒤 Authenticated이면 SessionAvailable을 정확히 한 번 보낸다`() = runTest {
+    fun `Loading 뒤 Authenticated이면 NavigateToApp을 정확히 한 번 보낸다`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Loading)
         val viewModel = viewModel(authState)
         val effects = collectSideEffects(viewModel)
@@ -68,11 +68,11 @@ class SplashViewModelTest {
         authState.value = AuthState.Authenticated
         runCurrent()
 
-        assertThat(effects).containsExactly(SplashContract.SideEffect.SessionAvailable)
+        assertThat(effects).containsExactly(SplashContract.SideEffect.NavigateToApp)
     }
 
     @Test
-    fun `Loading 뒤 Unauthenticated이면 SessionUnavailable을 정확히 한 번 보낸다`() = runTest {
+    fun `Loading 뒤 Unauthenticated이면 NavigateToLogin을 정확히 한 번 보낸다`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Loading)
         val viewModel = viewModel(authState)
         val effects = collectSideEffects(viewModel)
@@ -80,7 +80,7 @@ class SplashViewModelTest {
         authState.value = AuthState.Unauthenticated
         runCurrent()
 
-        assertThat(effects).containsExactly(SplashContract.SideEffect.SessionUnavailable)
+        assertThat(effects).containsExactly(SplashContract.SideEffect.NavigateToLogin)
     }
 
     @Test
@@ -94,7 +94,7 @@ class SplashViewModelTest {
         authState.value = AuthState.Authenticated
         runCurrent()
 
-        assertThat(effects).containsExactly(SplashContract.SideEffect.SessionAvailable)
+        assertThat(effects).containsExactly(SplashContract.SideEffect.NavigateToApp)
     }
 
     @Test
@@ -105,8 +105,8 @@ class SplashViewModelTest {
 
         runCurrent()
 
-        assertThat(firstEffects).containsExactly(SplashContract.SideEffect.SessionAvailable)
-        assertThat(secondEffects).containsExactly(SplashContract.SideEffect.SessionAvailable)
+        assertThat(firstEffects).containsExactly(SplashContract.SideEffect.NavigateToApp)
+        assertThat(secondEffects).containsExactly(SplashContract.SideEffect.NavigateToApp)
     }
 
     private fun TestScope.viewModel(authState: MutableStateFlow<AuthState>): SplashViewModel {
