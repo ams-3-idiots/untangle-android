@@ -21,12 +21,14 @@ internal class NoticeRepositoryImpl @Inject constructor(
     private val crashReporter: CrashReporter,
 ) : NoticeRepository {
 
-    override fun observeNotices(): Flow<List<Notice>> = noticeLocalStore.observeNotices()
+    override fun observeNotices(): Flow<List<Notice>> =
+        noticeLocalStore.observeNotices().retryOnError(crashReporter::recordException)
 
     override fun observeNotice(id: String): Flow<Notice?> =
         noticeLocalStore.observeNotice(id).retryOnError(crashReporter::recordException)
 
-    override fun observeHasFetchedNotices(): Flow<Boolean> = noticeLocalStore.observeHasFetchedNotices()
+    override fun observeHasFetchedNotices(): Flow<Boolean> =
+        noticeLocalStore.observeHasFetchedNotices().retryOnError(crashReporter::recordException)
 
     override suspend fun fetchNotices(): Result<List<Notice>> =
         runCatching {

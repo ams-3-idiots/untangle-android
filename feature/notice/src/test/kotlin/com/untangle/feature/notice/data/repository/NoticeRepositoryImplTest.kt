@@ -47,6 +47,36 @@ class NoticeRepositoryImplTest {
     }
 
     @Test
+    fun `notice list observation retries a database failure and records it`() = runTest {
+        val failure = IOException("disk")
+        var subscriptions = 0
+        every { noticeLocalStore.observeNotices() } returns flow {
+            if (subscriptions++ == 0) throw failure
+            emit(listOf(storedNotice()))
+        }
+
+        val observed = noticeRepository.observeNotices().first()
+
+        assertThat(observed).containsExactly(storedNotice())
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `fetch history observation retries a database failure and records it`() = runTest {
+        val failure = IOException("disk")
+        var subscriptions = 0
+        every { noticeLocalStore.observeHasFetchedNotices() } returns flow {
+            if (subscriptions++ == 0) throw failure
+            emit(true)
+        }
+
+        val observed = noticeRepository.observeHasFetchedNotices().first()
+
+        assertThat(observed).isTrue()
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
     fun `fetch decodes the returned notices with one remote call`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns NoticeResponseDto(
             notices = listOf(validNoticeDto()),
