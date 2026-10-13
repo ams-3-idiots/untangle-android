@@ -159,6 +159,9 @@ class MainActivity : ComponentActivity() {
                             },
                             label = "main_stage",
                         ) { stage ->
+                            stage.rootGateAnalyticsScreenName()?.let { screenName ->
+                                TrackScreenViewEvent(screenName = screenName)
+                            }
                             when (stage) {
                                 MainActivityUiState.Loading -> {
                                     SplashScreen()
@@ -449,6 +452,13 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     NotificationSettingsRoute -> "notification_settings"
     is TimerRoute -> "timer"
     else -> "unknown"
+}
+
+internal fun MainActivityUiState.rootGateAnalyticsScreenName(): String? = when (this) {
+    MainActivityUiState.Login -> LoginNavKey.analyticsScreenName()
+    MainActivityUiState.Loading,
+    MainActivityUiState.App,
+    -> null
 }
 
 /**

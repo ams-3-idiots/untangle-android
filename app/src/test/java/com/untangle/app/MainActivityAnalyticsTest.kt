@@ -19,6 +19,17 @@ class MainActivityAnalyticsTest {
     }
 
     @Test
+    fun rootGateLogin_hasLoginScreenName() {
+        assertThat(MainActivityUiState.Login.rootGateAnalyticsScreenName()).isEqualTo("login")
+    }
+
+    @Test
+    fun nonLoginRootGateStages_haveNoScreenName() {
+        assertThat(MainActivityUiState.Loading.rootGateAnalyticsScreenName()).isNull()
+        assertThat(MainActivityUiState.App.rootGateAnalyticsScreenName()).isNull()
+    }
+
+    @Test
     fun todoRoute_keepsHomeScreenName() {
         assertThat(TodoRoute.analyticsScreenName()).isEqualTo("home")
     }
