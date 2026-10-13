@@ -9,6 +9,8 @@ import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
+import io.mockk.mockk
+import io.mockk.verify
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -57,6 +59,69 @@ class SessionLossRestartTest {
     fun `인증 또는 로딩 중에는 제품 백스택이어도 다시 시작하지 않는다`() {
         assertThat(shouldRestartApplication(AuthState.Authenticated, listOf(TodoRoute))).isFalse()
         assertThat(shouldRestartApplication(AuthState.Loading, listOf(TodoRoute))).isFalse()
+    }
+
+    @Test
+    fun `미인증 제품 백스택에서는 보류한 진입보다 재시작을 우선한다`() {
+        assertThat(
+            sessionEntryAction(
+                authState = AuthState.Unauthenticated,
+                productBackStackReady = true,
+                pendingDeepLink = "untangle://plan",
+            ),
+        ).isEqualTo(SessionEntryAction.RestartApplication)
+    }
+
+    @Test
+    fun `인증 제품 백스택에서는 보류한 진입을 연다`() {
+        assertThat(
+            sessionEntryAction(
+                authState = AuthState.Authenticated,
+                productBackStackReady = true,
+                pendingDeepLink = "untangle://plan",
+            ),
+        ).isEqualTo(SessionEntryAction.OpenPendingDeepLink)
+    }
+
+    @Test
+    fun `제품 백스택이 아니거나 보류한 진입이 없으면 할 일이 없다`() {
+        assertThat(
+            sessionEntryAction(
+                authState = AuthState.Unauthenticated,
+                productBackStackReady = false,
+                pendingDeepLink = "untangle://plan",
+            ),
+        ).isEqualTo(SessionEntryAction.None)
+        assertThat(
+            sessionEntryAction(
+                authState = AuthState.Authenticated,
+                productBackStackReady = true,
+                pendingDeepLink = null,
+            ),
+        ).isEqualTo(SessionEntryAction.None)
+    }
+
+    @Test
+    fun `실행 직전 최신 세션과 진입으로 한 번만 재시작한다`() {
+        var currentAuthState: AuthState = AuthState.Authenticated
+        var currentPendingDeepLink: String? = "untangle://todo"
+        val restartApplication = mockk<(String?) -> Unit>(relaxed = true)
+        val openPendingDeepLink = mockk<(String) -> Unit>(relaxed = true)
+        val authState = { currentAuthState }
+        val pendingDeepLink = { currentPendingDeepLink }
+
+        currentAuthState = AuthState.Unauthenticated
+        currentPendingDeepLink = "untangle://plan"
+        executeCurrentSessionEntryAction(
+            currentAuthState = authState,
+            currentPendingDeepLink = pendingDeepLink,
+            currentProductBackStackReady = { true },
+            onRestartApplication = restartApplication,
+            onOpenPendingDeepLink = openPendingDeepLink,
+        )
+
+        verify(exactly = 1) { restartApplication("untangle://plan") }
+        verify(exactly = 0) { openPendingDeepLink(any()) }
     }
 
     @Test

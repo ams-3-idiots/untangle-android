@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
 import androidx.navigation3.runtime.NavKey
@@ -150,6 +151,8 @@ class MainActivity : ComponentActivity() {
                         val authState by viewModel.authState.collectAsStateWithLifecycle()
                         UntangleApp(
                             authState = authState,
+                            currentAuthState = { viewModel.authState.value },
+                            currentPendingDeepLink = { viewModel.pendingDeepLink.value },
                             onRestartApplication = { pendingDeepLink ->
                                 restartApplication(this@MainActivity, pendingDeepLink)
                             },
@@ -212,6 +215,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun UntangleApp(
     authState: AuthState,
+    currentAuthState: () -> AuthState,
+    currentPendingDeepLink: () -> String?,
     onRestartApplication: (String?) -> Unit,
     notificationPermissionPending: Boolean,
     onNotificationPermissionRequested: () -> Unit,
@@ -221,19 +226,28 @@ private fun UntangleApp(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    val restartRequired = shouldRestartApplication(authState, navigator.state.backStack)
-    LaunchedEffect(restartRequired) {
-        if (restartRequired) onRestartApplication(pendingDeepLink)
-    }
     val productBackStackReady = canOpenPendingDeepLink(navigator.state.backStack)
-    LaunchedEffect(pendingDeepLink, productBackStackReady) {
-        openPendingDeepLinkIfReady(
-            pendingDeepLink = pendingDeepLink,
-            backStack = navigator.state.backStack,
-            entryLinkHandlers = entryLinkHandlers,
-            openFromOutside = navigator::openFromOutside,
-            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+    val latestAuthState by rememberUpdatedState(currentAuthState)
+    val latestPendingDeepLink by rememberUpdatedState(currentPendingDeepLink)
+    LifecycleResumeEffect(authState, pendingDeepLink, productBackStackReady) {
+        executeCurrentSessionEntryAction(
+            currentAuthState = latestAuthState,
+            currentPendingDeepLink = latestPendingDeepLink,
+            currentProductBackStackReady = {
+                canOpenPendingDeepLink(navigator.state.backStack)
+            },
+            onRestartApplication = onRestartApplication,
+            onOpenPendingDeepLink = { resolvedPendingDeepLink ->
+                openPendingDeepLinkIfReady(
+                    pendingDeepLink = resolvedPendingDeepLink,
+                    backStack = navigator.state.backStack,
+                    entryLinkHandlers = entryLinkHandlers,
+                    openFromOutside = navigator::openFromOutside,
+                    onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+                )
+            },
         )
+        onPauseOrDispose { }
     }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -402,6 +416,45 @@ internal fun shouldRestartApplication(
     authState: AuthState,
     backStack: Iterable<NavKey>,
 ): Boolean = authState == AuthState.Unauthenticated && canOpenPendingDeepLink(backStack)
+
+internal enum class SessionEntryAction {
+    RestartApplication,
+    OpenPendingDeepLink,
+    None,
+}
+
+internal fun sessionEntryAction(
+    authState: AuthState,
+    productBackStackReady: Boolean,
+    pendingDeepLink: String?,
+): SessionEntryAction = when {
+    authState == AuthState.Unauthenticated && productBackStackReady ->
+        SessionEntryAction.RestartApplication
+    pendingDeepLink != null && productBackStackReady -> SessionEntryAction.OpenPendingDeepLink
+    else -> SessionEntryAction.None
+}
+
+internal fun executeCurrentSessionEntryAction(
+    currentAuthState: () -> AuthState,
+    currentPendingDeepLink: () -> String?,
+    currentProductBackStackReady: () -> Boolean,
+    onRestartApplication: (String?) -> Unit,
+    onOpenPendingDeepLink: (String) -> Unit,
+) {
+    val pendingDeepLink = currentPendingDeepLink()
+    when (
+        sessionEntryAction(
+            authState = currentAuthState(),
+            productBackStackReady = currentProductBackStackReady(),
+            pendingDeepLink = pendingDeepLink,
+        )
+    ) {
+        SessionEntryAction.RestartApplication -> onRestartApplication(pendingDeepLink)
+        SessionEntryAction.OpenPendingDeepLink ->
+            onOpenPendingDeepLink(requireNotNull(pendingDeepLink))
+        SessionEntryAction.None -> Unit
+    }
+}
 
 internal fun restartApplication(
     context: Context,
