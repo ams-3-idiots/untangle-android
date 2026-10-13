@@ -62,18 +62,16 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
+import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.navigation.ChatRoute
 import com.untangle.core.navigation.NotificationSettingsRoute
-import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
-import com.untangle.core.navigation.newRequestId
 import com.untangle.core.navigation.rememberNavigator
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
@@ -89,10 +87,6 @@ import com.untangle.app.ui.predictivePopTransition
 import com.untangle.app.ui.pushTransition
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.notification.isSampleFromReminderUri
-import com.untangle.feature.notification.taskIdFromReminderUri
-import com.untangle.feature.widget.WidgetEntry
-import com.untangle.feature.widget.widgetEntryFrom
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
@@ -118,6 +112,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionRecorder: SessionRecorder
+
+    @Inject
+    lateinit var entryLinkHandlers: Set<@JvmSuppressWildcards EntryLinkHandler>
 
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
@@ -179,6 +176,7 @@ class MainActivity : ComponentActivity() {
                                             viewModel::markNotificationPermissionRequested,
                                         onNotificationPermissionResult =
                                             viewModel::onNotificationPermissionResult,
+                                        entryLinkHandlers = entryLinkHandlers,
                                         pendingExternalUri = pendingExternalUri,
                                         onPendingExternalUriTaken =
                                             viewModel::consumePendingExternalUri,
@@ -220,10 +218,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleEntryIntent(intent: Intent?) {
-        val data = intent?.data
-        if (taskIdFromReminderUri(data) != null || widgetEntryFrom(data) != null) {
-            viewModel.replacePendingExternalUri(data.toString())
-        }
+        val data = intent?.data ?: return
+        if (entryLinkHandlers.none { it.match(data) != null }) return
+        viewModel.replacePendingExternalUri(data.toString())
     }
 }
 
@@ -240,6 +237,7 @@ private fun UntangleApp(
     notificationPermissionPending: Boolean,
     onNotificationPermissionRequested: () -> Unit,
     onNotificationPermissionResult: (Boolean) -> Unit,
+    entryLinkHandlers: Set<EntryLinkHandler>,
     pendingExternalUri: String?,
     onPendingExternalUriTaken: (String) -> Unit,
 ) {
@@ -247,32 +245,7 @@ private fun UntangleApp(
     LaunchedEffect(pendingExternalUri) {
         val encoded = pendingExternalUri ?: return@LaunchedEffect
         val uri = encoded.toUri()
-        val request = taskIdFromReminderUri(uri)?.let {
-            PlanRequest.OpenTask(
-                it,
-                newRequestId(),
-                isSample = isSampleFromReminderUri(uri),
-                source = Source.Reminder(uri.getQueryParameter("reservation_id")),
-            )
-        }
-            ?: when (val widgetEntry = widgetEntryFrom(uri)) {
-                is WidgetEntry.Home -> PlanRequest.ShowToday(
-                    newRequestId(),
-                    source = Source.Widget(widgetEntry.remainingCount),
-                )
-                is WidgetEntry.AddTodo -> PlanRequest.AddToday(
-                    newRequestId(),
-                    source = Source.Widget(widgetEntry.remainingCount),
-                )
-                is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(
-                    widgetEntry.taskId,
-                    newRequestId(),
-                    isSample = widgetEntry.isSample,
-                    source = Source.Widget(widgetEntry.remainingCount),
-                )
-                null -> null
-            }
-        request?.let { navigator.openFromOutside(PlanRoute(it)) }
+        entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }?.let(navigator::openFromOutside)
         onPendingExternalUriTaken(encoded)
     }
     val snackbarHostState = remember { SnackbarHostState() }
