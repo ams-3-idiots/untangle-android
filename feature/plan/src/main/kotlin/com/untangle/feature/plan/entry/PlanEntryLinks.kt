@@ -9,9 +9,9 @@ import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.PlanRequest
-import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.newRequestId
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.core.navigation.request.newRequestId
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -34,27 +34,6 @@ internal sealed interface PlanLink {
     @Serializable
     data class Task(val taskId: String) : PlanLink
 }
-
-private const val SCHEME = "untangle"
-private const val TODAY = "$SCHEME://plan"
-private const val ADD = "$SCHEME://plan/tasks/add"
-// 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
-private const val TASK = "$SCHEME://plan/tasks/{taskId}"
-
-// 이미 게시된 알림과 그려진 위젯이 옛 링크를 들고 있어 계속 받는다.
-private const val LEGACY_WIDGET_SCHEME = "untangle-widget"
-private const val LEGACY_REMINDER_SCHEME = "untangle-reminder"
-
-private const val LEGACY_WIDGET_HOME = "$LEGACY_WIDGET_SCHEME://home"
-private const val LEGACY_WIDGET_ADD = "$LEGACY_WIDGET_SCHEME://add"
-private const val LEGACY_WIDGET_TASK = "$LEGACY_WIDGET_SCHEME://task/{taskId}"
-private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId}"
-
-// source 와 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
-private const val SOURCE = "source"
-private const val REMAINING = "remaining"
-private const val RESERVATION_ID = "reservation_id"
-private const val IS_SAMPLE = "is_sample"
 
 @Singleton
 internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandler {
@@ -137,3 +116,24 @@ internal interface PlanEntryLinkModule {
     @IntoSet
     fun planEntryLinkHandler(impl: PlanEntryLinks): EntryLinkHandler
 }
+
+private const val SCHEME = "untangle"
+private const val TODAY = "$SCHEME://plan"
+private const val ADD = "$SCHEME://plan/tasks/add"
+// 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
+private const val TASK = "$SCHEME://plan/tasks/{taskId}"
+
+// 이미 게시된 알림과 그려진 위젯이 옛 링크를 들고 있어 계속 받는다.
+private const val LEGACY_WIDGET_SCHEME = "untangle-widget"
+private const val LEGACY_REMINDER_SCHEME = "untangle-reminder"
+
+private const val LEGACY_WIDGET_HOME = "$LEGACY_WIDGET_SCHEME://home"
+private const val LEGACY_WIDGET_ADD = "$LEGACY_WIDGET_SCHEME://add"
+private const val LEGACY_WIDGET_TASK = "$LEGACY_WIDGET_SCHEME://task/{taskId}"
+private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId}"
+
+// source 와 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
+private const val SOURCE = "source"
+private const val REMAINING = "remaining"
+private const val RESERVATION_ID = "reservation_id"
+private const val IS_SAMPLE = "is_sample"

@@ -18,6 +18,11 @@ class TaskReminderIntentsTest {
     }
 
     @Test
+    fun `알람 키 형식을 바꾸면 지난 빌드가 건 알람을 잃으므로 문자열을 고정한다`() {
+        assertThat(taskReminderUri("t1").toString()).isEqualTo("untangle-reminder://task/t1")
+    }
+
+    @Test
     fun `스킴이 다른 URI 는 알림 인텐트가 아니다`() {
         assertThat(taskIdFromReminderUri("https://untangle.ai.kr/task/t1".toUri())).isNull()
     }

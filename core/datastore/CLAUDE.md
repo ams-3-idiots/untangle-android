@@ -40,7 +40,7 @@
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.hilt`. 의존: `androidx.datastore.preferences`가 전부(프로젝트 모듈 의존 없음).
-- 다른 core(database/network)·app 의존 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
+- 의존 가능 core는 `core:common` 하나다 — 쓰는 코드가 없어 선언하지 않았을 뿐 금지가 아니다. 그 밖의 core·app 의존은 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
 
 ## 관례
 - 읽기=`Flow`, 쓰기=`suspend`. 모든 읽기는 `PreferencesFlow.dataOrEmpty()`를 지난다 — `Flow.catch`는 금지(이유는 그 파일 KDoc). 안전 기본값은 각 flow의 `map`이 정한다. 유일한 예외 `legacySession()`은 읽기 `IOException`을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정해 새 계정이 발급되고, 다음 실행이 옛 토큰을 버려 계정을 잃는다.

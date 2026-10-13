@@ -6,8 +6,8 @@ import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.PlanRequest
-import com.untangle.core.navigation.PlanRoute
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.request.PlanRequest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner

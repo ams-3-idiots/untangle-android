@@ -16,7 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
-import com.untangle.core.navigation.PlanRequest
+import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
@@ -26,7 +26,7 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import com.untangle.core.navigation.PlanRoute as PlanNavKey
+import com.untangle.core.navigation.key.PlanRoute as PlanNavKey
 
 @Composable
 fun PlanRoute(

@@ -5,6 +5,11 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -63,7 +68,7 @@ class NavigatorTest {
 
         val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }
         val older = Json.decodeFromString<PlanRoute>(
-            """{"request":{"type":"com.untangle.core.navigation.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
+            """{"request":{"type":"com.untangle.core.navigation.request.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
         )
 
         assertThat(restored).isEqualTo(routes)

@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.navigation.PlanRoute
-import com.untangle.core.navigation.TabRoute
-import com.untangle.core.navigation.TodoRoute
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.TabRoute
+import com.untangle.core.navigation.key.TodoRoute
 import untangle.ai.kr.R
 
 /** 하단 바 탭 목적지의 UI 정보. */
