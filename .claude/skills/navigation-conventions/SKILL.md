@@ -21,7 +21,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
 
 - **단일 백스택**: `NavigationState.backStack: NavBackStack<NavKey>`, 홈 = `TodoRoute`(`startKey`). `rememberNavBackStack(TodoRoute)`로 생성 — 백스택 자체는 saveable. 하단 바의 계획 탭 `PlanRoute`는 `TodoRoute` 위에 push되는 목적지이고 탭별 스택은 없다(`navigate(TodoRoute)`가 루트까지 pop).
 - **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값(`internal set`). 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
-- **외부 진입 요청**: 알림·위젯이 계획 탭의 상세·오늘을 여는 요청은 `NavigationState`의 값이 아니라 탭 키의 직렬화 가능한 인자(`PlanRoute(request: PlanRequest?)`)다. `PlanRequest`는 `ShowToday`·`AddToday`(오늘 + 추가 시트)·`OpenTask(taskId)` 셋이고, 각각 진입마다 `newRequestId()`로 만든 `id`(기본값 없음)를 갖는다. `TodoRoute`는 인자가 없어 `request`가 항상 null이다. `feature:plan`의 Composable `PlanRoute`가 `LaunchedEffect(request?.id)`로 `PlanViewModel.onExternalRequest`에 보내고, ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 한 번만 처리한다. 요청은 키에 실려 백스택과 함께 저장된다. 계획 탭 위로 가려진 할 일 탭의 낡은 시트는 Navigator가 아니라 할 일 탭이 떠날 때 스스로 닫는다(`feature:todo`).
+- **외부 진입 요청**: 알림·위젯이 계획 탭의 상세·오늘을 여는 요청은 `NavigationState`의 값이 아니라 탭 키의 직렬화 가능한 인자(`PlanRoute(request: PlanRequest?)`)다. `PlanRequest`는 `ShowToday`·`AddToday`(오늘 + 추가 시트)·`OpenTask(taskId)` 셋이고, 각각 진입마다 `newRequestId()`로 만든 `id`를 갖는다. `TodoRoute`는 인자가 없어 `request`가 항상 null이다. `feature:plan`의 Composable `PlanRoute`가 `LaunchedEffect(request?.id)`로 `PlanViewModel.onExternalRequest`에 보내고, ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 한 번만 처리한다. 요청은 키에 실려 백스택과 함께 저장된다. 계획 탭 위로 가려진 할 일 탭의 낡은 시트는 Navigator가 아니라 할 일 탭이 떠날 때 스스로 닫는다(`feature:todo`).
 - NavKey 정의(`TopLevelRoutes.kt`, 전부 kotlinx `@Serializable`):
   ```kotlin
   sealed interface TabRoute : NavKey { val request: TabRequest? }   // 하단 바 탭 키 — Navigator가 클래스로 비교한다
@@ -66,7 +66,7 @@ NIA의 Navigator/NavigationState 패턴을 **one-tab 위상으로 축약**해 �
    ```
    후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 `TodoViewModel`은 여전히 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
 8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(app `ui/ScreenTransitions.kt`, 값은 `UntangleTheme.motion`). 지정하지 않으면 Nav3 기본값이 push·pop을 700ms 크로스페이드로, 스와이프 back만 spring+0.7 축소로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받지만 무시하고 pop과 같은 결과를 낸다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
-9. **외부 진입 요청은 탭 키의 직렬화 가능한 인자(`TabRoute.request`)로 싣고, 받는 ViewModel이 요청 `id`로 한 번만 처리한다.** 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다 — `id`에 기본값을 두지 않는다(기본값 필드는 savedstate에 저장되지 않아 복원 때 `id`가 새로 만들어져 처리한 요청이 다시 처리된다). 키는 처리 뒤에도 백스택에 남으므로 받는 ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 같은 `id`를 거른다(재구성·회전·프로세스 종료 뒤 복원). `Navigator`는 요청의 종류를 모르고, 요청 없는 탭 키로 이동하면 쌓인 키와 그 요청을 그대로 둔다. 상세 전용 NavKey는 두지 않는다 — 상세는 화면이 아니라 탭 안의 시트라 탭의 시트 상태와 이중 관리가 된다.
+9. **외부 진입 요청은 탭 키의 직렬화 가능한 인자(`TabRoute.request`)로 싣고, 받는 ViewModel이 요청 `id`로 한 번만 처리한다.** 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다. 키는 처리 뒤에도 백스택에 남으므로 받는 ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 같은 `id`를 거른다(재구성·회전·프로세스 종료 뒤 복원). `Navigator`는 요청의 종류를 모르고, 요청 없는 탭 키로 이동하면 쌓인 키와 그 요청을 그대로 둔다. 상세 전용 NavKey는 두지 않는다 — 상세는 화면이 아니라 탭 안의 시트라 탭의 시트 상태와 이중 관리가 된다.
 
 ### 새 화면 추가 — shape 2가지
 
@@ -141,6 +141,6 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 - [ ] 새 NavKey가 `@Serializable`인가; 새 오버레이/보존 상태에 커스텀 Saver를 붙였는가 (불변식 3)
 - [ ] 오버레이 상태가 단일 nullable 값인가 — Boolean/id 분리 금지 (불변식 1·2)
 - [ ] `navigate`의 bring-to-front/clear-to-root 분기를 우회하지 않았는가 (§A 중복 키)
-- [ ] 외부 진입 요청이면: 탭 키의 `request`(원시 값 + 진입마다 새로 만든 `id`, 기본값 없음)로 싣고 받는 ViewModel이 `SavedStateHandle`의 마지막 처리 `id`로 한 번만 처리하는가 — 상세 전용 NavKey 금지, `Navigator`는 요청의 종류를 모른다 (§A 불변식 9)
+- [ ] 외부 진입 요청이면: 탭 키의 `request`(원시 값 + 진입마다 새로 만든 `id`)로 싣고 받는 ViewModel이 `SavedStateHandle`의 마지막 처리 `id`로 한 번만 처리하는가 — 상세 전용 NavKey 금지, `Navigator`는 요청의 종류를 모른다 (§A 불변식 9)
 - [ ] 딥링크 작업이면: 매칭 로직 순수 Kotlin + 유닛테스트, synthetic 스택 단일 소스, Chat은 오버레이로 (§B)
 - [ ] 구조가 바뀌었으면(오버레이 추가·Navigator 정책 변경 등) 이 스킬과 변경 이력(`docs/decisions/changelog.md`)을 갱신했는가, iOS parity issue(`cross-repo-parity`)를 만들었는가

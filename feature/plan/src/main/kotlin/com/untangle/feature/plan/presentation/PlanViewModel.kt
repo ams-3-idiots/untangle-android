@@ -52,7 +52,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** 키에 실린 요청은 처리한 뒤에도 남아 재구성·회전·프로세스 종료 뒤 복원에서 다시 들어오므로, 처리한 마지막 id를 VM 밖에도 남긴다. */
 private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
 
 @OptIn(ExperimentalCoroutinesApi::class)

@@ -9,7 +9,7 @@ sealed interface TabRoute : NavKey {
     val request: TabRequest?
 }
 
-/** [id]에 기본값을 두지 않는다 — 기본값 필드는 savedstate에 저장되지 않아 복원 때 id가 새로 만들어진다. */
+/** 받는 쪽은 [id]로 같은 요청의 중복 처리를 거른다 — 진입마다 [newRequestId]로 새로 만든다. */
 @Serializable
 sealed interface TabRequest {
     val id: String
