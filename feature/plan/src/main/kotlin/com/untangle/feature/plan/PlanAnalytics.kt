@@ -8,8 +8,7 @@ import java.time.Instant
 
 /**
  * 이름·키·wire 값은 todo·timer·widget의 같은 이벤트와 한 BigQuery 컬럼을 쓴다. 한쪽만 바꾸면
- * 컴파일과 테스트는 통과하고 데이터에서만 갈린다. 진입 이벤트(`widget_opened`·`widget_add_opened`·
- * `reminder_opened`)는 출처가 widget·notification이어도 여기서만 기록한다.
+ * 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
  */
 
 private const val EVENT_TASK_CREATED = "task_created"
@@ -79,23 +78,30 @@ internal fun AnalyticsHelper.logPlanTaskStatusChanged(
     ),
 )
 
-/** 위젯의 `+`는 진입과 합치지 않고 별개 이벤트다 — 열고 아무것도 적지 않고 닫은 이탈이 `+`의 쓸모를 가른다. */
 internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
-    when (val origin = request.origin) {
-        null -> Unit
-        is EntryOrigin.Widget -> when (request) {
-            // `task_id`는 `target`이 task일 때만 싣는다 — 머리·여백 진입에 id를 실으면 그 할 일을 열어 본 것으로 읽힌다.
-            is PlanRequest.ShowToday -> logEvent(
+    val origin = request.origin
+    when (request) {
+        // `task_id`는 `target`이 task일 때만 싣는다 — 머리·여백 진입에 id를 실으면 그 할 일을 열어 본 것으로 읽힌다.
+        is PlanRequest.ShowToday -> when (origin) {
+            is EntryOrigin.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
                 params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to origin.remainingCount),
             )
 
-            is PlanRequest.AddToday -> logEvent(
+            is EntryOrigin.Reminder, null -> Unit
+        }
+
+        is PlanRequest.AddToday -> when (origin) {
+            is EntryOrigin.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
                 params = mapOf(PARAM_REMAINING_COUNT to origin.remainingCount),
             )
 
-            is PlanRequest.OpenTask -> logEvent(
+            is EntryOrigin.Reminder, null -> Unit
+        }
+
+        is PlanRequest.OpenTask -> when (origin) {
+            is EntryOrigin.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
                 params = mapOf(
                     PARAM_TARGET to TARGET_TASK,
@@ -104,10 +110,8 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                     PARAM_REMAINING_COUNT to origin.remainingCount,
                 ),
             )
-        }
 
-        is EntryOrigin.Reminder -> if (request is PlanRequest.OpenTask) {
-            logEvent(
+            is EntryOrigin.Reminder -> logEvent(
                 type = EVENT_REMINDER_OPENED,
                 params = mapOf(
                     PARAM_TASK_ID to request.taskId,
@@ -115,6 +119,8 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                     PARAM_RESERVATION_ID to origin.reservationId,
                 ),
             )
+
+            null -> Unit
         }
     }
 }

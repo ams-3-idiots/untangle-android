@@ -15,7 +15,7 @@ sealed interface TabRequest {
     val id: String
 }
 
-/** 외부 진입의 출처 — 진입 이벤트에 싣는 값이다. 요청의 origin이 null이면 진입 이벤트를 기록하지 않는다. */
+/** [PlanRequest.origin]이 null이면 진입 이벤트를 기록하지 않는다. */
 @Serializable
 sealed interface EntryOrigin {
     @Serializable
@@ -25,7 +25,6 @@ sealed interface EntryOrigin {
     data class Reminder(val reservationId: String?) : EntryOrigin
 }
 
-/** [origin]·[OpenTask.isSample]의 기본값은 이 필드가 없던 빌드가 저장한 백스택을 복원하기 위한 것이다. */
 @Serializable
 sealed interface PlanRequest : TabRequest {
     val origin: EntryOrigin?
