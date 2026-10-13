@@ -111,6 +111,10 @@ object UntangleIcons {
     val Message: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_message)
 
+    /** Figma Icon/Megaphone `2055:42750`. */
+    val Megaphone: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_megaphone)
+
     /** Figma Icon/Pen `196:15365`. */
     val Pen: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_pen)
