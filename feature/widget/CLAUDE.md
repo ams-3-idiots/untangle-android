@@ -7,7 +7,7 @@
 - `tasks` 변경 관찰자가 일반 갱신을 소유하고, Glance 동작 콜백은 콜드 프로세스에서도 결과를 보이도록 자기 쓰기 직후 대상 위젯을 직접 갱신한다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`EntrySource.WIDGET`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
+- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
 - 행 링크는 `untangle-widget://task/<id>?remaining=<n>&is_sample=<bool>`이다. `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
@@ -58,7 +58,7 @@
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
 - 앱을 여는 모든 경로는 `PlanLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
 - 세 진입은 모두 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
-- **출처는 `EntrySource.WIDGET` 으로만 밝힌다.** 알림 출처로 링크를 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
+- **출처는 `Source.Widget(remainingCount)` 로만 밝힌다.** `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
 - 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입도 로그인 게이트를 그대로 통과한다.
 
@@ -80,5 +80,5 @@
 - `:core:common` — `logicalTodayKey`(논리적 오늘) · `toWallClockTime`(시각 표시 변환)의 정의처.
 - `:core:designsystem` — 색 토큰과 `+` 글리프의 정의처. 위젯은 소비만 한다.
 - `:core:analytics` — 위젯 이벤트와 보유 수 사용자 속성을 보내는 전송 인터페이스의 정의처.
-- `:core:deeplink` — `PlanLinks`·`EntrySource`의 정의처. 위젯은 링크 만들기만 쓴다.
+- `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 위젯은 링크 만들기만 쓴다.
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.

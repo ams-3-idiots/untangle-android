@@ -56,7 +56,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **core:common** | — | | | | | | | | | |
 | **core:designsystem** | | — | | | | | | | | |
 | **core:ui** | ✓ | ✓ | — | | | ✓ | | | | |
-| **core:navigation** | | | | — | | | | | | |
+| **core:navigation** | | | | — | ✓ | | | | | |
 | **core:deeplink** | | | | | — | | | | | |
 | **core:analytics** | | | | | | — | | | | |
 | **core:datastore** | ✓ | | | | | | — | | | |
@@ -75,9 +75,9 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 | **app** | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | | | ✓ |
 | **baselineprofile** | | | | | | | | | | |
 
-> **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:navigation`/`core:analytics`/`core:deeplink`는 내부 의존 0(외부 nav3/compose.runtime만).
+> **`core:model` 열/행은 제거됐다(#23).** 공유 순수 도메인 타입 모듈이 없어졌다 — 도메인은 피처 `domain/` 소유가 기본, 진짜 공유는 `:feature:<name>:common:domain` 스코프 서브모듈로만(§1.5·§3). 이 매트릭스의 core 토대 leaf는 이제 `core:common`(MVI base)·`core:designsystem`이며, `core:analytics`/`core:deeplink`는 내부 의존 0(외부 nav3/compose.runtime만), `core:navigation`은 `core:deeplink` 하나다(아래 `core:deeplink` 노트).
 
-> **`core:deeplink`(#638).** `feature:widget`·`feature:notification` 행의 `navigation` 칸은 빈칸이다. 출처는 목적지의 탭 키를 모르고 `core:deeplink`의 `PlanLinks`로만 링크를 만들기 때문이다.
+> **`core:deeplink`(#638).** `feature:widget`·`feature:notification` 행의 `navigation` 칸은 빈칸이다. 출처는 목적지의 탭 키를 모르고 `core:deeplink`의 `PlanLinks`로만 링크를 만들기 때문이다. `core:navigation → core:deeplink`(`implementation`)는 `PlanRequest.source`의 타입이 `core:deeplink`의 `Source`이기 때문이다. `api`로 올리지 않은 근거는 `PlanRequest`·`PlanRoute`를 참조하는 모듈이 `feature:plan`·`app`·`core:navigation`뿐이고 앞의 둘은 `core:deeplink`를 이미 선언했다는 것이다. `core:deeplink`가 내부 의존 0이라 순환이 없고, 위젯·알림이 `core:navigation`을 의존하지 않는다는 사실은 그대로다.
 
 > **2026-08-07: `:core:auth` 신설 — 토큰 수명주기를 로그인에서 분리.** `feature:login`이 화면·Google 자격 증명 교환과 **토큰 관리**(메모리 캐시·prefs 영속·콜드스타트 하이드레이션·401 single-flight 갱신·강제 로그아웃·`TokenProvider`/`TokenRefresher` 바인딩)를 함께 들고 있던 것을 갈랐다. 새 모듈이 `feature:auth`가 **아닌** 이유는 §1.1(`feature ↛ feature`) 때문이다 — 로그인이 그것을 의존해야 하므로 core여야 한다. **엔드포인트 소유 경계(2026-09-07 현재)**: `auth/guest`·`auth/refresh` 둘 다 `core:auth`다 — 계정 로그인 제거(#281)로 `auth/login`·`auth/logout`이 앱에서 사라졌다. 익명 발급이 `core:auth`인 이유는 교환할 자격 증명이 없어 프로토콜이 아니고, 호출 조건(저장된 토큰이 있으면 금지·single-flight)이 토큰 캐시와 **원자적**이어야 하기 때문이다. **로그아웃 진입점은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이라 제거했고, 남은 파괴적 경로는 `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`) 하나다. 신규 셀: `core:auth` → common·datastore·network, `feature:login → core:auth`(교환 결과 커밋), `feature:settings → core:auth`(로그아웃 = `signOut()` · 계정 삭제 = `forgetSession()`), `app` → core:auth·**core:datastore**. **방향 규칙은 불변**(core→core 하강 + feature→core + app→core).
 

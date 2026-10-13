@@ -91,7 +91,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 ## B. 외부 진입 링크 — 알림·위젯 링크(구현됨)와 일반 딥링크(미구현)
 
 ### 1. 현재 구조 — 목적지 피처가 해석하고, app은 핸들러 집합만 쓴다
-- **계약은 `core:deeplink`**: `EntrySource`(출처 이름) · `PlanLinks`(출처가 계획 탭으로 가는 링크를 만든다) · `EntryLinkHandler`(`patterns`와 `match(uri): NavKey?`). 구현은 목적지 피처가 갖는다 — `feature:plan`의 `PlanEntryLinks`(`entry/`)가 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 Hilt가 `PlanLinks`와 `Set<EntryLinkHandler>`에 묶는다.
+- **계약은 `core:deeplink`**: `Source`(출처와 진입 값 — `Widget(remainingCount)`·`Reminder(reservationId)`, `value`가 링크에 싣는 출처 이름이다. 같은 타입이 `PlanRequest.source`에 실린다) · `PlanLinks`(출처가 계획 탭으로 가는 링크를 만든다) · `EntryLinkHandler`(`patterns`와 `match(uri): NavKey?`). 구현은 목적지 피처가 갖는다 — `feature:plan`의 `PlanEntryLinks`(`entry/`)가 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 Hilt가 `PlanLinks`와 `Set<EntryLinkHandler>`에 묶는다.
 - **흐름**: 위젯·알림이 `PlanLinks`로 링크를 만들어 인텐트 data에 싣는다 → `MainActivity.handleEntryIntent`(콜드=`onCreate`·웜=`onNewIntent` 단일 접점)가 어느 핸들러에도 맞지 않는 링크는 버리고 맞으면 URI 문자열 하나만 보관한다 → 로그인 게이트 뒤 `UntangleApp`이 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.openFromOutside(key)`에 넘긴다. app은 링크 형식·출처 이름·`PlanRequest`·`Source`를 모른다.
 - **패턴은 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다.** 패턴 변수는 `@Serializable` 링크 타입이 받는다 — 경로 변수는 `{이름}`, 파라미터는 `이름={이름}`으로 쓰고 변수 이름은 링크 타입의 필드 이름과 같아야 한다. `DeepLinkUri`가 `android.net.Uri`라 해석 테스트는 Robolectric(`@Config(sdk = [34])`)이다.
 - **계획 탭에 진입을 더하는 절차**: `feature:plan`의 `PlanEntryLinks`에 패턴·링크 타입·분기를 더한다. `core:navigation`과 app은 고치지 않는다. 출처가 새 링크를 만들어야 하면 `PlanLinks`(`core:deeplink`)에 만드는 함수를 더한다.
