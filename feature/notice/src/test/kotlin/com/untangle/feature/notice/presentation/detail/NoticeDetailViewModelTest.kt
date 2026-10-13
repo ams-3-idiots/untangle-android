@@ -11,6 +11,7 @@ import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -18,6 +19,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -64,6 +66,32 @@ class NoticeDetailViewModelTest {
 
         assertThat(vm.uiState.value.notice?.isRead).isTrue()
         coVerify(exactly = 1) { noticeRepository.markRead("notice-1") }
+    }
+
+    @Test
+    fun `읽음 저장 대기 중 새 소식이 방출돼도 저장을 취소하지 않는다`() = runTest {
+        val writeStarted = CompletableDeferred<Unit>()
+        val releaseWrite = CompletableDeferred<Unit>()
+        val writeCompleted = CompletableDeferred<Unit>()
+        coEvery { noticeRepository.markRead("notice-1") } coAnswers {
+            writeStarted.complete(Unit)
+            releaseWrite.await()
+            writeCompleted.complete(Unit)
+            Unit
+        }
+        val vm = viewModel()
+        vm.handleIntent(NoticeDetailContract.Intent.Enter("notice-1"))
+        assertThat(writeStarted.isCompleted).isTrue()
+
+        val refreshed = notice().copy(title = "갱신된 소식")
+        stored.value = refreshed
+        releaseWrite.complete(Unit)
+        runCurrent()
+
+        assertThat(writeCompleted.isCompleted).isTrue()
+        assertThat(vm.uiState.value.notice).isEqualTo(refreshed)
+        coVerify(exactly = 1) { noticeRepository.markRead("notice-1") }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test

@@ -7,7 +7,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -48,10 +48,10 @@ internal class NoticeDetailViewModel @Inject constructor(
         hasRequestedBack = false
         observeJob?.cancel()
         observeJob = viewModelScope.launch {
-            noticeRepository.observeNotice(noticeId).collectLatest { notice ->
+            noticeRepository.observeNotice(noticeId).collect { notice ->
                 if (notice == null) {
                     navigateBack()
-                    return@collectLatest
+                    return@collect
                 }
                 dispatch(NoticeDetailContract.Event.NoticeChanged(notice))
                 if (!hasMarkedRead) {
