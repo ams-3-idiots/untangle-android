@@ -52,6 +52,7 @@ include(":feature:notification")
 include(":feature:timer")
 include(":feature:widget")
 include(":feature:plan")
+include(":feature:splash")
 
 include(":sync")
 
