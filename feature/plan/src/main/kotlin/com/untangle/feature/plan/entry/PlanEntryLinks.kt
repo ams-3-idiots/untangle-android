@@ -40,6 +40,7 @@ private const val SCHEME = "untangle"
 private const val TODAY = "$SCHEME://plan"
 // tasks/{taskId} 에도 id "add" 로 맞지만 Navigation 3 이 변수 없는 경로를 앞세워 추가 시트로 해석된다.
 private const val ADD = "$SCHEME://plan/tasks/add"
+// 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
 private const val TASK = "$SCHEME://plan/tasks/{taskId}"
 
 // 이미 게시된 알림과 그려진 위젯이 옛 링크를 들고 있어 계속 받는다.
@@ -48,7 +49,6 @@ private const val LEGACY_REMINDER_SCHEME = "untangle-reminder"
 
 private const val LEGACY_WIDGET_HOME = "$LEGACY_WIDGET_SCHEME://home"
 private const val LEGACY_WIDGET_ADD = "$LEGACY_WIDGET_SCHEME://add"
-// 할 일 ID 는 경로에 둔다 — extra 로 옮기면 서로 다른 할 일의 PendingIntent 가 서로를 덮어쓴다.
 private const val LEGACY_WIDGET_TASK = "$LEGACY_WIDGET_SCHEME://task/{taskId}"
 private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId}"
 
