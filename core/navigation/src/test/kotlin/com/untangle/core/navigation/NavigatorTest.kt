@@ -55,8 +55,8 @@ class NavigatorTest {
     @Test
     fun planRequestOrigin_survivesSerialization_andOlderRequestRestoresWithoutIt() {
         val routes = listOf(
-            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, origin = EntryOrigin.Reminder("rid:1"))),
-            PlanRoute(PlanRequest.ShowToday("r2", origin = EntryOrigin.Widget(3))),
+            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
+            PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
             PlanRoute(PlanRequest.AddToday("r3")),
         )
 
@@ -66,7 +66,7 @@ class NavigatorTest {
         )
 
         assertThat(restored).isEqualTo(routes)
-        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, origin = null)))
+        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, source = null)))
     }
 
     private fun navigator() = Navigator(

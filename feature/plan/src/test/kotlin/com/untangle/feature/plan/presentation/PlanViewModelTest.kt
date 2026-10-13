@@ -8,9 +8,9 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.EntryOrigin
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.AddedPlanTask
@@ -2505,7 +2505,7 @@ class PlanViewModelTest {
     fun `위젯 머리 요청은 widget_opened를 home과 남은 개수로 한 번 기록한다`() {
         val viewModel = viewModel()
 
-        viewModel.onExternalRequest(PlanRequest.ShowToday("a", EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3)))
 
         assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
     }
@@ -2514,7 +2514,7 @@ class PlanViewModelTest {
     fun `위젯 더하기 요청은 남은 개수를 모르면 키는 두고 값만 비워 widget_add_opened를 기록한다`() {
         val viewModel = viewModel()
 
-        viewModel.onExternalRequest(PlanRequest.AddToday("a", EntryOrigin.Widget(remainingCount = null)))
+        viewModel.onExternalRequest(PlanRequest.AddToday("a", Source.Widget(remainingCount = null)))
 
         assertThat(single("widget_add_opened")).containsExactly("remaining_count", null)
         assertThat(eventsOf("widget_opened")).isEmpty()
@@ -2525,7 +2525,7 @@ class PlanViewModelTest {
         val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
 
         viewModel.onExternalRequest(
-            PlanRequest.OpenTask("t", "a", isSample = true, origin = EntryOrigin.Widget(remainingCount = 3)),
+            PlanRequest.OpenTask("t", "a", isSample = true, source = Source.Widget(remainingCount = 3)),
         )
 
         assertThat(viewModel.state.edit?.origin?.id).isEqualTo("t")
@@ -2540,7 +2540,7 @@ class PlanViewModelTest {
         val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
 
         viewModel.onExternalRequest(
-            PlanRequest.OpenTask("t", "a", isSample = true, origin = EntryOrigin.Reminder(reservationId = "t:123")),
+            PlanRequest.OpenTask("t", "a", isSample = true, source = Source.Reminder(reservationId = "t:123")),
         )
 
         assertThat(single("reminder_opened"))
@@ -2555,7 +2555,7 @@ class PlanViewModelTest {
     @Test
     fun `같은 id의 요청을 두 번 받아도 진입 이벤트는 한 번이다`() {
         val viewModel = viewModel()
-        val request = PlanRequest.ShowToday("a", EntryOrigin.Widget(remainingCount = 3))
+        val request = PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3))
 
         viewModel.onExternalRequest(request)
         viewModel.onExternalRequest(request)
@@ -2566,7 +2566,7 @@ class PlanViewModelTest {
     @Test
     fun `이미 처리한 요청 id가 저장된 ViewModel은 같은 요청에 진입 이벤트를 남기지 않는다`() {
         val savedStateHandle = SavedStateHandle()
-        val request = PlanRequest.ShowToday("a", EntryOrigin.Widget(remainingCount = 3))
+        val request = PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3))
         viewModel(savedStateHandle = savedStateHandle).onExternalRequest(request)
         events.clear()
 
@@ -2579,8 +2579,8 @@ class PlanViewModelTest {
     fun `id만 다른 같은 위젯 요청은 진입 이벤트를 각각 남긴다`() {
         val viewModel = viewModel()
 
-        viewModel.onExternalRequest(PlanRequest.ShowToday("a", EntryOrigin.Widget(remainingCount = 3)))
-        viewModel.onExternalRequest(PlanRequest.ShowToday("b", EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("b", Source.Widget(remainingCount = 3)))
 
         assertThat(eventsOf("widget_opened")).hasSize(2)
     }
@@ -2590,8 +2590,8 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         coEvery { repository.getTaskDetail("gone") } returns null
 
-        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
-        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "b", origin = EntryOrigin.Reminder(reservationId = null)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "a", source = Source.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "b", source = Source.Reminder(reservationId = null)))
 
         assertThat(viewModel.state.edit).isNull()
         assertThat(eventsOf("widget_opened")).isEmpty()
@@ -2605,7 +2605,7 @@ class PlanViewModelTest {
         assertThat(eventsOf("reminder_opened")).isEmpty()
 
         viewModel.onExternalRequest(
-            PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Reminder(reservationId = "p1:123")),
+            PlanRequest.OpenTask("p1", "a", source = Source.Reminder(reservationId = "p1:123")),
         )
 
         assertThat(eventsOf("reminder_opened")).hasSize(1)
@@ -2630,7 +2630,7 @@ class PlanViewModelTest {
         val slowRead = CompletableDeferred<PlanTaskDetail?>()
         val viewModel = viewModel()
         coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
-        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
 
         viewModel.handleIntent(PlanContract.Intent.CloseEdit)
         slowRead.complete(parent)
@@ -2645,9 +2645,9 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
         coEvery { repository.getTaskDetail("p2") } returns detail("p2")
-        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
 
-        viewModel.onExternalRequest(PlanRequest.OpenTask("p2", "b", origin = EntryOrigin.Widget(remainingCount = 2)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p2", "b", source = Source.Widget(remainingCount = 2)))
         slowRead.complete(parent)
 
         assertThat(viewModel.state.edit?.origin?.id).isEqualTo("p2")
@@ -2659,9 +2659,9 @@ class PlanViewModelTest {
         val slowRead = CompletableDeferred<PlanTaskDetail?>()
         val viewModel = viewModel()
         coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
-        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", origin = EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
 
-        viewModel.onExternalRequest(PlanRequest.ShowToday("b", EntryOrigin.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("b", Source.Widget(remainingCount = 3)))
         slowRead.complete(parent)
 
         assertThat(viewModel.state.edit).isNull()

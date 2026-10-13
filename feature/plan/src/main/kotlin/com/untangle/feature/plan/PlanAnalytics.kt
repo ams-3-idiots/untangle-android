@@ -1,8 +1,8 @@
 package com.untangle.feature.plan
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.navigation.EntryOrigin
 import com.untangle.core.navigation.PlanRequest
+import com.untangle.core.navigation.Source
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import java.time.Instant
 
@@ -79,44 +79,44 @@ internal fun AnalyticsHelper.logPlanTaskStatusChanged(
 )
 
 internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
-    val origin = request.origin
+    val source = request.source
     when (request) {
         // `task_id`는 `target`이 task일 때만 싣는다 — 머리·여백 진입에 id를 실으면 그 할 일을 열어 본 것으로 읽힌다.
-        is PlanRequest.ShowToday -> when (origin) {
-            is EntryOrigin.Widget -> logEvent(
+        is PlanRequest.ShowToday -> when (source) {
+            is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
-                params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to origin.remainingCount),
+                params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to source.remainingCount),
             )
 
-            is EntryOrigin.Reminder, null -> Unit
+            is Source.Reminder, null -> Unit
         }
 
-        is PlanRequest.AddToday -> when (origin) {
-            is EntryOrigin.Widget -> logEvent(
+        is PlanRequest.AddToday -> when (source) {
+            is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
-                params = mapOf(PARAM_REMAINING_COUNT to origin.remainingCount),
+                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount),
             )
 
-            is EntryOrigin.Reminder, null -> Unit
+            is Source.Reminder, null -> Unit
         }
 
-        is PlanRequest.OpenTask -> when (origin) {
-            is EntryOrigin.Widget -> logEvent(
+        is PlanRequest.OpenTask -> when (source) {
+            is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
                 params = mapOf(
                     PARAM_TARGET to TARGET_TASK,
                     PARAM_TASK_ID to request.taskId,
                     PARAM_IS_SAMPLE to request.isSample,
-                    PARAM_REMAINING_COUNT to origin.remainingCount,
+                    PARAM_REMAINING_COUNT to source.remainingCount,
                 ),
             )
 
-            is EntryOrigin.Reminder -> logEvent(
+            is Source.Reminder -> logEvent(
                 type = EVENT_REMINDER_OPENED,
                 params = mapOf(
                     PARAM_TASK_ID to request.taskId,
                     PARAM_IS_SAMPLE to request.isSample,
-                    PARAM_RESERVATION_ID to origin.reservationId,
+                    PARAM_RESERVATION_ID to source.reservationId,
                 ),
             )
 

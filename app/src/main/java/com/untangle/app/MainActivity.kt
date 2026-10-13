@@ -63,13 +63,13 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.EntryOrigin
 import com.untangle.core.navigation.NotificationSettingsRoute
 import com.untangle.core.navigation.PlanRequest
 import com.untangle.core.navigation.PlanRoute
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.PrivacyRoute
 import com.untangle.core.navigation.SettingsRoute
+import com.untangle.core.navigation.Source
 import com.untangle.core.navigation.TabRoute
 import com.untangle.core.navigation.TimerRoute
 import com.untangle.core.navigation.TodoRoute
@@ -252,23 +252,23 @@ private fun UntangleApp(
                 it,
                 newRequestId(),
                 isSample = isSampleFromReminderUri(uri),
-                origin = EntryOrigin.Reminder(uri.getQueryParameter("reservation_id")),
+                source = Source.Reminder(uri.getQueryParameter("reservation_id")),
             )
         }
             ?: when (val widgetEntry = widgetEntryFrom(uri)) {
                 is WidgetEntry.Home -> PlanRequest.ShowToday(
                     newRequestId(),
-                    origin = EntryOrigin.Widget(widgetEntry.remainingCount),
+                    source = Source.Widget(widgetEntry.remainingCount),
                 )
                 is WidgetEntry.AddTodo -> PlanRequest.AddToday(
                     newRequestId(),
-                    origin = EntryOrigin.Widget(widgetEntry.remainingCount),
+                    source = Source.Widget(widgetEntry.remainingCount),
                 )
                 is WidgetEntry.OpenTodo -> PlanRequest.OpenTask(
                     widgetEntry.taskId,
                     newRequestId(),
                     isSample = widgetEntry.isSample,
-                    origin = EntryOrigin.Widget(widgetEntry.remainingCount),
+                    source = Source.Widget(widgetEntry.remainingCount),
                 )
                 null -> null
             }

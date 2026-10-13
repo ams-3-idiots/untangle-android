@@ -57,7 +57,7 @@
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.
 - 체크와 수정 시트의 `task_status_changed`(부모·하위 토글 포함)·`task_detail_viewed`·`todo_edit_opened`·`task_edited`는 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.
-- 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`)만 예외로, 요청을 처리한 이 모듈이 `logPlanEntry`로 요청당 한 번 기록한다 — `origin`이 있고 화면을 연 직후이며, 할 일 열기는 `task_detail_viewed`·`todo_edit_opened`보다 앞이다(이미 열린 시트면 기록만 한다).
+- 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`)만 예외로, 요청을 처리한 이 모듈이 `logPlanEntry`로 요청당 한 번 기록한다 — `source`가 있고 화면을 연 직후이며, 할 일 열기는 `task_detail_viewed`·`todo_edit_opened`보다 앞이다(이미 열린 시트면 기록만 한다).
 
 ## Route·화면 상태
 - 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
