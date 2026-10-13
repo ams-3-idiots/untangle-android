@@ -1,5 +1,6 @@
 plugins {
     id("untangle.android.feature")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -12,6 +13,7 @@ android {
 dependencies {
     implementation(projects.core.database)
     implementation(projects.core.datastore)
+    implementation(projects.core.deeplink)
 
     implementation(libs.androidx.activity.compose)
 
