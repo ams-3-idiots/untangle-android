@@ -162,6 +162,55 @@ class NavigatorTest {
     }
 
     @Test
+    fun replaceAll_withLogin_leavesOnlyLoginAndClosesChat() {
+        val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.replaceAll(LoginRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun replaceAll_withTodo_leavesOnlyTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute, PlanRoute())
+
+        navigator.replaceAll(TodoRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
+
+    @Test
+    fun removePreStartRoutes_removesAllSplashAndLoginEntriesAndClosesChat() {
+        val navigator = navigatorWithBackStack(
+            SplashRoute,
+            TodoRoute,
+            LoginRoute,
+            SettingsRoute,
+            SplashRoute,
+            PlanRoute(),
+        )
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.removePreStartRoutes()
+
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun removePreStartRoutes_whenOnlyPreStartRoutesRemain_addsTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute)
+
+        navigator.removePreStartRoutes()
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
+
+    @Test
     fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
         val navigator = navigator()
         val target = PlanRoute(PlanRequest.AddToday("a"))
@@ -206,6 +255,13 @@ class NavigatorTest {
         assertThat(navigator.state.backStack)
             .containsExactly(TodoRoute, PlanRoute(), SettingsRoute).inOrder()
     }
+
+    private fun navigatorWithBackStack(vararg keys: NavKey) = Navigator(
+        NavigationState(
+            backStack = NavBackStack(*keys),
+            chatOverlayState = mutableStateOf(null),
+        ),
+    )
 
     private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute()) }
 }

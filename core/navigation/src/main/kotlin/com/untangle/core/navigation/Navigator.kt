@@ -36,6 +36,20 @@ class Navigator(val state: NavigationState) {
         navigate(key)
     }
 
+    fun replaceAll(key: NavKey) {
+        dismissChat()
+        state.backStack.clear()
+        state.backStack.add(key)
+    }
+
+    fun removePreStartRoutes() {
+        dismissChat()
+        state.backStack.removeAll { it == SplashRoute || it == LoginRoute }
+        if (state.backStack.isEmpty()) {
+            state.backStack.add(state.startKey)
+        }
+    }
+
     /** 홈(size ≤ 1)에서의 no-op은 의도 — 시스템이 back을 받아 앱을 종료한다(throw 금지). */
     fun goBack() {
         when {
