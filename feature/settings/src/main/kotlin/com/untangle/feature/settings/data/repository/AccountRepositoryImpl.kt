@@ -50,9 +50,9 @@ internal class AccountRepositoryImpl @Inject constructor(
 
     /**
      * 서버 계정이 이미 사라진 되돌릴 수 없는 구간이라 **취소 밖에서** 돈다 — 취소 가능한 자리면
-     * 세션 clear가 게이트를 뒤집어 자기 뒤를 잘라낸다. 단계별 개별 `runCatching`인 이유는 Room이
-     * 던지면 뒤의 세션 clear가 스킵돼 죽은 토큰에 갇히고, `onSuccess` 안이라 예외가 호출부까지
-     * 올라가 크래시가 되기 때문.
+     * 세션 clear를 관찰한 app이 Activity task를 새로 열어 자기 뒤를 잘라낸다. 단계별 개별
+     * `runCatching`인 이유는 Room이 던지면 뒤의 세션 clear가 스킵돼 죽은 토큰에 갇히고,
+     * `onSuccess` 안이라 예외가 호출부까지 올라가 크래시가 되기 때문.
      */
     private suspend fun wipeLocalData() = withContext(NonCancellable) {
         runCatching { taskDao.deleteAll() }

@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`, 네비게이션 불변식의 정본은 `navigation-conventions` §A. 여기는 이 모듈에만 있는 제약만 적는다.
 
 ## 역할
-- 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`, 로그인 게이트를 소유한다. 로직이 늘면 피처로 밀어낸다.
+- 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`, 로그인 게이트와 세션 소실 뒤 Activity 재시작을 소유한다. 로직이 늘면 피처로 밀어낸다.
 - 유일하게 `feature:*`를 의존하는 모듈. 피처는 **splash · login · chat · todo · plan · settings · notification · timer · widget** 9개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`의 전환 3종(spec은 `core:navigation`의 `util/ScreenTransitions.kt`) · `onBack = navigator::goBack` · `entryDecorators`를 전부 명시한다(명시하는 순간 기본값이 사라지므로 `SaveableStateHolder`와 `ViewModelStore`를 함께 넘긴다).
 
@@ -18,10 +18,16 @@
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
 - **알림 권한 요청도 여기** — `POST_NOTIFICATIONS`는 홈 도착 즉시 `UntangleApp`이 요청한다. Android 13 미만은 요청하지 않는다. 요청 횟수는 `core:datastore`의 기기 수명 스토어 `untangle_settings`에 누적하고(강제 로그아웃도 앱 초기화도 지우지 않는다), 권한 콜백은 `notification_permission_result(source=startup)`로 수집한다. 허용 여부의 정본은 시스템이며, Activity가 포그라운드로 돌아올 때 `notif_permission`을 갱신한다(API 33 미만은 `n_a`).
   - **상한 2회는 `feature:settings`의 리마인더 토글과 공유하는 누적 카운터**다(진입점 구분 없음). ⚠️ 두 모듈의 상수 **이름이 다르다** — app은 `MAX_NOTIFICATION_PERMISSION_REQUESTS`, settings는 `NotificationSettingsViewModel.MAX_PERMISSION_REQUESTS`. 이름으로 grep하면 한쪽만 잡히고, 한쪽만 바꾸면 결정이 깨진다.
-- `app → core:auth`는 게이트 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수). 둘 다 제품 데이터가 아니라 조립 지점의 시스템 관문 판정이다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+- `app → core:auth`는 인증 상태 판정·세션 소실 재시작·계측 신원 배선 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수). 둘 다 제품 데이터가 아니라 조립 지점의 시스템 관문 판정이다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+
+## 세션 소실 Activity 재시작 (`SessionLossActivityRestarter`)
+- 프로세스 범위에서 `TokenManager.authState`의 **직접 `Authenticated → Unauthenticated` 전이만** 세션 소실로 판정한다. 시작의 `Loading → Unauthenticated`, 로그인인 `Unauthenticated → Authenticated`, `Loading`을 거친 간접 전이는 재시작하지 않는다.
+- `ProcessLifecycleOwner`가 전면이면 즉시, 배경이면 보류했다가 다음 `ON_START`에 한 번만 재시작한다. 보류 신호는 실행 전에 소비해 이후 전면·배경 왕복으로 반복하지 않는다.
+- 재시작은 빈 `Intent(MainActivity)`에 `FLAG_ACTIVITY_NEW_TASK | FLAG_ACTIVITY_CLEAR_TASK`만 싣는다. 기존 Activity 저장 상태와 보류 중 외부 진입 URI는 승계하지 않고, 프로세스와 `Application` 관찰자는 유지한다.
+- `feature:settings`와 `core:auth`는 Activity를 모르고 세션만 비운다. 그 결과 전이를 보고 작업을 새로 여는 책임은 app에만 있다.
 
 ## 여기 두는 것
-- `UntangleApplication` — `@HiltAndroidApp`. `attributionTracker.start()`가 다른 `start()`보다 **먼저**(Airbridge SDK 계약). 그 외엔 **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`), `OnboardingCompletion.start()`(첫 자기 할 일 판정과 온보딩 완료 전송은 `feature:login`). app은 Room을 읽지 않는다.
+- `UntangleApplication` — `@HiltAndroidApp`. `attributionTracker.start()`가 다른 `start()`보다 **먼저**(Airbridge SDK 계약). 그 외엔 **관찰의 시작 *시점*만** 정하는 자리: `SessionLossActivityRestarter.start()`(세션 소실 뒤 Activity task 재시작은 app), `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`), `OnboardingCompletion.start()`(첫 자기 할 일 판정과 온보딩 완료 전송은 `feature:login`). app은 Room을 읽지 않는다.
 - `MainActivity` — `@AndroidEntryPoint`, edge-to-edge, 테마·`Surface`·`UntangleApp()` 세팅, `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter` provide. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기** — Clarity가 Application이 아니라 스타트업 Activity의 `onCreate`를 요구한다.
 - **알림·위젯 외부 진입 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleEntryIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점). `MainActivity`가 Hilt로 주입받은 `Set<EntryLinkHandler>`(`core:deeplink`)로 `intent.data`를 판별해 어느 핸들러에도 맞지 않으면 보관하지 않고, 맞으면 URI 문자열 하나를 `SavedStateHandle`에 보관한다 — 시작 전 화면·Activity 재생성을 지나며, 소비 시 같은 URI일 때만 비워 더 늦게 온 요청을 지우지 않는다. `UntangleApp`은 백스택에 `TodoRoute`가 있고 `SplashRoute`·`LoginRoute`가 없을 때만 보관한 문자열을 `toUri()`로 되돌려 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.openFromOutside(key)`에 넘긴다. **app은 링크 형식·출처 이름·`PlanRequest`·`Source`·`newRequestId`를 모른다** — 패턴·해석·요청 만들기는 목적지 피처(`feature:plan`의 `PlanEntryLinks`)가 갖고, 요청 id는 `match`를 부를 때마다 새로 만들어지므로 `handleEntryIntent`의 판별 결과는 버린다. 진입 이벤트는 `MainActivity`가 아니라 `feature:plan`이 기록하고, 계획 탭이 찾지 못한 할 일은 할 일 탭으로 넘기지 않고 아무것도 열지 않는다. 계획 탭 위에 있던 할 일 탭의 낡은 시트는 app이 정리하지 않는다 — 할 일 탭이 가려져 떠날 때 스스로 닫는다(`feature:todo`).
 - `UntangleApp()` 조립 — 백스택·오버레이 상태와 조작은 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. app은 `navigator.state`를 읽어 그리고 `navigator::navigate`를 피처 helper에 넘길 뿐이며, "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단도 `Navigator.navigate`가 갖는다** — Chat이 아닌 화면으로 가면 오버레이도 거기서 닫는다.
@@ -57,7 +63,7 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 위 "루트 게이트"의 루트 소유 상태 둘뿐이다.
 
 ## 의존성
-- 피처 9개 + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(게이트 예외) + Nav3 runtime/ui. `feature:splash`는 시작 전 목적지 등록과 판정 결과 콜백 배선에 쓴다. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
+- 피처 9개 + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 시스템 관문 예외) + Nav3 runtime/ui + lifecycle-process. `feature:splash`는 시작 전 목적지 등록과 판정 결과 콜백 배선에 쓴다. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
 - `core:analytics`는 `core:ui`가 `api`로 노출하지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 직접 주입받으므로 좌표를 빌려 쓰지 않는다.
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 
