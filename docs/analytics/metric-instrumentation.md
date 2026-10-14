@@ -15,8 +15,8 @@
 | 메모와 수동 하위 작업을 쓰는가 | 저장 성공으로 확정된 행 | `task_created`에 `parent_id` · `memo_length`; 수동 추가 하위 행도 실제 id로 생성 이벤트 발화 |
 | 계획 탭의 입력 시트로 만드는가 | PlanViewModel 저장 성공 | `task_created(source=plan,is_today,has_start_time)` |
 | 피드백·문의·정책 링크를 쓰는가 | 각 피처 VM | `feedback_sent(source,type,text_length)` · `settings_contact_tapped` · `login_link_tapped(which)` |
-| 알림을 허용하고 설정하는가 | 권한 콜백 · 사용자 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
-| 시스템에서 권한을 바꿨는가 | 앱 포그라운드 복귀 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
+| 알림을 허용하고 설정하는가 | Todo·설정 권한 결과 · 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
+| 시스템에서 권한을 바꿨는가 | 할 일 탭·알림 설정 복귀, 권한 결과 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
 
 텍스트 원문·제목·메모·대화·신고 본문·토큰은 이벤트에 싣지 않는다. 길이와 고정 분류 값만 보낸다. 사용자 신원은 기존 `user_id`/`app_user_id` 배선을 유지한다.
 

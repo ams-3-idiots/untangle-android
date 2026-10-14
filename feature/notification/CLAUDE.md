@@ -25,7 +25,7 @@
 - 시작 시각은 **표시용**이다. 탭 링크의 `reservation_id`와 `reminder_shown`의 `delay_seconds`·`scheduled_at_ms`는 계속 `remind_at` 축이라 둘을 섞지 않는다.
 
 ## 여기 두지 않는 것
-- `POST_NOTIFICATIONS` 선언과 요청 UI → `app`. 토글을 **켜고 끄는 화면** → `feature:settings`(여기서는 값을 읽기만 한다).
+- `POST_NOTIFICATIONS` 선언 → `app`, 자동 요청 UI → `feature:todo`. 토글을 **켜고 끄는 화면** → `feature:settings`(여기서는 값을 읽기만 한다).
 - **`SCHEDULE_EXACT_ALARM`은 선언도 요청도 하지 않는다**(사용자 결정) — 그래서 Android 12 이상에서 `canScheduleExactAlarms()`는 늘 거짓이고 이 모듈은 **비정확 경로로 동작한다**(지연을 전제로 만든다). Android 11 이하만 정확 알람이 걸린다.
 - 할 일의 저장·수정 → `feature:todo`. 이 모듈은 `tasks`를 **읽기만** 한다.
 - 도메인 모델·화면 → 없다.

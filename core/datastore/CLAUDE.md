@@ -6,6 +6,8 @@
 - key-value 영속화 축(설정·토글·마커). 엔티티 데이터는 `core:database`(Room, SSOT)가 따로 맡는다.
 - **소유 원칙:** 여기엔 **여러 소비자가 공유하거나 계정/기기/설치 수명에 묶인 prefs**만 둔다. 한 피처 안에서만 쓰이고 수명도 그 피처가 정하는 값은 피처 `data/`가 소유한다. 단일 피처 전용이라도 계정 수명을 공유하면(예: 피드백 요청 마커, feature:todo) 여기 둔다 — 앱 초기화가 계정 키를 지워야 하기 때문(`clearFeedbackPrompt()`가 마커 두 키를 지운다). 세션 토큰은 계정 수명이어도 여기 없다 — `core:auth`가 자기 `untangle_auth` 파일에 internal로 소유한다.
 
+- 알림 권한 횟수는 상한 확인과 증가를 한 DataStore 트랜잭션에서 처리한다. Todo와 설정은 같은 예약 API를 사용한다.
+
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | qualifier | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
@@ -27,7 +29,7 @@
 | `planAnytimeCollapsed` | `feature:plan`, `feature:settings`(앱 초기화의 `clearPlanAnytimeCollapsed()` — 지우기만) | `feature:plan` |
 | `todoDoneHidden` | `feature:todo`, `feature:settings`(앱 초기화의 `clearTodoDoneHidden()` — 지우기만) | `feature:todo` |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
-| `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
+| `notificationPermissionRequestCount` | `feature:todo`(Repository 경유), `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `entryPointCapture` | `:app`(`InstallAttribution`) | 같음 |
 | `onboardingPendingSince`·`onboardingCompletedSent` | `feature:login` | `feature:login` — 전송 기록이 서면 대기 값은 무시된다 |
