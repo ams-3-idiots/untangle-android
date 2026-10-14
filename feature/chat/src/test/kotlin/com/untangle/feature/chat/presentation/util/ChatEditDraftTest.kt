@@ -23,6 +23,7 @@ private fun draft(
     memo = "",
     minutes = null,
     plannedFor = plannedFor,
+    dateCleared = false,
     startTime = startTime,
     remindAt = remindAt,
     subtasks = emptyList(),
@@ -205,5 +206,29 @@ class ChatEditDraftTest {
 
         assertThat(otherDay.unpinDefaultDay(origin, defaultDay)).isEqualTo(otherDay)
         assertThat(timed.unpinDefaultDay(origin, defaultDay)).isEqualTo(timed)
+    }
+
+    @Test
+    fun `날짜를 지우면 시작 시각과 알림도 비우고 카드에 지움으로 남는다`() {
+        val origin = TaskUiState(
+            id = "p1",
+            title = "t",
+            remindAt = "2026-10-05T04:30:00Z",
+            plannedFor = "2026-10-05",
+            plannedTime = "14:00",
+        )
+
+        val cleared = origin.toEditDraft(emptyList()).clearDate().applyTo(origin)
+
+        assertThat(cleared).isEqualTo(origin.copy(plannedFor = null, plannedTime = null, remindAt = null, dateCleared = true))
+        assertThat(cleared.toEditDraft(emptyList()).applyTo(cleared)).isEqualTo(cleared)
+    }
+
+    @Test
+    fun `날짜를 지운 뒤 날짜를 고르면 지움이 풀린다`() {
+        val result = draft().clearDate().withSchedule(DAY.plusDays(1), null, null)
+
+        assertThat(result.dateCleared).isFalse()
+        assertThat(result.plannedFor).isEqualTo(DAY.plusDays(1))
     }
 }

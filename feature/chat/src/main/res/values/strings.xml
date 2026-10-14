@@ -16,6 +16,7 @@
     <string name="chat_card_saved">저장 완료</string>
     <string name="chat_card_date_month_day">%1$d월 %2$d일 (%3$s)</string>
     <string name="chat_card_date_year_month_day">%1$d년 %2$d월 %3$d일 (%4$s)</string>
+    <string name="chat_card_date_none">없음</string>
     <string name="chat_card_time_range">%1$s ~ %2$s</string>
     <string name="chat_card_time_range_end_same_meridiem">%1$d:%2$02d</string>
     <!-- 되돌리기 확인 다이얼로그. 취소는 designsystem 기본 라벨(`ds_dialog_dismiss`). -->

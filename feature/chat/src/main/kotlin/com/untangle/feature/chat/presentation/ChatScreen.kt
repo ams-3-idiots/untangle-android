@@ -74,6 +74,7 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.util.applyTo
+import com.untangle.feature.chat.presentation.util.clearDate
 import com.untangle.feature.chat.presentation.util.plannedDateLabel
 import com.untangle.feature.chat.presentation.util.reminderInterval
 import com.untangle.feature.chat.presentation.util.toEditDraft
@@ -507,7 +508,7 @@ private fun SplitCardEditSheet(
         draft = draft.copy(subtasks = change(draft.subtasks))
     }
     // 날짜가 없는 부모도 줄에는 기본 날을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
-    val shownDay = draft.plannedFor ?: defaultDay
+    val shownDay = if (draft.dateCleared) null else draft.plannedFor ?: defaultDay
 
     EditSheet(
         title = draft.title,
@@ -537,7 +538,8 @@ private fun SplitCardEditSheet(
         onDiscard = onDismiss,
         schedule = EditSheetSchedule(
             day = shownDay,
-            dayLabel = context.plannedDateLabel(shownDay, today),
+            dayLabel = shownDay?.let { context.plannedDateLabel(it, today) }
+                ?: context.getString(R.string.chat_card_date_none),
             today = today,
             startTime = draft.startTime,
             remindBeforeMinutes = draft.reminderInterval(),
@@ -545,6 +547,7 @@ private fun SplitCardEditSheet(
             onChange = { day, time, before -> draft = draft.withSchedule(day, time, before) },
             onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
             onReminderChange = { draft = draft.withReminderBefore(it) },
+            onClear = { draft = draft.clearDate() },
         ),
     )
 }

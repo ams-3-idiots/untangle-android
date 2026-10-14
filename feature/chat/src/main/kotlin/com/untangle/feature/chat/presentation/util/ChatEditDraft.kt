@@ -21,6 +21,8 @@ internal data class ChatEditDraft(
     val memo: String,
     val minutes: Int?,
     val plannedFor: LocalDate?,
+    // 날짜 시트의 "없음"이다 — plannedFor의 null은 기본 날을 따른다는 뜻이라 따로 둔다. true면 plannedFor는 null이다.
+    val dateCleared: Boolean,
     // plannedFor가 null이면 항상 null이다.
     val startTime: LocalTime?,
     val remindAt: Instant?,
@@ -34,6 +36,7 @@ internal fun TaskUiState.toEditDraft(subtasks: List<SubtaskUiState>): ChatEditDr
         memo = description,
         minutes = estimatedMinutes,
         plannedFor = day,
+        dateCleared = dateCleared,
         startTime = plannedTime.takeIf { day != null }.toPlannedTimeOrNull(),
         remindAt = remindAt?.let { runCatching { Instant.parse(it) }.getOrNull() },
         subtasks = subtasks,
@@ -53,6 +56,7 @@ internal fun ChatEditDraft.applyTo(origin: TaskUiState): TaskUiState {
         estimatedMinutes = minutes,
         plannedFor = date,
         plannedTime = startTime?.toPlannedTimeKey().takeIf { date != null },
+        dateCleared = dateCleared,
         remindAt = remindAt?.let { if (it == base.remindAt) origin.remindAt else it.toUtcIsoMillis() },
     )
 }
@@ -90,6 +94,10 @@ internal fun ChatEditDraft.withStartTime(time: LocalTime?, defaultDay: LocalDate
 internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, defaultDay: LocalDate): ChatEditDraft =
     if (origin.plannedFor == null && plannedFor == defaultDay && startTime == null) copy(plannedFor = null) else this
 
+// 날짜를 지우면 시작 시각과 알림도 함께 지운다.
+internal fun ChatEditDraft.clearDate(): ChatEditDraft =
+    copy(plannedFor = null, dateCleared = true, startTime = null, remindAt = null)
+
 internal fun ChatEditDraft.withReminderBefore(minutes: Int?): ChatEditDraft {
     val start = startInstant()
     return when {
@@ -109,5 +117,5 @@ private fun ChatEditDraft.moveTo(day: LocalDate, newStart: LocalTime?): ChatEdit
         oldStart == null -> remind
         else -> remind.plus(Duration.between(oldStart, day.atWallClock(newStart)))
     }
-    return copy(plannedFor = day, startTime = newStart, remindAt = moved)
+    return copy(plannedFor = day, dateCleared = false, startTime = newStart, remindAt = moved)
 }
