@@ -20,12 +20,14 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -91,6 +93,7 @@ import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import untangle.ai.kr.R
 import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
@@ -340,12 +343,15 @@ private fun UntangleApp(
 
     navigator.state.chatOverlay?.let { chat ->
         val analytics = LocalAnalyticsHelper.current
+        val chatSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        val chatSheetScope = rememberCoroutineScope()
         UntangleBottomSheet(
             onDismissRequest = navigator::dismissChat,
             // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
+            sheetState = chatSheetState,
             contentPadding = PaddingValues(0.dp),
             showDragHandle = false,
         ) {
@@ -353,7 +359,13 @@ private fun UntangleApp(
             ChatSheet(
                 itemId = chat.itemId,
                 splitIntro = chat.splitIntro,
-                onDismiss = navigator::dismissChat,
+                // 오버레이를 바로 지우면 시트가 내려가는 애니메이션 없이 사라진다. 내려가는 중 사용자가
+                // 다시 끌어 올리면 hide가 취소되어 시트가 보이므로 그때는 닫지 않는다.
+                onDismiss = {
+                    chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion {
+                        if (!chatSheetState.isVisible) navigator.dismissChat()
+                    }
+                },
                 onOpened = {
                     analytics.logEvent(
                         "chat_opened",
