@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
+- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
@@ -31,7 +31,7 @@
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것
-- 다른 피처 import 금지 — `ChatRoute`·`TimerRoute`·`SettingsRoute`는 `core:navigation`의 **NavKey**로만 참조한다. 이동 방식(오버레이/시트)은 app 라우터가 정한다.
+- 다른 피처 import 금지 — `ChatRoute`·`NoticeRoute`·`TimerRoute`·`SettingsRoute`는 `core:navigation`의 **NavKey**로만 참조한다. 이동 방식(오버레이/백스택)은 app 라우터가 정한다.
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
@@ -74,6 +74,6 @@
 **예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
-`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · `:core:navigation`(`ChatRoute`·`TimerRoute`·`SettingsRoute`) · `:app`(`todoEntry`를 start destination으로 조립).
+`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · `:core:navigation`(`ChatRoute`·`NoticeRoute`·`TimerRoute`·`SettingsRoute`) · `:app`(`todoEntry`를 start destination으로 조립).
 
 알림 계측 지표의 계산 계약과 한계: `docs/analytics/planning-metrics.md`.
