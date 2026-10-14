@@ -239,6 +239,26 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `쪼개기 응답이 기존 부모의 날짜를 돌려주면 카드는 보낸 날짜가 아니라 응답 날짜를 쓴다`() {
+        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-20", plannedTime = "09:30")
+        val answered = Task(
+            id = "p1",
+            title = "청소",
+            plannedFor = "2026-10-22",
+            subtasks = listOf(Subtask("n1", "창문")),
+        )
+        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn(answered, "n1"))
+        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개줘"))
+
+        val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
+        assertThat(parent.plannedFor to parent.plannedTime).isEqualTo("2026-10-22" to null)
+    }
+
+    @Test
     fun `쏟아내기 카드 저장은 고른 항목만 applyDump에 넘긴다`() {
         val dump = MessageUiState.DumpCard(
             id = "d1",
