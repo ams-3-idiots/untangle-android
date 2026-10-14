@@ -68,7 +68,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         dao.getTask(id)?.takeUnless { it.isSample }?.title
 
     override suspend fun getPlacement(id: String): TaskPlacement? =
-        dao.getTask(id)?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
+        dao.getTask(id)
+            ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
+            ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
     override suspend fun sessionTasks(): List<Task> {
         val today = logicalToday()

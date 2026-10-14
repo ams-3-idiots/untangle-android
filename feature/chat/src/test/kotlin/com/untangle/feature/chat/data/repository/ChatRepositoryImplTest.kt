@@ -697,12 +697,14 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `getPlacement reads the stored date, time and estimate, null once the row is gone`() = runTest {
+    fun `getPlacement reads the stored date, time and estimate, null once the row is gone or not active`() = runTest {
         coEvery { dao.getTask("p") } returns
             taskEntity("p", plannedFor = "2026-10-16", plannedTime = "14:00", estimatedMinutes = 30)
+        coEvery { dao.getTask("done") } returns taskEntity("done", plannedFor = "2026-10-16", status = "done")
         coEvery { dao.getTask("gone") } returns null
 
         assertThat(repo.getPlacement("p")).isEqualTo(TaskPlacement("2026-10-16", "14:00", 30))
+        assertThat(repo.getPlacement("done")).isNull()
         assertThat(repo.getPlacement("gone")).isNull()
     }
 
