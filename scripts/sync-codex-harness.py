@@ -18,18 +18,28 @@ def agent_toml(source):
     fields = {}
     for line in parts[1].splitlines():
         key, separator, value = line.partition(":")
-        if separator and key in ("name", "description"):
+        if separator and key in ("name", "description", "effort"):
             value = value.strip()
             fields[key] = json.loads(value) if value.startswith('"') else value
     if not fields.get("name") or not fields.get("description"):
         raise ValueError("Agent source requires name and description")
-    instructions = (
+    effort = fields.pop("effort", None)
+    if effort is not None:
+        fields["model_reasoning_effort"] = effort
+    execution = (
         "Codex 실행: 경로별 규율의 자동 주입을 가정하지 않고 관련 .claude/rules/와 "
         "모듈 CLAUDE.md를 직접 읽는다. Claude 전용 도구·모델 설정 대신 현재 Codex "
         "런타임 지침을 따른다. 호출 조건의 정본은 untangle-workflow다.\n\n"
-        + parts[2].strip()
-        + "\n"
     )
+    if fields["name"] in ("code-explorer", "planner"):
+        execution = (
+            "Codex 실행: 경로별 규율의 자동 주입을 가정하지 않는다. 입력에 조회 "
+            "기준·근거·적용 제약이 있는 규율은 재사용하고, 누락·충돌·대상 파일 "
+            "변경이 있으면 관련 .claude/rules/와 모듈 CLAUDE.md의 필요한 근거를 "
+            "직접 확인한다. Claude 전용 도구·모델 설정 대신 현재 Codex 런타임 "
+            "지침을 따른다. 호출 조건의 정본은 untangle-workflow다.\n\n"
+        )
+    instructions = execution + parts[2].strip() + "\n"
     values = {**fields, "developer_instructions": instructions}
     return GENERATED_HEADER + "".join(
         f"{key} = {json.dumps(value, ensure_ascii=False)}\n" for key, value in values.items()

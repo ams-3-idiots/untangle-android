@@ -50,6 +50,44 @@ class SyncHarnessTest(unittest.TestCase):
         self.assertEqual(result["description"], "조건부 리뷰")
         self.assertIn('본문의 "인용"과 \\경로', result["developer_instructions"])
         self.assertNotIn("model", result)
+        self.assertNotIn("model_reasoning_effort", result)
+
+    def test_agent_conversion_maps_explicit_effort_without_pinning_model(self):
+        source = (
+            '---\nname: planner\ndescription: "계획"\nmodel: opus\neffort: high\n---\n'
+            '\n계획 본문\n'
+        )
+        result = tomllib.loads(harness.agent_toml(source))
+        self.assertEqual(result["model_reasoning_effort"], "high")
+        self.assertNotIn("model", result)
+        self.assertNotIn("effort", result)
+
+    def test_grounded_roles_get_reuse_contract_without_dropping_body(self):
+        body = (
+            "## Pattern Grounding\n"
+            "| ID | 근거 | 제약 |\n"
+            "| E1 | /repo/Navigation.kt:12 | 제품 루트 유지 |\n"
+            "## 계획 완료 기준\n"
+            "모든 완료 판정을 태스크와 검증에 연결한다.\n"
+        )
+        for role in ("code-explorer", "planner"):
+            with self.subTest(role=role):
+                source = f'---\nname: {role}\ndescription: "계획"\n---\n\n' + body
+                result = tomllib.loads(harness.agent_toml(source))
+                instructions = result["developer_instructions"]
+                self.assertIn("입력에 조회 기준·근거·적용 제약이 있는 규율은 재사용", instructions)
+                self.assertIn("누락·충돌·대상 파일 변경이 있으면", instructions)
+                self.assertTrue(instructions.endswith(body))
+
+    def test_review_role_keeps_direct_read_execution_contract(self):
+        source = '---\nname: kotlin-reviewer\ndescription: "리뷰"\n---\n\n독립 리뷰\n'
+        result = tomllib.loads(harness.agent_toml(source))
+        self.assertEqual(
+            result["developer_instructions"],
+            "Codex 실행: 경로별 규율의 자동 주입을 가정하지 않고 관련 .claude/rules/와 "
+            "모듈 CLAUDE.md를 직접 읽는다. Claude 전용 도구·모델 설정 대신 현재 Codex "
+            "런타임 지침을 따른다. 호출 조건의 정본은 untangle-workflow다.\n\n독립 리뷰\n",
+        )
 
     def test_existing_copy_is_backed_up_and_unmanaged_files_are_preserved(self):
         old = self.root / ".agents/skills/example"
