@@ -22,32 +22,32 @@ class PendingDeepLinkNavigationTest {
 
     @Test
     fun `처음 시작의 스플래시에서는 보류한 진입을 열지 않는다`() {
-        assertThat(canOpenPendingDeepLink(backStack = listOf(SplashRoute))).isFalse()
+        assertThat(isProductBackStack(backStack = listOf(SplashRoute))).isFalse()
     }
 
     @Test
     fun `로그인 화면에서는 보류한 진입을 열지 않는다`() {
-        assertThat(canOpenPendingDeepLink(backStack = listOf(LoginRoute))).isFalse()
+        assertThat(isProductBackStack(backStack = listOf(LoginRoute))).isFalse()
     }
 
     @Test
     fun `복원된 제품 백스택 위에 스플래시가 있으면 보류한 진입을 열지 않는다`() {
         val restoredBackStack = listOf<NavKey>(TodoRoute, SettingsRoute, SplashRoute)
 
-        assertThat(canOpenPendingDeepLink(backStack = restoredBackStack)).isFalse()
+        assertThat(isProductBackStack(backStack = restoredBackStack)).isFalse()
     }
 
     @Test
     fun `복원된 제품 백스택에서 스플래시가 빠지면 보류한 진입을 연다`() {
         val restoredBackStack = listOf<NavKey>(TodoRoute, SettingsRoute)
 
-        assertThat(canOpenPendingDeepLink(backStack = restoredBackStack)).isTrue()
+        assertThat(isProductBackStack(backStack = restoredBackStack)).isTrue()
     }
 
     @Test
     fun `할 일 탭이나 다른 탭이 보이면 보류한 진입을 연다`() {
-        assertThat(canOpenPendingDeepLink(backStack = listOf(TodoRoute))).isTrue()
-        assertThat(canOpenPendingDeepLink(backStack = listOf(TodoRoute, PlanRoute()))).isTrue()
+        assertThat(isProductBackStack(backStack = listOf(TodoRoute))).isTrue()
+        assertThat(isProductBackStack(backStack = listOf(TodoRoute, PlanRoute()))).isTrue()
     }
 
     @Test

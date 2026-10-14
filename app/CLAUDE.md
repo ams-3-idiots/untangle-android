@@ -11,7 +11,7 @@
 
 - **`MainActivity`는 시작 화면을 고르지 않는다** — 처음부터 `UntangleApp`과 `Navigator` 하나를 유지하고, 첫 `SplashRoute`가 세션 판정을 마친 뒤 로그인 또는 홈으로 백스택을 바꾼다.
 - **`MainActivityViewModel`은 인증 상태로 화면을 고르지 않는다** — 하이드레이션 시작과 계측 신원·설치 유입·Activity 수명 상태를 맡고, `authState`는 현재 제품 백스택의 세션 소실 여부를 계산하는 입력으로만 노출한다.
-- **제품 백스택의 세션 소실 이동은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립은 `Unauthenticated` 여부를 Boolean으로 바꿔 현재 백스택과 함께 본다. 세션이 사라진 제품 백스택만 `LoginRoute` 하나로 바꾸며 Activity와 프로세스는 유지한다. 외부 진입 처리는 별도 효과이고 세션이 있는 제품 백스택에서만 보류 URI를 소비한다.
+- **제품 백스택의 세션 소실 이동은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립은 `Unauthenticated` 여부를 Boolean으로 바꿔 현재 백스택과 함께 본다. 세션이 사라진 제품 백스택만 `LoginRoute` 하나로 바꾸며 Activity와 프로세스는 유지한다. 외부 진입 효과는 세션을 모르고 `isProductBackStack`만 본다 — Login은 제품 백스택이 아니라 보류 URI가 로그인 뒤까지 남지만, 인증 값이 URI보다 늦은 프레임에 오면 URI가 먼저 열리고 로그인 이동이 덮는다. 이 손실은 허용한 것이고, 막으려고 두 효과를 다시 묶지 않는다.
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.

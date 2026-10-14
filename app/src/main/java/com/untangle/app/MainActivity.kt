@@ -94,7 +94,6 @@ import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.combine
 import untangle.ai.kr.R
 import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
@@ -145,30 +144,16 @@ class MainActivity : ComponentActivity() {
                     ) {
                         val notificationPermissionPending by
                             viewModel.notificationPermissionPending.collectAsStateWithLifecycle()
-                        val sessionEntryState by remember(viewModel) {
-                            combine(
-                                viewModel.authState,
-                                viewModel.pendingDeepLink,
-                            ) { authState, pendingDeepLink ->
-                                SessionEntryState(
-                                    isSessionMissing = authState == AuthState.Unauthenticated,
-                                    pendingDeepLink = pendingDeepLink,
-                                )
-                            }
-                        }.collectAsStateWithLifecycle(
-                            initialValue = SessionEntryState(
-                                isSessionMissing = false,
-                                pendingDeepLink = null,
-                            ),
-                        )
+                        val authState by viewModel.authState.collectAsStateWithLifecycle()
+                        val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
                         UntangleApp(
-                            isSessionMissing = sessionEntryState.isSessionMissing,
+                            isSessionMissing = authState == AuthState.Unauthenticated,
                             notificationPermissionPending = notificationPermissionPending,
                             onNotificationPermissionRequested =
                                 viewModel::markNotificationPermissionRequested,
                             onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
                             entryLinkHandlers = entryLinkHandlers,
-                            pendingDeepLink = sessionEntryState.pendingDeepLink,
+                            pendingDeepLink = pendingDeepLink,
                             onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
                         )
                     }
@@ -230,18 +215,14 @@ private fun UntangleApp(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    val productBackStackReady = canOpenPendingDeepLink(navigator.state.backStack)
-    LaunchedEffect(isSessionMissing, productBackStackReady) {
+    val productBackStack = isProductBackStack(navigator.state.backStack)
+    // 같은 프레임에 세션 소실과 외부 진입이 함께 오면 이 효과가 먼저 Login으로 바꿔야 URI가 로그인 뒤까지 남는다.
+    LaunchedEffect(isSessionMissing, productBackStack) {
         if (shouldNavigateToLogin(isSessionMissing, navigator.state.backStack)) {
             navigator.replaceAll(LoginNavKey)
         }
     }
-    val pendingDeepLinkReady = canHandlePendingDeepLink(
-        isSessionMissing = isSessionMissing,
-        backStack = navigator.state.backStack,
-    )
-    LaunchedEffect(pendingDeepLink, pendingDeepLinkReady) {
-        if (!pendingDeepLinkReady) return@LaunchedEffect
+    LaunchedEffect(pendingDeepLink, productBackStack) {
         openPendingDeepLinkIfReady(
             pendingDeepLink = pendingDeepLink,
             backStack = navigator.state.backStack,
@@ -409,24 +390,19 @@ private fun UntangleApp(
     }
 }
 
-internal fun canOpenPendingDeepLink(backStack: Iterable<NavKey>): Boolean =
+internal fun isProductBackStack(backStack: Iterable<NavKey>): Boolean =
     backStack.any { it == TodoRoute } &&
         backStack.none { it == SplashRoute || it == LoginNavKey }
 
 internal fun shouldNavigateToLogin(
     isSessionMissing: Boolean,
     backStack: Iterable<NavKey>,
-): Boolean = isSessionMissing && canOpenPendingDeepLink(backStack)
-
-internal fun canHandlePendingDeepLink(
-    isSessionMissing: Boolean,
-    backStack: Iterable<NavKey>,
-): Boolean = !isSessionMissing && canOpenPendingDeepLink(backStack)
+): Boolean = isSessionMissing && isProductBackStack(backStack)
 
 internal fun shouldRequestNotificationPermission(
     notificationPermissionPending: Boolean,
     backStack: Iterable<NavKey>,
-): Boolean = notificationPermissionPending && canOpenPendingDeepLink(backStack)
+): Boolean = notificationPermissionPending && isProductBackStack(backStack)
 
 internal fun openPendingDeepLinkIfReady(
     pendingDeepLink: String?,
@@ -436,7 +412,7 @@ internal fun openPendingDeepLinkIfReady(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val encoded = pendingDeepLink ?: return
-    if (!canOpenPendingDeepLink(backStack)) return
+    if (!isProductBackStack(backStack)) return
     val uri = encoded.toUri()
     val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
     navigate(destination)
@@ -498,8 +474,3 @@ private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 private const val SNACKBAR_DURATION_MILLIS = 3_000L
-
-private data class SessionEntryState(
-    val isSessionMissing: Boolean,
-    val pendingDeepLink: String?,
-)
