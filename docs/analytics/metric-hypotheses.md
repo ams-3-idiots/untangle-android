@@ -286,7 +286,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |
-| `notification_permission_result` | `granted` · `source`: startup · settings | 3.2-2 · 3.4 알림 · 3.5 | TodoViewModel(`startup`) · NotificationSettingsViewModel(`settings`) |
+| `notification_permission_result` | `granted` · `source`: startup | 3.2-2 · 3.4 알림 · 3.5 | TodoViewModel(`startup`) |
 | `session_id` · `turn_index` 파라미터 추가 | `chat_ai_thumbs_up` · report 이벤트에 | §0.3 서버 조인 · 3.7 | ChatViewModel · OnboardingViewModel |
 
 ### P1

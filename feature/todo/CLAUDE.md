@@ -18,18 +18,18 @@
 - app의 `homeUncovered`와 권한 판정 완료(`State.isNotificationPermissionResolved`)가 모두 참이어야 빈 홈의 챗 자동 오픈·피드백 시트를 허용한다.
 
 ### 알림 권한 자동 요청
-- 요청 준비는 State에 남기고 launcher 실행 직후 응답 대기로 바꾼다. 회전 중 실행이 미뤄져도 카운터를 다시 소비하지 않는다.
+- `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 거부 상태면 한 번 요청한다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+- 요청 준비는 State에 남기고 launcher 실행 직후 응답 대기로 바꾼다. 회전 중 실행이 미뤄져도 다시 요청하지 않는다.
 - 권한 API는 Route, 판정·계측은 ViewModel, 선언은 app 소유다. 출처 `startup`을 유지하고 `notif_permission`은 탭 복귀·권한 결과에 갱신한다.
-- 공유 카운터의 상한 2회는 `NotificationPermissionRepositoryImpl.MAX_PERMISSION_REQUESTS`와 설정의 `NotificationSettingsViewModel.MAX_PERMISSION_REQUESTS`를 함께 맞춘다. `NotificationPermissionRequestGate`는 `@Singleton`이며 영구 저장하지 않는다.
 - 할 일 탭이 화면에서 빠진 동안의 launcher 결과는 같은 프로세스의 탭 복귀 때 지연 계측을 허용하며, 복귀 없이 앱을 종료하면 결과 계측이 소실될 수 있다.
 
 ### 패키지
 | 패키지 | 내용 |
 | --- | --- |
 | `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
-| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate`·`NotificationPermissionRequestGate`(프로세스 수명) |
-| `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`·`NotificationPermissionRepository`) |
-| `data/repository/` | 구현 `TodoRepositoryImpl`·`FeedbackRepositoryImpl`·`NotificationPermissionRepositoryImpl` |
+| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate`(프로세스 수명) |
+| `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
+| `data/repository/` | 구현 `TodoRepositoryImpl`·`FeedbackRepositoryImpl` |
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
 | `data/remote/` | 피드백 전송 한 경로 |
 
@@ -42,7 +42,7 @@
 
 ## 의존성
 - feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기 · 완료한 할 일 숨김 읽기·쓰기 · 알림 권한 누적 카운터) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
+- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기 · 완료한 할 일 숨김 읽기·쓰기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
 - 금지: 다른 `feature:*`, `app`.
 
 ## 관례·함정

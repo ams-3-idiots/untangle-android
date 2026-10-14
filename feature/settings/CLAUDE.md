@@ -10,7 +10,7 @@
 
 ## 여기 두는 것
 - `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개 + entry helper 3개뿐**, 나머지는 전부 `internal`. 이동·back·스낵바는 app 호스트로 hoist.
-- **권한 launcher·시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
+- **시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
 - 상단 헤더는 세 화면 다 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.
 - `data/` — service 경로는 **앞슬래시 없는 상대 경로**가 규약이다(공유 Retrofit baseUrl이 `/api/v1/`로 끝나 앞슬래시를 붙이면 버전 프리픽스가 사라진다). Repository는 원격 결과를 경계 밖으로 Boolean만 내보낸다(전송 타입 노출 없음).
@@ -28,9 +28,8 @@
 ## 알림 설정
 분기 동작은 `NotificationSettingsViewModelTest`가 잠근다. 그 밖의 제약:
 - **토글이 켜져 보이는 조건은 `reminderEnabled ∧ 알림 권한`** — 저장된 토글과 OS 권한은 별개 상태지만 권한이 없으면 알림이 오지 않으므로 켜진 것으로 보여선 안 된다. 권한은 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
-- **누적 2회는 `feature:todo`의 자동 요청과 공유하는 카운터**다(진입점 구분 없음). `NotificationSettingsViewModel.MAX_PERMISSION_REQUESTS`와 Todo의 `NotificationPermissionRepositoryImpl.MAX_PERMISSION_REQUESTS`를 함께 맞춘다. 소진 판정은 저장소에서 매번 읽고, 횟수는 요청 직전에 올린다.
-- 2회를 소진했으면 묻지 않고 바로 시스템 알림 설정을 연다(OS가 더는 대화상자를 띄우지 않는 지점이라 남은 길이 그것뿐).
-- Android 12 이하는 `POST_NOTIFICATIONS`가 없어 화면은 늘 허용으로 읽고, 분석 사용자 속성 `notif_permission`은 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회와 권한 콜백에서 갱신하며, 할 일 탭 복귀·자동 요청 결과의 갱신은 `feature:todo`가 소유한다.
+- **권한 없이 켜면 권한 대화상자를 띄우지 않고 항상 시스템 알림 설정을 연다.** 런타임 권한 요청은 `feature:todo`의 자동 요청만 한다.
+- Android 12 이하는 `POST_NOTIFICATIONS`가 없어 화면은 늘 허용으로 읽고, 분석 사용자 속성 `notif_permission`은 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·자동 요청 결과의 갱신은 `feature:todo`가 소유한다.
 - **예약·취소는 여기가 아니다** — 이 화면은 `core:datastore`의 `reminderEnabled`를 쓰기만 하고, 알람표 반영은 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
 
 ## 화면 이용 기록 스위치
@@ -53,7 +52,7 @@
 |---|---|
 | `:core:navigation` | `SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute` NavKey |
 | `:core:ui` | `UntangleReportSheet`(chat과 공동 소비) · `UntangleScreenHeader`(소비처는 settings뿐) |
-| `:core:datastore` | 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`·`notificationPermissionRequestCount`) · 초기화가 지우는 사용자 스토어 키(피드백 요청 마커 `clearFeedbackPrompt()`·계획 탭 접힘 `clearPlanAnytimeCollapsed()`·할 일 탭 완료 숨김 `clearTodoDoneHidden()`) |
+| `:core:datastore` | 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`) · 초기화가 지우는 사용자 스토어 키(피드백 요청 마커 `clearFeedbackPrompt()`·계획 탭 접힘 `clearPlanAnytimeCollapsed()`·할 일 탭 완료 숨김 `clearTodoDoneHidden()`) |
 | `:core:database` | 초기화가 지우는 `TaskDao`·`FocusRecordDao` |
 | `:core:auth` | `forgetSession()` 소유자 — 토큰·세션은 이 경로로만 비운다(사용자 스토어 키는 위 `clear…()` 호출들이 따로 지운다) |
 | `:feature:notification` | `reminderEnabled`의 **읽는 쪽** — 서로 의존하지 않고 `core:datastore` 값 하나로만 만난다 |
