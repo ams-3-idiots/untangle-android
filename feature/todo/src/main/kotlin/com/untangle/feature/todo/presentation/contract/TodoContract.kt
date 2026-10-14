@@ -18,6 +18,7 @@ internal interface TodoContract {
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val isDoneHidden: Boolean = false,
+        val notificationPermissionStage: NotificationPermissionStage = NotificationPermissionStage.Checking,
         val edit: EditSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
         val swipeOpenId: String? = null,
@@ -31,6 +32,9 @@ internal interface TodoContract {
         val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
+        val isNotificationPermissionResolved: Boolean
+            get() = notificationPermissionStage == NotificationPermissionStage.Resolved
+
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
 
@@ -38,9 +42,19 @@ internal interface TodoContract {
             get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
     }
 
+    enum class NotificationPermissionStage { Checking, ReadyToRequest, AwaitingResult, Resolved }
+
     sealed interface Intent : BaseContract.Intent {
 
         data object Enter : Intent
+
+        data class CheckNotificationPermission(val granted: Boolean?) : Intent
+
+        data class NotificationPermissionChanged(val granted: Boolean?) : Intent
+
+        data class NotificationPermissionResult(val granted: Boolean) : Intent
+
+        data object NotificationPermissionLaunched : Intent
 
         data class ToggleDone(val todo: Todo) : Intent
 
@@ -150,6 +164,12 @@ internal interface TodoContract {
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
+
+        data object NotificationPermissionResolved : Event
+
+        data object NotificationPermissionPrepared : Event
+
+        data object NotificationPermissionLaunched : Event
 
         data class HomeLoaded(val todos: List<Todo>) : Event
 

@@ -15,6 +15,7 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.NotificationPermissionRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -28,6 +29,8 @@ import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.logTodoEditOpened
+import com.untangle.feature.todo.logNotificationPermissionResult
+import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -60,6 +63,8 @@ internal class TodoViewModel @Inject constructor(
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
     private val feedbackRepository: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
+    private val notificationPermissionRepository: NotificationPermissionRepository,
+    private val notificationPermissionRequestGate: NotificationPermissionRequestGate,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -70,6 +75,7 @@ internal class TodoViewModel @Inject constructor(
     private var addTodoInFlight = false
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
+    private var notificationPermissionCheckStarted = false
     private val deletesInFlight = mutableSetOf<String>()
 
     init {
@@ -86,6 +92,19 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
+            is TodoContract.Intent.CheckNotificationPermission -> checkNotificationPermission(intent.granted)
+
+            TodoContract.Intent.NotificationPermissionLaunched -> dispatch(TodoContract.Event.NotificationPermissionLaunched)
+
+            is TodoContract.Intent.NotificationPermissionChanged ->
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+
+            is TodoContract.Intent.NotificationPermissionResult -> {
+                analyticsHelper.logNotificationPermissionResult(intent.granted)
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+                dispatch(TodoContract.Event.NotificationPermissionResolved)
+            }
+
             TodoContract.Intent.Enter -> viewModelScope.launch {
                 val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                 val success = loaded.home as? TodoHomeUiState.Success
@@ -705,6 +724,12 @@ internal class TodoViewModel @Inject constructor(
 
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
+            TodoContract.Event.NotificationPermissionResolved -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.Resolved)
+
+            TodoContract.Event.NotificationPermissionPrepared -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.ReadyToRequest)
+
+            TodoContract.Event.NotificationPermissionLaunched -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.AwaitingResult)
+
             is TodoContract.Event.HomeLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
                 val previous = state.home as? TodoHomeUiState.Success
@@ -839,7 +864,7 @@ internal class TodoViewModel @Inject constructor(
 
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
-        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
+        return state.isNotificationPermissionResolved && state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
             state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
     }
 
@@ -867,7 +892,26 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =
-        home is TodoHomeUiState.Empty && undoActionId == null
+        isNotificationPermissionResolved && home is TodoHomeUiState.Empty && undoActionId == null
+
+    private fun checkNotificationPermission(granted: Boolean?) {
+        if (notificationPermissionCheckStarted) return
+        notificationPermissionCheckStarted = true
+        if (granted != false) {
+            dispatch(TodoContract.Event.NotificationPermissionResolved)
+            return
+        }
+        viewModelScope.launch {
+            val shouldRequest = runCatchingCancellable {
+                notificationPermissionRequestGate.tryRequest(notificationPermissionRepository)
+            }.onFailure { crashReporter.recordException(it) }.getOrDefault(false)
+            if (shouldRequest) {
+                dispatch(TodoContract.Event.NotificationPermissionPrepared)
+            } else {
+                dispatch(TodoContract.Event.NotificationPermissionResolved)
+            }
+        }
+    }
 
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,

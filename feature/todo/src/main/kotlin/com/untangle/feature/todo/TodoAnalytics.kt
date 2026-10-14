@@ -16,6 +16,9 @@ private const val EVENT_TASK_DETAIL_VIEWED = "task_detail_viewed"
 private const val EVENT_TASK_EDITED = "task_edited"
 private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
 private const val EVENT_FEEDBACK_SENT = "feedback_sent"
+private const val EVENT_NOTIFICATION_PERMISSION_RESULT = "notification_permission_result"
+private const val PROP_NOTIFICATION_PERMISSION = "notif_permission"
+private const val PARAM_GRANTED = "granted"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
@@ -37,6 +40,24 @@ private const val PARAM_ACTIVE_COUNT = "active_count"
 private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
 
 private const val SOURCE_MANUAL = "manual"
+private const val SOURCE_STARTUP = "startup"
+private const val PERMISSION_GRANTED = "granted"
+private const val PERMISSION_DENIED = "denied"
+private const val PERMISSION_NOT_APPLICABLE = "n_a"
+
+internal fun AnalyticsHelper.logNotificationPermissionResult(granted: Boolean) = logEvent(
+    EVENT_NOTIFICATION_PERMISSION_RESULT,
+    mapOf(PARAM_GRANTED to granted, PARAM_SOURCE to SOURCE_STARTUP),
+)
+
+internal fun AnalyticsHelper.updateNotificationPermissionProperty(granted: Boolean?) = setUserProperty(
+    PROP_NOTIFICATION_PERMISSION,
+    when (granted) {
+        true -> PERMISSION_GRANTED
+        false -> PERMISSION_DENIED
+        null -> PERMISSION_NOT_APPLICABLE
+    },
+)
 
 /**
  * 온보딩 챗이 없어 언제나 false다. 상수라도 싣는 이유는 First value·Engaged의

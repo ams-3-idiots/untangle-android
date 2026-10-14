@@ -1,14 +1,17 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.lifecycle.ViewModelStore
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.domain.repository.NotificationPermissionRepository
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -90,6 +93,10 @@ class TodoViewModelTest {
         doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
+        notificationPermissionRepository: NotificationPermissionRepository = mockk(relaxed = true),
+        notificationPermissionRequestGate: NotificationPermissionRequestGate = NotificationPermissionRequestGate(),
+        resolvePermission: Boolean = true,
+        analyticsHelper: AnalyticsHelper = analytics,
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
         every { todoRepository.observeDoneHidden() } returns doneHidden
@@ -101,9 +108,11 @@ class TodoViewModelTest {
             checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = feedbackRepository,
             chatAutoOpenGate = ChatAutoOpenGate(),
-            analyticsHelper = analytics,
+            notificationPermissionRepository = notificationPermissionRepository,
+            notificationPermissionRequestGate = notificationPermissionRequestGate,
+            analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
-        )
+        ).also { if (resolvePermission) it.handleIntent(TodoContract.Intent.CheckNotificationPermission(null)) }
     }
 
     @Test
@@ -1466,5 +1475,211 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.EndSelection)
         vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+    }
+
+    @Test
+    fun `권한 판정 전과 응답 전에는 빈 홈 Chat과 피드백 판정을 미룬다`() = runTest {
+        val request = CompletableDeferred<Boolean>()
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } coAnswers { request.await() }
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        coEvery { todoRepository.hasTodayTodos() } returns false
+        val vm = viewModel(
+            home = flowOf(emptyList()), checkFeedbackDue = feedbackDue,
+            notificationPermissionRepository = permissionRepository, resolvePermission = false,
+        )
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            expectNoEvents()
+            coVerify(exactly = 0) { feedbackDue() }
+            coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
+
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(vm.uiState.value.isNotificationPermissionResolved).isFalse()
+            request.complete(true)
+            assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            expectNoEvents()
+            assertThat(vm.uiState.value.feedbackStage).isNull()
+
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+            vm.handleIntent(TodoContract.Intent.CloseFeedbackSheet)
+            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            coVerify(exactly = 1) { permissionRepository.tryRecordRequest() }
+        }
+    }
+
+    @Test
+    fun `요청하지 않는 판정도 완료될 때까지 피드백을 막는다`() = runTest {
+        val decision = CompletableDeferred<Boolean>()
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } coAnswers { decision.await() }
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue,
+            notificationPermissionRepository = permissionRepository, resolvePermission = false)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        coVerify(exactly = 0) { feedbackDue() }
+        decision.complete(false)
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+        assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+        vm.sideEffect.test { expectNoEvents() }
+    }
+
+    @Test
+    fun `이미 허용되거나 Android 13 미만이면 횟수를 읽거나 늘리지 않는다`() = runTest {
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        listOf(true, null).forEach { granted ->
+            val vm = viewModel(notificationPermissionRepository = permissionRepository, resolvePermission = false)
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
+            assertThat(vm.uiState.value.isNotificationPermissionResolved).isTrue()
+            vm.sideEffect.test { expectNoEvents() }
+        }
+        coVerify(exactly = 0) { permissionRepository.tryRecordRequest() }
+    }
+
+    @Test
+    fun `거절 뒤 재진입과 새 ViewModel도 같은 프로세스에서는 요청하지 않는다`() = runTest {
+        val gate = NotificationPermissionRequestGate()
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } returns true
+        val vm = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            expectNoEvents()
+        }
+        val next = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(next.uiState.value.isNotificationPermissionResolved).isTrue()
+        next.sideEffect.test { expectNoEvents() }
+        coVerify(exactly = 1) { permissionRepository.tryRecordRequest() }
+
+        val freshProcess = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = NotificationPermissionRequestGate(), resolvePermission = false)
+        freshProcess.sideEffect.test {
+            freshProcess.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(freshProcess.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+        }
+        coVerify(exactly = 2) { permissionRepository.tryRecordRequest() }
+    }
+
+    @Test
+    fun `동시에 생긴 할 일 진입도 누적 횟수와 프로세스 요청을 한 번만 소비한다`() = runTest {
+        val gate = NotificationPermissionRequestGate()
+        val recorded = CompletableDeferred<Boolean>()
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } coAnswers { recorded.await() }
+        val first = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        val second = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        first.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        second.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        recorded.complete(true)
+        first.sideEffect.test {
+            assertThat(first.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+        }
+        second.sideEffect.test { expectNoEvents() }
+        coVerify(exactly = 1) { permissionRepository.tryRecordRequest() }
+    }
+
+    @Test
+    fun `누적 횟수 저장 실패는 보고하고 후속 판정을 풀며 프로세스 요청을 소비하지 않는다`() = runTest {
+        val gate = NotificationPermissionRequestGate()
+        val failure = java.io.IOException("write failed")
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } throws failure
+        val vm = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.isNotificationPermissionResolved).isTrue()
+        vm.sideEffect.test { expectNoEvents() }
+        verify(exactly = 1) { crashReporter.recordException(match { it is java.io.IOException && it.message == "write failed" }) }
+
+        coEvery { permissionRepository.tryRecordRequest() } returns true
+        val next = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        next.sideEffect.test {
+            next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(next.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+        }
+    }
+
+    @Test
+    fun `할 일 탭 복귀의 권한 갱신은 property만 기록한다`() = runTest {
+        val helper = mockk<AnalyticsHelper>(relaxed = true)
+        val vm = viewModel(analyticsHelper = helper)
+        listOf(false, true, null).forEach { granted ->
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(granted))
+        }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "denied") }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "granted") }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "n_a") }
+        verify(exactly = 0) { helper.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `권한 응답은 granted와 startup 출처를 한 번 기록하고 property를 갱신한다`() = runTest {
+        listOf(false, true).forEach { granted ->
+            val helper = mockk<AnalyticsHelper>(relaxed = true)
+            val vm = viewModel(analyticsHelper = helper)
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(granted))
+            verify(exactly = 1) {
+                helper.logEvent("notification_permission_result", mapOf("granted" to granted, "source" to "startup"))
+            }
+            verify(exactly = 1) { helper.setUserProperty("notif_permission", if (granted) "granted" else "denied") }
+            assertThat(vm.uiState.value.isNotificationPermissionResolved).isTrue()
+        }
+    }
+
+    @Test
+    fun `회전으로 launcher가 아직 실행되지 않아도 준비 상태를 다시 전달하며 횟수는 유지한다`() = runTest {
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } returns true
+        val vm = viewModel(notificationPermissionRepository = permissionRepository, resolvePermission = false)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+        vm.handleIntent(TodoContract.Intent.NotificationPermissionLaunched)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.AwaitingResult)
+        assertThat(vm.uiState.value.isNotificationPermissionResolved).isFalse()
+        coVerify(exactly = 1) { permissionRepository.tryRecordRequest() }
+    }
+
+    @Test
+    fun `저장 도중 ViewModel이 종료돼도 저장과 프로세스 소비가 함께 끝난다`() = runTest {
+        val gate = NotificationPermissionRequestGate()
+        val written = CompletableDeferred<Boolean>()
+        val permissionRepository = mockk<NotificationPermissionRepository>()
+        coEvery { permissionRepository.tryRecordRequest() } coAnswers { written.await() }
+        val first = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        val store = ViewModelStore()
+        store.put("todo", first)
+        first.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        store.clear()
+        written.complete(true)
+
+        val next = viewModel(notificationPermissionRepository = permissionRepository,
+            notificationPermissionRequestGate = gate, resolvePermission = false)
+        next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(next.uiState.value.isNotificationPermissionResolved).isTrue()
+        coVerify(exactly = 1) { permissionRepository.tryRecordRequest() }
     }
 }

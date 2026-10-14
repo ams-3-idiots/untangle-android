@@ -1,8 +1,13 @@
 package com.untangle.feature.todo
 
 import android.content.Context
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -11,8 +16,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.labelRes
@@ -40,6 +47,24 @@ fun TodoRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.todo_snackbar_undo)
+
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.handleIntent(TodoContract.Intent.NotificationPermissionResult(granted))
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.handleIntent(TodoContract.Intent.CheckNotificationPermission(notificationPermission(context)))
+    }
+    LaunchedEffect(state.notificationPermissionStage) {
+        if (state.notificationPermissionStage == TodoContract.NotificationPermissionStage.ReadyToRequest) {
+            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            viewModel.handleIntent(TodoContract.Intent.NotificationPermissionLaunched)
+        }
+    }
+    LifecycleResumeEffect(viewModel) {
+        viewModel.handleIntent(TodoContract.Intent.NotificationPermissionChanged(notificationPermission(context)))
+        onPauseOrDispose { }
+    }
 
     // uiState를 직접 수집한다 — 재구성 뒤에 알리면 동작 막대가 나타나는 프레임과 하단 바가 사라지는 프레임이 어긋난다.
     // 떠날 때 false로 되돌려야 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않는다.
@@ -75,13 +100,14 @@ fun TodoRoute(
         state.home is TodoHomeUiState.Loading,
         state.home is TodoHomeUiState.Empty,
         state.undoActionId == null,
+        state.isNotificationPermissionResolved,
     ) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
     // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
     // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
-    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
+    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.isNotificationPermissionResolved) {
         if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
             viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         }
@@ -127,6 +153,13 @@ fun TodoRoute(
         onIntent = viewModel::handleIntent,
     )
 }
+
+private fun notificationPermission(context: Context): Boolean? =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        null
+    } else {
+        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+    }
 
 private fun TodoContract.UndoMessage.resolve(context: Context): String = when (this) {
     is TodoContract.UndoMessage.Deleted ->
