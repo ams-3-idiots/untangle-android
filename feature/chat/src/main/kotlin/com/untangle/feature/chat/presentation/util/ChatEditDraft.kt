@@ -58,11 +58,3 @@ internal val ChatEditDraft.schedule: ScheduleDraft
 
 internal fun ChatEditDraft.updateSchedule(change: (ScheduleDraft) -> ScheduleDraft): ChatEditDraft =
     change(schedule).let { copy(plannedFor = it.day, startTime = it.startTime, remindAt = it.remindAt) }
-
-// [defaultDay]는 날짜 없는 카드가 일정 줄에 보이는 날이다.
-internal fun ChatEditDraft.withStartTime(time: LocalTime?, defaultDay: LocalDate): ChatEditDraft =
-    updateSchedule { it.withSchedule(plannedFor ?: defaultDay, time, it.reminderInterval()) }
-
-// 날짜 없는 카드의 "기본 날·시각 없음"은 처음 모습과 같다 — 날짜를 박은 채 저장하면 기존 부모의 시작 시각이 지워진다.
-internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, defaultDay: LocalDate): ChatEditDraft =
-    if (origin.plannedFor == null && plannedFor == defaultDay && startTime == null) copy(plannedFor = null) else this

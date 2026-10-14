@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -41,6 +42,8 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
+import com.untangle.feature.chat.presentation.util.plannedDateLine
+import java.time.LocalDate
 
 internal val BubbleMaxWidth = 267.dp
 
@@ -81,7 +84,50 @@ internal fun ChatMessageItem(
             )
         }
         is MessageUiState.System -> SystemLine(message.text)
+        is MessageUiState.SaveNotice -> SaveNoticeMessage(message, onIntent)
     }
+}
+
+@Composable
+private fun SaveNoticeMessage(notice: MessageUiState.SaveNotice, onIntent: (ChatContract.Intent) -> Unit) {
+    val context = LocalContext.current
+    val today = remember { LocalDate.now() }
+    val placed = context.plannedDateLine(notice.plannedFor, notice.plannedTime, notice.estimatedMinutes, today)
+    AiRow {
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
+            AiBubble(
+                if (placed == null) {
+                    stringResource(R.string.chat_save_notice_todo)
+                } else {
+                    stringResource(R.string.chat_save_notice_placed, placed.toList().filterNotNull().joinToString(" "))
+                },
+            )
+            LinkChip(
+                label = stringResource(
+                    if (placed == null) R.string.chat_save_notice_open_todo else R.string.chat_save_notice_open_plan,
+                ),
+                onClick = { onIntent(ChatContract.Intent.OpenPlacement(notice.plannedFor.takeIf { placed != null })) },
+            )
+        }
+    }
+}
+
+/** Figma `Chip/Link` — 테두리 violet/200에는 슬롯이 없어 [ChoicePill]처럼 primary.light로 그린다. */
+@Composable
+private fun LinkChip(label: String, onClick: () -> Unit) {
+    val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.pill
+    Text(
+        text = label,
+        style = UntangleTheme.typography.body3,
+        color = colors.label.strong,
+        modifier = Modifier
+            .pressScaleClickable(onClick = onClick, role = Role.Button)
+            .clip(shape)
+            .background(colors.background.basic)
+            .border(UntangleTheme.dimens.hairline, colors.primary.light, shape)
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
+    )
 }
 
 /**

@@ -145,7 +145,15 @@ internal fun SplitCardView(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                CardDateLine(card.parent)
+                if (card.parent.plannedFor != null) {
+                    CardDateLine(card.parent)
+                } else {
+                    Text(
+                        text = stringResource(R.string.chat_card_date_none),
+                        style = UntangleTheme.typography.caption1,
+                        color = colors.label.alternative,
+                    )
+                }
             }
             if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }

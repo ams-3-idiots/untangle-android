@@ -40,6 +40,7 @@ class PlanEntryLinksTest {
             is PlanRequest.ShowToday -> request.copy(id = "")
             is PlanRequest.AddToday -> request.copy(id = "")
             is PlanRequest.OpenTask -> request.copy(id = "")
+            is PlanRequest.ShowDay -> request.copy(id = "")
         }
     }
 

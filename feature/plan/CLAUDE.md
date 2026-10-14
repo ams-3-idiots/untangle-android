@@ -42,8 +42,8 @@
 - 일정 초안 규칙은 `core:ui`의 `ScheduleDraft`이고 `ScheduleDraftTest`가 잠근다. `presentation/util/EditSchedule.kt`는 `PlanTaskDetail`과 그 값을 오가는 어댑터다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아서, 거기서 알림 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기가 끝난 뒤에 낸다(근거는 그 함수 KDoc).
 - `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보낸다(회전은 제외). 안 닫으면 Activity 범위 ViewModel의 `state.edit`이 남아 다시 열 때 낡은 시트가 뜬다.
-- 외부 진입(알림·위젯)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 화면 재진입·회전·프로세스 종료 뒤 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
-- `OpenToday`·`OpenAddToday`는 열린 시트를 초안 저장 없이 닫고 처리 순간의 오늘을 고른다. `OpenAddToday`는 시작 시각 없는 추가 시트도 연다. `OpenTask` 요청은 위 `getTaskDetail`이 null이면 아무것도 하지 않고 할 일 탭으로도 넘기지 않으며, 찾은 경우에만 입력 시트를 닫고 그 날짜로 옮겨 수정 시트를 연다.
+- 외부 진입(알림·위젯·채팅 저장 안내)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
+- `OpenToday`·`OpenAddToday`·`ShowDay`는 열린 시트를 초안 저장 없이 닫고 날짜(앞의 둘은 처리 순간의 오늘)를 고른다. `OpenAddToday`는 시작 시각 없는 추가 시트도 연다. `OpenTask`는 위 `getTaskDetail`이 null이면 아무것도 하지 않고 할 일 탭으로도 넘기지 않으며, 찾은 경우에만 입력 시트를 닫고 그 날짜로 옮겨 수정 시트를 연다.
 
 ## 블록 끌기
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. 놓을 때만 `Intent.DropTask`가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
