@@ -59,6 +59,15 @@ class NoticeDaoTest {
     }
 
     @Test
+    fun `marking a missing notice read leaves existing notices unchanged`() = runTest {
+        dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
+
+        dao.markRead(NEWER_ID)
+
+        assertThat(dao.observeNotices().first()).containsExactly(noticeEntity(OLDER_ID))
+    }
+
+    @Test
     fun `empty replacement clears notices but keeps fetched marker`() = runTest {
         dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
 
