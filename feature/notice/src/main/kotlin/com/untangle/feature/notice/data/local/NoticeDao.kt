@@ -16,9 +16,6 @@ internal interface NoticeDao {
     @Query("SELECT * FROM notices WHERE id = :id")
     fun observeNotice(id: String): Flow<NoticeEntity?>
 
-    @Query("SELECT EXISTS(SELECT 1 FROM notice_fetch_state WHERE id = 0)")
-    fun observeHasFetchedNotices(): Flow<Boolean>
-
     @Query("UPDATE notices SET is_read = 1 WHERE id = :id AND is_read = 0")
     suspend fun markRead(id: String)
 
@@ -31,14 +28,10 @@ internal interface NoticeDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertNotices(notices: List<NoticeEntity>)
 
-    @Insert(onConflict = OnConflictStrategy.REPLACE)
-    suspend fun markFetched(state: NoticeFetchStateEntity)
-
     @Transaction
     suspend fun replaceNotices(notices: List<NoticeEntity>) {
         val readIds = readNoticeIds().toSet()
         deleteNotices()
         insertNotices(notices.map { it.copy(isRead = it.id in readIds) })
-        markFetched(NoticeFetchStateEntity())
     }
 }

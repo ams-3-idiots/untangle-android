@@ -11,8 +11,6 @@ internal interface NoticeDetailContract {
 
     sealed interface Intent : BaseContract.Intent {
 
-        data class Enter(val noticeId: String) : Intent
-
         data object Back : Intent
     }
 

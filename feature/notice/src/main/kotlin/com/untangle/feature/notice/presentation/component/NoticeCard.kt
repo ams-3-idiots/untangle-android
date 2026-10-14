@@ -27,7 +27,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.notice.R
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.presentation.list.isExpandableInList
+import com.untangle.feature.notice.presentation.util.isExpandableInList
 import java.time.Instant
 
 @Composable

@@ -8,21 +8,30 @@ internal interface NoticeListContract {
 
     data class State(
         val notices: List<Notice> = emptyList(),
-        val hasFetchedNotices: Boolean = false,
-        val isFetching: Boolean = true,
-        val hasFetchFailed: Boolean = false,
+        val loadState: LoadState = LoadState.Loading,
         val expandedNoticeIds: Set<String> = emptySet(),
         val optimisticReadNoticeIds: Set<String> = emptySet(),
     ) : BaseContract.State {
 
         val content: Content
-            get() = when {
-                notices.isNotEmpty() -> Content.Notices(notices)
-                hasFetchedNotices -> Content.Empty
-                isFetching -> Content.Loading
-                hasFetchFailed -> Content.Error
-                else -> Content.Loading
+            get() = if (notices.isNotEmpty()) {
+                Content.Notices(notices)
+            } else {
+                when (loadState) {
+                    LoadState.Loading -> Content.Loading
+                    LoadState.Success -> Content.Empty
+                    LoadState.Error -> Content.Error
+                }
             }
+    }
+
+    sealed interface LoadState {
+
+        data object Loading : LoadState
+
+        data object Success : LoadState
+
+        data object Error : LoadState
     }
 
     sealed interface Content {
@@ -47,16 +56,9 @@ internal interface NoticeListContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class StoredStateChanged(
-            val notices: List<Notice>,
-            val hasFetchedNotices: Boolean,
-        ) : Event
+        data class NoticesChanged(val notices: List<Notice>) : Event
 
-        data object FetchStarted : Event
-
-        data object FetchSucceeded : Event
-
-        data object FetchFailed : Event
+        data class LoadStateChanged(val loadState: LoadState) : Event
 
         data class NoticeExpansionToggled(val noticeId: String) : Event
     }

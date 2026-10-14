@@ -40,6 +40,7 @@ internal fun NoticeListScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
+    val listDatePattern = stringResource(R.string.notice_list_date_pattern)
 
     Column(
         modifier = modifier
@@ -60,13 +61,13 @@ internal fun NoticeListScreen(
                     .navigationBarsPadding(),
             )
 
-            NoticeListContract.Content.Empty -> NoticeCenteredState(
+            NoticeListContract.Content.Empty -> NoticeEmptyState(
                 title = stringResource(R.string.notice_empty_title),
                 description = stringResource(R.string.notice_empty_description),
                 modifier = Modifier.weight(1f),
             )
 
-            NoticeListContract.Content.Error -> NoticeCenteredState(
+            NoticeListContract.Content.Error -> NoticeEmptyState(
                 title = stringResource(R.string.notice_error_title),
                 description = stringResource(R.string.notice_error_description),
                 actionLabel = stringResource(R.string.notice_error_retry),
@@ -93,7 +94,7 @@ internal fun NoticeListScreen(
                 ) { notice ->
                     NoticeCard(
                         notice = notice,
-                        date = notice.createdAt.toNoticeListDate(),
+                        date = notice.createdAt.toNoticeListDate(listDatePattern),
                         isExpanded = notice.id in state.expandedNoticeIds,
                         onClick = {
                             onIntent(NoticeListContract.Intent.NoticeTapped(notice.id))
@@ -106,7 +107,7 @@ internal fun NoticeListScreen(
 }
 
 @Composable
-private fun NoticeCenteredState(
+private fun NoticeEmptyState(
     title: String,
     description: String,
     modifier: Modifier = Modifier,
@@ -165,8 +166,7 @@ private fun NoticeListEmptyPreview() {
     UntangleTheme {
         NoticeListScreen(
             state = NoticeListContract.State(
-                hasFetchedNotices = true,
-                isFetching = false,
+                loadState = NoticeListContract.LoadState.Success,
             ),
             onIntent = {},
         )
