@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.core.navigation.key.TabRoute
 
 /**
@@ -11,6 +12,10 @@ import com.untangle.core.navigation.key.TabRoute
  * 아는 유일한 지점. 불변식 정본: navigation-conventions 스킬.
  */
 class Navigator(val state: NavigationState) {
+
+    init {
+        state.backStack.removeAll { it is NoticeDetailRoute }
+    }
 
     /** Chat이 아닌 화면은 언제나 Chat 없이 보이므로, [ChatRoute] 말고는 오버레이를 먼저 닫는다. */
     fun navigate(key: NavKey) {
