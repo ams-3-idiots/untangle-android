@@ -22,6 +22,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -44,6 +45,7 @@ private val MenuWidth = 240.dp
 internal fun PlanHeader(
     selectedDay: LocalDate,
     onYearMonthClick: () -> Unit,
+    onOpenNotice: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenAdd: () -> Unit,
     modifier: Modifier = Modifier,
@@ -83,6 +85,10 @@ internal fun PlanHeader(
                 HeaderMenu(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
+                    onNoticeClick = {
+                        menuExpanded = false
+                        onOpenNotice()
+                    },
                     onSettingsClick = {
                         menuExpanded = false
                         onOpenSettings()
@@ -102,6 +108,7 @@ internal fun PlanHeader(
 private fun HeaderMenu(
     expanded: Boolean,
     onDismissRequest: () -> Unit,
+    onNoticeClick: () -> Unit,
     onSettingsClick: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -124,26 +131,48 @@ private fun HeaderMenu(
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
     ) {
-        DropdownMenuItem(
-            text = {
-                Text(
-                    text = stringResource(R.string.plan_header_menu_settings),
-                    style = UntangleTheme.typography.body1,
-                    color = colors.label.strong,
-                )
-            },
-            leadingIcon = {
-                Icon(
-                    imageVector = UntangleIcons.Setting,
-                    contentDescription = null,
-                    tint = colors.label.normal,
-                    modifier = Modifier.size(UntangleIconSize.medium),
-                )
-            },
+        HeaderMenuItem(
+            label = stringResource(R.string.plan_header_menu_notice),
+            icon = UntangleIcons.Megaphone,
+            contentPadding = itemPadding,
+            onClick = onNoticeClick,
+        )
+        HeaderMenuItem(
+            label = stringResource(R.string.plan_header_menu_settings),
+            icon = UntangleIcons.Setting,
             contentPadding = itemPadding,
             onClick = onSettingsClick,
         )
     }
+}
+
+@Composable
+private fun HeaderMenuItem(
+    label: String,
+    icon: ImageVector,
+    contentPadding: PaddingValues,
+    onClick: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    DropdownMenuItem(
+        text = {
+            Text(
+                text = label,
+                style = UntangleTheme.typography.body1,
+                color = colors.label.strong,
+            )
+        },
+        leadingIcon = {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = colors.label.normal,
+                modifier = Modifier.size(UntangleIconSize.medium),
+            )
+        },
+        contentPadding = contentPadding,
+        onClick = onClick,
+    )
 }
 
 @Preview(showBackground = true, widthDp = 402)
@@ -153,6 +182,7 @@ private fun PlanHeaderPreview() {
         PlanHeader(
             selectedDay = LocalDate.of(2026, 10, 1),
             onYearMonthClick = {},
+            onOpenNotice = {},
             onOpenSettings = {},
             onOpenAdd = {},
         )

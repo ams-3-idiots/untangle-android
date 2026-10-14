@@ -1,7 +1,7 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · plan · timer · settings · notification · widget**(notification·widget은 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · plan · timer · settings · notification · widget · notice**(notification·widget·notice는 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 37 / Java 17.
 
@@ -9,7 +9,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **트리거:** 모듈 추가/수정·의존성 배선·build-logic·core/feature 구현 요청은 `untangle-workflow` 스킬 절차로 한다. 범위·설계가 명확한 소규모 작업은 메인이 계획·구현·테스트·문서를 직접 처리하고, 넓은 탐색·구조 결정·독립 구현의 병렬화가 필요한 경우만 해당 에이전트에 위임한다. 의존성 규칙은 `module-dependency-contract` 스킬이 정본이다.
 
-**작업 브리핑:** substantive 작업의 spec은 Untangle-Project에서 내려온 **GitHub issue 본문**이다. 소규모 작업의 짧은 계획은 메인이 세우며, 합의된 issue 범위의 구현 요청은 계획 재승인을 기다리지 않는다. 미결정·범위 변경이나 issue 없는 substantive 설계는 사용자에게 승인받는다. 플랜은 스크래치패드에만 둔다. 동작을 바꾸는 코드는 PR 전 독립 리뷰 한 번을 기본으로 하고, 실패 경로·복잡한 문서의 전문 리뷰는 구체적 위험이 있을 때만 추가한다. 태스크별 리뷰는 없다. 호출 조건·커밋·PR 절차는 `untangle-workflow`, 검증은 `gradle-build-check`와 위임 산출물의 디스크 대조를 따른다.
+**작업 브리핑:** substantive 작업의 spec은 Untangle-Project에서 내려온 **GitHub issue 본문**이다. 소규모 작업의 짧은 계획은 메인이 세우며, 합의된 issue 범위의 구현 요청은 계획 재승인을 기다리지 않는다. 미결정·범위 변경이나 issue 없는 substantive 설계는 사용자에게 승인받는다. 플랜은 스크래치패드에만 둔다. 동작을 바꾸는 코드는 PR 전 독립 리뷰 한 번을 기본으로 하고, 실패 경로·복잡한 문서의 전문 리뷰는 구체적 위험이 있을 때만 추가한다. 태스크별 리뷰는 없다. 문서는 이번 diff가 그 문서의 정본 사실을 바꾼 경우만 동조하고, PR 생성·push만 요청받았으면 비동기 리뷰 완료를 기다리지 않는다. 리뷰 대기는 사용자가 완료·반영·병합을 요청했거나 완료 판정에 필요할 때만 한다. 호출 조건·커밋·PR 절차는 `untangle-workflow`, 검증은 `gradle-build-check`와 위임 산출물의 디스크 대조를 따른다.
 
 **경로별 규율:** 빌드 검증·테스트 범위·주석·구조 근거·문자열 리소스·모듈 의존성·모듈 문서·하네스 변경 규율은 `.claude/rules/`에 있고, 그 경로의 파일을 `Read`할 때 로드된다. Bash(`sed`·`cat`)로 읽거나 고치면 로드되지 않으므로, 규율이 걸린 파일은 `Read`(범위 지정 가능)로 연 뒤 고친다.
 

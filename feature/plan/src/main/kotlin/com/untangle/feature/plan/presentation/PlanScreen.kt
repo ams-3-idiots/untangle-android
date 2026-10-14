@@ -50,6 +50,7 @@ internal fun PlanScreen(
             PlanHeader(
                 selectedDay = state.selectedDay,
                 onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
+                onOpenNotice = { onIntent(PlanContract.Intent.OpenNotice) },
                 onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
                 onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
             )

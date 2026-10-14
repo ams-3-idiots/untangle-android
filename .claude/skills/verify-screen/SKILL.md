@@ -1,11 +1,18 @@
 ---
 name: verify-screen
-description: "에뮬레이터에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — UI를 구현/수정했다면 반드시 이 절차로 실화면을 확인하고 보고하라. '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여', UI 구현 완료 직후 + 후속(다시 찍어/수정 후 재검증) 시 사용. 경계: 컴파일 확인은 gradle-build-check, 모듈 계약 QA는 module-dependency-contract 기준 리뷰 — 이 스킬은 픽셀/레이아웃의 시각 정합만 다룬다. 비교 대상은 Figma 화면(정본)의 스크린샷이나 사용자가 준 디자인 이미지다."
+description: "연결된 Android 기기 한 대에서 구현 화면을 캡처해 디자인 레퍼런스와 시각 비교하는 절차 — 레이아웃·색·타이포·문구·아이콘·상태 렌더링처럼 캡처에서 달라지는 UI를 구현/수정했거나, '화면 검증', '디자인과 비교', '스크린샷 찍어 확인', '실제로 어떻게 보여'를 요청받았을 때 사용. 목적지·백스택·딥 링크·생명주기처럼 화면 외형이 그대로인 동작 변경에는 사용하지 않는다."
 ---
 
-# Verify Screen — 에뮬레이터 시각 검증
+# Verify Screen — Android 기기 시각 검증
 
 구현 화면 vs 디자인 레퍼런스를 **둘 다 이미지로 Read해서** 비교한다. "빌드 됐으니 맞겠지"는 검증이 아니다.
+
+## 사용 경계
+
+- **사용:** 배치·크기·간격·색·타이포·문구·아이콘·시각 상태가 바뀌어 캡처에서 차이가 생김.
+- **사용하지 않음:** 목적지 선택·백스택·딥 링크·재생성·프로세스 복원·저장/네트워크 결과처럼 외형이 그대로인 동작 변경. 관련 자동 테스트를 쓰고, 실제 플랫폼 생명주기가 완료 판정이면 캡처 없는 기기 동작 E2E만 수행한다.
+- 기존 화면에 도착했다는 사실을 증명하려고 스크린샷을 만들지 않는다. 목적지·선택 상태는 테스트, 접근성 트리, 로그처럼 동작에 맞는 증거로 판정한다.
+- 연결된 실기기와 에뮬레이터 중 한 대상을 쓴다. 특정 기기/API 차이가 요구사항이 아니면 같은 시각 비교를 둘 다 반복하지 않는다.
 
 ## 0. 비교 대상 확보 (선행)
 
@@ -22,7 +29,7 @@ ADB="$SDK/platform-tools/adb"; EMU="$SDK/emulator/emulator"
 <!-- learn-eval 2026-10-01 -->
 bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라운드로 기다릴 때도 `until "$ADB" devices | grep -qw 'device$'; do sleep 5; done`처럼 `$ADB`를 쓴다 — bare `adb`면 `command not found`가 grep에 걸리지 않아 루프가 오류 없이 영원히 돈다.
 
-## 2. 에뮬레이터 부팅/재사용
+## 2. 기기 선택/에뮬레이터 부팅
 
 ```bash
 "$ADB" devices                 # 이미 부팅된 기기가 있으면 그대로 재사용 (재부팅 금지)
@@ -33,14 +40,28 @@ bare `adb`는 에이전트 셸의 PATH에 없다. 실기기 연결을 백그라�
 
 ## 3. 설치 → 실행
 
+실행하려는 variant의 **빌드 산출물**에서 applicationId를 읽고, 설치 대상 기기에서 런처 컴포넌트를 확인한다. Kotlin 패키지·namespace·이전 실행값은 설치 패키지의 근거가 아니다. 아래 경로/Gradle task는 devDebug 예시이며 다른 variant나 base APK에는 그 산출물을 지정한다.
+
 ```bash
-./gradlew :app:installDevDebug
-"$ADB" shell am start -n untangle.ai.kr.dev/com.untangle.app.MainActivity
+./gradlew :app:assembleDevDebug
+SCREEN_SERIAL="<devices에서 확인한 시리얼>"
+SCREEN_METADATA="app/build/outputs/apk/dev/debug/output-metadata.json"
+SCREEN_PACKAGE=$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["applicationId"])' "$SCREEN_METADATA") || exit 1
+SCREEN_APK="app/build/outputs/apk/dev/debug/app-dev-debug.apk"
+"$ADB" -s "$SCREEN_SERIAL" install -r "$SCREEN_APK" || exit 1
+SCREEN_COMPONENT=$("$ADB" -s "$SCREEN_SERIAL" shell cmd package resolve-activity --brief \
+  -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$SCREEN_PACKAGE" | tr -d '\r' | tail -n 1)
+case "$SCREEN_COMPONENT" in
+  "$SCREEN_PACKAGE/"*) ;;
+  *) printf '%s\n' "런처 확인 실패: $SCREEN_PACKAGE ($SCREEN_COMPONENT)"; exit 1 ;;
+esac
+"$ADB" -s "$SCREEN_SERIAL" shell am start -n "$SCREEN_COMPONENT"
 ```
 
-- 개발 빌드의 패키지는 applicationId에 dev flavor 접미사(`.dev`)가 붙은 것이고, 스토어 빌드만 접미사가 없다. 런처 액티비티 FQCN의 패키지(`com.untangle.*`)는 applicationId와 접두가 다르므로 **`pkg/.Activity` 축약형은 동작하지 않는다** — 위처럼 FQCN을 전부 적는다. 위 값의 정본: applicationId는 `app/build.gradle.kts`, dev 접미사는 `build-logic/convention/src/main/kotlin/com/untangle/Flavor.kt`, 런처 액티비티는 `app/src/main/AndroidManifest.xml`.
+- metadata와 APK는 같은 variant의 산출물이어야 한다. metadata가 없으면 SDK의 `apkanalyzer manifest application-id <APK>`로 설치할 APK에서 읽는다. launcher를 찾지 못하면 설치/병합 매니페스트를 확인하고, 추측한 이름을 순서대로 실행하지 않는다. 임시 debug 전용 Activity는 APK의 매니페스트에서 FQCN을 확인해 `$SCREEN_PACKAGE/<확인한 FQCN>`을 쓴다.
+- 확인한 `$SCREEN_PACKAGE`·`$SCREEN_COMPONENT`·`$SCREEN_SERIAL`은 같은 설치본의 실행·force-stop·딥 링크·로그·데이터 조회에서 재사용한다. 아래 예제의 값도 이 확인값으로 대체한다. APK/variant/기기가 바뀌면 다시 확인한다. applicationId와 소스 패키지는 다를 수 있으므로 `pkg/.Activity`를 임의 조합하지 않는다.
 - 외부 진입(딥 링크)의 링크 형식·진입점 정본은 `core/deeplink/CLAUDE.md`와 목적지 피처의 `*EntryLinks.kt`다(`find core feature -name '*EntryLinks.kt' -not -path '*/build/*'`). 그 밖의 화면 이동은 UI 조작(`adb shell input tap x y`)으로 한다. adb로 링크를 여는 방법은 "위젯 진입·구성 변경을 재현할 때"를 본다.
-- 첫 설치(또는 `pm clear`) 직후의 데이터 상태(빈 상태인지, 시드 항목이 있는지)는 코드가 정한다. 화면에 필요한 데이터는 앱에서 직접 만든다. 초기 상태로 되돌리려면 `"$ADB" shell pm clear untangle.ai.kr.dev` 후 재실행.
+- 첫 설치(또는 `pm clear`) 직후의 데이터 상태(빈 상태인지, 시드 항목이 있는지)는 코드가 정한다. 화면에 필요한 데이터는 앱에서 직접 만든다. 초기 상태로 되돌리려면 확인한 기기/패키지에 `"$ADB" -s "$SCREEN_SERIAL" shell pm clear "$SCREEN_PACKAGE"` 후 재실행.
 
 ## 4. 화면 진입 방법
 
@@ -82,7 +103,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 ## 주의
 
 - 에뮬레이터 밀도/해상도에 따라 레퍼런스와 비율이 다를 수 있다 — 절대 픽셀이 아니라 비례·위계로 비교.
-- 코드 수정이 있었다면 캡처 전 반드시 gradle-build-check 관문 통과.
+- 코드 수정이 있었다면 캡처 전 `gradle-build-check` §2 기본 빌드를 통과한다. 화면 비교·수정 루프를 마친 뒤 독립 리뷰와 §3 최종 관문을 실행한다.
 
 <!-- learn-eval 2026-09-28 -->
 ## 날짜를 옮겨 재현할 때
