@@ -2,11 +2,23 @@ package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import com.untangle.core.designsystem.component.UntangleIconSize
+import com.untangle.core.designsystem.component.pressScaleClickable
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
@@ -42,24 +54,62 @@ internal fun ChatInputStrip(
 
 /**
  * Split 질문 턴의 응답 선택지 — transcript가 아니라 입력 스트립 **위 고정 패널**에 그린다(액션
- * 표면이라 키보드 노출과 무관하게 보여야 한다 — 렌더 가드는 ChatScreen). 탭 = 즉시 전송이라
- * pressed 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다. 자유 입력은 그대로 병행된다.
+ * 표면이라 키보드 노출과 무관하게 보여야 한다 — 렌더 가드는 ChatScreen). 자유 입력은 그대로 병행된다.
+ * 접힘은 그 턴의 보기 선택이라 저장하지 않고, 새 선택지가 오면 펼친 채로 다시 시작한다.
  */
 @Composable
 internal fun SplitOptionsPanel(
     options: List<String>,
     onSelect: (String) -> Unit,
+    modifier: Modifier = Modifier,
 ) {
+    var collapsed by rememberSaveable(options) { mutableStateOf(false) }
     Column(
         verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(horizontal = UntangleTheme.dimens.gutter)
             .padding(top = UntangleTheme.dimens.space1, bottom = UntangleTheme.dimens.space2),
     ) {
-        options.forEach { option ->
-            ChoicePill(label = option, onClick = { onSelect(option) })
+        OptionsFoldToggle(
+            collapsed = collapsed,
+            count = options.size,
+            onClick = { collapsed = !collapsed },
+        )
+        if (!collapsed) {
+            options.forEach { option ->
+                ChoicePill(label = option, onClick = { onSelect(option) })
+            }
         }
+    }
+}
+
+@Composable
+private fun OptionsFoldToggle(collapsed: Boolean, count: Int, onClick: () -> Unit) {
+    val color = UntangleTheme.colors.label.secondary
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pressScaleClickable(onClick = onClick)
+            .padding(vertical = UntangleTheme.dimens.space1),
+    ) {
+        Text(
+            text = if (collapsed) {
+                stringResource(R.string.chat_options_expand, count)
+            } else {
+                stringResource(R.string.chat_options_collapse)
+            },
+            style = UntangleTheme.typography.caption1,
+            color = color,
+        )
+        Icon(
+            imageVector = if (collapsed) UntangleIcons.ArrowUp else UntangleIcons.ArrowDown,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(UntangleIconSize.small),
+        )
     }
 }
 
