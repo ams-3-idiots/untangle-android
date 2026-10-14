@@ -74,21 +74,14 @@ internal fun ChatEditDraft.reminderInterval(): Int? {
  * 옮긴 뒤의 간격과 비교하면 시작 시각 없이 걸린 알림이 시작 시각을 얻는 순간 지워진다.
  */
 internal fun ChatEditDraft.withSchedule(
-    day: LocalDate,
+    day: LocalDate?,
     startTime: LocalTime?,
     remindBeforeMinutes: Int?,
 ): ChatEditDraft {
+    if (day == null) return copy(plannedFor = null, startTime = null, remindAt = null)
     val moved = moveTo(day, startTime)
     return if (remindBeforeMinutes == reminderInterval()) moved else moved.withReminderBefore(remindBeforeMinutes)
 }
-
-// [defaultDay]는 날짜 없는 카드가 일정 줄에 보이는 날이다.
-internal fun ChatEditDraft.withStartTime(time: LocalTime?, defaultDay: LocalDate): ChatEditDraft =
-    withSchedule(plannedFor ?: defaultDay, time, reminderInterval())
-
-// 날짜 없는 카드의 "기본 날·시각 없음"은 처음 모습과 같다 — 날짜를 박은 채 저장하면 기존 부모의 시작 시각이 지워진다.
-internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, defaultDay: LocalDate): ChatEditDraft =
-    if (origin.plannedFor == null && plannedFor == defaultDay && startTime == null) copy(plannedFor = null) else this
 
 internal fun ChatEditDraft.withReminderBefore(minutes: Int?): ChatEditDraft {
     val start = startInstant()

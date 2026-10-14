@@ -10,14 +10,14 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn(text)` 하나**다 — 입력바·칩·pill·수정 시트 [쪼개기]·카드 저장 뒤 보고 턴이 전부 여기로 모인다. 새 표면도 다른 전송 경로를 만들지 않는다.
 - **`DumpCard`·`SplitCard`는 저장 전 초안이다** — `appliedTasks()`가 DUMPED·UPDATED에선 `CHANGED`만, SPLIT에선 빈 목록을 주므로 새로 제안한 항목은 CTA를 눌러야 기기에 쓰인다(UPDATED는 카드 없이 고친 것만 반영한다). 저장하면 카드가 잠긴다(`saved`) — 무엇을 저장했는지가 스크롤백에 남아야 한다.
-- **쏟아내기 카드 행과 쪼개기 카드 부모 행의 날짜 줄(`CardDateLine`)은 그릴 때 응답 값에서 만든다** — `TaskUiState`는 표기한 글자가 아니라 `plannedFor`(`YYYY-MM-DD`)·`plannedTime`(`HH:mm`)을 응답 그대로 가져 줄과 저장이 같은 값을 읽는다. 쪼개기 카드에 날짜가 없으면 기준선 값, 그것도 없으면 "날짜 없음"을 보인다(저장될 자리).
+- **쏟아내기 카드 행과 쪼개기 카드 부모 행의 날짜 줄(`CardDateLine`)은 그릴 때 응답 값에서 만든다** — `TaskUiState`는 표기한 글자가 아니라 `plannedFor`(`YYYY-MM-DD`)·`plannedTime`(`HH:mm`)을 응답 그대로 가져 줄과 저장이 같은 값을 읽는다. 쪼개기 카드의 null은 "날짜 없음" 하나다 — 응답이 기존 부모의 날짜를 돌려주지 않아 `splitCard()`가 보낸 날짜·시각을 채운다.
 - 쪼개기 카드 저장은 카드를 잠근 뒤 부모 행을 다시 읽어(`getPlacement`) `SaveNotice`를 붙이고 저장 보고 턴을 보낸다. 반영이 실패했거나 부모가 지워졌거나 active가 아니면 안내가 없다.
 - 카드 저장은 대화의 `serverSessionId`가 아니라 **카드 자신의 `sessionId`**로 한다(그 사이 만료돼도 복원된 초안이 저장된다). `SplitCard.baseline`·`baselineSubtasks`(이 턴에 **보낸** 부모와 하위 단계)가 `applySplit`의 기준선이다. `baselineSubtasks`가 null이면 지울 것이 없다.
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
 - 카드 초안 편집은 `core:ui` `EditSheet`를 `ChatScreen`의 `SplitCardEditSheet`가 감싼다. 초안은 이 래퍼의 로컬 상태라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 완료 체크·삭제 버튼·작업 시작·집중 시간·쪼개기 버튼은 넘기지 않는다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.
-- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이다. 날짜 없는 부모는 일정 줄에 기본 날(기준선의 날짜, 없으면 논리적 오늘)을 보이되 날짜나 시작 시각을 정하기 전엔(정했다 지워 "기본 날·시각 없음"으로 돌아와도) 초안 날짜를 null로 둔다 — 박으면 저장이 기존 부모의 날짜·시각을 덮는다.
+- 초안·일정 규칙 `util/ChatEditDraft.kt`는 plan `EditSchedule.kt`의 사본이라 한쪽을 고치면 다른 쪽도 고친다. 알림은 "시작 N분 전"이다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
@@ -67,5 +67,5 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 ## 관례
 - 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onNavigate`(저장 안내 칩)뿐이고, 내려가는 애니메이션은 app이 맡는다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
-- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(지난 날짜도 그대로)에 배정되고, 날짜가 없으면 자동 반영은 **논리적 오늘**(`logicalTodayKey()`), 카드 저장(`applySplit`·`applyDump`)은 null이고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮되(시각 없는 카드는 null) 날짜를 실어 보낸 행이 그사이 옮겨졌으면 쌍도, 그 변경을 따라간 응답의 알림도 쓰지 않는다. 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 새 행과 카드 저장에서만 60분이다. `sessionTasks`는 오늘 active 행 뒤에 앞뒤 다른 날 일정을 가까운 날 먼저 날짜·시각과 함께 싣는다(상한은 `ChatRepositoryImpl` 상수). 할 일 탭은 날짜 없는 행만 읽어 일정 행을 그리지 않는다.
+- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(지난 날짜도 그대로)에 배정되고, 날짜가 없으면 자동 반영은 **논리적 오늘**(`logicalTodayKey()`), 카드 저장(`applySplit`·`applyDump`)은 null이고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮되(시각 없는 카드는 null) 날짜를 실어 보낸 행이 그사이 옮겨졌으면 쌍도, 그 변경을 따라간 응답의 알림도 쓰지 않는다. 날짜 없는 카드는 자동 반영이면 기존 날짜를 두고, 카드 저장이면 보낸 날짜가 있던 행의 날짜·시각·알림을 지운다(옮겨졌으면 두지 않는다). 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 새 행과 카드 저장에서만 60분이다. `sessionTasks`는 오늘 active 행 뒤에 앞뒤 다른 날 일정을 가까운 날 먼저 날짜·시각과 함께 싣는다(상한은 `ChatRepositoryImpl` 상수). 할 일 탭은 날짜 없는 행만 읽어 일정 행을 그리지 않는다.
 - 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.

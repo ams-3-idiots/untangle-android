@@ -62,7 +62,6 @@ import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -77,11 +76,8 @@ import com.untangle.feature.chat.presentation.util.applyTo
 import com.untangle.feature.chat.presentation.util.plannedDateLabel
 import com.untangle.feature.chat.presentation.util.reminderInterval
 import com.untangle.feature.chat.presentation.util.toEditDraft
-import com.untangle.feature.chat.presentation.util.unpinDefaultDay
 import com.untangle.feature.chat.presentation.util.withReminderBefore
 import com.untangle.feature.chat.presentation.util.withSchedule
-import com.untangle.feature.chat.presentation.util.withStartTime
-import java.time.LocalDate
 import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -330,7 +326,6 @@ internal fun ChatScreen(
             SplitCardEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
-                sentDay = card.baseline?.plannedFor.toPlannedDateOrNull(),
                 canDeleteExistingSubtasks = card.baseline == null || card.baselineSubtasks != null,
                 onConfirm = { parent, subtasks ->
                     onIntent(ChatContract.Intent.EditSplitCard(id, parent, subtasks))
@@ -477,8 +472,6 @@ private fun reportTypeOptions(): List<String> = listOf(
  * 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에 닿지 않으므로 초안은 여기 로컬이고 ✓(확정)만이
  * [onConfirm]으로 되돌려 준다.
  *
- * @param sentDay 이 턴에 보낸 부모의 날짜. 응답은 기존 부모의 날짜를 돌려주지 않으므로(null = 그대로) 날짜 없는
- * 카드는 이 날을, 없으면 논리적 오늘을 기본 날로 쓴다 — 다른 날 일정에 시각만 정해도 오늘로 옮겨지지 않게.
  * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
  * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
  * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
@@ -487,7 +480,6 @@ private fun reportTypeOptions(): List<String> = listOf(
 private fun SplitCardEditSheet(
     parent: TaskUiState,
     subtasks: List<SubtaskUiState>,
-    sentDay: LocalDate?,
     canDeleteExistingSubtasks: Boolean,
     onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
     onDismiss: () -> Unit,
@@ -496,9 +488,7 @@ private fun SplitCardEditSheet(
     val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
     var draft by remember(parent.id) { mutableStateOf(origin) }
     val today = remember { logicalToday() }
-    val defaultDay = sentDay ?: today
-    val settled = draft.unpinDefaultDay(origin, defaultDay)
-    val isDirty = settled != origin
+    val isDirty = draft != origin
     var discardVisible by remember { mutableStateOf(false) }
     val undeletableIds = remember(origin, canDeleteExistingSubtasks) {
         if (canDeleteExistingSubtasks) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
@@ -506,9 +496,6 @@ private fun SplitCardEditSheet(
     fun updateSubtasks(change: (List<SubtaskUiState>) -> List<SubtaskUiState>) {
         draft = draft.copy(subtasks = change(draft.subtasks))
     }
-    // 날짜가 없는 부모도 줄에는 기본 날을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
-    val shownDay = draft.plannedFor ?: defaultDay
-
     EditSheet(
         title = draft.title,
         onTitleChange = { draft = draft.copy(title = it) },
@@ -528,7 +515,7 @@ private fun SplitCardEditSheet(
         onSave = {
             // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
             if (isDirty) {
-                val confirmed = settled.copy(title = settled.title.trim().ifEmpty { origin.title })
+                val confirmed = draft.copy(title = draft.title.trim().ifEmpty { origin.title })
                 onConfirm(confirmed.applyTo(parent), confirmed.subtasks)
             } else {
                 onDismiss()
@@ -536,15 +523,17 @@ private fun SplitCardEditSheet(
         },
         onDiscard = onDismiss,
         schedule = EditSheetSchedule(
-            day = shownDay,
-            dayLabel = context.plannedDateLabel(shownDay, today),
+            day = draft.plannedFor,
+            dayLabel = draft.plannedFor?.let { context.plannedDateLabel(it, today) }
+                ?: context.getString(R.string.chat_card_edit_date_none),
             today = today,
             startTime = draft.startTime,
             remindBeforeMinutes = draft.reminderInterval(),
             remindAt = draft.remindAt?.toWallClockTime(),
             onChange = { day, time, before -> draft = draft.withSchedule(day, time, before) },
-            onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
+            onStartTimeChange = { draft = draft.withSchedule(draft.plannedFor, it, draft.reminderInterval()) },
             onReminderChange = { draft = draft.withReminderBefore(it) },
+            onClear = { draft = draft.withSchedule(null, null, null) },
         ),
     )
 }

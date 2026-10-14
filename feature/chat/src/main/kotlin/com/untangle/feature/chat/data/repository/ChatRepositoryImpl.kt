@@ -170,6 +170,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         ): Boolean {
             val existing = dao.getTask(id)
             val cardDate = plan?.plannedFor
+            val cardTime = plan?.plannedTime.takeIf { cardDate != null }
             val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null }
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
@@ -183,7 +184,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         remindAt = plan?.remindAt,
                         // 카드 저장은 날짜를 말하지 않은 새 큰 할 일을 날짜 없이 쓴다. 자동 반영과 하위 단계는 오늘이다.
                         plannedFor = cardDate ?: today.takeUnless { isCardSave && plan != null },
-                        plannedTime = plan?.plannedTime.takeIf { cardDate != null },
+                        plannedTime = cardTime,
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
                         // 삽입마다 다시 읽어야 같은 트랜잭션의 형제끼리 값이 겹치지 않는다.
@@ -226,11 +227,16 @@ internal class ChatRepositoryImpl @Inject constructor(
                     // 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
                     val movedWhileWaiting = sentPlan != null && sentPlan.plannedFor != null &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
+                    // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지우지 않는다. 카드 저장은 보낸 날짜를 뺐을 때만 지운다.
+                    val clearsDate = isCardSave && plan != null && cardDate == null && sentPlan?.plannedFor != null
+                    val writesSchedule = cardDate != null || clearsDate
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
+                        // 날짜를 지우면 알림도 함께 지운다 — 대기 중 고친 알림이라도 날짜 없는 할 일에 남기지 않는다.
+                        clearsDate && !movedWhileWaiting -> null
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         // 응답의 알림은 막힌 일정 변경을 따라 옮겨진 값이라 함께 버린다.
-                        movedWhileWaiting && cardDate != null -> existing.remindAt
+                        movedWhileWaiting && writesSchedule -> existing.remindAt
                         else -> plan.remindAt
                     }
                     val mergedRemind =
@@ -241,10 +247,10 @@ internal class ChatRepositoryImpl @Inject constructor(
                     ) {
                         dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
                     }
-                    if (plan != null && cardDate != null && !movedWhileWaiting &&
-                        (cardDate != existing.plannedFor || plan.plannedTime != existing.plannedTime)
+                    if (writesSchedule && !movedWhileWaiting &&
+                        (cardDate != existing.plannedFor || cardTime != existing.plannedTime)
                     ) {
-                        dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
+                        dao.setPlannedDateTime(id, cardDate, cardTime, now)
                     }
                 }
             }
