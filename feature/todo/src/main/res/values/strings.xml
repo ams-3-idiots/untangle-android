@@ -38,8 +38,8 @@
     <string name="todo_reminder_time_pm">오후 %1$d:%2$02d</string>
 
     <!--
-      집중 시간 표기의 정본 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
-      카드·하위 작업 행의 배지가 쓴다.
+      카드 배지의 집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
+      수정 시트는 core:ui의 같은 표기(ui_edit_sheet_focus_hours)를 쓴다.
     -->
     <string name="todo_focus_minutes">%1$d분</string>
     <string name="todo_focus_hours">%1$d시간 %2$02d분</string>

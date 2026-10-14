@@ -145,7 +145,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
  * 할 일·계획·채팅의 「할 일 수정」 시트(Figma `733:12338`). 초안은 호출부가 쥐고, 이 시트는 그리기와 닫힘 순서만 맡는다.
  * 완료 체크·쪼개기·삭제·작업 시작은 콜백이 null이면, 일정 줄은 [schedule]이 null이면 그리지 않는다.
  *
- * [onRequestClose]·[onSave]·[onDiscard]는 시트가 내려간 뒤에 부른다. 단, 고친 값이 있는 채 닫기를 누르거나
+ * [onRequestClose]·[onSave]·[onDiscard]·[onDelete]는 시트가 내려간 뒤에 부르고, [onSplit]·[onStartTimer]는 바로 부른다. 단, 고친 값이 있는 채 닫기를 누르거나
  * 스와이프로 내렸을 때의 [onRequestClose]는 바로 부른다 — 호출부가 [isDiscardDialogVisible]을 세우면 시트가 다시 올라온다.
  *
  * 셸이 `UntangleBottomSheet`이 아닌 이유: 이 시트는 회색 바닥 + 드래그 핸들 없는 84dp 헤더라

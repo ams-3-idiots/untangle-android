@@ -33,7 +33,7 @@
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
 | `data/remote/` | 피드백 전송 한 경로 |
 
-- **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`가 같은 4줄을 따로 갖는다).
+- **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`와 `core:ui` `EditSheet`가 같은 표기를 따로 갖는다. 표기를 바꾸면 셋을 함께 고친다).
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것
