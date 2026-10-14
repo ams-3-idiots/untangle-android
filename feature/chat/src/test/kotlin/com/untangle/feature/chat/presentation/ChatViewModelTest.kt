@@ -216,6 +216,38 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `일정을 지우는 쪼개기 응답 카드는 저장 행에 scheduleCleared를 남긴다`() {
+        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-15", plannedTime = "15:00")
+        val answered = sentParent.copy(
+            plannedFor = null,
+            plannedTime = null,
+            subtasks = listOf(Subtask("n1", "책상")),
+            scheduleCleared = true,
+        )
+        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn(answered, "n1"))
+        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개고 일정에서 빼줘"))
+
+        val split = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single()
+        assertThat(split.parent.scheduleCleared).isTrue()
+    }
+
+    @Test
+    fun `scheduleCleared 쪼개기 카드 저장은 그 플래그를 applySplit에 넘긴다`() {
+        val saved = savedCard(baselineSubtasks = null).let { it.copy(parent = it.parent.copy(scheduleCleared = true)) }
+        coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
+
+        enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
+
+        coVerify(exactly = 1) {
+            chatRepository.applySplit("server-1", any(), match { it.id == "p1" && it.scheduleCleared })
+        }
+    }
+
+    @Test
     fun `쪼개기 카드 저장은 기준선 하위 작업을 applySplit에 넘긴다`() {
         val saved = savedCard(listOf(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")))
         coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
