@@ -6,6 +6,7 @@
 - 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`, 로그인 게이트를 소유한다. 로직이 늘면 피처로 밀어낸다.
 - 유일하게 `feature:*`를 의존하는 모듈. 피처는 **login · chat · todo · plan · settings · notification · timer · widget · notice** 9개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`의 전환 3종(spec은 `core:navigation`의 `util/ScreenTransitions.kt`) · `onBack = navigator::goBack` · `entryDecorators`를 전부 명시한다(명시하는 순간 기본값이 사라지므로 `SaveableStateHolder`와 `ViewModelStore`를 함께 넘긴다).
+- `rememberNavigator()`는 NavEntry 밖에서 호출해 초기 진입 ViewModel을 Activity 범위로 유지한다. 명시적으로 백스택을 초기화할 때는 `replaceAll(SplashRoute)`로 직접 보내며 Activity 재생성 판정에 맡기지 않는다.
 
 ## 루트 게이트 (`MainActivity` + `MainActivityViewModel`)
 각 제약의 상세 근거는 해당 심볼 KDoc에 있다.
