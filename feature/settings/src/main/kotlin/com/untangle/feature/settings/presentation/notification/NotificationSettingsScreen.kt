@@ -41,15 +41,10 @@ internal fun NotificationSettingsScreen(
 
             SettingsToggleRow(
                 title = stringResource(R.string.settings_notification_reminder_title),
-                body = stringResource(R.string.settings_notification_reminder_body),
                 icon = UntangleIcons.Alarm,
                 checked = state.isReminderOn,
                 onCheckedChange = { onIntent(NotificationSettingsContract.Intent.SetReminder(it)) },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
-                note = stringResource(
-                    if (state.isReminderOn) R.string.settings_notification_reminder_note_on
-                    else R.string.settings_notification_reminder_note_off,
-                ),
             )
         }
     }
