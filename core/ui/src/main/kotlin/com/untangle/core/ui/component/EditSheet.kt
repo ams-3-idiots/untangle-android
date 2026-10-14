@@ -522,6 +522,7 @@ private fun AttributesCard(
                     startTime = schedule.startTime,
                     spec = EditSheetRowSpec,
                     onBeforeOpen = onBeforeOpen,
+                    enabled = schedule.day != null,
                     onChange = schedule.onStartTimeChange,
                 )
                 ReminderRow(
