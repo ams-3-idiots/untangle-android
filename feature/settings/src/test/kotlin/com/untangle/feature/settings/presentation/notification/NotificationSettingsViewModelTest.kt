@@ -35,18 +35,13 @@ class NotificationSettingsViewModelTest {
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
     private val reminderEnabled = MutableStateFlow(true)
-    private val requestCount = MutableStateFlow(0)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { settingsPreferences.reminderEnabled } returns reminderEnabled
-        every { settingsPreferences.notificationPermissionRequestCount } returns requestCount
         coEvery { settingsPreferences.setReminderEnabled(any()) } coAnswers {
             reminderEnabled.value = firstArg()
-        }
-        coEvery { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) } coAnswers {
-            if (requestCount.value < 2) { requestCount.value++; true } else false
         }
         mockkStatic(Log::class)
         every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
@@ -74,22 +69,7 @@ class NotificationSettingsViewModelTest {
     }
 
     @Test
-    fun `요청 횟수가 남아 있으면 권한을 요청하고 횟수를 올린다`() = runTest {
-        requestCount.value = 1
-        val vm = viewModelWithoutPermission()
-        val effects = collectSideEffects(vm)
-
-        vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
-
-        assertThat(effects).containsExactly(NotificationSettingsContract.SideEffect.RequestPermission)
-        coVerify(exactly = 1) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
-        coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
-        verify(exactly = 0) { analytics.logEvent(any(), any()) }
-    }
-
-    @Test
-    fun `요청 횟수를 소진하면 묻지 않고 시스템 알림 설정으로 보낸다`() = runTest {
-        requestCount.value = 2
+    fun `권한 없이 켜면 묻지 않고 시스템 알림 설정으로 보낸다`() = runTest {
         val vm = viewModelWithoutPermission()
         val effects = collectSideEffects(vm)
 
@@ -97,44 +77,8 @@ class NotificationSettingsViewModelTest {
 
         assertThat(effects)
             .containsExactly(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
-        assertThat(requestCount.value).isEqualTo(2)
-        coVerify(exactly = 1) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
         coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
-    }
-
-    @Test
-    fun `권한을 거절하면 토글은 켜지지 않는다`() = runTest {
-        val vm = viewModelWithoutPermission()
-
-        vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
-        vm.handleIntent(NotificationSettingsContract.Intent.PermissionRequestResult(granted = false))
-
-        coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
-        // 저장된 토글은 기본값 그대로 켜짐이지만, 권한이 없으면 켜진 것으로 보이지 않는다.
-        assertThat(vm.uiState.value.isReminderOn).isFalse()
-        verify(exactly = 1) {
-            analytics.logEvent("notification_permission_result", mapOf("granted" to false, "source" to "settings"))
-        }
-        verify { analytics.setUserProperty("notif_permission", "denied") }
-        verify(exactly = 0) { analytics.logEvent("notification_toggle_changed", any()) }
-    }
-
-    @Test
-    fun `권한을 허용하면 사용자가 요청한 켜기가 저장된다`() = runTest {
-        val vm = viewModelWithoutPermission()
-
-        vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
-        vm.handleIntent(NotificationSettingsContract.Intent.PermissionRequestResult(granted = true))
-
-        coVerify(exactly = 1) { settingsPreferences.setReminderEnabled(true) }
-        assertThat(vm.uiState.value.isReminderOn).isTrue()
-        verify(exactly = 1) {
-            analytics.logEvent("notification_permission_result", mapOf("granted" to true, "source" to "settings"))
-        }
-        verify(exactly = 1) { analytics.setUserProperty("notif_permission", "granted") }
-        // 기본 저장 값은 이미 true라 권한 변경만 세고 앱 토글 전이로 중복 집계하지 않는다.
-        verify(exactly = 0) { analytics.logEvent("notification_toggle_changed", any()) }
     }
 
     @Test
@@ -144,7 +88,6 @@ class NotificationSettingsViewModelTest {
         vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = false))
 
         coVerify(exactly = 1) { settingsPreferences.setReminderEnabled(false) }
-        coVerify(exactly = 0) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
         verify(exactly = 1) {
             analytics.logEvent("notification_toggle_changed", mapOf("enabled" to false))
         }
@@ -255,41 +198,6 @@ class NotificationSettingsViewModelTest {
         verify(exactly = 1) {
             analytics.logEvent("notification_toggle_changed", mapOf("enabled" to false))
         }
-    }
-
-    @Test
-    fun `꺼진 저장 값에서 권한 허용 후 켜기까지 성공하면 두 결과를 각각 기록한다`() = runTest {
-        reminderEnabled.value = false
-        val vm = viewModelWithoutPermission()
-        vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
-
-        vm.handleIntent(NotificationSettingsContract.Intent.PermissionRequestResult(granted = true))
-
-        assertThat(vm.uiState.value.isReminderOn).isTrue()
-        verify(exactly = 1) {
-            analytics.logEvent("notification_permission_result", mapOf("granted" to true, "source" to "settings"))
-        }
-        verify(exactly = 1) {
-            analytics.logEvent("notification_toggle_changed", mapOf("enabled" to true))
-        }
-    }
-
-    @Test
-    fun `권한 허용 후 토글 저장이 실패해도 실제 권한 결과와 속성은 유지된다`() = runTest {
-        reminderEnabled.value = false
-        coEvery { settingsPreferences.setReminderEnabled(true) } throws IOException("write failed")
-        val vm = viewModelWithoutPermission()
-        vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
-
-        vm.handleIntent(NotificationSettingsContract.Intent.PermissionRequestResult(granted = true))
-
-        assertThat(vm.uiState.value.hasPermission).isTrue()
-        assertThat(vm.uiState.value.isReminderOn).isFalse()
-        verify(exactly = 1) { analytics.setUserProperty("notif_permission", "granted") }
-        verify(exactly = 1) {
-            analytics.logEvent("notification_permission_result", mapOf("granted" to true, "source" to "settings"))
-        }
-        verify(exactly = 0) { analytics.logEvent("notification_toggle_changed", any()) }
     }
 
     private fun TestScope.collectSideEffects(

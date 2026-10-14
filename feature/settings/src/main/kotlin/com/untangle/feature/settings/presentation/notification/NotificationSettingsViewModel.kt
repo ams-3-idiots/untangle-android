@@ -44,16 +44,6 @@ internal class NotificationSettingsViewModel @Inject constructor(
             is NotificationSettingsContract.Intent.PermissionRefreshed ->
                 updatePermission(intent.granted, intent.isRuntimePermissionRequired)
 
-            is NotificationSettingsContract.Intent.PermissionRequestResult -> {
-                analytics.logEvent(
-                    "notification_permission_result",
-                    mapOf("granted" to intent.granted, "source" to "settings"),
-                )
-                updatePermission(intent.granted, isRuntimePermissionRequired = true)
-                // 거절이면 저장하지 않는다 — 켜 둔 채 알림이 오지 않는 상태를 만들지 않는다.
-                if (intent.granted) setReminder(enabled = true)
-            }
-
         }
     }
 
@@ -69,7 +59,6 @@ internal class NotificationSettingsViewModel @Inject constructor(
         )
     }
 
-    // 할 일 탭의 자동 요청과 누적 2회를 공유한다. 답이 돌아오지 않아도 횟수를 세도록 요청 직전에 올린다.
     private fun setReminder(enabled: Boolean) {
         viewModelScope.launch {
             runCatchingCancellable {
@@ -86,13 +75,7 @@ internal class NotificationSettingsViewModel @Inject constructor(
                             }
                         }
 
-                        else -> {
-                            val canRequest = settingsPreferences.tryIncrementNotificationPermissionRequestCount(MAX_PERMISSION_REQUESTS)
-                            setSideEffect(
-                                if (canRequest) NotificationSettingsContract.SideEffect.RequestPermission
-                                else NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings,
-                            )
-                        }
+                        else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                     }
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
@@ -112,8 +95,5 @@ internal class NotificationSettingsViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "UntangleSettings"
-
-        /** `feature:todo`의 홈 도착 자동 요청도 같은 값을 쓴다 — 한쪽만 바꾸면 누적 2회 결정이 깨진다. */
-        const val MAX_PERMISSION_REQUESTS = 2
     }
 }
