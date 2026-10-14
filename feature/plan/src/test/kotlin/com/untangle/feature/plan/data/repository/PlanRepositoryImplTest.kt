@@ -290,6 +290,14 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `날짜 없이 만든 할 일은 planned_for와 planned_time을 null로 쓴다`() = runTest {
+        val added = repository.addTask("제목", null, null, null, 15, null)
+
+        assertThat(upserted.single().plannedFor).isNull()
+        coVerify(exactly = 1) { dao.setPlannedDateTime(added.id, null, null, NOW_ISO) }
+    }
+
+    @Test
     fun `제목과 메모의 앞뒤 공백을 걷고 공백뿐인 메모는 비운다`() = runTest {
         repository.addTask("  제목  ", "  메모  ", DAY, null, null, null)
         repository.addTask("제목", "   ", DAY, null, null, null)
@@ -652,6 +660,18 @@ class PlanRepositoryImplTest {
     }
 
     @Test
+    fun `날짜 없는 부모 아래 하위 추가는 논리적 오늘을 배정일로 쓴다`() = runTest {
+        coEvery { dao.getTask("p") } returns row("p", plannedFor = null)
+        coEvery { dao.nextSortOrder("p") } returns 1024
+        val saved = slot<TaskEntity>()
+        coEvery { dao.upsert(capture(saved)) } returns Unit
+
+        repository.addSubtask("p", "새 하위")
+
+        assertThat(saved.captured.plannedFor).isEqualTo("2026-10-05")
+    }
+
+    @Test
     fun `부모가 없으면 하위를 추가하지 않고 null을 돌려준다`() = runTest {
         coEvery { dao.getTask("ghost") } returns null
 
@@ -682,6 +702,15 @@ class PlanRepositoryImplTest {
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
         coVerify(exactly = 0) { dao.getTask(any()) }
+    }
+
+    @Test
+    fun `날짜를 지운 일정 저장은 planned_for와 planned_time과 remind_at을 한 트랜잭션에서 null로 쓴다`() = runTest {
+        assertThat(repository.setSchedule("a", null, null, null)).isTrue()
+
+        assertThat(callsInTransaction).containsAtLeast("setPlannedDateTime", true, "setRemindAt", true)
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", null, null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
     }
 
     @Test

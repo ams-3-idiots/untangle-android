@@ -157,7 +157,7 @@ internal interface PlanContract {
         data class SubmitAdd(val title: String, val memo: String?) : Intent
 
         data class ConfirmAddSchedule(
-            val day: LocalDate,
+            val day: LocalDate?,
             val startTime: LocalTime?,
             val remindBeforeMinutes: Int?,
         ) : Intent
@@ -172,7 +172,7 @@ internal interface PlanContract {
         data class DraftMinutesChanged(val minutes: Int?) : Intent
 
         data class DraftScheduleChanged(
-            val day: LocalDate,
+            val day: LocalDate?,
             val startTime: LocalTime?,
             val remindBeforeMinutes: Int?,
         ) : Intent
@@ -225,7 +225,7 @@ internal interface PlanContract {
         data class AddMinutesChanged(val minutes: Int?) : Event
 
         data class AddScheduleChanged(
-            val day: LocalDate,
+            val day: LocalDate?,
             val startTime: LocalTime?,
             val remindBeforeMinutes: Int?,
         ) : Event

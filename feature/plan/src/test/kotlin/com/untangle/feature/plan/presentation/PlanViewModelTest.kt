@@ -1886,7 +1886,7 @@ class PlanViewModelTest {
             val viewModel = viewModel()
             today = DAY.minusDays(offset)
             viewModel.handleIntent(PlanContract.Intent.OpenAdd)
-            viewModel.uiState.value.add?.let { relativeDay(it.day, it.today) }
+            viewModel.uiState.value.add?.let { relativeDay(checkNotNull(it.day), it.today) }
         }
 
         assertThat(chips)
@@ -1943,6 +1943,24 @@ class PlanViewModelTest {
 
         assertThat(viewModel.uiState.value.add?.day).isEqualTo(DAY.plusDays(1))
         assertThat(viewModel.uiState.value.add?.startTime).isNull()
+    }
+
+    @Test
+    fun `날짜를 없음으로 확정해 보내면 날짜 없이 저장하고 is_today와 has_start_time이 false다`() {
+        val viewModel = viewModel()
+        stubAdd()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(DAY, LocalTime.of(9, 0), 10))
+
+        viewModel.handleIntent(PlanContract.Intent.ConfirmAddSchedule(null, null, null))
+        assertThat(viewModel.uiState.value.add).isEqualTo(PlanAddUiState(day = null, today = DAY))
+        viewModel.handleIntent(PlanContract.Intent.SubmitAdd("제목", null))
+
+        coVerify(exactly = 1) { repository.addTask("제목", null, null, null, 15, null) }
+        verify(exactly = 1) {
+            analytics.logEvent("task_created", match { it["has_start_time"] == false && it["is_today"] == false })
+        }
+        assertThat(eventsOf("reminder_set")).isEmpty()
     }
 
     @Test
@@ -3183,6 +3201,66 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
         coVerify(exactly = 1) { repository.setSchedule("r1", DAY.plusDays(1), LocalTime.of(10, 0), null) }
+    }
+
+    @Test
+    fun `날짜를 없음으로 저장하면 날짜와 시작 시각과 알림을 모두 null로 쓰고 알림 해제를 기록한다`() {
+        val viewModel = editViewModel(detail("r1", startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null))
+        val draft = viewModel.draft()
+        assertThat(listOf(draft.plannedFor, draft.startTime, draft.remindAt)).containsExactly(null, null, null)
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("r1", null, null, null) }
+        assertThat(single("reminder_cancelled")["task_id"]).isEqualTo("r1")
+    }
+
+    @Test
+    fun `날짜를 지운 초안에는 시작 시각과 알림을 새로 걸 수 없다`() {
+        val viewModel = editViewModel(detail("r1", startTime = LocalTime.of(14, 0)))
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null))
+
+        // 수정 시트의 시작 시각 줄은 초안의 날짜(null)를 그대로 싣는다.
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(null, LocalTime.of(10, 0), null))
+        viewModel.handleIntent(PlanContract.Intent.DraftReminderBeforeChanged(30))
+
+        assertThat(viewModel.draft().startTime).isNull()
+        assertThat(viewModel.draft().remindAt).isNull()
+    }
+
+    @Test
+    fun `날짜를 지운 저장은 다시 읽은 행에 생긴 시작 시각과 알림도 비운다`() {
+        val origin = detail("r1")
+        val reread = origin.copy(startTime = LocalTime.of(10, 0), remindAt = instant(DAY, 9, 50))
+        val viewModel = editViewModel(origin)
+        coEvery { repository.getTaskDetail("r1") } returnsMany listOf(origin, reread)
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("r1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { repository.setSchedule("r1", null, null, null) }
+    }
+
+    @Test
+    fun `날짜를 지운 저장은 완료를 옮기기 전 날짜로 먼저 쓰고 새 하위 할 일은 일정을 쓴 뒤에 더한다`() {
+        coEvery { repository.addSubtask("p1", "단계") } returns "c1"
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+        viewModel.handleIntent(PlanContract.Intent.DraftAddSubtask("단계"))
+        viewModel.handleIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null))
+        viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+        coVerifyOrder {
+            repository.setDone("p1", DAY, true)
+            repository.setSchedule("p1", null, null, null)
+            repository.addSubtask("p1", "단계")
+        }
     }
 
     @Test
