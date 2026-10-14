@@ -15,7 +15,6 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
-import com.untangle.feature.todo.domain.repository.NotificationPermissionRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -63,8 +62,6 @@ internal class TodoViewModel @Inject constructor(
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
     private val feedbackRepository: FeedbackRepository,
     private val chatAutoOpenGate: ChatAutoOpenGate,
-    private val notificationPermissionRepository: NotificationPermissionRepository,
-    private val notificationPermissionRequestGate: NotificationPermissionRequestGate,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -75,7 +72,6 @@ internal class TodoViewModel @Inject constructor(
     private var addTodoInFlight = false
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
-    private var notificationPermissionCheckStarted = false
     private val deletesInFlight = mutableSetOf<String>()
 
     init {
@@ -894,23 +890,13 @@ internal class TodoViewModel @Inject constructor(
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =
         isNotificationPermissionResolved && home is TodoHomeUiState.Empty && undoActionId == null
 
+    // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
     private fun checkNotificationPermission(granted: Boolean?) {
-        if (notificationPermissionCheckStarted) return
-        notificationPermissionCheckStarted = true
-        if (granted != false) {
-            dispatch(TodoContract.Event.NotificationPermissionResolved)
-            return
-        }
-        viewModelScope.launch {
-            val shouldRequest = runCatchingCancellable {
-                notificationPermissionRequestGate.tryRequest(notificationPermissionRepository)
-            }.onFailure { crashReporter.recordException(it) }.getOrDefault(false)
-            if (shouldRequest) {
-                dispatch(TodoContract.Event.NotificationPermissionPrepared)
-            } else {
-                dispatch(TodoContract.Event.NotificationPermissionResolved)
-            }
-        }
+        if (currentState.notificationPermissionStage != TodoContract.NotificationPermissionStage.Checking) return
+        dispatch(
+            if (granted == false) TodoContract.Event.NotificationPermissionPrepared
+            else TodoContract.Event.NotificationPermissionResolved,
+        )
     }
 
     private fun TodoContract.State.updateSuccess(
