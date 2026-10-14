@@ -75,11 +75,10 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.util.applyTo
 import com.untangle.feature.chat.presentation.util.plannedDateLabel
-import com.untangle.feature.chat.presentation.util.reminderInterval
+import com.untangle.feature.chat.presentation.util.schedule
 import com.untangle.feature.chat.presentation.util.toEditDraft
 import com.untangle.feature.chat.presentation.util.unpinDefaultDay
-import com.untangle.feature.chat.presentation.util.withReminderBefore
-import com.untangle.feature.chat.presentation.util.withSchedule
+import com.untangle.feature.chat.presentation.util.updateSchedule
 import com.untangle.feature.chat.presentation.util.withStartTime
 import java.time.LocalDate
 import java.util.UUID
@@ -540,11 +539,11 @@ private fun SplitCardEditSheet(
             dayLabel = context.plannedDateLabel(shownDay, today),
             today = today,
             startTime = draft.startTime,
-            remindBeforeMinutes = draft.reminderInterval(),
+            remindBeforeMinutes = draft.schedule.reminderInterval(),
             remindAt = draft.remindAt?.toWallClockTime(),
-            onChange = { day, time, before -> draft = draft.withSchedule(day, time, before) },
+            onChange = { day, time, before -> draft = draft.updateSchedule { it.withSchedule(day, time, before) } },
             onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
-            onReminderChange = { draft = draft.withReminderBefore(it) },
+            onReminderChange = { before -> draft = draft.updateSchedule { it.withReminderBefore(before) } },
         ),
     )
 }

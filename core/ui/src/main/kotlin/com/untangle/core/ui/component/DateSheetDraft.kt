@@ -56,5 +56,5 @@ internal fun reminderOptionOf(minutesBefore: Int?): ReminderOption? = when {
     else -> ReminderOption.entries.firstOrNull { it.minutesBefore == minutesBefore } ?: ReminderOption.CUSTOM
 }
 
-fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
+internal fun minutesBefore(startAt: Instant, remindAt: Instant): Int =
     Duration.between(remindAt.truncatedTo(ChronoUnit.MINUTES), startAt).toMinutes().toInt()
