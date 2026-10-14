@@ -90,7 +90,10 @@ internal interface TodoContract {
 
         data class DraftMinutesChanged(val minutes: Int?) : Intent
 
-        data class DraftReminderToggled(val on: Boolean) : Intent
+        /** 날짜 시트 확정·시작 시각 줄·날짜 시트 "없음"(셋 다 null). */
+        data class DraftScheduleChanged(val day: LocalDate?, val startTime: LocalTime?, val remindBeforeMinutes: Int?) : Intent
+
+        data class DraftReminderBeforeChanged(val minutes: Int?) : Intent
 
         data object DraftToggleDone : Intent
 

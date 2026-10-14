@@ -6,6 +6,7 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskPlacement
 import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
@@ -51,6 +52,12 @@ internal interface ChatRepository {
      * 삭제는 카드 저장에만 둔다: 자동 반영까지 지우면 subtasks를 빠뜨린 응답이 하위 작업을 날린다.
      */
     suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask>
+
+    /** 쏟아내기 카드 저장 — 고른 [items]를 [applySplit]과 같은 카드 저장 규칙으로 반영하고 아무것도 지우지 않는다. */
+    suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask>
+
+    /** 지워졌거나 active가 아니면 null — 반영이 건너뛴 부모(대기 중 완료·보관)는 놓인 자리가 없다. */
+    suspend fun getPlacement(id: String): TaskPlacement?
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>

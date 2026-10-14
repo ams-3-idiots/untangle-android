@@ -19,12 +19,22 @@ internal class SavePlanEditUseCase @Inject constructor(
     suspend operator fun invoke(origin: PlanTaskDetail, draft: PlanTaskDetail): SavedPlanEdit? {
         val current = repository.getTaskDetail(origin.id) ?: return null
         val fields = commitFields(origin, current, draft)
-        val subtasks = commitSubtasks(origin, draft)
         val day = if (draft.plannedFor != origin.plannedFor) draft.plannedFor else current.plannedFor
-        val startTime = if (draft.startTime != origin.startTime) draft.startTime else current.startTime
-        val remindAt = if (draft.remindAt != origin.remindAt) draft.remindAt else current.remindAt
+        // 날짜 없는 할 일에는 시작 시각·알림을 두지 않는다 — 다시 읽은 행에 남은 값도 함께 비운다.
+        val startTime = when {
+            day == null -> null
+            draft.startTime != origin.startTime -> draft.startTime
+            else -> current.startTime
+        }
+        val remindAt = when {
+            day == null -> null
+            draft.remindAt != origin.remindAt -> draft.remindAt
+            else -> current.remindAt
+        }
         // commitFields 뒤여야 한다 — 완료 전이는 옮기기 전의 planned_for를 조건으로 쓴다.
         val isReminderRejected = commitSchedule(current, day, startTime, remindAt)
+        // commitSchedule 뒤여야 한다 — 새 하위 할 일은 옮긴 뒤의 부모 날짜를 받는다(날짜를 지웠으면 논리적 오늘).
+        val subtasks = commitSubtasks(origin, draft)
         // 돌려줄 때는 다시 읽은 값이 아니라 초안 값이다 — 손대지 않은 칸은 origin과 같아, 다른 경로가 바꾼 알림이 계측에서 사용자 편집으로 잡히지 않는다.
         return SavedPlanEdit(
             task = fields.copy(
@@ -39,7 +49,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
     private suspend fun commitSchedule(
         current: PlanTaskDetail,
-        day: LocalDate,
+        day: LocalDate?,
         startTime: LocalTime?,
         remindAt: Instant?,
     ): Boolean {
@@ -69,7 +79,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
         // 날짜 조건은 방금 읽은 배정일이다 — 시트가 열려 있는 사이 옮겨진 행도 전이가 걸린다.
         val isDoneWritten = draft.isDone != origin.isDone &&
-            repository.setDone(origin.id, current.plannedFor, draft.isDone)
+            current.plannedFor?.let { repository.setDone(origin.id, it, draft.isDone) } == true
         return origin.copy(
             title = if (detailsChanged) title else origin.title,
             memo = if (detailsChanged) memo else origin.memo,

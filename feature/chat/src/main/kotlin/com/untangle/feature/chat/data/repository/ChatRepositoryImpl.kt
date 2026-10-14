@@ -29,6 +29,7 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -65,6 +66,11 @@ internal class ChatRepositoryImpl @Inject constructor(
     // 샘플은 세션 목록에 없으므로 쪼개기 요청의 대상도 될 수 없다.
     override suspend fun getSplitTargetTitle(id: String): String? =
         dao.getTask(id)?.takeUnless { it.isSample }?.title
+
+    override suspend fun getPlacement(id: String): TaskPlacement? =
+        dao.getTask(id)
+            ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
+            ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
     override suspend fun sessionTasks(): List<Task> {
         val today = logicalToday()
@@ -133,18 +139,15 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
-    ): List<CreatedTask> = apply(
-        sessionId, sent, received, emptyList(), datedDefaultOnExisting = false, undatedSentIsKnown = true,
-    )
+    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList(), isCardSave = false)
 
-    // 저장된 옛 쪼개기 카드의 기준선은 일정 필드가 없던 때의 것일 수 있어 날짜 없음을 믿지 않는다.
+    override suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask> =
+        apply(sessionId, emptyList(), items, emptyList(), isCardSave = true)
+
     override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(
-            sessionId, listOfNotNull(baseline), listOf(card), removed,
-            datedDefaultOnExisting = true, undatedSentIsKnown = false,
-        )
+        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true)
     }
 
     private suspend fun apply(
@@ -152,8 +155,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         sent: List<Task>,
         received: List<Task>,
         removedSubtaskIds: List<String>,
-        datedDefaultOnExisting: Boolean,
-        undatedSentIsKnown: Boolean,
+        isCardSave: Boolean,
     ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
@@ -163,7 +165,6 @@ internal class ChatRepositoryImpl @Inject constructor(
 
         /**
          * 하위 단계는 [plan]이 null이다(소요 시간·알림·날짜·시각 축이 없다) — 새 행은 날짜만 오늘로 두고 기존 행의 값은 덮지 않는다.
-         * 날짜 없는 새 상위 행은 투두리스트 항목(`planned_for` null)이다.
          *
          * @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다).
          */
@@ -179,6 +180,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         ): Boolean {
             val existing = dao.getTask(id)
             val cardDate = plan?.plannedFor
+            val cardTime = plan?.plannedTime.takeIf { cardDate != null }
             val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null }
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
@@ -190,8 +192,9 @@ internal class ChatRepositoryImpl @Inject constructor(
                         memo = description?.ifBlank { null },
                         estimatedMinutes = planMinutes,
                         remindAt = plan?.remindAt,
-                        plannedFor = if (plan == null) today else cardDate,
-                        plannedTime = plan?.plannedTime.takeIf { cardDate != null },
+                        // 날짜를 말하지 않은 새 큰 할 일은 투두리스트 항목이다. 하위 단계의 새 행은 오늘이다.
+                        plannedFor = cardDate ?: today.takeIf { plan == null },
+                        plannedTime = cardTime,
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
                         // 삽입마다 다시 읽어야 같은 트랜잭션의 형제끼리 값이 겹치지 않는다.
@@ -227,25 +230,26 @@ internal class ChatRepositoryImpl @Inject constructor(
                         sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
                             existing.estimatedMinutes
                         // 자동 반영은 AI가 요청 값을 돌려준 그대로 쓴다 — 60분 기본값은 사용자가 확정한 카드 저장의 몫이다.
-                        datedDefaultOnExisting -> planMinutes
+                        isCardSave -> planMinutes
                         else -> plan.estimatedMinutes
                     }
-                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 날짜 없는 기준선은
-                    // [undatedSentIsKnown]일 때만 "날짜 없음"으로 믿고, 아니면 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
+                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 카드 저장의 날짜 없는 기준선은 일정 필드가
+                    // 없던 옛 쪼개기 카드일 수 있어 옮겨졌는지 가릴 근거가 없으므로 카드 값을 쓴다.
                     val movedWhileWaiting = sentPlan != null &&
-                        (sentPlan.plannedFor != null || undatedSentIsKnown) &&
+                        (sentPlan.plannedFor != null || !isCardSave) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
-                    val schedulePlanned = cardDate != null || plan?.scheduleCleared == true
-                    // 일정 → 투두리스트: 응답의 null 날짜는 "그대로"라 지움은 [Task.scheduleCleared]로만 온다.
-                    val clearsSchedule = plan?.scheduleCleared == true && cardDate == null &&
-                        !movedWhileWaiting && existing.plannedFor != null
+                    // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지움은 [Task.scheduleCleared]로만 온다.
+                    // 카드 저장은 보낸 날짜를 뺐을 때 지운다.
+                    val clearsDate = plan != null && cardDate == null &&
+                        (plan.scheduleCleared || isCardSave && sentPlan?.plannedFor != null)
+                    val writesSchedule = cardDate != null || clearsDate
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
-                        // 날짜 없는 할 일은 알림을 가질 수 없어 사용자가 고친 알림도 함께 지운다.
-                        clearsSchedule -> null
+                        // 날짜를 지우면 알림도 함께 지운다 — 대기 중 고친 알림이라도 날짜 없는 할 일에 남기지 않는다.
+                        clearsDate && !movedWhileWaiting -> null
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         // 응답의 알림은 막힌 일정 변경을 따라 옮겨진 값이라 함께 버린다.
-                        movedWhileWaiting && schedulePlanned -> existing.remindAt
+                        movedWhileWaiting && writesSchedule -> existing.remindAt
                         else -> plan.remindAt
                     }
                     val mergedRemind =
@@ -256,13 +260,10 @@ internal class ChatRepositoryImpl @Inject constructor(
                     ) {
                         dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
                     }
-                    if (plan != null && cardDate != null && !movedWhileWaiting &&
-                        (cardDate != existing.plannedFor || plan.plannedTime != existing.plannedTime)
+                    if (writesSchedule && !movedWhileWaiting &&
+                        (cardDate != existing.plannedFor || cardTime != existing.plannedTime)
                     ) {
-                        dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
-                    }
-                    if (clearsSchedule) {
-                        dao.setPlannedDateTime(id, null, null, now)
+                        dao.setPlannedDateTime(id, cardDate, cardTime, now)
                     }
                 }
             }

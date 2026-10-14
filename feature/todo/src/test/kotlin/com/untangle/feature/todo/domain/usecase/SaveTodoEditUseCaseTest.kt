@@ -14,6 +14,8 @@ import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalTime
 
 /** 연 시점의 값과의 diff만 쓴다 — 되쓰기는 손대지 않은 필드의 스탬프를 흔들고 남의 쓰기를 되돌린다. */
 class SaveTodoEditUseCaseTest {
@@ -252,44 +254,54 @@ class SaveTodoEditUseCaseTest {
     }
 
     @Test
-    fun invoke_unchangedReminder_isNotRewritten() = runTest {
+    fun invoke_unchangedSchedule_isNotRewritten() = runTest {
         val result = useCase(initial = withReminder, draft = withReminder.copy(title = "고친 제목"))
 
         assertThat(result.remindAt).isEqualTo(withReminder.remindAt)
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { repository.setSchedules(any(), any(), any()) }
     }
 
     @Test
-    fun invoke_clearedReminder_writesNull() = runTest {
-        coEvery { repository.setRemindAt("t1", null) } returns true
+    fun invoke_clearedReminder_writesNullWithTheSameSchedule() = runTest {
+        coEvery { repository.setSchedules(any(), any(), any()) } returns emptySet()
 
         val result = useCase(initial = withReminder, draft = withReminder.copy(remindAt = null))
 
         assertThat(result.remindAt).isNull()
-        coVerify(exactly = 1) { repository.setRemindAt("t1", null) }
+        coVerify(exactly = 1) { repository.setSchedules(null, null, mapOf("t1" to null)) }
     }
 
     @Test
-    fun invoke_changedReminder_isNeverWritten() = runTest {
-        val result = useCase(
-            initial = withReminder,
-            draft = withReminder.copy(remindAt = Instant.parse("2026-09-09T21:00:00Z")),
-        )
+    fun invoke_newSchedule_writesDayStartAndReminderTogether() = runTest {
+        coEvery { repository.setSchedules(any(), any(), any()) } returns emptySet()
+        val initial = todo(id = "t1")
+        val draft = initial.copy(plannedFor = DAY, startTime = START, remindAt = REMIND)
 
-        assertThat(result.remindAt).isEqualTo(withReminder.remindAt)
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+        val result = useCase(initial = initial, draft = draft)
+
+        assertThat(result.plannedFor).isEqualTo(DAY)
+        assertThat(result.startTime).isEqualTo(START)
+        assertThat(result.remindAt).isEqualTo(REMIND)
+        coVerify(exactly = 1) { repository.setSchedules(DAY, START, mapOf("t1" to REMIND)) }
     }
 
     @Test
-    fun invoke_newReminderOnTodoWithoutOne_isNeverWritten() = runTest {
+    fun invoke_rejectedReminder_keepsTheScheduleWithoutTheReminder() = runTest {
+        coEvery { repository.setSchedules(any(), any(), any()) } returns setOf("t1")
         val initial = todo(id = "t1")
 
         val result = useCase(
             initial = initial,
-            draft = initial.copy(remindAt = Instant.parse("2026-09-09T21:00:00Z")),
+            draft = initial.copy(plannedFor = DAY, startTime = START, remindAt = REMIND),
         )
 
+        assertThat(result.plannedFor).isEqualTo(DAY)
         assertThat(result.remindAt).isNull()
-        coVerify(exactly = 0) { repository.setRemindAt(any(), any()) }
+    }
+
+    private companion object {
+        val DAY: LocalDate = LocalDate.of(2026, 9, 10)
+        val START: LocalTime = LocalTime.of(14, 0)
+        val REMIND: Instant = Instant.parse("2026-09-10T04:50:00Z")
     }
 }

@@ -16,8 +16,6 @@ internal data class TaskUiState(
     val remindAt: String? = null,
     val plannedFor: String? = null,
     val plannedTime: String? = null,
-    // 저장 전 쪼개기 카드가 응답의 투두 이동을 저장 시점까지 들고 간다 — 빠지면 저장이 기존 일정을 남긴다.
-    val scheduleCleared: Boolean = false,
 )
 
 internal fun Task.toUiState(): TaskUiState = TaskUiState(
@@ -28,7 +26,6 @@ internal fun Task.toUiState(): TaskUiState = TaskUiState(
     remindAt = remindAt,
     plannedFor = plannedFor,
     plannedTime = plannedTime,
-    scheduleCleared = scheduleCleared,
 )
 
 internal fun TaskUiState.toTask(): Task = Task(
@@ -39,5 +36,4 @@ internal fun TaskUiState.toTask(): Task = Task(
     estimatedMinutes = estimatedMinutes,
     plannedFor = plannedFor,
     plannedTime = plannedTime,
-    scheduleCleared = scheduleCleared,
 )

@@ -36,8 +36,7 @@ import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.weekOf
-import com.untangle.feature.plan.presentation.util.withReminderBefore
-import com.untangle.feature.plan.presentation.util.withSchedule
+import com.untangle.feature.plan.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate
@@ -135,10 +134,12 @@ internal class PlanViewModel @Inject constructor(
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
             is PlanContract.Intent.DraftScheduleChanged ->
-                updateDraft { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                updateDraft { draft ->
+                    draft.updateSchedule { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                }
 
             is PlanContract.Intent.DraftReminderBeforeChanged ->
-                updateDraft { it.withReminderBefore(intent.minutes) }
+                updateDraft { draft -> draft.updateSchedule { it.withReminderBefore(intent.minutes) } }
 
             PlanContract.Intent.DraftToggleDone ->
                 updateDraft { it.copy(isDone = !it.isDone) }
@@ -220,6 +221,11 @@ internal class PlanViewModel @Inject constructor(
             // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
             is PlanRequest.OpenTask ->
                 openTask(request.taskId, fromReminder = true, entry = request, onRead = markHandled)
+            is PlanRequest.ShowDay -> {
+                openDay(LocalDate.parse(request.date))
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
         }
     }
 
@@ -325,7 +331,7 @@ internal class PlanViewModel @Inject constructor(
             if (task == null) return@launch
             if (fromReminder) {
                 dispatch(PlanContract.Event.AddClosed)
-                selectDay(task.plannedFor)
+                task.plannedFor?.let(::selectDay)
             }
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
             entry?.let(analyticsHelper::logPlanEntry)
@@ -581,10 +587,12 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
-    private fun openToday() {
+    private fun openToday() = openDay(planRepository.today())
+
+    private fun openDay(day: LocalDate) {
         dispatch(PlanContract.Event.AddClosed)
         closeEdit()
-        selectDay(planRepository.today())
+        selectDay(day)
     }
 
     private fun openAdd() {
@@ -596,8 +604,13 @@ internal class PlanViewModel @Inject constructor(
         val add = currentState.add ?: return
         if (title.isBlank() || addInFlight) return
         addInFlight = true
-        val remindAt = add.startTime?.let { start ->
-            add.remindBeforeMinutes?.let { add.day.atWallClock(start).minus(Duration.ofMinutes(it.toLong())) }
+        val day = add.day
+        val start = add.startTime
+        val before = add.remindBeforeMinutes
+        val remindAt = if (day != null && start != null && before != null) {
+            day.atWallClock(start).minus(Duration.ofMinutes(before.toLong()))
+        } else {
+            null
         }
         viewModelScope.launch {
             try {

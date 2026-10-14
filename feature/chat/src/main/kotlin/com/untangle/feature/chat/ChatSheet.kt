@@ -25,6 +25,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
@@ -42,6 +43,7 @@ fun ChatSheet(
     splitIntro: Boolean,
     onDismiss: () -> Unit,
     onOpened: () -> Unit,
+    onNavigate: (NavKey) -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -82,6 +84,7 @@ fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
+                is ChatContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }
@@ -91,6 +94,7 @@ fun ChatSheet(
             state = state,
             onIntent = viewModel::handleIntent,
             handle = { ChatHandle() },
+            onClose = onDismiss,
         )
         SnackbarHost(
             hostState = snackbarHostState,
@@ -112,7 +116,6 @@ private fun ChatHandle() {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .background(UntangleTheme.colors.background.basic)
             .padding(vertical = UntangleTheme.dimens.space3),
     ) {
         Box(
