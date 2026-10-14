@@ -203,14 +203,14 @@ private fun DateSheetHeader(
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.ui_date_sheet_cd_close),
+            contentDescription = stringResource(R.string.ui_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             enabled = true,
             onClick = onClose,
         )
         Text(
-            text = stringResource(R.string.ui_date_sheet_title),
+            text = stringResource(R.string.ui_date),
             style = UntangleTheme.typography.title3,
             color = colors.label.strong,
             textAlign = TextAlign.Center,

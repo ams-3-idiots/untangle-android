@@ -26,22 +26,27 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.DateSheet
+import com.untangle.core.ui.component.EditSheet
+import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
-import com.untangle.feature.todo.presentation.component.EditTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
+import com.untangle.feature.todo.presentation.component.SavedReminderRows
 import com.untangle.feature.todo.presentation.component.SelectionActionBar
 import com.untangle.feature.todo.presentation.component.SelectionHeader
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
 import kotlinx.coroutines.flow.first
 
 /**
@@ -129,13 +134,45 @@ internal fun TodoScreen(
     }
 
     state.edit?.let { edit ->
-        EditTodoSheet(
-            draft = edit.draft,
-            isDiscardDialogVisible = edit.isDiscardDialogVisible,
-            isDirty = edit.isDirty,
-            hasSavedReminder = edit.hasSavedReminder,
-            onIntent = onIntent,
-        )
+        val draft = edit.draft
+        // 삭제 확인처럼 시트 안에 저장되는 상태가 프로세스가 바뀐 뒤 다른 할 일의 시트에 되살아나지 않게 한다.
+        key(edit.origin.id) {
+            EditSheet(
+                title = draft.title,
+                onTitleChange = { onIntent(TodoContract.Intent.DraftTitleChanged(it)) },
+                estimatedMinutes = draft.estimatedMinutes,
+                onEstimateChange = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
+                // 행 순서는 화면 파티션일 뿐 — 저장된 `sort_order`를 재번호화하지 않는다.
+                subtasks = draft.subtasks.partition { !it.isDone }
+                    .let { (pending, completed) -> pending + completed.recentlyCompletedFirst { it.completedAt } }
+                    .map { EditSheetSubtask(it.id, it.title, it.isDone, it.focusedSeconds) },
+                onAddSubtask = { onIntent(TodoContract.Intent.DraftAddSubtask(it)) },
+                onRenameSubtask = { id, title -> onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(id, title)) },
+                onToggleSubtask = { onIntent(TodoContract.Intent.DraftToggleSubtask(it)) },
+                onDeleteSubtask = { onIntent(TodoContract.Intent.DraftDeleteSubtask(it)) },
+                memo = draft.memo.orEmpty(),
+                onMemoChange = { onIntent(TodoContract.Intent.DraftMemoChanged(it)) },
+                isDirty = edit.isDirty,
+                isDiscardDialogVisible = edit.isDiscardDialogVisible,
+                onRequestClose = { onIntent(TodoContract.Intent.RequestCloseEdit) },
+                onSave = { onIntent(TodoContract.Intent.SaveEdit) },
+                onDiscard = { onIntent(TodoContract.Intent.ConfirmDiscard) },
+                isDone = draft.status == TaskStatus.DONE,
+                onToggleDone = { onIntent(TodoContract.Intent.DraftToggleDone) },
+                focusedSeconds = draft.focusedSeconds,
+                extraAttributes = {
+                    if (edit.hasSavedReminder) {
+                        SavedReminderRows(
+                            remindAt = draft.remindAt?.toWallClockTime(),
+                            onToggle = { onIntent(TodoContract.Intent.DraftReminderToggled(it)) },
+                        )
+                    }
+                },
+                onSplit = { onIntent(TodoContract.Intent.SplitTodo) },
+                onDelete = { onIntent(TodoContract.Intent.DeleteFromEdit) },
+                onStartTimer = { onIntent(TodoContract.Intent.StartFocusTimer) },
+            )
+        }
     }
 
     if (state.dateSheetTodoId != null || state.isSelectionDateSheetVisible) {

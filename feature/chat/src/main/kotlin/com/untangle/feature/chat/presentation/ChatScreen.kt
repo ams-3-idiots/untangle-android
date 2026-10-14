@@ -40,6 +40,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -49,23 +50,39 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.EditSheet
+import com.untangle.core.ui.component.EditSheetSchedule
+import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
-import com.untangle.feature.chat.presentation.component.ChatTaskEditSheet
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
+import com.untangle.feature.chat.presentation.contract.state.TaskUiState
+import com.untangle.feature.chat.presentation.util.applyTo
+import com.untangle.feature.chat.presentation.util.plannedDateLabel
+import com.untangle.feature.chat.presentation.util.reminderInterval
+import com.untangle.feature.chat.presentation.util.toEditDraft
+import com.untangle.feature.chat.presentation.util.unpinDefaultDay
+import com.untangle.feature.chat.presentation.util.withReminderBefore
+import com.untangle.feature.chat.presentation.util.withSchedule
+import com.untangle.feature.chat.presentation.util.withStartTime
+import java.time.LocalDate
+import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 
@@ -310,7 +327,7 @@ internal fun ChatScreen(
     // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
     editingCardId?.let { id ->
         messages.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }?.let { card ->
-            ChatTaskEditSheet(
+            SplitCardEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
                 sentDay = card.baseline?.plannedFor.toPlannedDateOrNull(),
@@ -455,3 +472,79 @@ private fun reportTypeOptions(): List<String> = listOf(
     stringResource(R.string.chat_report_type_content_report),
     stringResource(R.string.chat_report_type_other),
 )
+
+/**
+ * 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에 닿지 않으므로 초안은 여기 로컬이고 ✓(확정)만이
+ * [onConfirm]으로 되돌려 준다.
+ *
+ * @param sentDay 이 턴에 보낸 부모의 날짜. 응답은 기존 부모의 날짜를 돌려주지 않으므로(null = 그대로) 날짜 없는
+ * 카드는 이 날을, 없으면 논리적 오늘을 기본 날로 쓴다 — 다른 날 일정에 시각만 정해도 오늘로 옮겨지지 않게.
+ * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
+ * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
+ * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
+ */
+@Composable
+private fun SplitCardEditSheet(
+    parent: TaskUiState,
+    subtasks: List<SubtaskUiState>,
+    sentDay: LocalDate?,
+    canDeleteExistingSubtasks: Boolean,
+    onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
+    var draft by remember(parent.id) { mutableStateOf(origin) }
+    val today = remember { logicalToday() }
+    val defaultDay = sentDay ?: today
+    val settled = draft.unpinDefaultDay(origin, defaultDay)
+    val isDirty = settled != origin
+    var discardVisible by remember { mutableStateOf(false) }
+    val undeletableIds = remember(origin, canDeleteExistingSubtasks) {
+        if (canDeleteExistingSubtasks) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
+    }
+    fun updateSubtasks(change: (List<SubtaskUiState>) -> List<SubtaskUiState>) {
+        draft = draft.copy(subtasks = change(draft.subtasks))
+    }
+    // 날짜가 없는 부모도 줄에는 기본 날을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
+    val shownDay = draft.plannedFor ?: defaultDay
+
+    EditSheet(
+        title = draft.title,
+        onTitleChange = { draft = draft.copy(title = it) },
+        estimatedMinutes = draft.minutes,
+        onEstimateChange = { draft = draft.copy(minutes = it) },
+        // 카드가 실어 나르는 배열 순서(=실행 순서)를 재정렬하지 않는다.
+        subtasks = draft.subtasks.map { EditSheetSubtask(it.id, it.title, it.isDone, canDelete = it.id !in undeletableIds) },
+        onAddSubtask = { title -> updateSubtasks { it + SubtaskUiState(id = UUID.randomUUID().toString(), title = title) } },
+        onRenameSubtask = { id, title -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(title = title) else it } } },
+        onToggleSubtask = { id -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(isDone = !it.isDone) else it } } },
+        onDeleteSubtask = { id -> updateSubtasks { steps -> steps.filterNot { it.id == id } } },
+        memo = draft.memo,
+        onMemoChange = { draft = draft.copy(memo = it) },
+        isDirty = isDirty,
+        isDiscardDialogVisible = discardVisible,
+        onRequestClose = { if (isDirty) discardVisible = true else onDismiss() },
+        onSave = {
+            // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
+            if (isDirty) {
+                val confirmed = settled.copy(title = settled.title.trim().ifEmpty { origin.title })
+                onConfirm(confirmed.applyTo(parent), confirmed.subtasks)
+            } else {
+                onDismiss()
+            }
+        },
+        onDiscard = onDismiss,
+        schedule = EditSheetSchedule(
+            day = shownDay,
+            dayLabel = context.plannedDateLabel(shownDay, today),
+            today = today,
+            startTime = draft.startTime,
+            remindBeforeMinutes = draft.reminderInterval(),
+            remindAt = draft.remindAt?.toWallClockTime(),
+            onChange = { day, time, before -> draft = draft.withSchedule(day, time, before) },
+            onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
+            onReminderChange = { draft = draft.withReminderBefore(it) },
+        ),
+    )
+}

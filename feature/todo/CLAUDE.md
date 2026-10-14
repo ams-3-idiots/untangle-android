@@ -33,7 +33,7 @@
 | `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
 | `data/remote/` | 피드백 전송 한 경로 |
 
-- **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`가 같은 4줄을 따로 갖는다).
+- **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`와 `core:ui` `EditSheet`가 같은 표기를 따로 갖는다. 표기를 바꾸면 셋을 함께 고친다).
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것
@@ -56,7 +56,7 @@
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - `ChatAutoOpenGate`는 Nav3 엔트리 폐기를 견디는 `@Singleton`이다. 영구 저장하지 않아 프로세스가 새로 시작되면 다시 판정한다. `OpenAddSheet`·`DismissSheets`는 먼저 소비한다. 메인 스레드의 인텐트만 접근한다.
 - **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다.
-- 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 알림 말고 저장 의미를 바꾸면 사본도 함께 고친다. **알림은 사본과 갈린다**: 날짜 없는 할 일에는 새 알림을 걸지 못하므로(계획 탭 화면 4-1 R4) 초안의 알림은 연 시점 값과 null 둘뿐이고, `SaveTodoEditUseCase`는 끄는 쓰기만 한다. 계획 탭 수정 시트(`EditTaskSheet`)는 속성 카드를 뺀 나머지가 이 시트의 사본이다 — 헤더·제목·하위 할 일·메모·삭제·작업 시작을 바꾸면 그쪽도 함께 고친다.
+- 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 알림 말고 저장 의미를 바꾸면 사본도 함께 고친다. **알림은 사본과 갈린다**: 날짜 없는 할 일에는 새 알림을 걸지 못하므로(계획 탭 화면 4-1 R4) 초안의 알림은 연 시점 값과 null 둘뿐이고, `SaveTodoEditUseCase`는 끄는 쓰기만 한다. 시트는 `core:ui`의 `EditSheet`이고 계획 탭·채팅과 같이 쓴다. 일정 줄 없이 그리며, 저장된 알림 줄(`SavedReminderRows`)만 속성 카드 아래 슬롯에 끼운다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
 
 ## 데이터 흐름

@@ -37,8 +37,8 @@
     <string name="ui_week_day_sat">토</string>
     <string name="ui_week_day_sun">일</string>
 
-    <string name="ui_date_sheet_title">날짜</string>
-    <string name="ui_date_sheet_cd_close">닫기</string>
+    <string name="ui_date">날짜</string>
+    <string name="ui_cd_close">닫기</string>
     <string name="ui_date_sheet_cd_confirm">확인</string>
     <string name="ui_date_sheet_today">오늘</string>
     <string name="ui_date_sheet_tomorrow">내일</string>
@@ -65,8 +65,29 @@
     <string name="ui_report_sheet_type_label">어떤 유형의 문제를 보고하시겠습니까?</string>
     <string name="ui_report_sheet_type_placeholder">선택</string>
     <string name="ui_report_sheet_detail_placeholder">자세히 알려주세요 (선택)</string>
-    <string name="ui_report_sheet_cancel">취소</string>
+    <string name="ui_cancel">취소</string>
     <string name="ui_report_sheet_submit">제출</string>
 
     <string name="ui_screen_header_cd_back">뒤로</string>
+
+    <!-- 할 일·계획·채팅 수정 시트(`EditSheet`). -->
+    <string name="ui_edit_sheet_title">할 일 수정</string>
+    <string name="ui_edit_sheet_cd_save">저장</string>
+    <string name="ui_edit_sheet_estimate_label">예상 소요시간</string>
+    <string name="ui_edit_sheet_focused_label">실제 집중 시간</string>
+    <string name="ui_edit_sheet_focus_hours">%1$d시간 %2$02d분</string>
+    <string name="ui_edit_sheet_subtask_section">하위 작업</string>
+    <string name="ui_edit_sheet_split_cta">할 일 쪼개기</string>
+    <string name="ui_edit_sheet_split_more_cta">더 쪼개기</string>
+    <string name="ui_edit_sheet_subtask_add_placeholder">하위 작업 추가하기</string>
+    <string name="ui_edit_sheet_subtask_cd_options">하위 작업 옵션</string>
+    <string name="ui_edit_sheet_subtask_edit">수정</string>
+    <string name="ui_edit_sheet_delete">삭제</string>
+    <string name="ui_edit_sheet_memo_placeholder">여기에 메모를 작성하세요</string>
+    <string name="ui_edit_sheet_start_timer">작업 시작</string>
+    <string name="ui_edit_sheet_delete_dialog_title">할 일을 삭제할까요?</string>
+    <string name="ui_edit_sheet_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+    <string name="ui_edit_sheet_save_prompt_title">수정한 내용을 저장할까요?</string>
+    <string name="ui_edit_sheet_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
+    <string name="ui_edit_sheet_discard">저장 안 함</string>
 </resources>

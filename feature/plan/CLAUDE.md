@@ -36,7 +36,7 @@
 
 ## 수정 시트
 - 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 누르면 시트 대신 선택된다(아래 블록 끌기).
-- `EditTaskSheet.kt`는 속성 카드를 뺀 나머지가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. `feature:chat`의 `ChatTaskEditSheet`(셸·하위 작업 행 메뉴)와 `ChatEditDraft.kt`(아래 `EditSchedule.kt` 규칙)도 이 시트의 사본이라 셸·행 메뉴·일정 규칙을 바꾸면 chat도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)이다. 일정 세 줄은 `core:ui` 날짜 시트와 같은 컴포저블이라 줄 높이·알림 메뉴 위치만 `EditSheetRowSpec`이 가른다.
+- 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. `PlanScreen`이 초안을 UI 모델과 콜백으로 옮겨 넘기며, 하위 할 일 순서(미완료 → 최근 완료)도 여기서 정한다. `feature:chat`의 `ChatEditDraft.kt`는 아래 `EditSchedule.kt` 규칙의 사본이라 일정 규칙을 바꾸면 chat도 함께 고친다.
 - `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐).
 - `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
 - 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).

@@ -27,26 +27,9 @@
     <string name="todo_add_sheet_cd_submit">추가</string>
 
     <!-- 상세/편집 시트 -->
-    <string name="todo_edit_sheet_title">할 일 수정</string>
     <string name="todo_edit_cd_close">닫기</string>
-    <string name="todo_edit_cd_save">저장</string>
-    <string name="todo_edit_estimate_label">예상 소요시간</string>
-    <string name="todo_edit_focused_label">실제 집중 시간</string>
     <string name="todo_edit_reminder_time_label">시각</string>
-    <string name="todo_edit_memo_placeholder">여기에 메모를 작성하세요</string>
-    <string name="todo_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
-    <string name="todo_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
-    <string name="todo_edit_discard">저장 안 함</string>
-    <string name="todo_detail_split_cta">할 일 쪼개기</string>
-    <string name="todo_detail_split_more_cta">더 쪼개기</string>
-    <string name="todo_detail_subtask_section">하위 작업</string>
-    <string name="todo_subtask_cd_options">하위 작업 옵션</string>
-    <string name="todo_subtask_add_placeholder">하위 작업 추가하기</string>
-    <string name="todo_delete_dialog_title">할 일을 삭제할까요?</string>
-    <string name="todo_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
-    <string name="todo_edit_start_timer">작업 시작</string>
 
-    <!-- 두 시트가 함께 쓴다 — 추가 시트에서는 플레이스홀더, 수정 시트에서는 섹션 라벨이다. -->
     <string name="todo_memo_label">메모</string>
 
     <string name="todo_reminder_label">알림</string>
@@ -55,16 +38,14 @@
     <string name="todo_reminder_time_pm">오후 %1$d:%2$02d</string>
 
     <!--
-      집중 시간 표기의 정본 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
-      카드·하위 작업 행의 배지와 수정 시트의 '실제 집중 시간' 행이 같은 문구를 쓴다.
+      카드 배지의 집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
+      수정 시트는 core:ui의 같은 표기(ui_edit_sheet_focus_hours)를 쓴다.
     -->
     <string name="todo_focus_minutes">%1$d분</string>
     <string name="todo_focus_hours">%1$d시간 %2$02d분</string>
 
     <!-- 공용 액션 -->
-    <string name="todo_edit">수정</string>
     <string name="todo_delete">삭제</string>
-    <string name="todo_cancel">취소</string>
 
     <string name="todo_snackbar_moved_ro">%1$d월 %2$d일(%3$s)로 옮겼어요</string>
     <string name="todo_snackbar_moved_euro">%1$d월 %2$d일(%3$s)으로 옮겼어요</string>

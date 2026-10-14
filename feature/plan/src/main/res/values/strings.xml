@@ -35,28 +35,4 @@
     <string name="plan_snackbar_shortened_until">%1$d분 줄였어요 · %2$s까지</string>
     <string name="plan_snackbar_lengthened_from">%1$d분 늘렸어요 · %2$s부터</string>
     <string name="plan_snackbar_shortened_from">%1$d분 줄였어요 · %2$s부터</string>
-    <string name="plan_date">날짜</string>
-    <string name="plan_cd_close">닫기</string>
-
-    <string name="plan_edit_title">할 일 수정</string>
-    <string name="plan_edit_cd_save">저장</string>
-    <string name="plan_edit_estimate_label">예상 소요시간</string>
-    <string name="plan_edit_focused_label">실제 집중 시간</string>
-    <string name="plan_edit_memo_placeholder">여기에 메모를 작성하세요</string>
-    <string name="plan_edit_save_prompt_title">수정한 내용을 저장할까요?</string>
-    <string name="plan_edit_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
-    <string name="plan_edit_discard">저장 안 함</string>
-    <string name="plan_edit_split_cta">할 일 쪼개기</string>
-    <string name="plan_edit_split_more_cta">더 쪼개기</string>
-    <string name="plan_edit_subtask_section">하위 작업</string>
-    <string name="plan_edit_subtask_cd_options">하위 작업 옵션</string>
-    <string name="plan_edit_subtask_add_placeholder">하위 작업 추가하기</string>
-    <string name="plan_edit_delete_dialog_title">할 일을 삭제할까요?</string>
-    <string name="plan_edit_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
-    <string name="plan_edit_start_timer">작업 시작</string>
-    <string name="plan_edit_focus_minutes">%1$d분</string>
-    <string name="plan_edit_focus_hours">%1$d시간 %2$02d분</string>
-    <string name="plan_edit_subtask_edit">수정</string>
-    <string name="plan_edit_delete">삭제</string>
-    <string name="plan_edit_cancel">취소</string>
 </resources>
