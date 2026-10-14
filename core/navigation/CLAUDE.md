@@ -10,7 +10,7 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `key/NavKeys.kt` | 시작 전 목적지(`SplashRoute`·`LoginRoute`), 제품 백스택 목적지(`TodoRoute`=제품 `startKey` · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
+| `key/NavKeys.kt` | 시작 전 목적지(`SplashRoute`·`LoginRoute`), 제품 백스택 목적지(`TodoRoute`=제품 `startKey` · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute` · `NoticeRoute` · `NoticeDetailRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
 | `request/TabRequest.kt` | 탭 키에 싣는 요청 타입 `TabRequest`·`PlanRequest`와 `newRequestId()`. 키가 아니라 키의 인자라 `key/`와 패키지를 나눈다. |
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?`, fresh 초기 키와 프로세스 복원 정책, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작, 외부 진입의 이동 `openFromOutside`, 시작 전 이동 `replaceAll`·`removePreStartRoutes`, `rememberNavigator()`. |
