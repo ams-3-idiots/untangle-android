@@ -63,19 +63,17 @@ internal class NotificationSettingsViewModel @Inject constructor(
         viewModelScope.launch {
             runCatchingCancellable {
                 reminderWriteMutex.withLock {
-                    when {
-                        !enabled || currentState.hasPermission -> {
-                            val previous = settingsPreferences.reminderEnabled.first()
-                            settingsPreferences.setReminderEnabled(enabled)
-                            if (previous != enabled) {
-                                analytics.logEvent(
-                                    "notification_toggle_changed",
-                                    mapOf("enabled" to enabled),
-                                )
-                            }
-                        }
-
-                        else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
+                    val previous = settingsPreferences.reminderEnabled.first()
+                    settingsPreferences.setReminderEnabled(enabled)
+                    if (previous != enabled) {
+                        analytics.logEvent(
+                            "notification_toggle_changed",
+                            mapOf("enabled" to enabled),
+                        )
+                    }
+                    // 시스템 설정은 결과를 돌려주지 않으므로 켠 값을 먼저 저장해야 허용하고 돌아왔을 때 켜져 보인다.
+                    if (enabled && !currentState.hasPermission) {
+                        setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                     }
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
