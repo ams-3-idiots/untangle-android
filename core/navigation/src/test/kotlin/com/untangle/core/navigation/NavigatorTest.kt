@@ -3,10 +3,12 @@ package com.untangle.core.navigation
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.NoticeDetailRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TodoRoute
@@ -18,14 +20,40 @@ import org.junit.Test
 class NavigatorTest {
 
     @Test
-    fun noticeDetailRoute_survivesSerializationAndPopsToThePreviousDestination() {
-        val route = NoticeDetailRoute(noticeId = "notice-1")
-        val restored = Json.decodeFromString<NoticeDetailRoute>(Json.encodeToString(route))
-        val navigator = navigator()
+    fun restoredNoticeDetail_returnsToItsListAndOriginalTab() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.PlanRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"notice-1"}}
+            ]""",
+        )
 
-        navigator.navigate(restored)
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, route).inOrder()
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
 
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute(), NoticeRoute).inOrder()
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+    }
+
+    @Test
+    fun restoredNoticeDetail_fromTodo_returnsToTodoInOneBack() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"removed"}}
+            ]""",
+        )
+
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, NoticeRoute).inOrder()
         navigator.goBack()
         assertThat(navigator.state.backStack).containsExactly(TodoRoute)
     }
