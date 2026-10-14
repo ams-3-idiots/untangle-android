@@ -1,6 +1,5 @@
 plugins {
-    id("untangle.android.library")
-    id("untangle.android.hilt")
+    id("untangle.android.feature")
     id("untangle.android.room")
     alias(libs.plugins.kotlin.serialization)
 }
@@ -17,10 +16,13 @@ android {
 
 dependencies {
     implementation(projects.core.auth)
+    implementation(projects.core.database)
     implementation(projects.core.network)
 
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(libs.coil.compose)
+    implementation(libs.coil.network.okhttp)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
@@ -31,4 +33,6 @@ dependencies {
     testImplementation(libs.okhttp.mockwebserver)
     testImplementation(libs.robolectric)
     testImplementation(libs.androidx.junit)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
 }

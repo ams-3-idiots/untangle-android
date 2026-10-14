@@ -1,0 +1,5 @@
+<resources>
+    <string name="notice_screen_title">소식</string>
+    <string name="notice_list_date_pattern">M월 d일</string>
+    <string name="notice_detail_date_pattern">yyyy년 M월 d일</string>
+</resources>
