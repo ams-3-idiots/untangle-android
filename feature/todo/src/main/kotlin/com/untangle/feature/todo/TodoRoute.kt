@@ -55,12 +55,6 @@ fun TodoRoute(
     LaunchedEffect(viewModel) {
         viewModel.handleIntent(TodoContract.Intent.CheckNotificationPermission(notificationPermission(context)))
     }
-    LaunchedEffect(state.notificationPermissionStage) {
-        if (state.notificationPermissionStage == TodoContract.NotificationPermissionStage.ReadyToRequest) {
-            permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            viewModel.handleIntent(TodoContract.Intent.NotificationPermissionLaunched)
-        }
-    }
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(TodoContract.Intent.NotificationPermissionChanged(notificationPermission(context)))
         onPauseOrDispose { }
@@ -100,14 +94,13 @@ fun TodoRoute(
         state.home is TodoHomeUiState.Loading,
         state.home is TodoHomeUiState.Empty,
         state.undoActionId == null,
-        state.isNotificationPermissionResolved,
     ) {
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
     // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
     // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
-    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading, state.isNotificationPermissionResolved) {
+    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
         if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
             viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         }
@@ -118,6 +111,8 @@ fun TodoRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
+                TodoContract.SideEffect.RequestNotificationPermission ->
+                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
                 // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->

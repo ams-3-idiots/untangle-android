@@ -73,6 +73,7 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
+    private var notificationPermissionChecked = false
 
     init {
         todoRepository.observeHomeTasks()
@@ -88,9 +89,13 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            is TodoContract.Intent.CheckNotificationPermission -> checkNotificationPermission(intent.granted)
-
-            TodoContract.Intent.NotificationPermissionLaunched -> dispatch(TodoContract.Event.NotificationPermissionLaunched)
+            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            is TodoContract.Intent.CheckNotificationPermission -> {
+                if (!notificationPermissionChecked && intent.granted == false) {
+                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                }
+                notificationPermissionChecked = true
+            }
 
             is TodoContract.Intent.NotificationPermissionChanged ->
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
@@ -98,7 +103,6 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.NotificationPermissionResult -> {
                 analyticsHelper.logNotificationPermissionResult(intent.granted)
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
-                dispatch(TodoContract.Event.NotificationPermissionResolved)
             }
 
             TodoContract.Intent.Enter -> viewModelScope.launch {
@@ -720,12 +724,6 @@ internal class TodoViewModel @Inject constructor(
 
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
-            TodoContract.Event.NotificationPermissionResolved -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.Resolved)
-
-            TodoContract.Event.NotificationPermissionPrepared -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.ReadyToRequest)
-
-            TodoContract.Event.NotificationPermissionLaunched -> state.copy(notificationPermissionStage = TodoContract.NotificationPermissionStage.AwaitingResult)
-
             is TodoContract.Event.HomeLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
                 val previous = state.home as? TodoHomeUiState.Success
@@ -860,7 +858,7 @@ internal class TodoViewModel @Inject constructor(
 
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
-        return state.isNotificationPermissionResolved && state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
+        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
             state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
     }
 
@@ -888,16 +886,7 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun TodoContract.State.isChatAutoOpenable(): Boolean =
-        isNotificationPermissionResolved && home is TodoHomeUiState.Empty && undoActionId == null
-
-    // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
-    private fun checkNotificationPermission(granted: Boolean?) {
-        if (currentState.notificationPermissionStage != TodoContract.NotificationPermissionStage.Checking) return
-        dispatch(
-            if (granted == false) TodoContract.Event.NotificationPermissionPrepared
-            else TodoContract.Event.NotificationPermissionResolved,
-        )
-    }
+        home is TodoHomeUiState.Empty && undoActionId == null
 
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,

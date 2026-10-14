@@ -91,7 +91,6 @@ class TodoViewModelTest {
         doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
-        resolvePermission: Boolean = true,
         analyticsHelper: AnalyticsHelper = analytics,
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
@@ -106,7 +105,7 @@ class TodoViewModelTest {
             chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
-        ).also { if (resolvePermission) it.handleIntent(TodoContract.Intent.CheckNotificationPermission(null)) }
+        )
     }
 
     @Test
@@ -1472,56 +1471,32 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `권한 판정 전과 응답 전에는 빈 홈 Chat과 피드백 판정을 미룬다`() = runTest {
-        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
-        coEvery { feedbackDue() } returns true
-        coEvery { todoRepository.hasTodayTodos() } returns false
-        val vm = viewModel(home = flowOf(emptyList()), checkFeedbackDue = feedbackDue, resolvePermission = false)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
-            expectNoEvents()
-            coVerify(exactly = 0) { feedbackDue() }
-            coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
-
-            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-            assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
-            expectNoEvents()
-            assertThat(vm.uiState.value.feedbackStage).isNull()
-
-            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
-            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
-            assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
-            vm.handleIntent(TodoContract.Intent.CloseFeedbackSheet)
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
-        }
-    }
-
-    @Test
-    fun `이미 허용되거나 Android 13 미만이면 요청 없이 판정을 푼다`() = runTest {
+    fun `이미 허용되거나 Android 13 미만이면 요청하지 않는다`() = runTest {
         listOf(true, null).forEach { granted ->
-            val vm = viewModel(resolvePermission = false)
-            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
-            assertThat(vm.uiState.value.isNotificationPermissionResolved).isTrue()
+            val vm = viewModel()
+            vm.sideEffect.test {
+                vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
+                expectNoEvents()
+            }
         }
     }
 
     @Test
-    fun `거절 뒤 같은 ViewModel은 다시 요청하지 않고 새 ViewModel은 다시 요청한다`() = runTest {
-        val vm = viewModel(resolvePermission = false)
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
-        vm.handleIntent(TodoContract.Intent.NotificationPermissionLaunched)
-        vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.Resolved)
+    fun `거절 상태면 같은 ViewModel에서 한 번만 요청하고 새 ViewModel은 다시 요청한다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            expectNoEvents()
+        }
 
-        val next = viewModel(resolvePermission = false)
-        next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        assertThat(next.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
+        val next = viewModel()
+        next.sideEffect.test {
+            next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+        }
     }
 
     @Test
@@ -1547,19 +1522,6 @@ class TodoViewModelTest {
                 helper.logEvent("notification_permission_result", mapOf("granted" to granted, "source" to "startup"))
             }
             verify(exactly = 1) { helper.setUserProperty("notif_permission", if (granted) "granted" else "denied") }
-            assertThat(vm.uiState.value.isNotificationPermissionResolved).isTrue()
         }
-    }
-
-    @Test
-    fun `회전으로 launcher가 아직 실행되지 않아도 준비 상태를 유지한다`() = runTest {
-        val vm = viewModel(resolvePermission = false)
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.ReadyToRequest)
-        vm.handleIntent(TodoContract.Intent.NotificationPermissionLaunched)
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-        assertThat(vm.uiState.value.notificationPermissionStage).isEqualTo(TodoContract.NotificationPermissionStage.AwaitingResult)
-        assertThat(vm.uiState.value.isNotificationPermissionResolved).isFalse()
     }
 }

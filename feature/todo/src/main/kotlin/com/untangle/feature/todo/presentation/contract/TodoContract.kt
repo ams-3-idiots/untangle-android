@@ -18,7 +18,6 @@ internal interface TodoContract {
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val isDoneHidden: Boolean = false,
-        val notificationPermissionStage: NotificationPermissionStage = NotificationPermissionStage.Checking,
         val edit: EditSheetUiState? = null,
         val feedbackStage: FeedbackStageUiState? = null,
         val swipeOpenId: String? = null,
@@ -32,17 +31,12 @@ internal interface TodoContract {
         val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
-        val isNotificationPermissionResolved: Boolean
-            get() = notificationPermissionStage == NotificationPermissionStage.Resolved
-
         val items: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
 
         val visibleItems: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
     }
-
-    enum class NotificationPermissionStage { Checking, ReadyToRequest, AwaitingResult, Resolved }
 
     sealed interface Intent : BaseContract.Intent {
 
@@ -53,8 +47,6 @@ internal interface TodoContract {
         data class NotificationPermissionChanged(val granted: Boolean?) : Intent
 
         data class NotificationPermissionResult(val granted: Boolean) : Intent
-
-        data object NotificationPermissionLaunched : Intent
 
         data class ToggleDone(val todo: Todo) : Intent
 
@@ -165,12 +157,6 @@ internal interface TodoContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data object NotificationPermissionResolved : Event
-
-        data object NotificationPermissionPrepared : Event
-
-        data object NotificationPermissionLaunched : Event
-
         data class HomeLoaded(val todos: List<Todo>) : Event
 
         data object AddSheetOpened : Event
@@ -245,5 +231,7 @@ internal interface TodoContract {
 
         /** 되돌릴 수 없게 된 동작의 실행 취소 버튼이 스낵바에 남지 않게 닫는다. */
         data object DismissUndo : SideEffect
+
+        data object RequestNotificationPermission : SideEffect
     }
 }
