@@ -12,6 +12,12 @@ sealed interface TabRoute : NavKey {
 }
 
 @Serializable
+data object SplashRoute : NavKey
+
+@Serializable
+data object LoginRoute : NavKey
+
+@Serializable
 data object TodoRoute : TabRoute {
     override val request: TabRequest? get() = null
 }

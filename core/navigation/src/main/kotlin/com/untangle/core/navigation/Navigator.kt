@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.NoticeDetailRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 
 /**
@@ -41,6 +43,20 @@ class Navigator(val state: NavigationState) {
     fun openFromOutside(key: NavKey) {
         navigate(state.startKey)
         navigate(key)
+    }
+
+    fun replaceAll(key: NavKey) {
+        dismissChat()
+        state.backStack.clear()
+        state.backStack.add(key)
+    }
+
+    fun removePreStartRoutes() {
+        dismissChat()
+        state.backStack.removeAll { it == SplashRoute || it == LoginRoute }
+        if (state.backStack.isEmpty()) {
+            state.backStack.add(state.startKey)
+        }
     }
 
     /** 홈(size ≤ 1)에서의 no-op은 의도 — 시스템이 back을 받아 앱을 종료한다(throw 금지). */

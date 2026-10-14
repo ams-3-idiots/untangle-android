@@ -10,15 +10,14 @@ import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * [TodoRoute]에 뿌리내린 **단일** 백스택 + 오버레이 하나. 오버레이의 가시성과 인자를 nullable
- * 필드 하나로 접어 "닫혔는데 itemId가 남은" 상태를 **표현 불가능**하게 만든다.
- * 불변식 정본: navigation-conventions 스킬 · core/navigation/CLAUDE.md.
+ * fresh 백스택은 [SplashRoute]에서 시작하고, 제품 루트 [TodoRoute]는 [startKey]로 유지된다.
  */
 class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
@@ -41,7 +40,7 @@ class NavigationState internal constructor(
 
 @Composable
 fun rememberNavigationState(): NavigationState {
-    val backStack = rememberNavBackStack(TodoRoute)
+    val backStack = rememberNavBackStack(*initialBackStackKeys())
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
     return remember(backStack) {
         NavigationState(
@@ -50,6 +49,8 @@ fun rememberNavigationState(): NavigationState {
         )
     }
 }
+
+internal fun initialBackStackKeys(): Array<NavKey> = arrayOf(SplashRoute)
 
 /**
  * [ChatRoute]는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라
