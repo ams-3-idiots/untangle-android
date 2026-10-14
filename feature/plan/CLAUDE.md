@@ -9,11 +9,11 @@
 
 ## 여기 두는 것
 - **public은 `planEntry` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. entry의 contentKey는 `todoEntry`처럼 클래스 이름으로 고정한다(`clazzContentKey`).
-- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다. 다른 피처 화면은 `core:navigation`의 NavKey로만 연다.
+- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다.
 
 ## 데이터
-- ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
+- `PlanRepositoryImpl`은 하루 목록을 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 고른 날이 속한 주의 앞뒤 한 주에서 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다. 하루 목록과 점 두 관찰은 `retryOnError`로 DB 읽기 실패를 기록하고 재구독해, 화면이 마지막 값을 유지한다.
 - 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다.
 - `placeBlocks`의 기본 칸 순서(`dropOrder`)는 `droppedAt ?: createdAt`, `id`다. 언제든지 줄은 `droppedAt`을 쓰지 않는다.
@@ -26,7 +26,7 @@
 ## 입력 시트
 - 입력 시트의 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
 - 고른 알림 간격은 `State.add.remindBeforeMinutes`에 담기고 `submitAdd`가 `remindAt`으로 바꾼다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
 
 ## 언제든지 줄
@@ -37,9 +37,9 @@
 ## 수정 시트
 - 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 누르면 시트 대신 선택된다(아래 블록 끌기).
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. `PlanScreen`이 초안을 UI 모델과 콜백으로 옮겨 넘기며, 하위 할 일 순서(미완료 → 최근 완료)도 여기서 정한다. `feature:chat`의 `ChatEditDraft.kt`는 아래 `EditSchedule.kt` 규칙의 사본이라 일정 규칙을 바꾸면 chat도 함께 고친다.
-- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐).
-- `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
-- 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
+- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일은 `setSchedule` 뒤에 더해 옮긴 뒤의 부모 날짜를 받는다(없으면 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐). 쓸 날짜가 null이면 다시 읽은 시작 시각·알림도 null로 쓴다 — `setPlannedDateTime`은 날짜 없는 시각을 거절한다.
+- `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·날짜 없음·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
+- 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아서, 거기서 알림 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기가 끝난 뒤에 낸다(근거는 그 함수 KDoc).
 - `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보낸다(회전은 제외). 안 닫으면 Activity 범위 ViewModel의 `state.edit`이 남아 다시 열 때 낡은 시트가 뜬다.
 - 외부 진입(알림·위젯·채팅 저장 안내)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.

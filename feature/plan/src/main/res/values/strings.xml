@@ -18,6 +18,7 @@
     <string name="plan_add_sheet_cd_submit">추가</string>
     <string name="plan_add_day_yesterday">어제</string>
     <string name="plan_day_today">오늘</string>
+    <string name="plan_day_none">없음</string>
     <string name="plan_add_day_tomorrow">내일</string>
     <string name="plan_add_day_month_day">%1$d월 %2$d일</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>

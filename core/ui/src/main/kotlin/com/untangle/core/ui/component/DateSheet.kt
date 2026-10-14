@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
@@ -62,6 +63,7 @@ private val HandleHeight = 5.dp
 
 private const val DAYS_PER_WEEK = 7
 
+/** [onClear]를 넘기고 [day]가 있으면 빠른 선택의 "오늘" 자리에 "없음"을 두고, 누르면 [onClear]를 부르고 닫힌다. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DateSheet(
@@ -71,6 +73,7 @@ fun DateSheet(
     today: LocalDate,
     onConfirm: (LocalDate, LocalTime?, Int?) -> Unit,
     onDismiss: () -> Unit,
+    onClear: (() -> Unit)? = null,
 ) {
     val colors = UntangleTheme.colors
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -111,6 +114,7 @@ fun DateSheet(
             today = today,
             onClose = { slideOutThen(onDismiss) },
             onConfirm = { confirm(draft) },
+            onClear = onClear?.takeIf { day != null }?.let { clear -> { slideOutThen(clear) } },
             onQuickPick = { date ->
                 val picked = draft.copy(day = date)
                 draft = picked
@@ -132,6 +136,7 @@ private fun DateSheetContent(
     today: LocalDate,
     onClose: () -> Unit,
     onConfirm: () -> Unit,
+    onClear: (() -> Unit)?,
     onQuickPick: (LocalDate) -> Unit,
     onPickDay: (LocalDate) -> Unit,
     onPrevMonth: () -> Unit,
@@ -151,7 +156,7 @@ private fun DateSheetContent(
                 .navigationBarsPadding()
                 .padding(start = dimens.space4, end = dimens.space4, top = dimens.space1, bottom = dimens.space6),
         ) {
-            QuickPickCard(today = today, onPick = onQuickPick)
+            QuickPickCard(today = today, onPick = onQuickPick, onClear = onClear)
             CalendarCard(
                 draft = draft,
                 month = month,
@@ -277,9 +282,15 @@ private fun RowDivider() {
 private fun QuickPickCard(
     today: LocalDate,
     onPick: (LocalDate) -> Unit,
+    onClear: (() -> Unit)?,
 ) {
+    // 날짜가 null인 줄이 "없음"이다.
     val options = listOf(
-        stringResource(R.string.ui_date_sheet_today) to today,
+        if (onClear != null) {
+            stringResource(R.string.ui_none) to null
+        } else {
+            stringResource(R.string.ui_date_sheet_today) to today
+        },
         stringResource(R.string.ui_date_sheet_tomorrow) to today.plusDays(1),
         stringResource(R.string.ui_date_sheet_next_week) to nextWeekStart(today),
     )
@@ -289,7 +300,10 @@ private fun QuickPickCard(
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
-                    .pressScaleClickable(onClick = { onPick(date) }, pressedScale = UntangleDimens.PRESS_SCALE_CARD)
+                    .pressScaleClickable(
+                        onClick = { if (date != null) onPick(date) else onClear?.invoke() },
+                        pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+                    )
                     .fillMaxWidth()
                     .height(UntangleTheme.dimens.space13)
                     .padding(horizontal = UntangleTheme.dimens.space5),
@@ -300,11 +314,13 @@ private fun QuickPickCard(
                     color = UntangleTheme.colors.label.strong,
                     modifier = Modifier.weight(1f),
                 )
-                Text(
-                    text = stringResource(date.dayOfWeek.labelRes()),
-                    style = UntangleTheme.typography.body4,
-                    color = UntangleTheme.colors.label.secondary,
-                )
+                if (date != null) {
+                    Text(
+                        text = stringResource(date.dayOfWeek.labelRes()),
+                        style = UntangleTheme.typography.body4,
+                        color = UntangleTheme.colors.label.secondary,
+                    )
+                }
             }
         }
     }
@@ -338,7 +354,8 @@ private fun CalendarCard(
                     text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
                     style = UntangleTheme.typography.subtitle1,
                     color = UntangleTheme.colors.label.strong,
-                    modifier = Modifier.weight(1f),
+                    // 줄 높이(24sp)가 행 높이보다 커서, 글자 배율이 오르면 행에 맞춰 측정한 글자의 아래가 잘린다.
+                    modifier = Modifier.weight(1f).wrapContentHeight(unbounded = true),
                 )
                 MonthArrow(
                     icon = UntangleIcons.ArrowLeft,
@@ -447,7 +464,7 @@ private fun weeksOf(month: YearMonth): List<List<LocalDate>> {
 private val PreviewToday: LocalDate = LocalDate.of(2026, 9, 29)
 
 @Composable
-private fun DateSheetPreviewContent(draft: DateSheetDraft) {
+private fun DateSheetPreviewContent(draft: DateSheetDraft, onClear: (() -> Unit)? = null) {
     UntangleTheme {
         Column(modifier = Modifier.background(UntangleTheme.colors.background.gray)) {
             DateSheetContent(
@@ -456,6 +473,7 @@ private fun DateSheetPreviewContent(draft: DateSheetDraft) {
                 today = PreviewToday,
                 onClose = {},
                 onConfirm = {},
+                onClear = onClear,
                 onQuickPick = {},
                 onPickDay = {},
                 onPrevMonth = {},
@@ -471,6 +489,15 @@ private fun DateSheetPreviewContent(draft: DateSheetDraft) {
 @Composable
 private fun DateSheetNoStartTimePreview() {
     DateSheetPreviewContent(DateSheetDraft(day = PreviewToday, startTime = null, remindBeforeMinutes = null))
+}
+
+@Preview(showBackground = true, widthDp = 402)
+@Composable
+private fun DateSheetClearablePreview() {
+    DateSheetPreviewContent(
+        DateSheetDraft(day = PreviewToday.plusDays(1), startTime = null, remindBeforeMinutes = null),
+        onClear = {},
+    )
 }
 
 @Preview(showBackground = true, widthDp = 402)

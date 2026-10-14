@@ -146,11 +146,13 @@ fun ScheduleTrailingGlyph(
     }
 }
 
+/** [enabled]가 false면(날짜 없는 초안) 흐리게 그리고 누를 수 없다 — 눌러도 시각이 채워지지 않아 휠 열림만 남는다. */
 @Composable
 fun StartTimeRow(
     startTime: LocalTime?,
     spec: ScheduleRowSpec = DateSheetRowSpec,
     onBeforeOpen: () -> Unit = {},
+    enabled: Boolean = true,
     onChange: (LocalTime?) -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -159,22 +161,30 @@ fun StartTimeRow(
     ScheduleRow(
         label = stringResource(R.string.ui_schedule_time),
         value = startTime?.let { clockLabel(it) } ?: stringResource(R.string.ui_none),
-        labelColor = colors.label.strong,
+        labelColor = if (enabled) colors.label.strong else colors.label.assistive,
+        valueColor = if (enabled) colors.label.secondary else colors.label.assistive,
         spec = spec,
-        modifier = Modifier.pressScaleClickable(
-            onClick = {
-                onBeforeOpen()
-                // 휠을 연 순간 시간 줄에 값이 보여야 해서 시각이 없으면 먼저 채운다. 시계는 이 클릭에서만 읽는다.
-                if (startTime == null) onChange(defaultWheelTime())
-                wheelOpen = true
-            },
-            pressedScale = UntangleDimens.PRESS_SCALE_CARD,
-        ),
+        modifier = if (enabled) {
+            Modifier.pressScaleClickable(
+                onClick = {
+                    onBeforeOpen()
+                    // 휠을 연 순간 시간 줄에 값이 보여야 해서 시각이 없으면 먼저 채운다. 시계는 이 클릭에서만 읽는다.
+                    if (startTime == null) onChange(defaultWheelTime())
+                    wheelOpen = true
+                },
+                pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+            )
+        } else {
+            Modifier
+        },
     ) {
         // 휠은 DropdownMenu라 이 Box가 앵커다.
         Box {
             if (startTime == null) {
-                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight, tint = colors.label.secondary)
+                ScheduleTrailingGlyph(
+                    icon = UntangleIcons.ArrowRight,
+                    tint = if (enabled) colors.label.secondary else colors.label.assistive,
+                )
             } else {
                 ScheduleTrailingGlyph(
                     icon = UntangleIcons.X,

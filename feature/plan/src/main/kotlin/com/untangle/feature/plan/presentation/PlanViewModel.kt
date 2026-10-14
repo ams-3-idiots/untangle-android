@@ -330,7 +330,7 @@ internal class PlanViewModel @Inject constructor(
             if (task == null) return@launch
             if (fromReminder) {
                 dispatch(PlanContract.Event.AddClosed)
-                selectDay(task.plannedFor)
+                task.plannedFor?.let(::selectDay)
             }
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
             entry?.let(analyticsHelper::logPlanEntry)
@@ -603,8 +603,13 @@ internal class PlanViewModel @Inject constructor(
         val add = currentState.add ?: return
         if (title.isBlank() || addInFlight) return
         addInFlight = true
-        val remindAt = add.startTime?.let { start ->
-            add.remindBeforeMinutes?.let { add.day.atWallClock(start).minus(Duration.ofMinutes(it.toLong())) }
+        val day = add.day
+        val start = add.startTime
+        val before = add.remindBeforeMinutes
+        val remindAt = if (day != null && start != null && before != null) {
+            day.atWallClock(start).minus(Duration.ofMinutes(before.toLong()))
+        } else {
+            null
         }
         viewModelScope.launch {
             try {
