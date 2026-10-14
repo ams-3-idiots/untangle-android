@@ -40,6 +40,7 @@ internal fun NoticeListScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
+    val listDatePattern = stringResource(R.string.notice_list_date_pattern)
 
     Column(
         modifier = modifier
@@ -93,7 +94,7 @@ internal fun NoticeListScreen(
                 ) { notice ->
                     NoticeCard(
                         notice = notice,
-                        date = notice.createdAt.toNoticeListDate(),
+                        date = notice.createdAt.toNoticeListDate(listDatePattern),
                         isExpanded = notice.id in state.expandedNoticeIds,
                         onClick = {
                             onIntent(NoticeListContract.Intent.NoticeTapped(notice.id))

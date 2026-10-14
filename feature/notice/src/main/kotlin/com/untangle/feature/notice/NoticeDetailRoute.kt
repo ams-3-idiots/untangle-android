@@ -17,12 +17,10 @@ fun NoticeDetailRoute(
     noticeId: String,
     onBack: () -> Unit,
 ) {
-    val viewModel: NoticeDetailViewModel = hiltViewModel()
+    val viewModel = hiltViewModel<NoticeDetailViewModel, NoticeDetailViewModel.Factory>(
+        creationCallback = { factory -> factory.create(noticeId) },
+    )
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-
-    LaunchedEffect(noticeId) {
-        viewModel.handleIntent(NoticeDetailContract.Intent.Enter(noticeId))
-    }
 
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
