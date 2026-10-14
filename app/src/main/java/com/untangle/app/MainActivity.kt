@@ -121,11 +121,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        // Clarity requires initialization from the startup activity's onCreate specifically, not
-        // from Application. Activity re-creation re-enters here; the seam absorbs the repeat.
+
         sessionRecorder.start()
-        // 회전·프로세스 복원(savedInstanceState != null)은 새 탭이 아니다 — 매번 세면 재생성마다
-        // 같은 알림 오픈이 중복 집계된다.
+
         if (savedInstanceState == null) handleEntryIntent(intent)
         setContent {
             CompositionLocalProvider(
@@ -137,8 +135,6 @@ class MainActivity : ComponentActivity() {
                     Surface(
                         modifier = Modifier
                             .fillMaxSize()
-                            // UiAutomator(:baselineprofile)가 By.res(tag)로 찾을 수 있도록
-                            // 이 루트 아래 모든 testTag를 리소스 id로 노출한다.
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
@@ -158,7 +154,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        // setIntent 없이는 Activity의 intent 프로퍼티가 예전 값에 머문다.
+
         setIntent(intent)
         handleEntryIntent(intent)
     }
@@ -185,13 +181,6 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-/**
- * Chat 오버레이 시트는 자기 window에 그려져 이 Scaffold의 SnackbarHost가 그 뒤에 깔린다 —
- * [ChatSheet]은 자기 스낵바를 직접 띄우고 메시지 콜백을 받지 않는다.
- *
- * TODO(네트워크 모니터): AI 호출 전 능동 연결 감지는 미도입 — 현재는 chat Repository의
- *  IOException 반응형 처리뿐. 도입 시 core:network 소관.
- */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun UntangleApp(
@@ -202,7 +191,7 @@ private fun UntangleApp(
 ) {
     val navigator = rememberNavigator()
     val productBackStack = isProductBackStack(navigator.state.backStack)
-    // 같은 프레임에 세션 소실과 외부 진입이 함께 오면 이 효과가 먼저 Login으로 바꿔야 URI가 로그인 뒤까지 남는다.
+
     LaunchedEffect(isSessionMissing, productBackStack) {
         if (shouldNavigateToLogin(isSessionMissing, navigator.state.backStack)) {
             navigator.replaceAll(LoginNavKey)
@@ -271,7 +260,6 @@ private fun UntangleApp(
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
                 snackbar = { data ->
-                    // Short(4초)·Long(10초) 밖의 길이라 Indefinite로 띄우고 여기서 닫는다 — 줄을 선 동안이 아니라 뜬 뒤부터 잰다.
                     val accessibilityManager = LocalAccessibilityManager.current
                     LaunchedEffect(data) {
                         delay(
@@ -293,20 +281,13 @@ private fun UntangleApp(
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             NavDisplay(
                 backStack = navigator.state.backStack,
-                // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
-                // "변이는 전부 Navigator 경유"(navigation-conventions §A)를 우회한다.
-                // 스택이 1이면 goBack은 no-op이라 루트에서의 동작은 그대로다.
                 onBack = navigator::goBack,
-                // ViewModelStore 데코레이터가 있어야 엔트리의 hiltViewModel()이 Activity가
-                // 아니라 그 목적지에 스코프된다(떠나면 정리). SaveableStateHolder를
-                // 전제하므로 둘을 함께 넘긴다 — 명시하는 순간 기본값이 사라진다.
                 entryDecorators = listOf(
                     rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
                     rememberViewModelStoreNavEntryDecorator<NavKey>(),
                 ),
                 transitionSpec = pushTransition(),
                 popTransitionSpec = popTransition(),
-                // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
                 predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
                     splashEntry(
@@ -327,7 +308,6 @@ private fun UntangleApp(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                     )
-                    // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
                     privacyEntry(onBack = navigator::goBack)
                     notificationSettingsEntry(onBack = navigator::goBack)
                     timerEntry(onBack = navigator::goBack)
@@ -347,7 +327,6 @@ private fun UntangleApp(
         val chatSheetScope = rememberCoroutineScope()
         UntangleBottomSheet(
             onDismissRequest = navigator::dismissChat,
-            // 시트는 자기 window라 루트의 testTagsAsResourceId가 닿지 않는다 — 다시 세운다.
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
@@ -359,8 +338,6 @@ private fun UntangleApp(
             ChatSheet(
                 itemId = chat.itemId,
                 splitIntro = chat.splitIntro,
-                // 오버레이를 바로 지우면 시트가 내려가는 애니메이션 없이 사라진다. 내려가는 중 사용자가
-                // 다시 끌어 올리면 hide가 취소되어 시트가 보이므로 그때는 닫지 않는다.
                 onDismiss = {
                     chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion {
                         if (!chatSheetState.isVisible) navigator.dismissChat()
@@ -372,7 +349,6 @@ private fun UntangleApp(
                         mapOf("source" to chat.source, "onboarding" to false),
                     )
                 },
-                // 시트를 내린 뒤 옮긴다 — navigate가 오버레이를 바로 지우면 내려가는 애니메이션이 없다.
                 onNavigate = { key ->
                     chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion { navigator.navigate(key) }
                 },
