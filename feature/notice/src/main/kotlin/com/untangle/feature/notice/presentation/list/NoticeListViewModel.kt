@@ -6,8 +6,8 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.feature.notice.domain.repository.NoticeRepository
+import com.untangle.feature.notice.presentation.util.isExpandableInList
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -39,7 +39,7 @@ internal class NoticeListViewModel @Inject constructor(
         state: NoticeListContract.State,
         event: NoticeListContract.Event,
     ): NoticeListContract.State = when (event) {
-        is NoticeListContract.Event.StoredStateChanged -> {
+        is NoticeListContract.Event.NoticesChanged -> {
             val optimisticReadNoticeIds = state.optimisticReadNoticeIds.filterTo(mutableSetOf()) { id ->
                 event.notices.any { notice -> notice.id == id && !notice.isRead }
             }
@@ -49,7 +49,6 @@ internal class NoticeListViewModel @Inject constructor(
                         if (notice.id in state.optimisticReadNoticeIds) notice.copy(isRead = true) else notice
                     }
                     .sortedByDescending { it.createdAt },
-                hasFetchedNotices = event.hasFetchedNotices,
                 expandedNoticeIds = state.expandedNoticeIds.intersect(
                     event.notices
                         .filter { it.isExpandableInList() }
@@ -59,20 +58,7 @@ internal class NoticeListViewModel @Inject constructor(
             )
         }
 
-        NoticeListContract.Event.FetchStarted -> state.copy(
-            isFetching = true,
-            hasFetchFailed = false,
-        )
-
-        NoticeListContract.Event.FetchSucceeded -> state.copy(
-            isFetching = false,
-            hasFetchFailed = false,
-        )
-
-        NoticeListContract.Event.FetchFailed -> state.copy(
-            isFetching = false,
-            hasFetchFailed = true,
-        )
+        is NoticeListContract.Event.LoadStateChanged -> state.copy(loadState = event.loadState)
 
         is NoticeListContract.Event.NoticeExpansionToggled -> {
             val isExpanding = event.noticeId !in state.expandedNoticeIds
@@ -103,21 +89,22 @@ internal class NoticeListViewModel @Inject constructor(
 
     private fun observeStoredState() {
         viewModelScope.launch {
-            combine(
-                noticeRepository.observeNotices(),
-                noticeRepository.observeHasFetchedNotices(),
-            ) { notices, hasFetchedNotices ->
-                NoticeListContract.Event.StoredStateChanged(notices, hasFetchedNotices)
-            }.collect(::dispatch)
+            noticeRepository.observeNotices().collect { notices ->
+                dispatch(NoticeListContract.Event.NoticesChanged(notices))
+            }
         }
     }
 
     private fun fetchNotices() {
-        dispatch(NoticeListContract.Event.FetchStarted)
+        dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Loading))
         viewModelScope.launch {
             noticeRepository.fetchNotices().fold(
-                onSuccess = { dispatch(NoticeListContract.Event.FetchSucceeded) },
-                onFailure = { dispatch(NoticeListContract.Event.FetchFailed) },
+                onSuccess = {
+                    dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Success))
+                },
+                onFailure = {
+                    dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Error))
+                },
             )
         }
     }

@@ -40,17 +40,14 @@ class NoticeListViewModelTest {
     private val noticeRepository: NoticeRepository = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private lateinit var storedNotices: MutableStateFlow<List<Notice>>
-    private lateinit var hasFetchedNotices: MutableStateFlow<Boolean>
     private lateinit var fetchResult: CompletableDeferred<Result<List<Notice>>>
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         storedNotices = MutableStateFlow(emptyList())
-        hasFetchedNotices = MutableStateFlow(false)
         fetchResult = CompletableDeferred()
         every { noticeRepository.observeNotices() } returns storedNotices
-        every { noticeRepository.observeHasFetchedNotices() } returns hasFetchedNotices
         coEvery { noticeRepository.fetchNotices() } coAnswers { fetchResult.await() }
         coEvery { noticeRepository.markRead(any()) } just Runs
     }
@@ -61,7 +58,7 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `처음 받은 적이 없고 가져오는 중이면 로딩을 표시한다`() = runTest {
+    fun `저장된 소식이 없고 가져오는 중이면 로딩을 표시한다`() = runTest {
         val vm = viewModel()
 
         assertThat(vm.uiState.value.content)
@@ -106,10 +103,9 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `빈 목록을 받은 이력이 생기면 빈 상태를 표시한다`() = runTest {
+    fun `저장된 소식이 없고 가져오기에 성공하면 빈 상태를 표시한다`() = runTest {
         val vm = viewModel()
 
-        hasFetchedNotices.value = true
         fetchResult.complete(Result.success(emptyList()))
         advanceUntilIdle()
 
@@ -118,15 +114,31 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `받은 적이 있는 빈 목록은 새로 가져오기에 실패해도 빈 상태를 표시한다`() = runTest {
-        hasFetchedNotices.value = true
+    fun `빈 목록을 받은 뒤 다시 가져오기에 실패하면 오류를 표시한다`() = runTest {
         val vm = viewModel()
+        fetchResult.complete(Result.success(emptyList()))
+        advanceUntilIdle()
+        fetchResult = CompletableDeferred()
+        vm.handleIntent(NoticeListContract.Intent.Retry)
 
         fetchResult.complete(Result.failure(IllegalStateException("network")))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
-            .isEqualTo(NoticeListContract.Content.Empty)
+            .isEqualTo(NoticeListContract.Content.Error)
+    }
+
+    @Test
+    fun `빈 목록을 받은 뒤 다시 가져오는 동안에는 로딩을 표시한다`() = runTest {
+        val vm = viewModel()
+        fetchResult.complete(Result.success(emptyList()))
+        advanceUntilIdle()
+        fetchResult = CompletableDeferred()
+
+        vm.handleIntent(NoticeListContract.Intent.Retry)
+
+        assertThat(vm.uiState.value.content)
+            .isEqualTo(NoticeListContract.Content.Loading)
     }
 
     @Test

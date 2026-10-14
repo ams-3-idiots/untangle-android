@@ -1,4 +1,4 @@
-package com.untangle.feature.notice.presentation.list
+package com.untangle.feature.notice.presentation.util
 
 import android.icu.text.BreakIterator
 import com.untangle.feature.notice.domain.model.Notice
