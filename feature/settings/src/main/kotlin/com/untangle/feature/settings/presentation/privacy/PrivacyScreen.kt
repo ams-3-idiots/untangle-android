@@ -11,13 +11,13 @@ import androidx.compose.material.icons.outlined.PrivacyTip
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.LegalLinks
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
+import com.untangle.feature.settings.presentation.component.SettingsGroup
 import com.untangle.feature.settings.presentation.component.SettingsToggleRow
 
 /**
@@ -48,14 +48,17 @@ internal fun PrivacyScreen(
                 onBack = { onIntent(PrivacyContract.Intent.Back) },
             )
 
-            ExternalLinkRow(
-                title = stringResource(R.string.settings_privacy_policy_link),
-                icon = Icons.Outlined.PrivacyTip,
-                url = LegalLinks.PRIVACY_POLICY_URL,
-                // 카드 밖 행이라 눌림 배경을 아래 토글 카드와 같은 모서리로 자른다.
-                modifier = Modifier
-                    .padding(horizontal = dimens.gutter, vertical = dimens.space2)
-                    .clip(UntangleTheme.shapes.card),
+            SettingsGroup(
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                rows = listOf(
+                    {
+                        ExternalLinkRow(
+                            title = stringResource(R.string.settings_privacy_policy_link),
+                            icon = Icons.Outlined.PrivacyTip,
+                            url = LegalLinks.PRIVACY_POLICY_URL,
+                        )
+                    },
+                ),
             )
 
             SettingsToggleRow(
