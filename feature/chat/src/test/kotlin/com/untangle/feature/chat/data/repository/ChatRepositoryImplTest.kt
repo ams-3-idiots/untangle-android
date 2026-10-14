@@ -866,27 +866,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applySplit files a new parent whose card cleared the date with no date while new steps go to today`() =
-        runTest {
-            val inserted = mutableListOf<TaskEntity>()
-            coEvery { dao.getTask(any()) } returns null
-            coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
-
-            repo.applySplit(
-                sessionId = "s1",
-                baseline = null,
-                card = Task(id = "p", title = "task-p", dateCleared = true, subtasks = listOf(Subtask("s", "단계"))),
-            )
-
-            val (parent, step) = inserted
-            assertThat(parent.plannedFor).isNull()
-            assertThat(parent.plannedTime).isNull()
-            assertThat(parent.estimatedMinutes).isNull()
-            assertThat(step.plannedFor).isEqualTo(logicalTodayKey())
-        }
-
-    @Test
-    fun `applySplit clears the date, time and reminder of an existing parent whose card cleared the date`() = runTest {
+    fun `applySplit clears the date, time and reminder of an existing parent the card saves without a date`() = runTest {
         coEvery { dao.getTask("p") } returns
             taskEntity("p", plannedFor = dayKey(2), plannedTime = "09:30", remindAt = remindSent)
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
@@ -896,7 +876,7 @@ class ChatRepositoryImplTest {
             sessionId = "s1",
             // 대기 중 고친 알림도 날짜와 함께 지운다.
             baseline = Task(id = "p", title = "task-p", plannedFor = dayKey(2), plannedTime = "09:30", remindAt = remindAi),
-            card = Task(id = "p", title = "task-p", dateCleared = true),
+            card = Task(id = "p", title = "task-p"),
         )
 
         coVerify(exactly = 1) { dao.setPlannedDateTime("p", null, null, any()) }
@@ -904,7 +884,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applySplit keeps the schedule of a parent the user moved while waiting even if the card cleared the date`() =
+    fun `applySplit keeps the schedule of a parent the user moved while waiting even if the card has no date`() =
         runTest {
             coEvery { dao.getTask("p") } returns
                 taskEntity("p", plannedFor = dayKey(5), plannedTime = "09:30", remindAt = remindSent)
@@ -913,12 +893,26 @@ class ChatRepositoryImplTest {
             repo.applySplit(
                 sessionId = "s1",
                 baseline = Task(id = "p", title = "task-p", plannedFor = dayKey(2), plannedTime = "09:30", remindAt = remindSent),
-                card = Task(id = "p", title = "task-p", dateCleared = true),
+                card = Task(id = "p", title = "task-p"),
             )
 
             coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
             verifyNothingWritten("p")
         }
+
+    @Test
+    fun `applySplit keeps the date the user gave an undated parent while waiting when the card has no date`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(2), plannedTime = "09:30")
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = Task(id = "p", title = "task-p"),
+            card = Task(id = "p", title = "task-p"),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        verifyNothingWritten("p")
+    }
 
     @Test
     fun `applyTurn leaves the date of a task the response sends back without one`() = runTest {

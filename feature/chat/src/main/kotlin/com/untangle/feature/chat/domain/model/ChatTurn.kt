@@ -54,8 +54,6 @@ internal data class Task(
     val estimatedMinutes: Int? = null,
     val plannedFor: String? = null,
     val plannedTime: String? = null,
-    // 카드에서 날짜를 지웠다 — [plannedFor]의 null은 "새 할 일은 오늘, 기존 할 일은 그대로"라 따로 둔다.
-    val dateCleared: Boolean = false,
     val subtasks: List<Subtask> = emptyList(),
 )
 

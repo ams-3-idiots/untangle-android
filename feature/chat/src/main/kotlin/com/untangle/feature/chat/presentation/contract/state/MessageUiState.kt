@@ -162,7 +162,11 @@ internal fun splitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
-        parent = parent.toUiState(),
+        // 응답은 기존 부모의 날짜를 돌려주지 않는다 — 보낸 날짜·시각을 채워야 카드의 null이 "날짜 없음" 하나로 읽힌다.
+        parent = parent.toUiState().let { card ->
+            if (card.plannedFor != null || sentParent == null) card
+            else card.copy(plannedFor = sentParent.plannedFor, plannedTime = sentParent.plannedTime)
+        },
         subtasks = parent.subtasks.map { it.toUiState() },
         sessionId = sessionId,
         turnIndex = turnSeq,
