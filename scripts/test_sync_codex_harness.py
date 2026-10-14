@@ -109,6 +109,64 @@ class SyncHarnessTest(unittest.TestCase):
         self.assertGreater(harness.sync(self.root, check=True), 0)
         self.assertEqual(agent.read_text(), "stale instructions")
 
+    def test_deleted_sources_are_reported_without_writes_then_backed_up(self):
+        harness.sync(self.root, backup=self.backup)
+        skill_output = self.root / ".agents/skills/example"
+        agent_output = self.root / ".codex/agents/reviewer.toml"
+        agent_text = agent_output.read_text()
+        (self.skill / "SKILL.md").unlink()
+        (self.skill / "reference.md").unlink()
+        self.skill.rmdir()
+        (self.root / ".claude/agents/reviewer.md").unlink()
+
+        self.assertEqual(harness.sync(self.root, check=True), 2)
+        self.assertTrue(skill_output.is_symlink())
+        self.assertEqual(agent_output.read_text(), agent_text)
+        self.assertFalse(self.backup.exists())
+
+        self.assertEqual(harness.sync(self.root, backup=self.backup), 2)
+        self.assertFalse(skill_output.is_symlink())
+        self.assertFalse(agent_output.exists())
+        self.assertEqual(
+            (self.backup / ".agents/skills/example").readlink(),
+            Path("../../.claude/skills/example"),
+        )
+        self.assertEqual((self.backup / ".codex/agents/reviewer.toml").read_text(), agent_text)
+        self.assertEqual(harness.sync(self.root, check=True), 0)
+
+    def test_renamed_sources_replace_old_managed_outputs(self):
+        harness.sync(self.root, backup=self.backup)
+        self.skill.rename(self.skill.with_name("renamed"))
+        agent = self.root / ".claude/agents/reviewer.md"
+        agent.rename(agent.with_name("renamed-reviewer.md"))
+
+        self.assertEqual(harness.sync(self.root, check=True), 4)
+        harness.sync(self.root, backup=self.backup)
+
+        self.assertFalse((self.root / ".agents/skills/example").is_symlink())
+        self.assertFalse((self.root / ".codex/agents/reviewer.toml").exists())
+        self.assertEqual((self.root / ".agents/skills/renamed/SKILL.md").read_text(), "source skill")
+        self.assertTrue((self.root / ".codex/agents/renamed-reviewer.toml").is_file())
+        self.assertEqual(harness.sync(self.root, check=True), 0)
+
+    def test_unmanaged_links_and_agents_are_preserved(self):
+        harness.sync(self.root, backup=self.backup)
+        custom_skill = self.root / "custom-skill"
+        custom_skill.mkdir()
+        (custom_skill / "SKILL.md").write_text("custom skill")
+        skill_output = self.root / ".agents/skills/custom"
+        skill_output.symlink_to(custom_skill, target_is_directory=True)
+        custom_agent = self.root / ".codex/agents/custom.toml"
+        custom_agent.write_text('name = "custom"\n')
+        agent_link = self.root / ".codex/agents/custom-link.toml"
+        agent_link.symlink_to(self.root / ".codex/agents/reviewer.toml")
+
+        self.assertEqual(harness.sync(self.root, check=True), 0)
+        self.assertEqual(harness.sync(self.root, backup=self.backup), 0)
+        self.assertEqual(skill_output.readlink(), custom_skill)
+        self.assertEqual(custom_agent.read_text(), 'name = "custom"\n')
+        self.assertTrue(agent_link.is_symlink())
+
     def test_invalid_source_is_rejected_before_outputs_change(self):
         (self.root / ".claude/agents/reviewer.md").write_text("missing frontmatter")
         with self.assertRaises(ValueError):
