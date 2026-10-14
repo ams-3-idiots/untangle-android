@@ -67,6 +67,7 @@ import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.NotificationSettingsRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.core.navigation.key.SettingsRoute
@@ -90,6 +91,7 @@ import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
+import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
@@ -373,6 +375,7 @@ private fun UntangleApp(
                     privacyEntry(onBack = navigator::goBack)
                     notificationSettingsEntry(onBack = navigator::goBack)
                     timerEntry(onBack = navigator::goBack)
+                    noticeEntry(onBack = navigator::goBack)
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -450,6 +453,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
+    NoticeRoute -> "notice"
     is TimerRoute -> "timer"
     else -> "unknown"
 }
