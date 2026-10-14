@@ -91,6 +91,7 @@ fun ChatSheet(
             state = state,
             onIntent = viewModel::handleIntent,
             handle = { ChatHandle() },
+            onClose = onDismiss,
         )
         SnackbarHost(
             hostState = snackbarHostState,
@@ -112,7 +113,6 @@ private fun ChatHandle() {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .background(UntangleTheme.colors.background.basic)
             .padding(vertical = UntangleTheme.dimens.space3),
     ) {
         Box(

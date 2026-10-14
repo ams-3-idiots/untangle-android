@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
@@ -38,6 +39,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
@@ -71,17 +74,20 @@ internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     handle: @Composable () -> Unit,
+    onClose: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages
     val disclosureFloatOffset = UntangleTheme.dimens.space2
+    val topBarHeight = UntangleTheme.dimens.space3 + UntangleTheme.dimens.space12
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
     // AI 고지는 프로세스 수명 동안 단 1회만 보인다 — `aiDisclosureConsumed`가 top-level 변수라
     // 시트를 닫고 다시 열어도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
+    var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어 방금 온 응답이
@@ -152,89 +158,130 @@ internal fun ChatScreen(
                 .background(UntangleTheme.colors.background.gray)
                 .imePadding(),
         ) {
-            handle()
-            // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
-            // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
-            // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
-            LazyColumn(
-                state = listState,
-                reverseLayout = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f)
-                    .padding(top = UntangleTheme.dimens.space8)
-                    .nestedScroll(rememberTranscriptDragGuard(listState)),
-                // 아래 여백만 AI 고지가 떠 있는 동안 그 한 줄을 비켜 준다 — 아래 고정 리스트라
-                // 대화의 끝이 바닥에 붙어 있어, 비켜 주지 않으면 라벨이 마지막 항목 위에 겹친다.
-                contentPadding = PaddingValues(
-                    start = UntangleTheme.dimens.gutter,
-                    end = UntangleTheme.dimens.gutter,
-                    bottom = UntangleTheme.dimens.space2 +
-                        if (disclosureVisible) disclosureFloatOffset else 0.dp,
-                ),
-                // 한 턴 안(연속 AI 버블·버블→카드)은 8dp로 붙고, 턴이 바뀌는 자리만 위 여백을 더해
-                // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
-                verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
-            ) {
-                if (state.splitPickVisible) {
-                    item(key = "split_candidates") {
-                        TrailingAction {
-                            ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
-                                dismissKeyboard()
-                                onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
+                // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
+                // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
+                LazyColumn(
+                    state = listState,
+                    reverseLayout = true,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .nestedScroll(rememberTranscriptDragGuard(listState)),
+                    // 아래 여백은 위에 떠 있는 AI 고지와 선택지 패널을 비켜 준다 — 아래 고정 리스트라
+                    // 대화의 끝이 바닥에 붙어 있어, 비켜 주지 않으면 그 위에 마지막 항목이 겹친다.
+                    contentPadding = PaddingValues(
+                        start = UntangleTheme.dimens.gutter,
+                        end = UntangleTheme.dimens.gutter,
+                        top = topBarHeight,
+                        bottom = UntangleTheme.dimens.space2 +
+                            (if (disclosureVisible) disclosureFloatOffset else 0.dp) +
+                            if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
+                    ),
+                    // 한 턴 안(연속 AI 버블·버블→카드)은 8dp로 붙고, 턴이 바뀌는 자리만 위 여백을 더해
+                    // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
+                    verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
+                ) {
+                    if (state.splitPickVisible) {
+                        item(key = "split_candidates") {
+                            TrailingAction {
+                                ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
+                                    dismissKeyboard()
+                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
+                                }
                             }
                         }
                     }
-                }
-                if (state.entryChips) {
-                    item(key = "entry_chips") {
-                        TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) }
+                    if (state.entryChips) {
+                        item(key = "entry_chips") {
+                            TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) }
+                        }
+                    }
+                    items(
+                        count = messages.size,
+                        key = { reverseIndex ->
+                            val index = messages.lastIndex - reverseIndex
+                            state.messageKey(index)
+                        },
+                    ) { reverseIndex ->
+                        val index = messages.lastIndex - reverseIndex
+                        val message = messages[index]
+                        val previous = messages.getOrNull(index - 1)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(
+                                    top = if (index > 0 && message.startsTurnGroup(previous)) {
+                                        UntangleTheme.dimens.space4
+                                    } else {
+                                        0.dp
+                                    },
+                                ),
+                        ) {
+                            ChatMessageItem(
+                                message = message,
+                                previous = previous,
+                                // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
+                                turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
+                                    (messages.subList(0, index).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id
+                                } else {
+                                    null
+                                },
+                                state = state,
+                                onIntent = onIntent,
+                                onEditCard = { editingCardId = it },
+                            )
+                        }
                     }
                 }
-                items(
-                    count = messages.size,
-                    key = { reverseIndex ->
-                        val index = messages.lastIndex - reverseIndex
-                        state.messageKey(index)
-                    },
-                ) { reverseIndex ->
-                    val index = messages.lastIndex - reverseIndex
-                    val message = messages[index]
-                    val previous = messages.getOrNull(index - 1)
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                top = if (index > 0 && message.startsTurnGroup(previous)) {
-                                    UntangleTheme.dimens.space4
-                                } else {
-                                    0.dp
-                                },
-                            ),
-                    ) {
-                        ChatMessageItem(
-                            message = message,
-                            previous = previous,
-                            // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
-                            turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
-                                (messages.subList(0, index).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id
-                            } else {
-                                null
-                            },
-                            state = state,
-                            onIntent = onIntent,
-                            onEditCard = { editingCardId = it },
+
+                // 상단은 배경 없이 대화 위에 떠 있어 대화가 손잡이·아이콘 뒤로 지나간다. 빈 pointerInput이 이
+                // 줄의 터치를 아래 대화 대신 받아 시트로 넘긴다 — 없으면 손잡이를 끌 때 대화가 스크롤된다.
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(topBarHeight)
+                        .pointerInput(Unit) {},
+                ) {
+                    handle()
+                    if (state.undoVisible) {
+                        UntangleIconButton(
+                            icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
+                            onClick = { onIntent(ChatContract.Intent.RequestRestart) },
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
+                            contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
+                            style = UntangleIconButtonStyle.Plain,
+                            size = UntangleTheme.dimens.space12,
+                            enabled = !state.loading,
                         )
                     }
+                    UntangleIconButton(
+                        icon = UntangleIcons.X,
+                        onClick = onClose,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(end = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
+                        contentDescription = stringResource(R.string.chat_cd_close),
+                        style = UntangleIconButtonStyle.Plain,
+                        size = UntangleTheme.dimens.space12,
+                    )
                 }
-            }
 
-            // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
-            // 흘러가면 답할 자리를 잃는다.
-            if (state.options.isNotEmpty()) {
-                SplitOptionsPanel(options = state.options) { option ->
-                    dismissKeyboard()
-                    onIntent(ChatContract.Intent.SendTurn(option))
+                // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
+                // 흘러가면 답할 자리를 잃는다. 배경 없이 대화 위에 떠서 대화가 그 뒤로 지나간다.
+                if (state.options.isNotEmpty()) {
+                    SplitOptionsPanel(
+                        options = state.options,
+                        onSelect = { option ->
+                            dismissKeyboard()
+                            onIntent(ChatContract.Intent.SendTurn(option))
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .onSizeChanged { optionsPanelHeight = with(density) { it.height.toDp() } },
+                    )
                 }
             }
 
@@ -256,21 +303,6 @@ internal fun ChatScreen(
                     )
                 }
             }
-        }
-
-        // 되돌리기는 전사 위에 떠 있는다 — 행으로 세우면 그 높이만큼 대화가 잘린다.
-        if (state.undoVisible) {
-            UntangleIconButton(
-                icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
-                onClick = { onIntent(ChatContract.Intent.RequestRestart) },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
-                contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
-                style = UntangleIconButtonStyle.Plain,
-                size = UntangleTheme.dimens.space12,
-                enabled = !state.loading,
-            )
         }
     }
 

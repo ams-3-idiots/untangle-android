@@ -317,7 +317,7 @@ private fun EditSheetHeader(
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.chat_edit_cd_close),
+            contentDescription = stringResource(R.string.chat_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             onClick = onClose,
