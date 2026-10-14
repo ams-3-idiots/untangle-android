@@ -29,6 +29,8 @@ import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.logTodoEditOpened
+import com.untangle.feature.todo.logNotificationPermissionResult
+import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -72,6 +74,7 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
+    private var notificationPermissionChecked = false
 
     init {
         todoRepository.observeHomeTasks()
@@ -87,6 +90,22 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
+            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            is TodoContract.Intent.CheckNotificationPermission -> {
+                if (!notificationPermissionChecked && intent.granted == false) {
+                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                }
+                notificationPermissionChecked = true
+            }
+
+            is TodoContract.Intent.NotificationPermissionChanged ->
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+
+            is TodoContract.Intent.NotificationPermissionResult -> {
+                analyticsHelper.logNotificationPermissionResult(intent.granted)
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+            }
+
             TodoContract.Intent.Enter -> viewModelScope.launch {
                 val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                 val success = loaded.home as? TodoHomeUiState.Success

@@ -6,8 +6,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,19 +39,10 @@ fun NotificationSettingsRoute(
         onPauseOrDispose {}
     }
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        viewModel.handleIntent(NotificationSettingsContract.Intent.PermissionRequestResult(granted))
-    }
-
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 NotificationSettingsContract.SideEffect.NavigateBack -> onBack()
-
-                NotificationSettingsContract.SideEffect.RequestPermission ->
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
 
                 NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings ->
                     // 알림 설정 화면이 없는 기기가 있다 — 안내를 못 여는 것이 크래시보다 낫다.

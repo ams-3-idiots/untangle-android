@@ -16,9 +16,8 @@
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
-- **알림 권한 요청도 여기** — `POST_NOTIFICATIONS`는 제품 백스택이 준비된 뒤 `UntangleApp`이 요청하며 스플래시·로그인 위에서는 요청하지 않는다. Android 13 미만은 요청하지 않는다. 요청 횟수는 `core:datastore`의 기기 수명 스토어 `untangle_settings`에 누적하고(강제 로그아웃도 앱 초기화도 지우지 않는다), 권한 콜백은 `notification_permission_result(source=startup)`로 수집한다. 허용 여부의 정본은 시스템이며, Activity가 포그라운드로 돌아올 때 `notif_permission`을 갱신한다(API 33 미만은 `n_a`).
-  - **상한 2회는 `feature:settings`의 리마인더 토글과 공유하는 누적 카운터**다(진입점 구분 없음). ⚠️ 두 모듈의 상수 **이름이 다르다** — app은 `MAX_NOTIFICATION_PERMISSION_REQUESTS`, settings는 `NotificationSettingsViewModel.MAX_PERMISSION_REQUESTS`. 이름으로 grep하면 한쪽만 잡히고, 한쪽만 바꾸면 결정이 깨진다.
-- `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 이동 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+- **알림 권한 자동 요청과 `notif_permission` 갱신은 `feature:todo`가 소유한다** — app은 `POST_NOTIFICATIONS` 매니페스트 선언만 둔다.
+- `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 이동 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install`)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`. `attributionTracker.start()`가 다른 `start()`보다 **먼저**(Airbridge SDK 계약). 그 외엔 **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `NoticeStorageWipe.start()`(인증 해제 판정과 소식 DB 비우기는 `feature:notice`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`), `OnboardingCompletion.start()`(첫 자기 할 일 판정과 온보딩 완료 전송은 `feature:login`). app은 Room을 읽지 않는다.
@@ -54,7 +53,7 @@
 
 ## 여기 두지 않는 것
 - 화면 UI·MVI·UseCase → 해당 `feature/*`. NavKey 정의 → `core:navigation`. 테마·컴포넌트 → `core:designsystem`/`core:ui`.
-- 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 위 "시작 조립"의 루트 소유 상태뿐이다.
+- 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 설치 수명 마커뿐이다.
 
 ## 의존성
 - 피처 10개 + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 소유 상태 예외) + Nav3 runtime/ui. `feature:splash`는 시작 전 목적지 등록과 판정 결과 콜백 배선에 쓴다. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).

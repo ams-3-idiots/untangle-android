@@ -53,7 +53,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - app은 조립에 쓰는 토대·UI·네비게이션·계측·링크 core(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`·`core:deeplink`)를 의존할 수 있다.
 - **app ↛ `core:database`·`core:network`.** app은 조립 전용이라 제품 데이터 계층을 직접 만지지 않는다. 화면 없는 백그라운드 일(알림 예약·위젯 갱신·동기화)을 app에 두지 않는 근거도 이것이다.
 - `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정 전용이다. 시작 화면의 세션 판정은 `feature:splash`가 맡고 app은 결과에 따른 백스택 변경만 배선한다.
-- `app → core:datastore`는 **루트가 소유하는 상태 전용**이다 — 설치 수명 계측 마커·알림 권한 요청 횟수처럼 어느 피처의 것도 아닌 값까지다. 제품 데이터의 저장·조회·동기화는 피처 몫이라, 이 엣지를 근거로 Room이나 원격을 집어 쓰면 위반이다.
+- `app → core:datastore`는 **루트가 소유하는 상태 전용**이다 — 설치 수명 계측 마커만 해당한다. 제품 데이터의 저장·조회·동기화는 피처 몫이라, 이 엣지를 근거로 Room이나 원격을 집어 쓰면 위반이다.
 - app의 `:baselineprofile` 참조는 §2-A의 아티팩트 컨피규레이션뿐이다.
 
 **`:sync` → core**
