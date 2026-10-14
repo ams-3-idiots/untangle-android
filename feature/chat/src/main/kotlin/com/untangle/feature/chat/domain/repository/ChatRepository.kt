@@ -22,13 +22,17 @@ internal interface ChatRepository {
     ): ChatOutcome<ChatTurn>
 
     /**
-     * 요청에 싣는 목록: 오늘 행([todayTasks]) 뒤에 오늘 앞뒤 일정(다른 날 배정)을 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
+     * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을
+     * 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
      * 각 부모의 활성 하위 단계를 싣는다. 전송 **순간에** 뜬다: 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
     suspend fun sessionTasks(): List<Task>
 
-    /** 오늘 배정된 활성 부모 할 일(할 일 탭 순서) + 각 부모의 활성 하위 단계. 일정은 싣지 않는다. */
-    suspend fun todayTasks(): List<Task>
+    /**
+     * 쪼개기 후보: 오늘 배정된 활성 부모 할 일 뒤에 투두리스트 항목(각각 할 일 탭 순서) + 각 부모의 활성 하위 단계.
+     * 다른 날 일정은 싣지 않는다.
+     */
+    suspend fun splitTargetTasks(): List<Task>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 이 트랜잭션에서 실제로 삽입한 행뿐이다.

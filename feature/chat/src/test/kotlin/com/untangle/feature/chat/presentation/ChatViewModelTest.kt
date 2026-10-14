@@ -59,7 +59,7 @@ class ChatViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.sessionTasks() } returns emptyList()
-        coEvery { chatRepository.todayTasks() } returns emptyList()
+        coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
@@ -97,13 +97,13 @@ class ChatViewModelTest {
     fun `쪼개기 후보는 오늘 할 일에서만 읽고 일정은 전송 목록에만 싣는다`() {
         val today = Task(id = "t1", title = "청소", plannedFor = "2026-10-12")
         val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
-        coEvery { chatRepository.todayTasks() } returns listOf(today)
+        coEvery { chatRepository.splitTargetTasks() } returns listOf(today)
         coEvery { chatRepository.sessionTasks() } returns listOf(today, scheduled)
 
         val viewModel = enteredViewModel()
 
         assertThat(viewModel.uiState.value.splitTargets).containsExactly(today.toUiState())
-        coVerify(exactly = 1) { chatRepository.todayTasks() }
+        coVerify(exactly = 1) { chatRepository.splitTargetTasks() }
         coVerify(exactly = 0) { chatRepository.sessionTasks() }
     }
 

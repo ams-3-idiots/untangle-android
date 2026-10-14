@@ -69,11 +69,13 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun sessionTasks(): List<Task> {
         val today = logicalToday()
         val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
-        val room = SCHEDULE_FILL_LIMIT - dated.size
-        return if (room > 0) dated + loadSchedule(today, room) else dated
+        val undated = loadUndated(limit = SCHEDULE_FILL_LIMIT - dated.size)
+        val room = SCHEDULE_FILL_LIMIT - dated.size - undated.size
+        return if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
     }
 
-    override suspend fun todayTasks(): List<Task> = loadToday(logicalToday(), limit = Int.MAX_VALUE)
+    override suspend fun splitTargetTasks(): List<Task> =
+        loadToday(logicalToday(), limit = Int.MAX_VALUE) + loadUndated(limit = Int.MAX_VALUE)
 
     // 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
     private suspend fun loadToday(today: LocalDate, limit: Int): List<Task> {
@@ -82,6 +84,14 @@ internal class ChatRepositoryImpl @Inject constructor(
             .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
             .take(limit)
             .map { it.toSessionTask(plannedFor = key) }
+    }
+
+    // 날짜 없는 행은 AI에 plannedFor null(투두리스트 항목)로 실린다.
+    private suspend fun loadUndated(limit: Int): List<Task> {
+        if (limit <= 0) return emptyList()
+        return dao.getActiveUndatedParents()
+            .take(limit)
+            .map { it.toSessionTask(plannedFor = null) }
     }
 
     // 가까운 날 먼저, 같은 거리면 미래가 먼저, 같은 날은 시각 오름차순(없으면 뒤)·정렬순이다.
@@ -123,12 +133,18 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
-    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList(), datedDefaultOnExisting = false)
+    ): List<CreatedTask> = apply(
+        sessionId, sent, received, emptyList(), datedDefaultOnExisting = false, undatedSentIsKnown = true,
+    )
 
+    // 저장된 옛 쪼개기 카드의 기준선은 일정 필드가 없던 때의 것일 수 있어 날짜 없음을 믿지 않는다.
     override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, datedDefaultOnExisting = true)
+        return apply(
+            sessionId, listOfNotNull(baseline), listOf(card), removed,
+            datedDefaultOnExisting = true, undatedSentIsKnown = false,
+        )
     }
 
     private suspend fun apply(
@@ -137,6 +153,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         received: List<Task>,
         removedSubtaskIds: List<String>,
         datedDefaultOnExisting: Boolean,
+        undatedSentIsKnown: Boolean,
     ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
@@ -146,6 +163,7 @@ internal class ChatRepositoryImpl @Inject constructor(
 
         /**
          * 하위 단계는 [plan]이 null이다(소요 시간·알림·날짜·시각 축이 없다) — 새 행은 날짜만 오늘로 두고 기존 행의 값은 덮지 않는다.
+         * 날짜 없는 새 상위 행은 투두리스트 항목(`planned_for` null)이다.
          *
          * @return 반영했으면 true, 건너뛰었으면 false(하위도 손대지 않는다).
          */
@@ -172,7 +190,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         memo = description?.ifBlank { null },
                         estimatedMinutes = planMinutes,
                         remindAt = plan?.remindAt,
-                        plannedFor = cardDate ?: today,
+                        plannedFor = if (plan == null) today else cardDate,
                         plannedTime = plan?.plannedTime.takeIf { cardDate != null },
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
@@ -212,15 +230,17 @@ internal class ChatRepositoryImpl @Inject constructor(
                         datedDefaultOnExisting -> planMinutes
                         else -> plan.estimatedMinutes
                     }
-                    // 날짜를 실어 보낸 행이 그사이 옮겨졌으면 사용자 값이 이긴다. 날짜 없는 기준선(저장된 옛 쪼개기 카드)은
-                    // 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
-                    val movedWhileWaiting = sentPlan != null && sentPlan.plannedFor != null &&
+                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 날짜 없는 기준선은
+                    // [undatedSentIsKnown]일 때만 "날짜 없음"으로 믿고, 아니면 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
+                    val movedWhileWaiting = sentPlan != null &&
+                        (sentPlan.plannedFor != null || undatedSentIsKnown) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
+                    val schedulePlanned = cardDate != null || plan?.scheduleCleared == true
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         // 응답의 알림은 막힌 일정 변경을 따라 옮겨진 값이라 함께 버린다.
-                        movedWhileWaiting && cardDate != null -> existing.remindAt
+                        movedWhileWaiting && schedulePlanned -> existing.remindAt
                         else -> plan.remindAt
                     }
                     val mergedRemind =
@@ -235,6 +255,12 @@ internal class ChatRepositoryImpl @Inject constructor(
                         (cardDate != existing.plannedFor || plan.plannedTime != existing.plannedTime)
                     ) {
                         dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
+                    }
+                    // 일정 → 투두리스트: 응답의 null 날짜는 "그대로"라 지움은 [Task.scheduleCleared]로만 온다.
+                    if (plan?.scheduleCleared == true && cardDate == null && !movedWhileWaiting &&
+                        existing.plannedFor != null
+                    ) {
+                        dao.setPlannedDateTime(id, null, null, now)
                     }
                 }
             }
