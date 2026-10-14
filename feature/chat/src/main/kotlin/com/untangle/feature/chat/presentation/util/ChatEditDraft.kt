@@ -94,7 +94,6 @@ internal fun ChatEditDraft.withStartTime(time: LocalTime?, defaultDay: LocalDate
 internal fun ChatEditDraft.unpinDefaultDay(origin: ChatEditDraft, defaultDay: LocalDate): ChatEditDraft =
     if (origin.plannedFor == null && plannedFor == defaultDay && startTime == null) copy(plannedFor = null) else this
 
-// 날짜를 지우면 시작 시각과 알림도 함께 지운다.
 internal fun ChatEditDraft.clearDate(): ChatEditDraft =
     copy(plannedFor = null, dateCleared = true, startTime = null, remindAt = null)
 
