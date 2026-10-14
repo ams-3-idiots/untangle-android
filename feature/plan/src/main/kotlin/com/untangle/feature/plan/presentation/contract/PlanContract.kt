@@ -140,6 +140,8 @@ internal interface PlanContract {
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
+        data object OpenNotice : Intent
+
         data object OpenSettings : Intent
 
         data object OpenAdd : Intent
