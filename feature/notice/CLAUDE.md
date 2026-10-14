@@ -2,7 +2,7 @@
 
 ## 책임
 
-서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록·상세 화면을 소유한다. app에는 `NoticeStorageWipe`와 목록·상세 Route 진입점만 공개한다.
+서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. app에는 `NoticeStorageWipe`와 목록 Route 진입점만 공개한다.
 
 ## 의존성
 
@@ -10,7 +10,7 @@
 - `core:auth`의 인증 상태만 관찰한다. 토큰 문자열은 읽지 않으며 `Unauthenticated`에서 자기 DB를 비운다.
 - `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
 - service·DTO가 직접 사용하는 Retrofit과 kotlinx.serialization을 선언한다. 테스트의 전송 계약 검증에 MockWebServer와 Retrofit converter를 사용한다.
-- 목록·상세 화면은 feature convention의 Compose·Nav3·designsystem·UI 의존을 사용한다. 상세 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
+- 목록 화면은 feature convention의 Compose·Nav3·designsystem·UI 의존을 사용한다. 카드의 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
 - 다른 피처·app을 의존하지 않는다.
 - `untangle.android.feature`와 Room·serialization을 사용한다.
 
@@ -24,4 +24,4 @@ Room이 화면 목록의 정본이다. 수신 이력은 저장하지 않으며, 
 
 유효한 빈 목록과 해석 불가능한 응답은 서로 다른 결과다. 응답 필터링·기본값·저장 교체·읽음 보존 계약은 data 층 테스트가 고정한다.
 
-상세 ViewModel은 Nav3 목적지 수명을 따르며 생성 시 고정된 id를 assisted injection으로 받는다.
+모든 소식의 사진과 본문은 목록 카드 안에서 펼친다. 별도 상세 화면과 단건 소식 조회 계약은 두지 않는다.

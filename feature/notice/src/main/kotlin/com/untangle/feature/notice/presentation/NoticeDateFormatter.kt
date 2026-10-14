@@ -8,8 +8,3 @@ internal fun Instant.toNoticeListDate(
     pattern: String,
     zoneId: ZoneId = ZoneId.systemDefault(),
 ): String = DateTimeFormatter.ofPattern(pattern).format(atZone(zoneId))
-
-internal fun Instant.toNoticeDetailDate(
-    pattern: String,
-    zoneId: ZoneId = ZoneId.systemDefault(),
-): String = DateTimeFormatter.ofPattern(pattern).format(atZone(zoneId))

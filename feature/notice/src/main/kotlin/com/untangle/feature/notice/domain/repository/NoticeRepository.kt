@@ -5,7 +5,6 @@ import kotlinx.coroutines.flow.Flow
 
 internal interface NoticeRepository {
     fun observeNotices(): Flow<List<Notice>>
-    fun observeNotice(id: String): Flow<Notice?>
     suspend fun fetchNotices(): Result<List<Notice>>
     suspend fun markRead(id: String)
 }

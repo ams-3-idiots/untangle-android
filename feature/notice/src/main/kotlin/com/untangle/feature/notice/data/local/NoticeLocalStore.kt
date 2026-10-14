@@ -21,9 +21,6 @@ internal class NoticeLocalStore @Inject constructor(
     fun observeNotices(): Flow<List<Notice>> =
         noticeDao.observeNotices().map { notices -> notices.map(NoticeEntity::toDomain) }
 
-    fun observeNotice(id: String): Flow<Notice?> =
-        noticeDao.observeNotice(id).map { it?.toDomain() }
-
     suspend fun replaceIfAuthenticated(notices: List<Notice>): Boolean = writeMutex.withLock {
         if (tokenManager.authState.value != AuthState.Authenticated) return@withLock false
         noticeDao.replaceNotices(notices.map(Notice::toEntity))

@@ -13,9 +13,6 @@ internal interface NoticeDao {
     @Query("SELECT * FROM notices ORDER BY created_at_epoch_millis DESC")
     fun observeNotices(): Flow<List<NoticeEntity>>
 
-    @Query("SELECT * FROM notices WHERE id = :id")
-    fun observeNotice(id: String): Flow<NoticeEntity?>
-
     @Query("UPDATE notices SET is_read = 1 WHERE id = :id AND is_read = 0")
     suspend fun markRead(id: String)
 

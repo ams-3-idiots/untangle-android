@@ -15,7 +15,6 @@ import com.untangle.core.navigation.key.NoticeRoute as NoticeNavKey
 @Composable
 fun NoticeRoute(
     onBack: () -> Unit,
-    onNavigate: (NavKey) -> Unit,
 ) {
     val viewModel: NoticeListViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -24,7 +23,6 @@ fun NoticeRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 NoticeListContract.SideEffect.NavigateBack -> onBack()
-                is NoticeListContract.SideEffect.Navigate -> onNavigate(effect.key)
             }
         }
     }
@@ -37,9 +35,8 @@ fun NoticeRoute(
 
 fun EntryProviderScope<NavKey>.noticeEntry(
     onBack: () -> Unit,
-    onNavigate: (NavKey) -> Unit,
 ) {
     entry<NoticeNavKey> {
-        NoticeRoute(onBack = onBack, onNavigate = onNavigate)
+        NoticeRoute(onBack = onBack)
     }
 }
