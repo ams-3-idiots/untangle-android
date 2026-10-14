@@ -84,7 +84,7 @@ internal class PlanRepositoryImpl internal constructor(
     override suspend fun addTask(
         title: String,
         memo: String?,
-        day: LocalDate,
+        day: LocalDate?,
         startTime: LocalTime?,
         estimatedMinutes: Int?,
         remindAt: Instant?,
@@ -108,7 +108,7 @@ internal class PlanRepositoryImpl internal constructor(
                     updatedAt = now,
                 ),
             )
-            taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
+            taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
         }
         return AddedPlanTask(id, isReminderRejected)
     }
@@ -232,7 +232,8 @@ internal class PlanRepositoryImpl internal constructor(
                 parentId = parentId,
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parent.isSample,
-                plannedFor = parent.plannedFor,
+                // 날짜 없는 부모 아래 행은 할 일 탭처럼 논리적 오늘이다.
+                plannedFor = parent.plannedFor ?: today().toString(),
                 sortOrder = taskDao.nextSortOrder(parentId),
                 createdAt = now,
                 updatedAt = now,
@@ -241,7 +242,7 @@ internal class PlanRepositoryImpl internal constructor(
         return id
     }
 
-    override suspend fun setSchedule(id: String, day: LocalDate, startTime: LocalTime?, remindAt: Instant?): Boolean {
+    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
         val now = nowStamp()
         val remindAtKey = remindAt?.toUtcIsoMillis()
         return transactionRunner.run {
@@ -249,7 +250,7 @@ internal class PlanRepositoryImpl internal constructor(
             // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
             val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
                 remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
-            taskDao.setPlannedDateTime(id, day.toString(), startTime?.toPlannedTimeKey(), now)
+            taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
             taskDao.setRemindAt(id, remindAtKey.takeUnless { isRejected }, now)
             !isRejected
         }

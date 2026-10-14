@@ -162,6 +162,7 @@ internal fun PlanScreen(
                         onIntent(PlanContract.Intent.DraftScheduleChanged(draft.plannedFor, time, interval))
                     },
                     onReminderChange = { before -> onIntent(PlanContract.Intent.DraftReminderBeforeChanged(before)) },
+                    onClear = { onIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null)) },
                 ),
                 focusedSeconds = draft.focusedSeconds,
                 onSplit = { onIntent(PlanContract.Intent.SplitTask) },
