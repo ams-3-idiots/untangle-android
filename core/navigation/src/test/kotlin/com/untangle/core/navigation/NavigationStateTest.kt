@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -15,78 +14,75 @@ class NavigationStateTest {
 
     @Test
     fun freshBackStack_startsWithSplashOnly() {
-        val fixture = fixture()
+        val navigator = navigator(NavBackStack(*initialBackStackKeys()))
 
-        assertThat(fixture.state.backStack).containsExactly(SplashRoute)
+        NavigationStartupViewModel().initialize(navigator)
+
+        assertThat(navigator.state.backStack).containsExactly(SplashRoute)
     }
 
     @Test
-    fun sameProcessToken_keepsRestoredBackStackAndChat() {
+    fun retainedViewModel_keepsRestoredBackStackAndChat() {
+        val viewModel = NavigationStartupViewModel()
+        viewModel.initialize(navigator(NavBackStack(SplashRoute)))
         val chat = ChatRoute(itemId = "task")
-        val fixture = fixture(
-            backStack = NavBackStack(TodoRoute, SettingsRoute),
-            chatOverlay = chat,
-        )
+        val restored = navigator(NavBackStack(TodoRoute, SettingsRoute), chat)
 
-        assertThat(fixture.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(fixture.state.chatOverlay).isEqualTo(chat)
-        assertThat(fixture.savedProcessToken.value).isEqualTo(CURRENT_PROCESS_TOKEN)
+        viewModel.initialize(restored)
+
+        assertThat(restored.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        assertThat(restored.state.chatOverlay).isEqualTo(chat)
     }
 
     @Test
-    fun differentProcessToken_appendsSplashClosesChatAndUpdatesSavedToken() {
-        val fixture = fixture(
-            backStack = NavBackStack(TodoRoute, SettingsRoute),
-            chatOverlay = ChatRoute(itemId = "task"),
-            savedProcessToken = "previous-process",
+    fun newViewModel_appendsSplashAndClosesChat() {
+        val restored = navigator(
+            NavBackStack(TodoRoute, SettingsRoute),
+            ChatRoute(itemId = "task"),
         )
 
-        assertThat(fixture.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute, SplashRoute)
-            .inOrder()
-        assertThat(fixture.state.chatOverlay).isNull()
-        assertThat(fixture.savedProcessToken.value).isEqualTo(CURRENT_PROCESS_TOKEN)
+        NavigationStartupViewModel().initialize(restored)
+
+        assertThat(restored.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, SplashRoute).inOrder()
+        assertThat(restored.state.chatOverlay).isNull()
     }
 
     @Test
-    fun differentProcessToken_whenSplashIsTop_keepsStackAndChatWithoutDuplicate() {
+    fun newViewModel_whenSplashIsTop_keepsStackAndChatWithoutDuplicate() {
         val chat = ChatRoute(itemId = "task")
-        val fixture = fixture(
-            backStack = NavBackStack(TodoRoute, SplashRoute),
-            chatOverlay = chat,
-            savedProcessToken = "previous-process",
-        )
+        val restored = navigator(NavBackStack(TodoRoute, SplashRoute), chat)
 
-        assertThat(fixture.state.backStack).containsExactly(TodoRoute, SplashRoute).inOrder()
-        assertThat(fixture.state.chatOverlay).isEqualTo(chat)
-        assertThat(fixture.savedProcessToken.value).isEqualTo(CURRENT_PROCESS_TOKEN)
+        NavigationStartupViewModel().initialize(restored)
+
+        assertThat(restored.state.backStack).containsExactly(TodoRoute, SplashRoute).inOrder()
+        assertThat(restored.state.chatOverlay).isEqualTo(chat)
     }
 
-    private fun fixture(
-        backStack: NavBackStack<NavKey> = NavBackStack(*initialBackStackKeys()),
+    @Test
+    fun initialization_afterLeavingSplash_doesNotReopenIt() {
+        val viewModel = NavigationStartupViewModel()
+        val navigator = navigator(NavBackStack(SplashRoute))
+        viewModel.initialize(navigator)
+        navigator.replaceAll(TodoRoute)
+
+        viewModel.initialize(navigator)
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
+
+    @Test
+    fun newViewModel_whenSplashExistsBelowTop_movesItWithoutDuplication() {
+        val restored = navigator(NavBackStack(TodoRoute, SplashRoute, SettingsRoute))
+
+        NavigationStartupViewModel().initialize(restored)
+
+        assertThat(restored.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, SplashRoute).inOrder()
+    }
+
+    private fun navigator(
+        backStack: NavBackStack<NavKey>,
         chatOverlay: ChatRoute? = null,
-        savedProcessToken: String = CURRENT_PROCESS_TOKEN,
-    ): Fixture {
-        val chatOverlayState = mutableStateOf(chatOverlay)
-        val savedProcessTokenState = mutableStateOf(savedProcessToken)
-        applyProcessRestorePolicy(
-            backStack = backStack,
-            chatOverlayState = chatOverlayState,
-            savedProcessTokenState = savedProcessTokenState,
-            currentProcessToken = CURRENT_PROCESS_TOKEN,
-        )
-        return Fixture(
-            state = NavigationState(backStack, chatOverlayState),
-            savedProcessToken = savedProcessTokenState,
-        )
-    }
-
-    private data class Fixture(
-        val state: NavigationState,
-        val savedProcessToken: MutableState<String>,
-    )
-
-    private companion object {
-        const val CURRENT_PROCESS_TOKEN = "current-process"
-    }
+    ): Navigator = Navigator(NavigationState(backStack, mutableStateOf(chatOverlay)))
 }
