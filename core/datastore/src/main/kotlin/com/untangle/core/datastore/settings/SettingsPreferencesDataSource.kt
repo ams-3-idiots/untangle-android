@@ -50,11 +50,16 @@ class SettingsPreferencesDataSource @Inject constructor(
     val notificationPermissionRequestCount: Flow<Int> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[NOTIFICATION_PERMISSION_REQUEST_COUNT] ?: 0 }
 
-    suspend fun incrementNotificationPermissionRequestCount() {
+    suspend fun tryIncrementNotificationPermissionRequestCount(maxRequests: Int): Boolean {
+        var incremented = false
         dataStore.edit { prefs ->
-            prefs[NOTIFICATION_PERMISSION_REQUEST_COUNT] =
-                (prefs[NOTIFICATION_PERMISSION_REQUEST_COUNT] ?: 0) + 1
+            val count = prefs[NOTIFICATION_PERMISSION_REQUEST_COUNT] ?: 0
+            if (count < maxRequests) {
+                prefs[NOTIFICATION_PERMISSION_REQUEST_COUNT] = count + 1
+                incremented = true
+            }
         }
+        return incremented
     }
 
     /**

@@ -1,13 +1,9 @@
 package com.untangle.app
 
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
@@ -37,7 +33,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -143,18 +138,12 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        val notificationPermissionPending by
-                            viewModel.notificationPermissionPending.collectAsStateWithLifecycle()
                         val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
                         val authState by viewModel.authState.collectAsStateWithLifecycle()
                         UntangleApp(
                             authState = authState,
                             currentAuthState = { viewModel.authState.value },
                             currentPendingDeepLink = { viewModel.pendingDeepLink.value },
-                            notificationPermissionPending = notificationPermissionPending,
-                            onNotificationPermissionRequested =
-                                viewModel::markNotificationPermissionRequested,
-                            onNotificationPermissionResult = viewModel::onNotificationPermissionResult,
                             entryLinkHandlers = entryLinkHandlers,
                             pendingDeepLink = pendingDeepLink,
                             onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
@@ -175,11 +164,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
-        viewModel.updateNotificationPermission(
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
-            else checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
     }
 
     override fun onPause() {
@@ -212,9 +196,6 @@ private fun UntangleApp(
     authState: AuthState,
     currentAuthState: () -> AuthState,
     currentPendingDeepLink: () -> String?,
-    notificationPermissionPending: Boolean,
-    onNotificationPermissionRequested: () -> Unit,
-    onNotificationPermissionResult: (Boolean) -> Unit,
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
@@ -247,15 +228,6 @@ private fun UntangleApp(
         onPauseOrDispose { }
     }
     val snackbarHostState = remember { SnackbarHostState() }
-
-    RequestNotificationPermissionEffect(
-        shouldRequest = shouldRequestNotificationPermission(
-            notificationPermissionPending = notificationPermissionPending,
-            backStack = navigator.state.backStack,
-        ),
-        onRequested = onNotificationPermissionRequested,
-        onResult = onNotificationPermissionResult,
-    )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
@@ -444,11 +416,6 @@ internal fun currentSessionEntryAction(
     )
 }
 
-internal fun shouldRequestNotificationPermission(
-    notificationPermissionPending: Boolean,
-    backStack: Iterable<NavKey>,
-): Boolean = notificationPermissionPending && canOpenPendingDeepLink(backStack)
-
 internal fun openPendingDeepLinkIfReady(
     pendingDeepLink: String?,
     backStack: Iterable<NavKey>,
@@ -462,34 +429,6 @@ internal fun openPendingDeepLinkIfReady(
     val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
     openFromOutside(destination)
     onPendingDeepLinkTaken(encoded)
-}
-
-/**
- * API 33 미만은 런타임 알림 권한이 없어 launcher를 아예 만들지 않는다. 이미 허용된 상태에서는
- * `launch`가 대화상자 없이 즉시 답하므로, 그 경로에서 카운터가 올라가면 사용자가 본 적 없는
- * 요청이 설정 화면 몫까지 소진시킨다 — 그래서 요청 직전에 시스템 값을 확인한다.
- */
-@Composable
-private fun RequestNotificationPermissionEffect(
-    shouldRequest: Boolean,
-    onRequested: () -> Unit,
-    onResult: (Boolean) -> Unit,
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = onResult,
-    )
-    LaunchedEffect(shouldRequest) {
-        if (!shouldRequest) return@LaunchedEffect
-        val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) return@LaunchedEffect
-        onRequested()
-        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-    }
 }
 
 /**

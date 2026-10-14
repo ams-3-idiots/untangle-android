@@ -6,7 +6,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.app.attribution.InstallAttribution
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
@@ -14,7 +13,6 @@ import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -36,10 +34,8 @@ class MainActivityViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { tokenManager.authState } returns authState
         every { tokenManager.userId } returns MutableStateFlow(null)
-        val settingsPreferences = mockk<SettingsPreferencesDataSource>()
-        every { settingsPreferences.notificationPermissionRequestCount } returns flowOf(0)
         viewModel = MainActivityViewModel(
-            SavedStateHandle(), tokenManager, settingsPreferences,
+            SavedStateHandle(), tokenManager,
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), installAttribution,
         )
         store.put("root", viewModel)

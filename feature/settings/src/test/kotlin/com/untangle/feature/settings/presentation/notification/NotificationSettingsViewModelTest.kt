@@ -45,7 +45,9 @@ class NotificationSettingsViewModelTest {
         coEvery { settingsPreferences.setReminderEnabled(any()) } coAnswers {
             reminderEnabled.value = firstArg()
         }
-        coEvery { settingsPreferences.incrementNotificationPermissionRequestCount() } just Runs
+        coEvery { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) } coAnswers {
+            if (requestCount.value < 2) { requestCount.value++; true } else false
+        }
         mockkStatic(Log::class)
         every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
     }
@@ -80,7 +82,7 @@ class NotificationSettingsViewModelTest {
         vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = true))
 
         assertThat(effects).containsExactly(NotificationSettingsContract.SideEffect.RequestPermission)
-        coVerify(exactly = 1) { settingsPreferences.incrementNotificationPermissionRequestCount() }
+        coVerify(exactly = 1) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
         coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
@@ -95,7 +97,8 @@ class NotificationSettingsViewModelTest {
 
         assertThat(effects)
             .containsExactly(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
-        coVerify(exactly = 0) { settingsPreferences.incrementNotificationPermissionRequestCount() }
+        assertThat(requestCount.value).isEqualTo(2)
+        coVerify(exactly = 1) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
         coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
@@ -141,7 +144,7 @@ class NotificationSettingsViewModelTest {
         vm.handleIntent(NotificationSettingsContract.Intent.SetReminder(enabled = false))
 
         coVerify(exactly = 1) { settingsPreferences.setReminderEnabled(false) }
-        coVerify(exactly = 0) { settingsPreferences.incrementNotificationPermissionRequestCount() }
+        coVerify(exactly = 0) { settingsPreferences.tryIncrementNotificationPermissionRequestCount(2) }
         verify(exactly = 1) {
             analytics.logEvent("notification_toggle_changed", mapOf("enabled" to false))
         }

@@ -69,11 +69,7 @@ internal class NotificationSettingsViewModel @Inject constructor(
         )
     }
 
-    /**
-     * 요청 횟수는 홈 도착 자동 요청과 **한 카운터를 공유한다**(진입점 구분 없이 누적 2회) — 그래서
-     * 소진 판정을 상태가 아니라 저장소에서 매번 읽는다. 증가 시점이 요청 직전인 것도 계약이다:
-     * 대화상자의 답을 기다렸다가 올리면 답이 오지 않는 경로에서 횟수가 새지 않는다.
-     */
+    // 할 일 탭의 자동 요청과 누적 2회를 공유한다. 답이 돌아오지 않아도 횟수를 세도록 요청 직전에 올린다.
     private fun setReminder(enabled: Boolean) {
         viewModelScope.launch {
             runCatchingCancellable {
@@ -90,13 +86,13 @@ internal class NotificationSettingsViewModel @Inject constructor(
                             }
                         }
 
-                        settingsPreferences.notificationPermissionRequestCount.first() < MAX_PERMISSION_REQUESTS -> {
-                            settingsPreferences.incrementNotificationPermissionRequestCount()
-                            setSideEffect(NotificationSettingsContract.SideEffect.RequestPermission)
+                        else -> {
+                            val canRequest = settingsPreferences.tryIncrementNotificationPermissionRequestCount(MAX_PERMISSION_REQUESTS)
+                            setSideEffect(
+                                if (canRequest) NotificationSettingsContract.SideEffect.RequestPermission
+                                else NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings,
+                            )
                         }
-
-                        // OS가 더는 대화상자를 띄우지 않는 지점 — 남은 길은 시스템 설정뿐이라 바로 보낸다.
-                        else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
                     }
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
@@ -117,7 +113,7 @@ internal class NotificationSettingsViewModel @Inject constructor(
     private companion object {
         const val TAG = "UntangleSettings"
 
-        /** `app`의 홈 도착 자동 요청도 같은 값을 쓴다 — 한쪽만 바꾸면 누적 2회 결정이 깨진다. */
+        /** `feature:todo`의 홈 도착 자동 요청도 같은 값을 쓴다 — 한쪽만 바꾸면 누적 2회 결정이 깨진다. */
         const val MAX_PERMISSION_REQUESTS = 2
     }
 }

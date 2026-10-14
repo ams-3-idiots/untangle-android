@@ -11,6 +11,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.datastore.ScriptedDataStore
 import com.untangle.core.datastore.failingRead
 import com.untangle.core.datastore.hangingRead
+import kotlinx.coroutines.async
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -84,11 +85,11 @@ class SettingsPreferencesDataSourceTest {
 
     /** 2에 이르면 더 묻지 않는 판정이 이 값 하나에 걸려 있어, 요청마다 정확히 1씩 올라야 한다. */
     @Test
-    fun incrementNotificationPermissionRequestCount_countsUp() = runTest {
-        source.incrementNotificationPermissionRequestCount()
+    fun tryIncrementNotificationPermissionRequestCount_stopsAtLimit() = runTest {
+        assertThat(source.tryIncrementNotificationPermissionRequestCount(2)).isTrue()
         assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(1)
 
-        source.incrementNotificationPermissionRequestCount()
+        assertThat(source.tryIncrementNotificationPermissionRequestCount(2)).isTrue()
         assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(2)
         assertThat(dataStore.data.first()[NOTIFICATION_PERMISSION_REQUEST_COUNT]).isEqualTo(2)
     }
@@ -137,5 +138,14 @@ class SettingsPreferencesDataSourceTest {
             assertThat(awaitItem()).isFalse() // 사용자의 거부가 도착한다
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun concurrentConsumers_shareOneRemainingRequest() = runTest {
+        assertThat(source.tryIncrementNotificationPermissionRequestCount(2)).isTrue()
+        val results = List(10) { async(Dispatchers.Default) { source.tryIncrementNotificationPermissionRequestCount(2) } }
+            .map { it.await() }
+        assertThat(results.count { it }).isEqualTo(1)
+        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(2)
     }
 }

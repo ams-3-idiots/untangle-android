@@ -8,12 +8,8 @@ import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -21,7 +17,6 @@ import javax.inject.Inject
 internal class MainActivityViewModel @Inject constructor(
     private val savedStateHandle: SavedStateHandle,
     tokenManager: TokenManager,
-    private val settingsPreferences: SettingsPreferencesDataSource,
     private val analytics: AnalyticsHelper,
     private val sessionRecorder: SessionRecorder,
     private val attributionTracker: AttributionTracker,
@@ -53,41 +48,6 @@ internal class MainActivityViewModel @Inject constructor(
         viewModelScope.launch { installAttribution.captureOnce() }
     }
 
-    /**
-     * 초기값 `false`가 계약이다 — 저장된 값을 읽기 전에 권한 요청이 튀어나가지 않게 한다.
-     */
-    val notificationPermissionPending: StateFlow<Boolean> = settingsPreferences
-        .notificationPermissionRequestCount
-        .map { count -> count < MAX_NOTIFICATION_PERMISSION_REQUESTS }
-        .stateIn(
-            scope = viewModelScope,
-            started = SharingStarted.WhileSubscribed(STOP_TIMEOUT_MS),
-            initialValue = false,
-        )
-
-    fun markNotificationPermissionRequested() {
-        viewModelScope.launch { settingsPreferences.incrementNotificationPermissionRequestCount() }
-    }
-
-    fun updateNotificationPermission(granted: Boolean?) {
-        analytics.setUserProperty(
-            "notif_permission",
-            when (granted) {
-                true -> "granted"
-                false -> "denied"
-                null -> "n_a"
-            },
-        )
-    }
-
-    fun onNotificationPermissionResult(granted: Boolean) {
-        updateNotificationPermission(granted)
-        analytics.logEvent(
-            "notification_permission_result",
-            mapOf("granted" to granted, "source" to "startup"),
-        )
-    }
-
     fun replacePendingDeepLink(deepLink: String) {
         savedStateHandle[PENDING_DEEP_LINK] = deepLink
     }
@@ -99,19 +59,10 @@ internal class MainActivityViewModel @Inject constructor(
 }
 
 /**
- * 설정 화면의 리마인더 토글도 같은 값을 쓴다(`feature:settings`) — 진입점을 구분하지 않는 누적
- * 횟수라 한쪽만 바꾸면 결정이 깨진다. Android 13은 두 번 거절하면 OS가 대화상자를 더 띄우지
- * 않으므로 앱이 세는 횟수와 실제로 뜨는 횟수가 어긋나지 않는다.
- */
-private const val MAX_NOTIFICATION_PERMISSION_REQUESTS = 2
-
-/**
  * `setUserId`와 같은 값을 user property로 한 번 더 싣는다 — GA4 표준 리포트는 `user_id`를 측정기준
  * 으로 노출하지 않아 이것 없이는 콘솔에서 사용자 단위로 쪼갤 수 없다. 이름이 `user_id`가 **아닌**
  * 이유는 GA4 예약 이름이라 SDK가 거부하기 때문(`AnalyticsParams`는 예약 접두사만 검사한다).
  */
 private const val PROP_APP_USER_ID = "app_user_id"
-
-private const val STOP_TIMEOUT_MS = 5_000L
 
 private const val PENDING_DEEP_LINK = "pending_deep_link"
