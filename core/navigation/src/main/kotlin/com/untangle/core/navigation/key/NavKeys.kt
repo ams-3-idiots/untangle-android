@@ -50,7 +50,8 @@ data class TimerRoute(
     val taskId: String,
 ) : NavKey
 
+// 저장된 백스택은 클래스 이름으로 복원하므로 이 키의 이름을 유지한다.
 @Serializable
-data class NoticeDetailRoute(
+internal data class NoticeDetailRoute(
     val noticeId: String,
 ) : NavKey

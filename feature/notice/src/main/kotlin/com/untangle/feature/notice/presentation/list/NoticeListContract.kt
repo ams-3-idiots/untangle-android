@@ -1,6 +1,5 @@
 package com.untangle.feature.notice.presentation.list
 
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.feature.notice.domain.model.Notice
 
@@ -66,7 +65,5 @@ internal interface NoticeListContract {
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data object NavigateBack : SideEffect
-
-        data class Navigate(val key: NavKey) : SideEffect
     }
 }

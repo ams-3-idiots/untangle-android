@@ -1,7 +1,9 @@
 package com.untangle.feature.notice.presentation.component
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -12,9 +14,15 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
@@ -27,7 +35,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.notice.R
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.presentation.util.isExpandableInList
+import coil3.compose.AsyncImage
 import java.time.Instant
 
 @Composable
@@ -41,24 +49,15 @@ internal fun NoticeCard(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography
-    val isExpandable = notice.isExpandableInList()
     val unreadDescription = stringResource(R.string.notice_card_cd_unread)
     val expandedDescription = stringResource(R.string.notice_card_cd_expanded)
     val collapsedDescription = stringResource(R.string.notice_card_cd_collapsed)
     val clickLabel = stringResource(
-        when {
-            !isExpandable -> R.string.notice_card_cd_open_detail_action
-            isExpanded -> R.string.notice_card_cd_collapse_action
-            else -> R.string.notice_card_cd_expand_action
-        },
+        if (isExpanded) R.string.notice_card_cd_collapse_action else R.string.notice_card_cd_expand_action,
     )
     val cardStateDescription = listOfNotNull(
         unreadDescription.takeUnless { notice.isRead },
-        if (isExpandable) {
-            if (isExpanded) expandedDescription else collapsedDescription
-        } else {
-            null
-        },
+        if (isExpanded) expandedDescription else collapsedDescription,
     ).joinToString()
 
     UntangleCard(
@@ -138,11 +137,7 @@ internal fun NoticeCard(
             }
 
             Icon(
-                imageVector = when {
-                    !isExpandable -> UntangleIcons.ArrowRight
-                    isExpanded -> UntangleIcons.ArrowUp
-                    else -> UntangleIcons.ArrowDown
-                },
+                imageVector = if (isExpanded) UntangleIcons.ArrowUp else UntangleIcons.ArrowDown,
                 contentDescription = null,
                 tint = colors.label.alternative,
                 modifier = Modifier.size(dimens.space5),
@@ -161,6 +156,7 @@ internal fun NoticeCard(
                     color = colors.line.light,
                 )
                 Spacer(Modifier.size(dimens.space3))
+                notice.imageUrl?.let { imageUrl -> NoticeImage(imageUrl) }
                 Text(
                     text = notice.body,
                     style = typography.body4,
@@ -170,6 +166,28 @@ internal fun NoticeCard(
         }
     }
 }
+
+@Composable
+private fun NoticeImage(imageUrl: String) {
+    var isVisible by remember(imageUrl) { mutableStateOf(true) }
+    if (!isVisible) return
+
+    val shape = UntangleTheme.shapes.lg
+    AsyncImage(
+        model = imageUrl,
+        contentDescription = null,
+        modifier = Modifier
+            .fillMaxWidth()
+            .aspectRatio(NOTICE_IMAGE_ASPECT_RATIO)
+            .clip(shape)
+            .background(UntangleTheme.colors.background.lightViolet, shape),
+        contentScale = ContentScale.Crop,
+        onError = { isVisible = false },
+    )
+    Spacer(Modifier.size(UntangleTheme.dimens.space3))
+}
+
+private const val NOTICE_IMAGE_ASPECT_RATIO = 314f / 177f
 
 @Preview(showBackground = true, backgroundColor = 0xFFF9F9FB)
 @Composable

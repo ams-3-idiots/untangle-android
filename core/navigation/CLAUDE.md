@@ -10,7 +10,7 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `key/NavKeys.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute` · `NoticeRoute` · `NoticeDetailRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
+| `key/NavKeys.kt` | 백스택 목적지(`TodoRoute`=start · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute` · `NoticeRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TabRoute`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request: TabRequest?`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
 | `request/TabRequest.kt` | 탭 키에 싣는 요청 타입 `TabRequest`·`PlanRequest`와 `newRequestId()`. 키가 아니라 키의 인자라 `key/`와 패키지를 나눈다. |
 | `NavigationState.kt` | 단일 `NavBackStack<NavKey>` + `chatOverlay: ChatRoute?`, `rememberNavigationState()`. |
 | `Navigator.kt` | 백스택·오버레이 조작, 외부 진입의 이동 `openFromOutside`, `rememberNavigator()`. |
@@ -33,6 +33,7 @@
 
 ## 관례
 - 키는 인자 없으면 `data object`, 있으면 `data class`. 인자는 원시/직렬화 가능 타입만.
+- `NoticeDetailRoute`는 내부 복원 호환 키다. Android serializer가 클래스 이름으로 복원하므로 consumer R8 규칙으로 타입 이름과 반사 serializer 경로를 보존하며, `Navigator` 생성 시 저장 백스택에서 제거한다. app에는 상세 entry를 등록하지 않는다.
 
 ## 관련 모듈
 - `:app` — 이 키를 NavEntry/오버레이로 조립하는 유일한 곳. 유일하게 `build.gradle.kts`에 직접 선언한다.

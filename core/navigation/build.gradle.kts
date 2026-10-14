@@ -5,6 +5,9 @@ plugins {
 
 android {
     namespace = "com.untangle.core.navigation"
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 dependencies {
