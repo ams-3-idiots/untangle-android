@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toPlannedTimeKey
@@ -8,6 +9,7 @@ import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.retryOnError
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
@@ -32,6 +34,7 @@ internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val userPreferences: UserPreferencesDataSource,
+    private val crashReporter: CrashReporter,
     private val clock: Clock,
 ) : TodoRepository {
 
@@ -41,20 +44,23 @@ internal class TodoRepositoryImpl internal constructor(
         dao: TaskDao,
         transactionRunner: TransactionRunner,
         userPreferences: UserPreferencesDataSource,
-    ) : this(dao, transactionRunner, userPreferences, Clock.systemDefaultZone())
+        crashReporter: CrashReporter,
+    ) : this(dao, transactionRunner, userPreferences, crashReporter, Clock.systemDefaultZone())
 
     /**
      * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
      * 넘기면 어제 완료한 할 일이 다음 진입(구독 재생성)까지 남는다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
      */
     override fun observeHomeTasks(): Flow<List<Todo>> =
-        dao.observeHome(logicalToday(clock).atStartOfDay(clock.zone).toInstant().toUtcIsoMillis()).map { rows ->
-            val (parents, children) = rows.partition { it.parentId == null }
-            val byParent = children.groupBy(TaskEntity::parentId)
-            parents.map { parent ->
-                parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
+        dao.observeHome(logicalToday(clock).atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
+            .retryOnError(crashReporter::recordException)
+            .map { rows ->
+                val (parents, children) = rows.partition { it.parentId == null }
+                val byParent = children.groupBy(TaskEntity::parentId)
+                parents.map { parent ->
+                    parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
+                }
             }
-        }
 
     override suspend fun add(
         title: String,

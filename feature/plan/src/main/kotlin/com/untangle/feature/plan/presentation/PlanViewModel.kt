@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
@@ -7,9 +8,11 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.TimerRoute
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.TimerRoute
+import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
@@ -20,6 +23,7 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
+import com.untangle.feature.plan.logPlanEntry
 import com.untangle.feature.plan.logPlanReminderChanged
 import com.untangle.feature.plan.logPlanSubtaskCreated
 import com.untangle.feature.plan.logPlanTaskCreated
@@ -50,6 +54,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
+private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class PlanViewModel @Inject constructor(
@@ -57,6 +63,7 @@ internal class PlanViewModel @Inject constructor(
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
     PlanContract.State(today = planRepository.today()),
 ) {
@@ -102,8 +109,14 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
             is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
+            PlanContract.Intent.OpenNotice -> setSideEffect(PlanContract.SideEffect.Navigate(NoticeRoute))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
+            PlanContract.Intent.OpenToday -> openToday()
+            PlanContract.Intent.OpenAddToday -> {
+                openToday()
+                openAdd()
+            }
             PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
             is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
@@ -111,10 +124,6 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
-            is PlanContract.Intent.OpenFromReminder -> {
-                dispatch(PlanContract.Event.AddClosed)
-                openTask(intent.id, fromReminder = true)
-            }
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -194,6 +203,26 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
+    fun onExternalRequest(request: PlanRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
+        when (request) {
+            is PlanRequest.ShowToday -> {
+                handleIntent(PlanContract.Intent.OpenToday)
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
+            is PlanRequest.AddToday -> {
+                handleIntent(PlanContract.Intent.OpenAddToday)
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
+            // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
+            is PlanRequest.OpenTask ->
+                openTask(request.taskId, fromReminder = true, entry = request, onRead = markHandled)
+        }
+    }
+
     override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
         when (event) {
             is PlanContract.Event.DayLoaded ->
@@ -208,7 +237,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
-            PlanContract.Event.AddClosed -> state.copy(add = null)
+            PlanContract.Event.AddClosed -> state.copy(add = null, addSheetKey = state.addSheetKey + 1)
             is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
             is PlanContract.Event.AddScheduleChanged ->
                 state.copy(
@@ -277,21 +306,29 @@ internal class PlanViewModel @Inject constructor(
         selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
     }
 
-    private fun openTask(id: String, fromReminder: Boolean = false) {
+    private fun openTask(
+        id: String,
+        fromReminder: Boolean = false,
+        entry: PlanRequest? = null,
+        onRead: () -> Unit = {},
+    ) {
         openJob?.cancel()
         // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
-        if (currentState.edit?.origin?.id == id) return
+        if (currentState.edit?.origin?.id == id) {
+            onRead()
+            entry?.let(analyticsHelper::logPlanEntry)
+            return
+        }
         openJob = viewModelScope.launch {
             val task = planRepository.getTaskDetail(id)
-            if (task == null) {
-                if (fromReminder) {
-                    dispatch(PlanContract.Event.EditClosed)
-                    setSideEffect(PlanContract.SideEffect.OpenTodoFromReminder(id))
-                }
-                return@launch
+            onRead()
+            if (task == null) return@launch
+            if (fromReminder) {
+                dispatch(PlanContract.Event.AddClosed)
+                selectDay(task.plannedFor)
             }
-            if (fromReminder) selectDay(task.plannedFor)
             dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
+            entry?.let(analyticsHelper::logPlanEntry)
             val isSplit = task.subtasks.isNotEmpty()
             analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
             analyticsHelper.logPlanTodoEditOpened(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
@@ -541,6 +578,13 @@ internal class PlanViewModel @Inject constructor(
             runCatchingCancellable { planRepository.setAnytimeCollapsed(collapsed) }
                 .onFailure { crashReporter.recordException(it) }
         }
+    }
+
+    // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
+    private fun openToday() {
+        dispatch(PlanContract.Event.AddClosed)
+        closeEdit()
+        selectDay(planRepository.today())
     }
 
     private fun openAdd() {

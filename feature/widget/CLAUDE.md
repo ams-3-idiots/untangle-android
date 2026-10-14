@@ -5,10 +5,10 @@
 ## 역할
 - 홈 화면 위젯에 **오늘 남은 상위 할 일**을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
 - `tasks` 변경 관찰자가 일반 갱신을 소유하고, Glance 동작 콜백은 콜드 프로세스에서도 결과를 보이도록 자기 쓰기 직후 대상 위젯을 직접 갱신한다.
-- `app → feature:widget → core:database · core:common · core:designsystem · core:analytics` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
+- `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates`, `WidgetEntry`/`widgetEntryFrom()`, `logWidgetEntry()`** — app이 관찰을 시작하고 위젯 URI를 앱 동작과 진입 계측으로 번역하는 데 필요한 최소다. 스킴 상수와 URI 생성 함수는 모듈 안에 둔다.
-- 행 URI에는 화면을 만든 논리 날짜와 `is_sample` 쿼리를 싣는다. 진입 이벤트가 샘플 여부를 `app`이 DB를 읽지 않고 싣게 하려는 것이고 쿼리가 없으면 false다. 앱이 열릴 때 날짜가 달라졌으면 상세 시트를 열지 않고 Home으로 정규화하며, 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
+- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
+- 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -56,20 +56,20 @@
 
 ## 쓰기와 앱으로 건너가는 경로
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
-- 앱을 여는 모든 경로는 `untangle-widget` 스킴 URI 를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 URI 에는 대상 할 일의 id 를 싣는다.
-- **알림 스킴을 재사용하지 않는다.** URI 를 공유하면 `MainActivity` 가 그 진입을 알림 탭으로 보고 알림 탭 계측을 남긴다.
+- 앱을 여는 모든 경로는 `PlanLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
+- 세 진입은 모두 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
+- **출처는 `Source.Widget(remainingCount)` 로만 밝힌다.** `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
-- 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입도 로그인 게이트를 그대로 통과한다.
+- 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입은 시작 전 화면이 백스택에서 빠진 뒤 열린다.
 
 ## 계측
-- 이벤트 이름·파라미터 키·wire 값은 `WidgetAnalytics` **한 곳**에 둔다. 호출부에 문자열을 직접 적으면 한쪽만 바뀌어도 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
+- 이 모듈 이벤트의 이름·파라미터 키·wire 값은 `WidgetAnalytics` **한 곳**에 둔다. 호출부에 문자열을 직접 적으면 한쪽만 바뀌어도 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
 - `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다.
 - 위젯 경로의 상태 변경 이벤트는 성공한 전이의 직전 행에서 `size_at_creation`을 보존하고, 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id는 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
 - 보유 수는 **증감 누적이 아니라 그때그때 읽은 실제 개수**이며 `0` · `1` · `2+` 세 값으로 접는다. 추가·삭제·갱신에서 읽은 값은 수신 순서대로 반영해 늦게 끝난 이전 작업이 최신 값을 덮지 못하게 한다.
-- 진입 이벤트의 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다). 그 값은 위젯이 URI 에 실어 보내고 `app` 이 그대로 옮긴다.
-- 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다. 위젯의 행 탭은 **알림 탭 이벤트를 남기지 않는다** — 두 진입은 서로 다른 지표의 분자다.
+- 진입 이벤트(`widget_opened`·`widget_add_opened`)는 이 모듈이 아니라 `feature:plan` 이 기록한다. 이 모듈은 값만 링크에 실어 보내고 `feature:plan` 이 링크를 요청으로 옮긴다. 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다).
+- 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다.
 - **위젯 갱신과 노출은 계측하지 않는다.** 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.
-- 공개 계측 표면은 `logWidgetEntry()` 하나다 — 위젯 진입은 `app` 이 인텐트를 받는 자리에서만 알 수 있다.
 
 ## 함정
 - **Glance 화면에서 `androidx.compose.ui`·Material3 컴포넌트를 부르지 않는다.** 결과물이 `RemoteViews` 라 컴파일은 통과하고 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다. 이 모듈이 `core:ui` 를 의존하지 않는 이유다.
@@ -80,4 +80,5 @@
 - `:core:common` — `logicalTodayKey`(논리적 오늘) · `toWallClockTime`(시각 표시 변환)의 정의처.
 - `:core:designsystem` — 색 토큰과 `+` 글리프의 정의처. 위젯은 소비만 한다.
 - `:core:analytics` — 위젯 이벤트와 보유 수 사용자 속성을 보내는 전송 인터페이스의 정의처.
+- `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 위젯은 링크 만들기만 쓴다.
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.

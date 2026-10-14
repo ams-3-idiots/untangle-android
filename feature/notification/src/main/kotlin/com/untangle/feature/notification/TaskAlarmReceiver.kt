@@ -8,8 +8,6 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
-internal const val EXTRA_REMINDER_SCHEDULED_AT = "scheduled_at_ms"
-
 internal class TaskAlarmReceiver : BroadcastReceiver() {
 
     @EntryPoint
@@ -29,3 +27,5 @@ internal class TaskAlarmReceiver : BroadcastReceiver() {
         publisher.publishAsync(taskId, scheduledAt, onDone = pending::finish)
     }
 }
+
+internal const val EXTRA_REMINDER_SCHEDULED_AT = "scheduled_at_ms"

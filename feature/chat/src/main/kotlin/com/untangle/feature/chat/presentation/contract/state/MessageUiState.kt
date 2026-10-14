@@ -71,10 +71,15 @@ internal sealed interface MessageUiState {
         val superseded: Boolean = false,
         val sessionId: String? = null,
         /**
-         * 이미 할 일 목록에 있던 부모면 이 턴에 **보낸** 부모 값(하위 단계 없이), 새 부모면 null. 저장이 이것을
-         * 기준선(`sent`)으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다.
+         * 이미 할 일 목록에 있던 부모면 이 턴에 **보낸** 부모 값(하위 단계는 [baselineSubtasks]), 새 부모면 null.
+         * 저장이 이것을 기준선으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다.
          */
         val baseline: TaskUiState? = null,
+        /**
+         * 보낸 부모의 하위 단계 — 저장이 이 중 카드에서 빠진 것을 지운다. null은 이 키가 없던 옛 카드 또는
+         * 새 부모, 빈 목록은 보낸 부모에 하위 단계가 없었음.
+         */
+        val baselineSubtasks: List<SubtaskUiState>? = null,
         val turnIndex: Int? = null,
     ) : MessageUiState
 
@@ -87,6 +92,9 @@ internal sealed interface MessageUiState {
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun MessageUiState.SplitCard.toTask(): Task =
     parent.toTask().copy(subtasks = subtasks.map { Subtask(id = it.id, title = it.title) })
+
+internal fun MessageUiState.SplitCard.baselineTask(): Task? =
+    baseline?.toTask()?.copy(subtasks = baselineSubtasks.orEmpty().map { Subtask(id = it.id, title = it.title) })
 
 /** 저장 행 payload 형식 — 다른 앱 버전이 쓴 행도 읽도록 모르는 키는 버린다(없는 필드는 기본값). */
 private val TRANSCRIPT_JSON = Json { ignoreUnknownKeys = true }
@@ -115,7 +123,7 @@ internal const val TURN_RESULT_BASE = "turn"
 internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
 
 /**
- * dumped 턴이 띄우는 카드 — **CREATED만**(EDITED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
+ * dumped 턴이 띄우는 카드 — **CREATED만**(CHANGED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
  * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
  */
 internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): MessageUiState.DumpCard? {
@@ -140,6 +148,7 @@ internal fun splitCard(
 ): MessageUiState.SplitCard? {
     // 스냅샷에는 이미 쪼갠 부모도 하위 단계를 단 채 오므로, 이번 턴에 생기거나 바뀐 하위 단계로 고른다.
     val parent = turn.tasks.firstOrNull { task -> task.subtasks.any { it.id in turn.changes } } ?: return null
+    val sentParent = sent.find { it.id == parent.id }
     return MessageUiState.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
@@ -148,7 +157,8 @@ internal fun splitCard(
         subtasks = parent.subtasks.map { it.toUiState() },
         sessionId = sessionId,
         turnIndex = turnSeq,
-        baseline = sent.find { it.id == parent.id }?.toUiState(),
+        baseline = sentParent?.toUiState(),
+        baselineSubtasks = sentParent?.subtasks?.map { it.toUiState() },
     )
 }
 

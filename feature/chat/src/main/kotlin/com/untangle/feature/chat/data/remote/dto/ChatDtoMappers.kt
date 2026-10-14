@@ -43,6 +43,8 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     description = description,
     remindAt = remindAt,
     estimatedMinutes = estimatedMinutes,
+    plannedFor = plannedFor,
+    plannedTime = plannedTime,
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
 
@@ -70,6 +72,7 @@ private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subta
 private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
     "dumped" -> TurnOutcome.DUMPED
     "splited", "split" -> TurnOutcome.SPLIT
+    "updated" -> TurnOutcome.UPDATED
     else -> TurnOutcome.UNKNOWN
 }
 
@@ -86,6 +89,6 @@ private fun MutableMap<String, ChangeType>.recordChange(id: String?, changeType:
 
 private fun String?.toChangeTypeOrNull(): ChangeType? = when (this?.lowercase()) {
     "created" -> ChangeType.CREATED
-    "edited" -> ChangeType.EDITED
+    "changed", "edited" -> ChangeType.CHANGED
     else -> null
 }

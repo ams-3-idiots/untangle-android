@@ -1,19 +1,11 @@
 package com.untangle.app
 
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -41,7 +33,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -62,15 +53,23 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.NotificationSettingsRoute
-import com.untangle.core.navigation.PlanRoute
+import com.untangle.core.auth.AuthState
+import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.PrivacyRoute
-import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.TimerRoute
-import com.untangle.core.navigation.TodoRoute
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NotificationSettingsRoute
+import com.untangle.core.navigation.key.NoticeRoute
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.PrivacyRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.TabRoute
+import com.untangle.core.navigation.key.TimerRoute
+import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.navigation.util.popTransition
+import com.untangle.core.navigation.util.predictivePopTransition
+import com.untangle.core.navigation.util.pushTransition
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
 import com.untangle.core.ui.TrackPageJank
@@ -79,28 +78,21 @@ import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
-import com.untangle.app.ui.SplashScreen
-import com.untangle.app.ui.popTransition
-import com.untangle.app.ui.predictivePopTransition
-import com.untangle.app.ui.pushTransition
-import com.untangle.feature.login.presentation.login.LoginRoute
+import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.notification.isSampleFromReminderUri
-import com.untangle.feature.notification.logReminderOpened
-import com.untangle.feature.notification.taskIdFromReminderUri
-import com.untangle.feature.widget.WidgetEntry
-import com.untangle.feature.widget.logWidgetEntry
-import com.untangle.feature.widget.widgetEntryFrom
+import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
+import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import untangle.ai.kr.R
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -116,6 +108,9 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var sessionRecorder: SessionRecorder
+
+    @Inject
+    lateinit var entryLinkHandlers: Set<@JvmSuppressWildcards EntryLinkHandler>
 
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
@@ -144,46 +139,14 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                        val motion = UntangleTheme.motion
-                        // targetState가 값을 나르지 않는 것이 계약이다(MainActivityUiState 참조).
-                        AnimatedContent(
-                            targetState = uiState,
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = {
-                                fadeIn(motion.spec()) togetherWith fadeOut(motion.spec()) using null
-                            },
-                            label = "main_stage",
-                        ) { stage ->
-                            when (stage) {
-                                MainActivityUiState.Loading -> {
-                                    // 백스택 목적지가 아니라 화면이 아니라 이 호스트가 쏜다 —
-                                    // 계측을 화면으로 들이면 그 프리뷰가 provider를 요구한다.
-                                    TrackScreenViewEvent(screenName = "splash")
-                                    SplashScreen()
-                                }
-
-                                MainActivityUiState.Login -> LoginRoute()
-
-                                MainActivityUiState.App -> {
-                                    val notificationPermissionPending by
-                                        viewModel.notificationPermissionPending
-                                            .collectAsStateWithLifecycle()
-                                    val pendingExternalUri by viewModel.pendingExternalUri
-                                        .collectAsStateWithLifecycle()
-                                    UntangleApp(
-                                        notificationPermissionPending = notificationPermissionPending,
-                                        onNotificationPermissionRequested =
-                                            viewModel::markNotificationPermissionRequested,
-                                        onNotificationPermissionResult =
-                                            viewModel::onNotificationPermissionResult,
-                                        pendingExternalUri = pendingExternalUri,
-                                        onPendingExternalUriTaken =
-                                            viewModel::consumePendingExternalUri,
-                                    )
-                                }
-                            }
-                        }
+                        val authState by viewModel.authState.collectAsStateWithLifecycle()
+                        val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
+                        UntangleApp(
+                            isSessionMissing = authState == AuthState.Unauthenticated,
+                            entryLinkHandlers = entryLinkHandlers,
+                            pendingDeepLink = pendingDeepLink,
+                            onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
+                        )
                     }
                 }
             }
@@ -200,11 +163,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
-        viewModel.updateNotificationPermission(
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
-            else checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
     }
 
     override fun onPause() {
@@ -218,16 +176,9 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleEntryIntent(intent: Intent?) {
-        val data = intent?.data
-        taskIdFromReminderUri(data)?.let {
-            analyticsHelper.logReminderOpened(it, isSampleFromReminderUri(data), data?.getQueryParameter("reservation_id"))
-            viewModel.replacePendingExternalUri(data.toString())
-            return
-        }
-        widgetEntryFrom(data)?.let {
-            analyticsHelper.logWidgetEntry(it)
-            viewModel.replacePendingExternalUri(data.toString())
-        }
+        val data = intent?.data ?: return
+        if (entryLinkHandlers.none { it.match(data) != null }) return
+        viewModel.replacePendingDeepLink(data.toString())
     }
 }
 
@@ -241,40 +192,29 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun UntangleApp(
-    notificationPermissionPending: Boolean,
-    onNotificationPermissionRequested: () -> Unit,
-    onNotificationPermissionResult: (Boolean) -> Unit,
-    pendingExternalUri: String?,
-    onPendingExternalUriTaken: (String) -> Unit,
+    isSessionMissing: Boolean,
+    entryLinkHandlers: Set<EntryLinkHandler>,
+    pendingDeepLink: String?,
+    onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    LaunchedEffect(pendingExternalUri) {
-        val encoded = pendingExternalUri ?: return@LaunchedEffect
-        val uri = encoded.toUri()
-        val reminderTodoId = taskIdFromReminderUri(uri)
-        if (reminderTodoId != null) {
-            navigator.requestOpenPlanTodo(reminderTodoId)
-        } else {
-            when (val widgetEntry = widgetEntryFrom(uri)) {
-                null -> Unit
-                is WidgetEntry.Home -> navigator.requestHome()
-                is WidgetEntry.AddTodo -> navigator.requestAddTodo()
-                is WidgetEntry.OpenTodo -> if (widgetEntry.isCurrentLogicalDay) {
-                    navigator.requestOpenTodo(widgetEntry.taskId)
-                } else {
-                    navigator.requestHome()
-                }
-            }
+    val productBackStack = isProductBackStack(navigator.state.backStack)
+    // 같은 프레임에 세션 소실과 외부 진입이 함께 오면 이 효과가 먼저 Login으로 바꿔야 URI가 로그인 뒤까지 남는다.
+    LaunchedEffect(isSessionMissing, productBackStack) {
+        if (shouldNavigateToLogin(isSessionMissing, navigator.state.backStack)) {
+            navigator.replaceAll(LoginNavKey)
         }
-        onPendingExternalUriTaken(encoded)
+    }
+    LaunchedEffect(pendingDeepLink, productBackStack) {
+        openPendingDeepLinkIfReady(
+            pendingDeepLink = pendingDeepLink,
+            backStack = navigator.state.backStack,
+            entryLinkHandlers = entryLinkHandlers,
+            navigate = navigator::navigate,
+            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+        )
     }
     val snackbarHostState = remember { SnackbarHostState() }
-
-    RequestNotificationPermissionEffect(
-        shouldRequest = notificationPermissionPending,
-        onRequested = onNotificationPermissionRequested,
-        onResult = onNotificationPermissionResult,
-    )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
@@ -288,23 +228,14 @@ private fun UntangleApp(
     // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
     // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
-    val showBottomBar = topKey in TOP_LEVEL_NAV_ITEMS.keys && !(topKey == TodoRoute && todoSelecting)
+    val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(
-        topKey == TodoRoute &&
-            navigator.state.chatOverlay == null &&
-            !navigator.state.pendingAddTodo &&
-            !navigator.state.pendingDismissTodoSheets,
-    )
-    val pendingTodoId = rememberUpdatedState(navigator.state.pendingTodoId)
-    val pendingPlanTodoId = rememberUpdatedState(navigator.state.pendingPlanTodoId)
-    val pendingAddTodo = rememberUpdatedState(navigator.state.pendingAddTodo)
-    val pendingDismissTodoSheets = rememberUpdatedState(navigator.state.pendingDismissTodoSheets)
+    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.chatOverlay == null)
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -314,7 +245,7 @@ private fun UntangleApp(
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
                         UntangleBottomBarItem(
-                            selected = navKey == topKey,
+                            selected = navKey::class == topKey?.let { it::class },
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
@@ -357,7 +288,6 @@ private fun UntangleApp(
     ) { padding ->
         // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-            val motion = UntangleTheme.motion
             NavDisplay(
                 backStack = navigator.state.backStack,
                 // 시스템 back도 Navigator를 지난다 — 기본값은 백스택을 직접 pop해
@@ -371,21 +301,22 @@ private fun UntangleApp(
                     rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
                     rememberViewModelStoreNavEntryDecorator<NavKey>(),
                 ),
-                transitionSpec = pushTransition(motion),
-                popTransitionSpec = popTransition(motion),
+                transitionSpec = pushTransition(),
+                popTransitionSpec = popTransition(),
                 // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
-                predictivePopTransitionSpec = predictivePopTransition(motion),
+                predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
+                    splashEntry(
+                        onNavigateToApp = navigator::removePreStartRoutes,
+                        onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
+                    )
+                    loginEntry(
+                        onLoginCompleted = { navigator.replaceAll(TodoRoute) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
                         homeUncovered = homeUncovered,
-                        pendingTodoId = pendingTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingTodo,
-                        pendingAddTodo = pendingAddTodo,
-                        onPendingAddTodoConsumed = navigator::consumePendingAddTodo,
-                        pendingDismissTodoSheets = pendingDismissTodoSheets,
-                        onPendingDismissTodoSheetsConsumed = navigator::consumePendingDismissTodoSheets,
                         onSelectionModeChange = { todoSelecting = it },
                     )
                     settingsEntry(
@@ -397,12 +328,10 @@ private fun UntangleApp(
                     privacyEntry(onBack = navigator::goBack)
                     notificationSettingsEntry(onBack = navigator::goBack)
                     timerEntry(onBack = navigator::goBack)
+                    noticeEntry(onBack = navigator::goBack)
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
-                        pendingTodoId = pendingPlanTodoId,
-                        onPendingTodoConsumed = navigator::consumePendingPlanTodo,
-                        onOpenTodoFromReminder = navigator::requestOpenTodo,
                     )
                 },
             )
@@ -436,32 +365,28 @@ private fun UntangleApp(
     }
 }
 
-/**
- * API 33 미만은 런타임 알림 권한이 없어 launcher를 아예 만들지 않는다. 이미 허용된 상태에서는
- * `launch`가 대화상자 없이 즉시 답하므로, 그 경로에서 카운터가 올라가면 사용자가 본 적 없는
- * 요청이 설정 화면 몫까지 소진시킨다 — 그래서 요청 직전에 시스템 값을 확인한다.
- */
-@Composable
-private fun RequestNotificationPermissionEffect(
-    shouldRequest: Boolean,
-    onRequested: () -> Unit,
-    onResult: (Boolean) -> Unit,
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+internal fun isProductBackStack(backStack: Iterable<NavKey>): Boolean =
+    backStack.any { it == TodoRoute } &&
+        backStack.none { it == SplashRoute || it == LoginNavKey }
 
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = onResult,
-    )
-    LaunchedEffect(shouldRequest) {
-        if (!shouldRequest) return@LaunchedEffect
-        val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) return@LaunchedEffect
-        onRequested()
-        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-    }
+internal fun shouldNavigateToLogin(
+    isSessionMissing: Boolean,
+    backStack: Iterable<NavKey>,
+): Boolean = isSessionMissing && isProductBackStack(backStack)
+
+internal fun openPendingDeepLinkIfReady(
+    pendingDeepLink: String?,
+    backStack: Iterable<NavKey>,
+    entryLinkHandlers: Iterable<EntryLinkHandler>,
+    navigate: (NavKey) -> Unit,
+    onPendingDeepLinkTaken: (String) -> Unit,
+) {
+    val encoded = pendingDeepLink ?: return
+    if (!isProductBackStack(backStack)) return
+    val uri = encoded.toUri()
+    val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
+    navigate(destination)
+    onPendingDeepLinkTaken(encoded)
 }
 
 /**
@@ -469,12 +394,15 @@ private fun RequestNotificationPermissionEffect(
  * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
  * 빠지면 `unknown`으로 뭉친다.
  */
-private fun NavKey?.analyticsScreenName(): String = when (this) {
-    TodoRoute -> "home"
-    PlanRoute -> "plan"
+internal fun NavKey?.analyticsScreenName(): String = when (this) {
+    SplashRoute -> "splash"
+    LoginNavKey -> "login"
+    is TodoRoute -> "home"
+    is PlanRoute -> "plan"
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
+    NoticeRoute -> "notice"
     is TimerRoute -> "timer"
     else -> "unknown"
 }

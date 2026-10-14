@@ -4,7 +4,6 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
-import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
@@ -36,7 +35,6 @@ class SettingsPreferencesDataSourceTest {
 
     private companion object {
         val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
-        val NOTIFICATION_PERMISSION_REQUEST_COUNT = intPreferencesKey("notificationPermissionRequestCount")
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
     }
 
@@ -75,22 +73,6 @@ class SettingsPreferencesDataSourceTest {
 
         source.setSessionRecordingEnabled(true)
         assertThat(source.sessionRecordingEnabled.first()).isTrue()
-    }
-
-    @Test
-    fun notificationPermissionRequestCount_defaultsToZero() = runTest {
-        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(0)
-    }
-
-    /** 2에 이르면 더 묻지 않는 판정이 이 값 하나에 걸려 있어, 요청마다 정확히 1씩 올라야 한다. */
-    @Test
-    fun incrementNotificationPermissionRequestCount_countsUp() = runTest {
-        source.incrementNotificationPermissionRequestCount()
-        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(1)
-
-        source.incrementNotificationPermissionRequestCount()
-        assertThat(source.notificationPermissionRequestCount.first()).isEqualTo(2)
-        assertThat(dataStore.data.first()[NOTIFICATION_PERMISSION_REQUEST_COUNT]).isEqualTo(2)
     }
 
     /** 켠 적 없는 토글 때문에 알림이 안 오면 사용자가 원인을 짐작할 수 없다. */

@@ -37,8 +37,9 @@ internal interface PlanContract {
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
         val edit: PlanEditUiState? = null,
-        // 프로세스마다 달라 입력 시트의 rememberSaveable 키를 가른다 — add는 프로세스 데스 뒤 null로 시작하는데
+        // 입력 시트의 rememberSaveable 키다. 프로세스마다 달라 — add는 프로세스 데스 뒤 null로 시작하는데
         // 시트 상태만 복원되면 죽기 전 초안과 열린 날짜 시트가 다음 열림에 되살아난다.
+        // AddClosed마다 올린다 — 같은 틱에 닫고 여는 진입에서 중간의 null이 합쳐져도 키가 달라져 초안이 남지 않는다.
         val addSheetKey: Long = System.nanoTime(),
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
@@ -139,9 +140,15 @@ internal interface PlanContract {
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
+        data object OpenNotice : Intent
+
         data object OpenSettings : Intent
 
         data object OpenAdd : Intent
+
+        data object OpenToday : Intent
+
+        data object OpenAddToday : Intent
 
         data object CloseAdd : Intent
 
@@ -157,8 +164,6 @@ internal interface PlanContract {
         data object ToggleAnytime : Intent
 
         data class OpenTask(val id: String) : Intent
-
-        data class OpenFromReminder(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
 
@@ -261,8 +266,6 @@ internal interface PlanContract {
 
         data class Navigate(val key: NavKey) : SideEffect
 
-        /** 계획 탭이 읽지 못한 할 일(날짜 없음·삭제·보관)이다 — 할 일 탭이 홈 목록에서 다시 찾는다. */
-        data class OpenTodoFromReminder(val id: String) : SideEffect
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect
 

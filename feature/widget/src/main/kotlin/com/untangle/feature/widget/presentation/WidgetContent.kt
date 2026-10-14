@@ -28,12 +28,11 @@ import androidx.glance.layout.width
 import androidx.glance.layout.wrapContentHeight
 import androidx.glance.text.Text
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.widgetAddUri
-import com.untangle.feature.widget.widgetHomeUri
-import com.untangle.feature.widget.widgetTaskUri
 import java.time.Instant
 
 private val WIDGET_CORNER_RADIUS = 25.dp
@@ -42,6 +41,7 @@ private val WIDGET_CORNER_RADIUS = 25.dp
 internal fun TodayTasksWidgetContent(
     tasks: List<WidgetTask>,
     checkFrames: Map<String, Int>,
+    planLinks: PlanLinks,
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val size = LocalSize.current
@@ -56,11 +56,11 @@ internal fun TodayTasksWidgetContent(
             .appWidgetBackground()
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
-            // 헤더·빈 상태·여백은 앱 홈만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
-            .clickable(openApp(widgetHomeUri(tasks.size)))
+            // 헤더·빈 상태·여백은 계획 탭의 오늘만 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
+            .clickable(openApp(planLinks.today(Source.Widget(tasks.size))))
             .padding(metrics.padding),
     ) {
-        WidgetHeader(layout = layout, remainingCount = tasks.size)
+        WidgetHeader(layout = layout, remainingCount = tasks.size, planLinks = planLinks)
         Spacer(GlanceModifier.height(metrics.headerGap))
         if (tasks.isEmpty()) {
             WidgetEmptyList(layout = layout, metrics = metrics, listHeight = listHeight)
@@ -71,6 +71,7 @@ internal fun TodayTasksWidgetContent(
                 rows = tasks,
                 listHeight = listHeight,
                 checkFrames = checkFrames,
+                planLinks = planLinks,
                 onCheckTask = onCheckTask,
             )
         }
@@ -79,14 +80,14 @@ internal fun TodayTasksWidgetContent(
 
 /** `+` 는 기본 상태와 빈 상태 모두에 둔다 — 할 일이 없을 때야말로 추가 진입이 필요하다. */
 @Composable
-private fun WidgetAddButton(compact: Boolean, remainingCount: Int) {
+private fun WidgetAddButton(compact: Boolean, remainingCount: Int, planLinks: PlanLinks) {
     val diameter = if (compact) 28.dp else 32.dp
     Box(
         modifier = GlanceModifier
             .size(diameter)
             .background(WidgetColors.accent)
             .cornerRadius(diameter / 2)
-            .clickable(openApp(widgetAddUri(remainingCount))),
+            .clickable(openApp(planLinks.add(Source.Widget(remainingCount)))),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -182,7 +183,7 @@ private fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHe
  * 목록"이 같은 화면에 함께 있게 된다.
  */
 @Composable
-private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int) {
+private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int, planLinks: PlanLinks) {
     val context = LocalContext.current
     val compact = layout == WidgetLayout.Compact
     Row(
@@ -201,7 +202,7 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int) {
             )
         }
         Spacer(GlanceModifier.defaultWeight())
-        WidgetAddButton(compact = compact, remainingCount = remainingCount)
+        WidgetAddButton(compact = compact, remainingCount = remainingCount, planLinks = planLinks)
     }
 }
 
@@ -217,6 +218,7 @@ private fun WidgetTaskList(
     rows: List<WidgetTask>,
     listHeight: Dp,
     checkFrames: Map<String, Int>,
+    planLinks: PlanLinks,
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val visible = metrics.fittingRowCount(listHeight, rows)
@@ -227,6 +229,7 @@ private fun WidgetTaskList(
                 metrics = metrics,
                 task = task,
                 remainingCount = rows.size,
+                planLinks = planLinks,
                 last = index == visible - 1,
                 checkFrame = checkFrames[task.id],
                 onCheck = { onCheckTask(task, index) },
@@ -247,6 +250,7 @@ private fun WidgetTaskRow(
     metrics: WidgetMetrics,
     task: WidgetTask,
     remainingCount: Int,
+    planLinks: PlanLinks,
     last: Boolean,
     checkFrame: Int?,
     onCheck: () -> Unit,
@@ -255,6 +259,7 @@ private fun WidgetTaskRow(
         WidgetLayout.Compact -> CompactTaskRow(
             task = task,
             remainingCount = remainingCount,
+            planLinks = planLinks,
             textGap = metrics.rowTextGap,
             bottomGap = if (last) 0.dp else metrics.rowSeparator,
             checkFrame = checkFrame,
@@ -262,7 +267,7 @@ private fun WidgetTaskRow(
         )
 
         WidgetLayout.Wide -> Column(modifier = GlanceModifier.fillMaxWidth()) {
-            WideTaskRow(task, remainingCount, metrics.rowVerticalPadding, checkFrame, onCheck)
+            WideTaskRow(task, remainingCount, planLinks, metrics.rowVerticalPadding, checkFrame, onCheck)
             if (!last) {
                 Spacer(
                     GlanceModifier
@@ -279,6 +284,7 @@ private fun WidgetTaskRow(
 private fun CompactTaskRow(
     task: WidgetTask,
     remainingCount: Int,
+    planLinks: PlanLinks,
     bottomGap: Dp,
     textGap: Dp,
     checkFrame: Int?,
@@ -295,7 +301,11 @@ private fun CompactTaskRow(
         Column(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, task.isSample, remainingCount))),
+                .clickable(
+                    openApp(
+                        planLinks.task(task.id, isSample = task.isSample, source = Source.Widget(remainingCount)),
+                    ),
+                ),
         ) {
             TaskTitle(task.title)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
@@ -311,6 +321,7 @@ private fun CompactTaskRow(
 private fun WideTaskRow(
     task: WidgetTask,
     remainingCount: Int,
+    planLinks: PlanLinks,
     verticalPadding: Dp,
     checkFrame: Int?,
     onCheck: () -> Unit,
@@ -329,7 +340,11 @@ private fun WideTaskRow(
         Box(
             modifier = GlanceModifier
                 .defaultWeight()
-                .clickable(openApp(widgetTaskUri(task.id, task.plannedFor, task.isSample, remainingCount))),
+                .clickable(
+                    openApp(
+                        planLinks.task(task.id, isSample = task.isSample, source = Source.Widget(remainingCount)),
+                    ),
+                ),
         ) {
             TaskTitle(task.title)
         }

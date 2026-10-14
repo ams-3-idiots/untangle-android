@@ -6,7 +6,6 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
@@ -17,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
+import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.presentation.PlanScreen
@@ -26,15 +26,13 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import com.untangle.core.navigation.PlanRoute as PlanNavKey
+import com.untangle.core.navigation.key.PlanRoute as PlanNavKey
 
 @Composable
 fun PlanRoute(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
-    pendingTodoId: String?,
-    onPendingTodoConsumed: () -> Unit,
-    onOpenTodoFromReminder: (String) -> Unit,
+    request: PlanRequest?,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
     // 탭 전환이 이 entry를 pop하므로 entry 범위 owner면 탭 왕복마다 VM이 새로 만들어진다 — Activity 범위로 둔다.
@@ -69,7 +67,6 @@ fun PlanRoute(
                     // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
                     is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                     is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
-                    is PlanContract.SideEffect.OpenTodoFromReminder -> onOpenTodoFromReminder(effect.id)
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
                     is PlanContract.SideEffect.DropFailed -> {
@@ -100,11 +97,7 @@ fun PlanRoute(
         }
     }
 
-    LaunchedEffect(pendingTodoId) {
-        val id = pendingTodoId ?: return@LaunchedEffect
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder(id))
-        onPendingTodoConsumed()
-    }
+    LaunchedEffect(request?.id) { request?.let(viewModel::onExternalRequest) }
 
     PlanScreen(
         state = state,
@@ -113,21 +106,15 @@ fun PlanRoute(
     )
 }
 
-/** @param pendingTodoId 값이 아니라 [State]로 받는다 — 이유는 `todoEntry`의 `homeUncovered`와 같다. */
 fun EntryProviderScope<NavKey>.planEntry(
     onNavigate: (NavKey) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
-    pendingTodoId: State<String?>,
-    onPendingTodoConsumed: () -> Unit,
-    onOpenTodoFromReminder: (String) -> Unit,
 ) {
-    entry<PlanNavKey> {
+    entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) { key ->
         PlanRoute(
             onNavigate = onNavigate,
             onShowSnackbar = onShowSnackbar,
-            pendingTodoId = pendingTodoId.value,
-            onPendingTodoConsumed = onPendingTodoConsumed,
-            onOpenTodoFromReminder = onOpenTodoFromReminder,
+            request = key.request,
         )
     }
 }

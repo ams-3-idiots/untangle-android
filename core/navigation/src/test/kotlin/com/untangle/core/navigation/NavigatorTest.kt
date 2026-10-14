@@ -3,12 +3,62 @@ package com.untangle.core.navigation
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.deeplink.Source
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
+import com.untangle.core.navigation.key.NoticeRoute
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class NavigatorTest {
+
+    @Test
+    fun restoredNoticeDetail_returnsToItsListAndOriginalTab() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.PlanRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"notice-1"}}
+            ]""",
+        )
+
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute(), NoticeRoute).inOrder()
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+    }
+
+    @Test
+    fun restoredNoticeDetail_fromTodo_returnsToTodoInOneBack() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"removed"}}
+            ]""",
+        )
+
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, NoticeRoute).inOrder()
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
 
     @Test
     fun chatEntrySource_survivesSerializationAndNavigation() {
@@ -41,134 +91,57 @@ class NavigatorTest {
         assertThat(restored.splitIntro).isTrue()
     }
 
+    @Test
+    fun planRouteRequest_survivesSerialization_andOlderPlanRouteRestoresWithoutRequest() {
+        val route = PlanRoute(PlanRequest.OpenTask(taskId = "task", id = "a"))
+
+        val restored = Json.decodeFromString<PlanRoute>(Json.encodeToString(route))
+        val older = Json.decodeFromString(PlanRoute.serializer(), "{}")
+
+        assertThat(restored).isEqualTo(route)
+        assertThat(older).isEqualTo(PlanRoute(null))
+    }
+
+    @Test
+    fun planRequestOrigin_survivesSerialization_andOlderRequestRestoresWithoutIt() {
+        val routes = listOf(
+            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
+            PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
+            PlanRoute(PlanRequest.AddToday("r3")),
+        )
+
+        val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }
+        val older = Json.decodeFromString<PlanRoute>(
+            """{"request":{"type":"com.untangle.core.navigation.request.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
+        )
+
+        assertThat(restored).isEqualTo(routes)
+        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, source = null)))
+    }
+
     private fun navigator() = Navigator(
         NavigationState(
             backStack = NavBackStack<NavKey>(TodoRoute),
             chatOverlayState = mutableStateOf(null),
-            pendingTodoState = mutableStateOf(null),
-            pendingPlanTodoState = mutableStateOf(null),
-            pendingAddTodoState = mutableStateOf(false),
-            pendingDismissTodoSheetsState = mutableStateOf(false),
         ),
     )
-
-    @Test
-    fun requestOpenTodo_recordsIdAndReturnsHome() {
-        val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
-        navigator.navigate(SettingsRoute)
-
-        navigator.requestOpenTodo("a")
-
-        assertThat(navigator.state.pendingTodoId).isEqualTo("a")
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun consumePendingTodo_clearsId() {
-        val navigator = navigator()
-        navigator.requestOpenTodo("a")
-
-        navigator.consumePendingTodo()
-
-        assertThat(navigator.state.pendingTodoId).isNull()
-    }
-
-    @Test
-    fun consumePendingTodo_twice_doesNotRevive() {
-        val navigator = navigator()
-        navigator.requestOpenTodo("a")
-
-        navigator.consumePendingTodo()
-        navigator.consumePendingTodo()
-
-        assertThat(navigator.state.pendingTodoId).isNull()
-    }
-
-    @Test
-    fun requestAddTodo_raisesTheSignalAndReturnsHome() {
-        val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
-        navigator.navigate(SettingsRoute)
-
-        navigator.requestAddTodo()
-
-        assertThat(navigator.state.pendingAddTodo).isTrue()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun requestHome_returnsHomeAndRequestsTodoSheetsToClose() {
-        val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
-        navigator.navigate(SettingsRoute)
-
-        navigator.requestHome()
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
-    }
-
-    @Test
-    fun consumePendingAddTodo_clearsTheSignal_andItDoesNotRevive() {
-        val navigator = navigator()
-        navigator.requestAddTodo()
-
-        navigator.consumePendingAddTodo()
-        navigator.consumePendingAddTodo()
-
-        assertThat(navigator.state.pendingAddTodo).isFalse()
-    }
-
-    @Test
-    fun addTodoSignal_isSeparateFromTheTodoSignal() {
-        val navigator = navigator()
-
-        navigator.requestOpenTodo("a")
-
-        assertThat(navigator.state.pendingAddTodo).isFalse()
-    }
-
-    @Test
-    fun newestExternalRequest_replacesEveryOlderRequest() {
-        val navigator = navigator()
-
-        navigator.requestOpenTodo("old")
-        navigator.requestAddTodo()
-        assertThat(navigator.state.pendingTodoId).isNull()
-        assertThat(navigator.state.pendingAddTodo).isTrue()
-        assertThat(navigator.state.pendingDismissTodoSheets).isFalse()
-
-        navigator.requestHome()
-        assertThat(navigator.state.pendingTodoId).isNull()
-        assertThat(navigator.state.pendingAddTodo).isFalse()
-        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
-
-        navigator.requestOpenTodo("new")
-        assertThat(navigator.state.pendingTodoId).isEqualTo("new")
-        assertThat(navigator.state.pendingAddTodo).isFalse()
-        assertThat(navigator.state.pendingDismissTodoSheets).isFalse()
-    }
 
     @Test
     fun navigateToPlan_fromTodo_pushesOnTopOfTodo() {
         val navigator = navigator()
 
-        navigator.navigate(PlanRoute)
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
     }
 
     @Test
     fun navigateToPlan_whenOnPlan_keepsSingleEntry() {
         val navigator = navigatorOnPlan()
 
-        navigator.navigate(PlanRoute)
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
     }
 
     @Test
@@ -196,110 +169,124 @@ class NavigatorTest {
 
         navigator.navigate(chat)
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isEqualTo(chat)
     }
 
     @Test
-    fun requestOpenTodo_fromPlan_recordsIdAndReturnsHome() {
+    fun navigateToPlan_fromSettings_keepsSettingsAndClosesChat() {
         val navigator = navigatorOnPlan()
-
-        navigator.requestOpenTodo("a")
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.pendingTodoId).isEqualTo("a")
-    }
-
-    @Test
-    fun requestAddTodo_fromPlan_raisesTheSignalAndReturnsHome() {
-        val navigator = navigatorOnPlan()
-
-        navigator.requestAddTodo()
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.pendingAddTodo).isTrue()
-    }
-
-    @Test
-    fun requestHome_fromPlan_returnsHomeAndRequestsTodoSheetsToClose() {
-        val navigator = navigatorOnPlan()
-
-        navigator.requestHome()
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
-    }
-
-    @Test
-    fun requestOpenPlanTodo_fromChatAndSettings_landsOnPlanTabWithIdAndClosesChat() {
-        val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
         navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.requestOpenPlanTodo("a")
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
-        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
-    fun requestOpenPlanTodo_raisesTheTodoSheetDismissSignal() {
-        val navigator = navigator()
-
-        navigator.requestOpenPlanTodo("a")
-
-        assertThat(navigator.state.pendingDismissTodoSheets).isTrue()
-    }
-
-    @Test
-    fun requestOpenPlanTodo_whenOnPlan_keepsSingleEntry() {
+    fun replaceAll_withLogin_leavesOnlyLoginAndClosesChat() {
         val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.requestOpenPlanTodo("a")
+        navigator.replaceAll(LoginRoute)
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute).inOrder()
-        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("a")
+        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
-    fun consumePendingPlanTodo_clearsId_andItDoesNotRevive() {
-        val navigator = navigator()
-        navigator.requestOpenPlanTodo("a")
+    fun replaceAll_withTodo_leavesOnlyTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute, PlanRoute())
 
-        navigator.consumePendingPlanTodo()
-        navigator.consumePendingPlanTodo()
+        navigator.replaceAll(TodoRoute)
 
-        assertThat(navigator.state.pendingPlanTodoId).isNull()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
     }
 
     @Test
-    fun requestOpenPlanTodo_clearsThePendingTodoId() {
-        val navigator = navigator()
-        navigator.requestOpenTodo("old")
+    fun removePreStartRoutes_removesAllSplashAndLoginEntriesAndClosesChat() {
+        val navigator = navigatorWithBackStack(
+            SplashRoute,
+            TodoRoute,
+            LoginRoute,
+            SettingsRoute,
+            SplashRoute,
+            PlanRoute(),
+        )
+        navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.requestOpenPlanTodo("new")
+        navigator.removePreStartRoutes()
 
-        assertThat(navigator.state.pendingTodoId).isNull()
-        assertThat(navigator.state.pendingPlanTodoId).isEqualTo("new")
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
+        assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
-    fun laterExternalRequests_clearThePlanTodoId() {
-        val navigator = navigator()
+    fun removePreStartRoutes_whenOnlyPreStartRoutesRemain_addsTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute)
 
-        navigator.requestOpenPlanTodo("a")
-        navigator.requestOpenTodo("b")
-        assertThat(navigator.state.pendingPlanTodoId).isNull()
+        navigator.removePreStartRoutes()
 
-        navigator.requestOpenPlanTodo("a")
-        navigator.requestHome()
-        assertThat(navigator.state.pendingPlanTodoId).isNull()
-
-        navigator.requestOpenPlanTodo("a")
-        navigator.requestAddTodo()
-        assertThat(navigator.state.pendingPlanTodoId).isNull()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
     }
 
-    private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute) }
+    @Test
+    fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
+        val navigator = navigator()
+        val target = PlanRoute(PlanRequest.AddToday("a"))
+        navigator.navigate(target)
+        navigator.navigate(SettingsRoute)
+
+        navigator.navigate(PlanRoute())
+
+        assertThat(navigator.state.backStack.last()).isEqualTo(target)
+    }
+
+    @Test
+    fun sameTab_staysSingleInTheBackStack() {
+        val navigator = navigator()
+        navigator.navigate(PlanRoute(PlanRequest.ShowToday("a")))
+        val second = PlanRoute(PlanRequest.ShowToday("b"))
+        navigator.navigate(second)
+
+        navigator.navigate(PlanRoute())
+
+        assertThat(navigator.state.backStack.filterIsInstance<PlanRoute>()).containsExactly(second)
+    }
+
+    @Test
+    fun navigateToNonChatKey_withChatOpen_closesChat() {
+        val navigator = navigator()
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.navigate(SettingsRoute)
+
+        assertThat(navigator.state.chatOverlay).isNull()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+    }
+
+    @Test
+    fun navigateToChat_leavesTheBackStackUnchanged() {
+        val navigator = navigatorOnPlan()
+        navigator.navigate(SettingsRoute)
+
+        navigator.navigate(ChatRoute("chat-task"))
+
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, PlanRoute(), SettingsRoute).inOrder()
+    }
+
+    private fun navigatorWithBackStack(vararg keys: NavKey) = Navigator(
+        NavigationState(
+            backStack = NavBackStack(*keys),
+            chatOverlayState = mutableStateOf(null),
+        ),
+    )
+
+    private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute()) }
 }

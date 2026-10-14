@@ -16,13 +16,11 @@ fun UntangleTheme(
     val typography = UntangleDefaultTypography
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
-    val motion = UntangleMotion()
     CompositionLocalProvider(
         LocalUntangleColors provides colors,
         LocalUntangleTypography provides typography,
         LocalUntangleShapes provides shapes,
         LocalUntangleDimens provides dimens,
-        LocalUntangleMotion provides motion,
     ) {
         // bare MaterialTheme(스톡 기본값) — 브랜드 토큰은 전부 위 Local을 지나고, 이건 M3-native
         // 위젯이 해석할 테마가 있어야 해서만 존재한다. 안쪽 두 Local은 nearest-wins로 덮어쓴다.
@@ -50,7 +48,4 @@ object UntangleTheme {
 
     val dimens: UntangleDimens
         @Composable @ReadOnlyComposable get() = LocalUntangleDimens.current
-
-    val motion: UntangleMotion
-        @Composable @ReadOnlyComposable get() = LocalUntangleMotion.current
 }

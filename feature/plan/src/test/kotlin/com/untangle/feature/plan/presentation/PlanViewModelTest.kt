@@ -1,14 +1,18 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.TimerRoute
+import com.untangle.core.deeplink.Source
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.TimerRoute
+import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
@@ -96,9 +100,13 @@ class PlanViewModelTest {
 
     private fun dayFlow(day: LocalDate) = tasksByDay.getOrPut(day) { MutableStateFlow(emptyList()) }
 
-    private fun viewModel(vararg tasks: PlanTask, day: LocalDate = DAY): PlanViewModel {
+    private fun viewModel(
+        vararg tasks: PlanTask,
+        day: LocalDate = DAY,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
+    ): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter)
+        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
     }
 
     private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {
@@ -1451,6 +1459,18 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `OpenNotice는 소식 목록으로 이동하는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenNotice)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(NoticeRoute))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
     fun `Resumed를 반복해도 같은 날을 다시 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
 
@@ -2361,7 +2381,7 @@ class PlanViewModelTest {
         val nextWeek = DAY.plusDays(7)
         val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("r1")
         assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
@@ -2375,28 +2395,31 @@ class PlanViewModelTest {
         val lastFriday = DAY.minusDays(3)
         val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = lastFriday))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         assertThat(viewModel.visibleWeek.first().date).isEqualTo(DAY.minusWeeks(1))
         assertThat(viewModel.visibleWeek.single { it.isSelected }.date).isEqualTo(lastFriday)
     }
 
     @Test
-    fun `알림으로 연 할 일이 읽히지 않으면 입력과 수정 시트를 모두 닫고 할 일 탭으로 넘긴다`() = kotlinx.coroutines.test.runTest {
+    fun `알림으로 연 할 일이 읽히지 않으면 상태와 부수 효과가 바뀌지 않는다`() = kotlinx.coroutines.test.runTest {
         val viewModel = editViewModel()
         coEvery { repository.getTaskDetail("gone") } returns null
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(2)))
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        val before = viewModel.state
 
         viewModel.sideEffect.test {
-            viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("gone"))
+            viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.OpenTodoFromReminder("gone"))
+            expectNoEvents()
             cancelAndIgnoreRemainingEvents()
         }
-        assertThat(viewModel.uiState.value.add).isNull()
-        assertThat(viewModel.uiState.value.edit).isNull()
-        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(before.add).isNotNull()
+        assertThat(viewModel.state.add).isEqualTo(before.add)
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("p1")
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(2))
     }
 
     @Test
@@ -2404,7 +2427,7 @@ class PlanViewModelTest {
         val viewModel = editViewModel()
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
 
         assertThat(viewModel.uiState.value.add).isNull()
         assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("p1")
@@ -2414,7 +2437,7 @@ class PlanViewModelTest {
     fun `알림으로 열어도 열람 계측 둘이 블록을 눌러 열 때와 같이 나간다`() {
         val viewModel = editViewModel(parent.copy(id = "r1", isSample = true, plannedFor = DAY.plusDays(1)))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("r1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
 
         val expected = mapOf("task_id" to "r1", "is_sample" to true, "is_split" to true, "source" to "plan")
         assertThat(single("task_detail_viewed")).containsExactlyEntriesIn(expected)
@@ -2422,16 +2445,382 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `알림이 같은 id로 다시 오면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
+    fun `알림이 같은 할 일로 다시 오면 다시 읽지 않고 편집 중인 초안을 지킨다`() {
         val viewModel = editViewModel()
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
         viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
 
-        viewModel.handleIntent(PlanContract.Intent.OpenFromReminder("p1"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "b"))
 
         assertThat(viewModel.draft().title).isEqualTo("고친 제목")
         coVerify(exactly = 1) { repository.getTaskDetail("p1") }
         assertThat(eventsOf("task_detail_viewed")).hasSize(1)
+    }
+
+    @Test
+    fun `같은 id의 외부 요청은 한 번만 처리한다`() {
+        val viewModel = viewModel()
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(3))
+    }
+
+    @Test
+    fun `id가 다른 외부 요청은 다시 처리한다`() {
+        val viewModel = viewModel()
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.onExternalRequest(PlanRequest.AddToday("b"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.add?.day).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `오늘 보기 외부 요청은 다른 날을 보고 있어도 오늘을 고른다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.add).isNull()
+    }
+
+    @Test
+    fun `할 일 열기 외부 요청은 그 할 일의 날짜를 고르고 수정 시트를 연다`() {
+        val nextWeek = DAY.plusDays(7)
+        val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
+
+        viewModel.onExternalRequest(PlanRequest.OpenTask(taskId = "r1", id = "a"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(nextWeek)
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("r1")
+    }
+
+    @Test
+    fun `저장된 마지막 요청 id와 같은 요청은 ViewModel을 다시 만들어도 처리하지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.ShowToday("a"))
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+        recreated.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        recreated.onExternalRequest(PlanRequest.ShowToday("a"))
+
+        assertThat(recreated.state.selectedDay).isEqualTo(DAY.plusDays(3))
+    }
+
+    @Test
+    fun `위젯 머리 요청은 widget_opened를 home과 남은 개수로 한 번 기록한다`() {
+        val viewModel = viewModel()
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3)))
+
+        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
+    }
+
+    @Test
+    fun `위젯 더하기 요청은 남은 개수를 모르면 키는 두고 값만 비워 widget_add_opened를 기록한다`() {
+        val viewModel = viewModel()
+
+        viewModel.onExternalRequest(PlanRequest.AddToday("a", Source.Widget(remainingCount = null)))
+
+        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null)
+        assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
+    fun `위젯 행 요청은 시트가 열린 뒤 widget_opened를 요청이 실은 is_sample로 기록한다`() {
+        val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
+
+        viewModel.onExternalRequest(
+            PlanRequest.OpenTask("t", "a", isSample = true, source = Source.Widget(remainingCount = 3)),
+        )
+
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("t")
+        assertThat(single("widget_opened"))
+            .containsExactly("target", "task", "task_id", "t", "is_sample", true, "remaining_count", 3)
+            .inOrder()
+        assertThat(eventsOf("reminder_opened")).isEmpty()
+    }
+
+    @Test
+    fun `알림 요청은 reminder_opened를 상세 계측보다 앞서 기록한다`() {
+        val viewModel = editViewModel(parent.copy(id = "t", isSample = false))
+
+        viewModel.onExternalRequest(
+            PlanRequest.OpenTask("t", "a", isSample = true, source = Source.Reminder(reservationId = "t:123")),
+        )
+
+        assertThat(single("reminder_opened"))
+            .containsExactly("task_id", "t", "is_sample", true, "reservation_id", "t:123")
+            .inOrder()
+        assertThat(eventsOf("widget_opened")).isEmpty()
+        assertThat(events.map { it.first }.filter { it in setOf("reminder_opened", "task_detail_viewed", "todo_edit_opened") })
+            .containsExactly("reminder_opened", "task_detail_viewed", "todo_edit_opened")
+            .inOrder()
+    }
+
+    @Test
+    fun `같은 id의 요청을 두 번 받아도 진입 이벤트는 한 번이다`() {
+        val viewModel = viewModel()
+        val request = PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3))
+
+        viewModel.onExternalRequest(request)
+        viewModel.onExternalRequest(request)
+
+        assertThat(eventsOf("widget_opened")).hasSize(1)
+    }
+
+    @Test
+    fun `이미 처리한 요청 id가 저장된 ViewModel은 같은 요청에 진입 이벤트를 남기지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        val request = PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3))
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(request)
+        events.clear()
+
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(request)
+
+        assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
+    fun `id만 다른 같은 위젯 요청은 진입 이벤트를 각각 남긴다`() {
+        val viewModel = viewModel()
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("b", Source.Widget(remainingCount = 3)))
+
+        assertThat(eventsOf("widget_opened")).hasSize(2)
+    }
+
+    @Test
+    fun `찾지 못한 할 일을 여는 요청은 진입 이벤트를 남기지 않는다`() {
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("gone") } returns null
+
+        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "a", source = Source.Widget(remainingCount = 3)))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("gone", "b", source = Source.Reminder(reservationId = null)))
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(eventsOf("widget_opened")).isEmpty()
+        assertThat(eventsOf("reminder_opened")).isEmpty()
+    }
+
+    @Test
+    fun `블록을 눌러 이미 열린 할 일을 알림 요청이 다시 열면 다시 읽지 않고 진입 이벤트만 남긴다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        assertThat(eventsOf("reminder_opened")).isEmpty()
+
+        viewModel.onExternalRequest(
+            PlanRequest.OpenTask("p1", "a", source = Source.Reminder(reservationId = "p1:123")),
+        )
+
+        assertThat(eventsOf("reminder_opened")).hasSize(1)
+        coVerify(exactly = 1) { repository.getTaskDetail("p1") }
+    }
+
+    @Test
+    fun `출처가 없는 요청은 진입 이벤트 없이 화면만 연다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a"))
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "b"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("p1")
+        assertThat(eventsOf("widget_opened") + eventsOf("widget_add_opened") + eventsOf("reminder_opened")).isEmpty()
+    }
+
+    @Test
+    fun `읽는 중에 시트를 닫아 취소하면 읽기가 끝나도 진입 이벤트를 남기지 않는다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
+
+        viewModel.handleIntent(PlanContract.Intent.CloseEdit)
+        slowRead.complete(parent)
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
+    fun `읽는 중에 다른 할 일 요청이 오면 앞 요청의 읽기가 끝나도 앞 요청의 진입 이벤트를 남기지 않는다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
+        coEvery { repository.getTaskDetail("p2") } returns detail("p2")
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
+
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p2", "b", source = Source.Widget(remainingCount = 2)))
+        slowRead.complete(parent)
+
+        assertThat(viewModel.state.edit?.origin?.id).isEqualTo("p2")
+        assertThat(eventsOf("widget_opened").map { it["task_id"] }).containsExactly("p2")
+    }
+
+    @Test
+    fun `읽는 중에 위젯 머리 요청이 오면 앞 요청의 읽기가 끝나도 시트를 열지 않고 머리 진입만 남긴다`() {
+        val slowRead = CompletableDeferred<PlanTaskDetail?>()
+        val viewModel = viewModel()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { slowRead.await() }
+        viewModel.onExternalRequest(PlanRequest.OpenTask("p1", "a", source = Source.Widget(remainingCount = 3)))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("b", Source.Widget(remainingCount = 3)))
+        slowRead.complete(parent)
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
+    }
+
+    @Test
+    fun `할 일 열기 요청은 읽는 중에 ViewModel이 다시 만들어져도 복원 때 다시 처리한다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("p1") } coAnswers { CompletableDeferred<PlanTaskDetail?>().await() }
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
+        coEvery { repository.getTaskDetail("p1") } returns parent
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "a"))
+
+        assertThat(recreated.state.edit?.origin?.id).isEqualTo("p1")
+    }
+
+    @Test
+    fun `찾지 못한 할 일 열기 요청도 처리한 것으로 기록해 복원 때 다시 읽지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("gone") } returns null
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "gone", id = "a"))
+
+        coVerify(exactly = 1) { repository.getTaskDetail("gone") }
+    }
+
+    @Test
+    fun `이미 열린 할 일의 열기 요청도 처리한 것으로 기록해 복원 때 다시 열지 않는다`() {
+        val savedStateHandle = SavedStateHandle()
+        coEvery { repository.getTaskDetail("p1") } returns parent
+        val opened = viewModel(savedStateHandle = savedStateHandle)
+        opened.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        opened.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+        opened.handleIntent(PlanContract.Intent.CloseEdit)
+        val recreated = viewModel(savedStateHandle = savedStateHandle)
+
+        recreated.onExternalRequest(PlanRequest.OpenTask(taskId = "p1", id = "x"))
+
+        assertThat(recreated.state.edit).isNull()
+    }
+
+    @Test
+    fun `위젯 머리 진입은 다른 날을 보고 있어도 오늘로 옮기고 입력 시트는 열지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(3)))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.day).isEqualTo(DAY)
+        assertThat(viewModel.state.add).isNull()
+    }
+
+    @Test
+    fun `위젯 머리 진입은 State의 today가 낡아도 처리 순간의 오늘을 고른다`() {
+        val viewModel = viewModel()
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.today).isEqualTo(DAY)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+    }
+
+    @Test
+    fun `위젯 머리 진입은 열린 입력 시트와 수정 시트를 닫는다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.add).isNull()
+        assertThat(viewModel.state.edit).isNull()
+    }
+
+    @Test
+    fun `위젯 머리 진입은 고친 수정 초안을 저장하지 않고 버린다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+        viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenToday)
+
+        assertThat(viewModel.state.edit).isNull()
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `위젯 + 진입은 오늘 날짜의 시작 시각 없는 입력 시트를 소요시간 15분으로 연다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.add)
+            .isEqualTo(PlanAddUiState(day = DAY, today = DAY, startTime = null, estimatedMinutes = 15))
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+    }
+
+    @Test
+    fun `위젯 + 진입은 다른 날을 보고 있고 State의 today가 낡아도 처리 순간의 오늘로 연다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.minusDays(2)))
+        today = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.today).isEqualTo(DAY)
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.add)
+            .isEqualTo(PlanAddUiState(day = DAY.plusDays(1), today = DAY.plusDays(1), startTime = null, estimatedMinutes = 15))
+    }
+
+    @Test
+    fun `위젯 + 진입은 입력 시트가 이미 열려 있으면 초안을 버리고 키가 바뀐 새 시트를 연다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ChangeAddMinutes(45))
+        val keyBefore = viewModel.state.addSheetKey
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.addSheetKey).isNotEqualTo(keyBefore)
+        assertThat(viewModel.state.add?.estimatedMinutes).isEqualTo(15)
+    }
+
+    @Test
+    fun `위젯 + 진입은 수정 시트가 열려 있으면 닫고 입력 시트를 연다`() {
+        val viewModel = editViewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
+        viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAddToday)
+
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(viewModel.state.add?.day).isEqualTo(DAY)
+        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
     }
 
     @Test

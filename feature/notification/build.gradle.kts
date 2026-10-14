@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "com.untangle.feature.notification"
 
-    // Robolectric(알림 URI 왕복 테스트)에는 병합된 Android 리소스·매니페스트가 필요하다.
+    // Robolectric(알람 예약·수신 테스트)에는 병합된 Android 리소스·매니페스트가 필요하다.
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
@@ -29,9 +29,12 @@ dependencies {
     // 예약 대상 판정의 나머지 입력 — 리마인더 토글(꺼져 있으면 예약 대상이 없다).
     implementation(projects.core.datastore)
 
+    // 알림 탭 링크를 만든다(PlanLinks).
+    implementation(projects.core.deeplink)
+
     implementation(libs.kotlinx.coroutines.android)
 
-    // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 36이다 — Robolectric 테스트 클래스에
+    // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — Robolectric 테스트 클래스에
     // @Config(sdk = [34])를 달지 않으면 부팅 단계에서 실패한다.
     testImplementation(libs.junit)
     testImplementation(libs.truth)

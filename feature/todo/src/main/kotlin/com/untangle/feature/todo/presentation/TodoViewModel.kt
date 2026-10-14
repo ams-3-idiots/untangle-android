@@ -7,9 +7,10 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.ChatRoute
-import com.untangle.core.navigation.SettingsRoute
-import com.untangle.core.navigation.TimerRoute
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
+import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -28,6 +29,8 @@ import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.logTodoEditOpened
+import com.untangle.feature.todo.logNotificationPermissionResult
+import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -71,6 +74,7 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
+    private var notificationPermissionChecked = false
 
     init {
         todoRepository.observeHomeTasks()
@@ -86,6 +90,22 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
+            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            is TodoContract.Intent.CheckNotificationPermission -> {
+                if (!notificationPermissionChecked && intent.granted == false) {
+                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                }
+                notificationPermissionChecked = true
+            }
+
+            is TodoContract.Intent.NotificationPermissionChanged ->
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+
+            is TodoContract.Intent.NotificationPermissionResult -> {
+                analyticsHelper.logNotificationPermissionResult(intent.granted)
+                analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+            }
+
             TodoContract.Intent.Enter -> viewModelScope.launch {
                 val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
                 val success = loaded.home as? TodoHomeUiState.Success
@@ -110,21 +130,6 @@ internal class TodoViewModel @Inject constructor(
                 )
                 currentState.edit?.let { edit ->
                     analyticsHelper.logTodoEditOpened(edit.origin.id, edit.origin.isSample, edit.origin.subtasks.isNotEmpty())
-                }
-            }
-
-            is TodoContract.Intent.OpenFromReminder -> {
-                cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
-                // launch 앞에서 끝낸다 — 뒤의 EditTodo가 선택 모드 가드에 걸리지 않게.
-                dispatch(TodoContract.Event.SelectionEnded)
-                viewModelScope.launch {
-                    val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                    if (loaded.items.any { it.id == intent.id }) {
-                        handleIntent(TodoContract.Intent.EditTodo(intent.id))
-                    } else {
-                        dispatch(TodoContract.Event.SheetsDismissed)
-                    }
                 }
             }
 
@@ -178,6 +183,11 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.ToggleDoneHidden -> {
                 dispatch(TodoContract.Event.MenuClosed)
                 toggleDoneHidden()
+            }
+
+            TodoContract.Intent.OpenNotice -> {
+                dispatch(TodoContract.Event.MenuClosed)
+                setSideEffect(TodoContract.SideEffect.Navigate(NoticeRoute))
             }
 
             TodoContract.Intent.OpenSettings -> {
@@ -445,7 +455,15 @@ internal class TodoViewModel @Inject constructor(
         lastAction = null
         dispatch(TodoContract.Event.UndoActionChanged(actionId))
         viewModelScope.launch {
-            val (action, message) = withContext(NonCancellable) { write(actionId) }
+            val (action, message) = runCatchingCancellable { withContext(NonCancellable) { write(actionId) } }
+                .getOrElse {
+                    // 앞 스낵바는 위에서 lastAction이 비어 눌러도 되돌리지 못하니 닫는다. 새 동작이 대기를 이어받았으면 건드리지 않는다.
+                    if (currentState.undoActionId == actionId) {
+                        dispatch(TodoContract.Event.UndoActionChanged(null))
+                        setSideEffect(TodoContract.SideEffect.DismissUndo)
+                    }
+                    return@launch
+                }
             if (currentState.undoActionId != actionId) return@launch
             lastAction = action
             setSideEffect(TodoContract.SideEffect.ShowUndo(actionId, message))

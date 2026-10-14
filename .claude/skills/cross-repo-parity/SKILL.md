@@ -11,12 +11,12 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 ## 이 저장소의 값
 
-이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다. 모듈 경계·의존성 매트릭스는 `module-dependency-contract` 스킬이 정본이다.
+이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다. 모듈 경계·의존 허용 규칙은 `module-dependency-contract` 스킬이 정본이다.
 
 - **정본 매핑:** iOS 저장소 `/Users/beom/Documents/IOS/Untangle`의 `docs/ios/iOS-Porting-Guide.md` — Android↔iOS 스택/모듈/계층 매핑 · 의존성 계약(iOS 판) · 버전 핀. 이 매핑의 정본은 iOS 저장소에 있다(Swift 쪽 대응은 iOS 코드로만 검증되고 읽는 쪽도 iOS 작업자다).
 - **정본 방향:** **Android가 아키텍처 정본**, iOS는 이를 미러링한다. (기술 스택·모듈 구조·의존성 규칙이 그 범위다. 제품 동작의 정본은 두 플랫폼이 함께 따르는 Untangle-Project(루트 `CLAUDE.md` 머리말)이고, AI·원격 연동도 실 백엔드로 연결돼 있다 — 플랫폼별 구현 자체는 각자 진행하되 아래 판정 3분기로 전파한다.)
 - **미러 형상 기준(2026-07-08, #69):** 미러는 값·계약뿐 아니라 **타입·파일 구조·전달 메커니즘까지 최대한 1:1**로 이식한다. 플랫폼 제약이 1:1을 불가능하게 만드는 지점만 편차로 허용하고 **반드시 근거를 기록**한다(예: CompositionLocal 직행→`EnvironmentValues`[커스텀 `EnvironmentKey`]는 형상 대응 / 가변 폰트→정적 4 weight·Compose lineHeight→`.lineSpacing` 환산·`object` 접근자→`@Environment`는 제약 편차). **"상대 저장소 기존 관례 우선" 판단은 폐기 — 정본 형상이 iOS 기존 관례에 우선한다**(목업 단계에 선행 iOS 코드가 있으면 관례 우선 조항이 매번 정본 형상에서 멀어지는 방향으로 작동 — TEA-293 실측: 정적 네임스페이스 수렴·`UntangleTheme`/`Shapes`/`Dimens` 구조 누락). 역반영(iOS→Android)에도 대칭 적용.
-- **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·매트릭스 변경 · `module-dependency-contract` §변경)은 아래를 **반드시** 따른다:
+- **Parity 규칙 — 구조 변경 시 필수 parity 절차:** 변경 이력(`docs/decisions/changelog.md`)에 행이 추가되는 수준의 구조 변경(모듈 추가/제거/리네임 · 의존성 방향·허용 규칙 변경 · `module-dependency-contract` §변경)은 아래를 **반드시** 따른다:
   1. **포팅 가이드는 고치지 않는다:** Android PR은 iOS 포팅 가이드를 직접 수정하지 않는다 — 바뀌어야 할 절과 내용을 아래 미러 issue의 ③ 번안 포인트에 적는다. 가이드 갱신은 그 issue를 실행하는 iOS 작업의 산출물이다.
   2. **미러 issue 생성(Android 구현 완료 시):** iOS 저장소 미러링은 이 PR에서 동반 실행하지 않고, **Android 구현을 마치고 PR을 올릴 때 iOS 저장소(`/Users/beom/Documents/IOS/Untangle`)에 "미러 issue"를 생성**하는 것으로 이행한다. 실행은 그 issue가 트리거하는 **별도 작업**(iOS 하네스 `ios-architecture-orchestrator` 위임)이다. 미러 issue는 4가지를 명시한다: ① Android PR/커밋 링크(정본 diff=스펙) ② 산출물 계약의 iOS 번안 ③ 번안 포인트(스택 매핑 · iOS 포팅 가이드에서 바뀌어야 할 절과 내용) ④ 선행 조건(iOS WIP·머지 대기 등). 근거: 실행을 같은 세션에 붙이면 드리프트가 생긴다(동반 실행이 세션 ~70% 차지 — TEA-344 실측) — 그래서 **판정은 구현 완료 시점, 실행은 별도 작업**으로 가른다. iOS WIP 충돌 선례(TEA-250·TEA-258 연기)는 선행 조건으로 흡수한다.
   순수 Android 구현 디테일(예: 디자인 예시·seed 데이터 등 iOS 무관)은 제외 가능하되, 스킵 시 판단 근거를 변경 이력에 남기고 **이 경우 미러 issue도 생성하지 않는다**.
@@ -24,7 +24,9 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 ## 언제 판정하는가
 
-**Android 구현을 마치고 PR을 올릴 때.** issue는 Untangle-Project에서 내려오므로 이 저장소에는 issue를 만드는 시점이 없고, 구현을 마친 시점에는 정본 diff가 있어 미러 issue의 PR 링크를 바로 채울 수 있다(2026-09-28 사용자 지시). 판정은 PR 준비 절차의 한 단계라 지시를 기다리지 않는다 — Android 특화가 아니면 반드시 생성한다.
+**Android 최종 구현을 마치고 PR을 올릴 때 한 번.** issue는 Untangle-Project에서 내려오므로 이 저장소에는 issue를 만드는 시점이 없고, 구현을 마친 시점에는 정본 diff가 있어 미러 issue의 PR 링크를 바로 채울 수 있다(2026-09-28 사용자 지시). 판정은 PR 준비 절차의 한 단계라 지시를 기다리지 않는다 — Android 특화가 아니면 반드시 생성한다. 중간 구현·리뷰 반영마다 다시 판정하거나 상태를 동조하지 않는다.
+
+**이미 같은 Android issue/PR을 가리키는 parity issue가 있으면 새로 만들지 않는다.** 최종 diff가 상대 플랫폼의 사용자 동작·저장/공유 계약·구조 번안을 바꿨을 때만 기존 issue의 구현 입력을 갱신한다. 갱신은 리뷰·수정 도중에 하지 않고 Android PR이 머지된 뒤 최종 diff로 한 번 한다(`untangle-workflow`의 '머지 뒤 동조'). Android 커밋 SHA·빌드 결과·리뷰 상태·머지 가능 여부처럼 iOS 구현 내용을 바꾸지 않는 진행 정보는 갱신하지 않는다. 최초 생성 뒤 내부 구현만 바뀌고 산출물 계약이 같다면 판정 결과를 재사용한다(2026-10-14 사용자 지시).
 
 **판정과 실행은 시점이 다르다.** 판정·issue 생성은 PR을 올릴 때, 미러 실행은 머지 뒤 별도 작업이다 — 머지된 diff + 산출물 계약이 최선의 이식 스펙이고, 실행을 같은 세션에 붙이면 리뷰 반영분이 미러에 안 들어간다.
 
@@ -32,14 +34,14 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 ```dot
 digraph parity {
-    "모듈 추가/제거/리네임 · 의존성 방향/매트릭스 · 계약 § · 피처 내부 계층 형상 변경?" [shape=diamond];
+    "모듈 추가/제거/리네임 · 의존성 방향/허용 규칙 · 계약 § · 피처 내부 계층 형상 변경?" [shape=diamond];
     "화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값 변경?" [shape=diamond];
     "미러 issue" [shape=box];
     "구현 issue" [shape=box];
     "issue 없음 + 근거 기록" [shape=box];
 
-    "모듈 추가/제거/리네임 · 의존성 방향/매트릭스 · 계약 § · 피처 내부 계층 형상 변경?" -> "미러 issue" [label="yes = 구조 변경"];
-    "모듈 추가/제거/리네임 · 의존성 방향/매트릭스 · 계약 § · 피처 내부 계층 형상 변경?" -> "화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값 변경?" [label="no"];
+    "모듈 추가/제거/리네임 · 의존성 방향/허용 규칙 · 계약 § · 피처 내부 계층 형상 변경?" -> "미러 issue" [label="yes = 구조 변경"];
+    "모듈 추가/제거/리네임 · 의존성 방향/허용 규칙 · 계약 § · 피처 내부 계층 형상 변경?" -> "화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값 변경?" [label="no"];
     "화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값 변경?" -> "구현 issue" [label="yes"];
     "화면/UX 동작 · DB 스키마/저장 계약 · 도메인 규칙 · 플랫폼 공유 계약 값 변경?" -> "issue 없음 + 근거 기록" [label="no = 순수 플랫폼 디테일"];
 }
@@ -47,7 +49,7 @@ digraph parity {
 
 | 분기 | 대상 | 산출물 |
 |---|---|---|
-| ① **구조 변경** | 모듈 신설/제거 · 의존성 방향·매트릭스 · 계약 § · 피처 내부 계층 형상 | **미러 issue**(포팅 가이드 변경은 ③번안 포인트에 적는다) |
+| ① **구조 변경** | 모듈 신설/제거 · 의존성 방향·허용 규칙 · 계약 § · 피처 내부 계층 형상 | **미러 issue**(포팅 가이드 변경은 ③번안 포인트에 적는다) |
 | ② **제품·데이터 변경** | 화면/UX 동작 · DB 스키마·저장 계약 · 도메인 규칙 · 양 플랫폼 공유 계약 값(포맷·enum·URL·이벤트명) | **구현 issue** |
 | ③ **플랫폼 디테일** | 대응 표면이 없는 것 — 빌드 도구 · 프레임 계측 · AOT 프로파일 · 난독화 · 에뮬 검증 · debug 전용 표면 · 주석/커밋 규율 · 테스트 하네스 | **issue 없음**, 근거를 변경 이력에 |
 
@@ -56,7 +58,7 @@ digraph parity {
 ### 판정을 자주 틀리는 자리
 
 - **"구조가 아니니 ③"** — 구조가 아니어도 화면·저장 계약이 바뀌면 ②다. ③은 *대응 표면 자체가 없을 때*만.
-- **계층 형상 변경은 ①이다** — 그래프·매트릭스가 그대로여도 "어느 계층이 무엇을 소유하는가"가 바뀌면 미러 대상(형상 1:1 때문).
+- **계층 형상 변경은 ①이다** — 의존 그래프·허용 규칙이 그대로여도 "어느 계층이 무엇을 소유하는가"가 바뀌면 미러 대상(형상 1:1 때문).
 - **공유 계약 값은 ②다** — 같은 분석 속성에 두 플랫폼이 다른 이벤트명을 심으면 데이터가 합쳐지지 않는다. URL·enum·포맷도 같다.
 - **하네스(에이전트·스킬·룰·루트 CLAUDE.md) 변경은 판정하지 않는다** — 저장소마다 따로 고치고 issue 없이 main에 커밋한다(`.claude/rules/harness.md`).
 
@@ -69,6 +71,13 @@ digraph parity {
 4. 선행 조건 — 미러 저장소 WIP·머지 대기 등
 
 **구현 issue (②)** — 위 4요소 + 5. **플랫폼 완료 현황**(Android ✅ / iOS ⬜)
+
+**PR 본문에 캡처가 있으면 ①·② 모두 `## Android 캡처` 절을 더한다** — iOS 세션이 Android APK를 설치하고 DB를 시드해 같은 화면을 다시 찍지 않게 한다(2026-10-13 사용자 지시).
+- PR 본문의 캡처를 같은 raw URL(`https://github.com/ams-3-idiots/untangle-android/raw/<SHA>/<경로>`)로 다시 싣고, 장마다 무슨 상태인지 한 줄 적는다.
+- 촬영 조건을 한 줄 적는다: 기기, `adb shell wm density`, `adb shell settings get system font_scale`. iOS는 이 값으로 px를 dp로 바꿔 치수를 잰다(Galaxy S21은 `font_scale` 1.15라 글자가 크게 찍힌다).
+- 내려받는 명령을 한 줄 적는다: `gh api "repos/ams-3-idiots/untangle-android/contents/<경로>?ref=<SHA>" -H "Accept: application/vnd.github.raw" > <파일>`. private 저장소라 iOS 세션은 이 경로로만 받을 수 있다.
+- iOS가 맞춰야 할 상태가 PR 캡처에 없으면 issue를 만들 때 더 찍어 같은 보관 브랜치에 올린다. PR은 바뀐 것만 싣기 때문이다.
+- 리뷰를 반영하며 PR 캡처를 바꾸면 issue의 그 장도 새 SHA로 고친다.
 
 ## 실행은 분리한다
 
@@ -91,9 +100,11 @@ digraph parity {
 - PR을 올리면서 parity 판정을 **건너뜀**(지시가 없었다는 이유로 — 판정은 자동이다)
 - "구조 변경이 아니다"로 ②까지 함께 기각
 - 미러 issue에 "Android 참고해서 구현" 한 줄만 — 4요소 없음
+- PR에 캡처가 있는데 iOS issue에 `## Android 캡처` 절이 없음
 - 같은 세션에서 미러 저장소 코드를 함께 수정
 - 스킵 판정을 내리고 **근거를 어디에도 안 남김**
 - 역반영에 대해 미러 저장소에 issue를 또 생성(순환)
+- 기존 parity issue의 구현 입력은 그대로인데 Android 진행 상태만 반복 갱신
 
 ## Rationalization Table
 

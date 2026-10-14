@@ -120,6 +120,19 @@ interface TaskDao {
     )
     suspend fun getTasksPlannedFor(day: String): List<TaskEntity>
 
+    /**
+     * [from]·[to](`YYYY-MM-DD`, 양끝 포함)에 배정된 active 상위 할 일. 샘플은 사용자 일이 아니라 뺀다.
+     * 순서는 소비자가 정한다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active' AND is_sample = 0
+          AND planned_for BETWEEN :from AND :to AND deleted_at IS NULL
+        """,
+    )
+    suspend fun getActiveParentsPlannedBetween(from: String, to: String): List<TaskEntity>
+
     @Upsert
     suspend fun upsert(task: TaskEntity)
 
@@ -165,14 +178,15 @@ interface TaskDao {
 
     /**
      * AI 스냅샷 반영 — `edited_at`(사용자 콘텐츠 편집 마커)을 건드리지 않아야 AI 가 덮어쓴 행과
-     * 사용자가 손댄 행을 계속 구분할 수 있다.
+     * 사용자가 손댄 행을 계속 구분할 수 있다. 기존 행의 `sort_order`도 쓰지 않아 고친 할 일이 목록에서
+     * 자리를 옮기지 않는다.
      */
     @Query(
         """
         UPDATE tasks
         SET title = :title, memo = :memo,
             estimated_minutes = :estimatedMinutes, remind_at = :remindAt,
-            sort_order = :sortOrder, updated_at = :updatedAt
+            updated_at = :updatedAt
         WHERE id = :id
         """,
     )
@@ -182,7 +196,6 @@ interface TaskDao {
         memo: String?,
         estimatedMinutes: Int?,
         remindAt: String?,
-        sortOrder: Long,
         updatedAt: String,
     )
 
@@ -406,6 +419,19 @@ interface TaskDao {
         """,
     )
     suspend fun softDeleteWithSubtasks(id: String, deletedAt: String, updatedAt: String)
+
+    /**
+     * [ids] 중 active 부모의 active 하위 작업만 지운다. 큰 할 일은 지우지 않고, 부모가 완료·보관·삭제된
+     * 하위 작업과 이미 지워진 행(원래 `deleted_at` 유지)은 건드리지 않는다.
+     */
+    @Query(
+        """
+        UPDATE tasks SET deleted_at = :deletedAt, updated_at = :updatedAt
+        WHERE id IN (:ids) AND parent_id IS NOT NULL AND status = 'active' AND deleted_at IS NULL
+          AND parent_id IN (SELECT id FROM tasks WHERE status = 'active' AND deleted_at IS NULL)
+        """,
+    )
+    suspend fun softDeleteActiveSubtasks(ids: List<String>, deletedAt: String, updatedAt: String)
 
     /**
      * [softDeleteWithSubtasks]를 되돌린다 — `deleted_at`이 [deletedAt]과 같은 행만 되살리므로 그 삭제보다

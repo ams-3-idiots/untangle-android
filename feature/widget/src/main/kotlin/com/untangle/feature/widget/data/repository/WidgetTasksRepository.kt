@@ -1,9 +1,11 @@
 package com.untangle.feature.widget.data.repository
 
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.database.retryOnError
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetCompletion
@@ -19,11 +21,13 @@ import kotlinx.coroutines.flow.map
 internal class WidgetTasksRepository internal constructor(
     private val taskDao: TaskDao,
     private val clock: Clock,
+    private val crashReporter: CrashReporter,
 ) {
 
     // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
     @Inject
-    internal constructor(taskDao: TaskDao) : this(taskDao, Clock.systemDefaultZone())
+    internal constructor(taskDao: TaskDao, crashReporter: CrashReporter) :
+        this(taskDao, Clock.systemDefaultZone(), crashReporter)
 
     /**
      * `tasks` 가 바뀔 때마다 방출한다. 날짜 키는 구독 시점에 고정되지만 Room 의 무효화는 테이블
@@ -34,11 +38,19 @@ internal class WidgetTasksRepository internal constructor(
      */
     fun observe(): Flow<List<WidgetTask>> {
         val day = logicalTodayKey(clock)
-        return taskDao.observeActiveParents(day).map { rows -> rows.map { it.toWidgetTask(day) } }
+        return taskDao.observeActiveParents(day)
+            .retryOnError(crashReporter::recordException)
+            .map { rows -> rows.toWidgetTasks() }
     }
 
-    /** 위젯을 그리기 직전의 한 번 읽기 — 날짜 키는 이 호출 시점의 논리적 오늘이다. */
-    suspend fun load(): List<WidgetTask> = observe().first()
+    /**
+     * 위젯을 그리기 직전의 한 번 읽기 — 날짜 키는 이 호출 시점의 논리적 오늘이다.
+     * Glance 첫 프레임이라 retryOnError 를 붙이면 실패 때 첫 프레임이 영영 그려지지 않는다.
+     */
+    suspend fun load(): List<WidgetTask> {
+        val day = logicalTodayKey(clock)
+        return taskDao.observeActiveParents(day).first().toWidgetTasks()
+    }
 
     /** 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. */
     suspend fun markDone(id: String): WidgetCompletion? {
@@ -55,12 +67,13 @@ internal class WidgetTasksRepository internal constructor(
     }
 }
 
-private fun TaskEntity.toWidgetTask(day: String) =
+private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
+
+private fun TaskEntity.toWidgetTask() =
     WidgetTask(
         id = id,
         title = title,
         remindAt = remindAt?.toInstantOrNull(),
-        plannedFor = day,
         isSample = isSample,
     )
 

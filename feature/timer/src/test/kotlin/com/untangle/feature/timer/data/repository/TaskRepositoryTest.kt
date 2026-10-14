@@ -1,6 +1,7 @@
 package com.untangle.feature.timer.data.repository
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.timer.domain.model.Subtask
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import java.io.IOException
 import java.time.Instant
 
 private const val ISO_MILLIS = """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"""
@@ -23,7 +25,8 @@ class TaskRepositoryTest {
 
     private val dao: TaskDao = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val repository = TaskRepository(dao, analytics)
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val repository = TaskRepository(dao, analytics, crashReporter)
 
     @Test
     fun `제목과 하위 작업의 체크 여부를 옮긴다`() = runTest {
@@ -51,6 +54,18 @@ class TaskRepositoryTest {
         stored(task("t1", "보고서 쓰기"), task("s1", "자료 모으기"))
 
         assertThat(repository.observeTask("t1").first()?.subtasks).hasSize(1)
+    }
+
+    @Test
+    fun `관찰 중 부모 행 쿼리가 실패해도 기록하고 다시 구독해 값을 낸다`() = runTest {
+        val failure = IOException("disk")
+        every { dao.observeSubtasks("t1") } returns flowOf(emptyList())
+        coEvery { dao.getTask("t1") } throws failure andThen task("t1", "보고서 쓰기")
+
+        val observed = repository.observeTask("t1").first()
+
+        assertThat(observed?.title).isEqualTo("보고서 쓰기")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test

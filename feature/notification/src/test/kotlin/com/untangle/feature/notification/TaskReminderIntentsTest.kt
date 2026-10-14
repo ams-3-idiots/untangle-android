@@ -18,6 +18,11 @@ class TaskReminderIntentsTest {
     }
 
     @Test
+    fun `알람 키 형식을 바꾸면 지난 빌드가 건 알람을 잃으므로 문자열을 고정한다`() {
+        assertThat(taskReminderUri("t1").toString()).isEqualTo("untangle-reminder://task/t1")
+    }
+
+    @Test
     fun `스킴이 다른 URI 는 알림 인텐트가 아니다`() {
         assertThat(taskIdFromReminderUri("https://untangle.ai.kr/task/t1".toUri())).isNull()
     }
@@ -25,19 +30,5 @@ class TaskReminderIntentsTest {
     @Test
     fun `data 가 없는 실행은 알림 인텐트가 아니다`() {
         assertThat(taskIdFromReminderUri(null)).isNull()
-    }
-
-    @Test
-    fun `is_sample 쿼리가 true 인 알림 URI 는 샘플이다`() {
-        val uri = taskReminderUri("t1").buildUpon().appendQueryParameter("is_sample", "true").build()
-        assertThat(isSampleFromReminderUri(uri)).isTrue()
-    }
-
-    @Test
-    fun `is_sample 쿼리가 false 이거나 없거나 URI 가 없으면 샘플이 아니다`() {
-        val withFalse = taskReminderUri("t1").buildUpon().appendQueryParameter("is_sample", "false").build()
-        assertThat(isSampleFromReminderUri(withFalse)).isFalse()
-        assertThat(isSampleFromReminderUri(taskReminderUri("t1"))).isFalse()
-        assertThat(isSampleFromReminderUri(null)).isFalse()
     }
 }

@@ -9,8 +9,8 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 
 /**
- * 부팅·앱 업데이트는 예약을 지우고, 정확 알람 권한 변경은 예약을 다른 호출로 다시 걸게 한다 —
- * 셋 다 하는 일이 재동기화 하나라 수신자도 하나다.
+ * 부팅은 예약을 지우고, 앱 업데이트는 지난 빌드가 건 예약을 남기며, 정확 알람 권한 변경은 예약을
+ * 다른 호출로 다시 걸게 한다 — 셋 다 하는 일이 재동기화 하나라 수신자도 하나다.
  */
 internal class ReminderSystemEventReceiver : BroadcastReceiver() {
 

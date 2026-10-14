@@ -35,7 +35,7 @@ android {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 15 // release 14 + 1
+        versionCode = 16 // release 15 + 1
         versionName = "2.2.8" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -97,6 +97,7 @@ baselineProfile {
 }
 
 dependencies {
+    implementation(projects.feature.splash)
     implementation(projects.feature.login)
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)
@@ -106,6 +107,7 @@ dependencies {
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
+    implementation(projects.feature.notice)
 
     // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
     implementation(projects.feature.widget)
@@ -113,11 +115,13 @@ dependencies {
     // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
     implementation(projects.sync)
 
-    // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
+    // 루트 전용 — 하이드레이션·계측 신원·제품 백스택의 세션 소실 이동 판정(core:auth)과
+    // 설치 유입 마커(core:datastore)만 읽는다. 시작 화면의 세션 판정은 feature:splash 몫이다.
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 
     implementation(projects.core.analytics)
+    implementation(projects.core.deeplink)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)
     implementation(projects.core.ui)
@@ -139,6 +143,9 @@ dependencies {
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.hilt.android.testing)
+    kspTest(libs.hilt.compiler)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.androidx.compose.bom))

@@ -42,11 +42,15 @@ internal interface TodoContract {
 
         data object Enter : Intent
 
+        data class CheckNotificationPermission(val granted: Boolean?) : Intent
+
+        data class NotificationPermissionChanged(val granted: Boolean?) : Intent
+
+        data class NotificationPermissionResult(val granted: Boolean) : Intent
+
         data class ToggleDone(val todo: Todo) : Intent
 
         data class EditTodo(val id: String) : Intent
-
-        data class OpenFromReminder(val id: String) : Intent
 
         data object OpenAddSheet : Intent
 
@@ -65,6 +69,8 @@ internal interface TodoContract {
         data object CloseMenu : Intent
 
         data object ToggleDoneHidden : Intent
+
+        data object OpenNotice : Intent
 
         data object OpenSettings : Intent
 
@@ -227,5 +233,7 @@ internal interface TodoContract {
 
         /** 되돌릴 수 없게 된 동작의 실행 취소 버튼이 스낵바에 남지 않게 닫는다. */
         data object DismissUndo : SideEffect
+
+        data object RequestNotificationPermission : SideEffect
     }
 }

@@ -3,7 +3,7 @@
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
 멀티모듈 + vertical slice 아키텍처. 모듈 목록의 정본은 `settings.gradle.kts`.
 
-**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit + OkHttp + kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 36 / Java 17.
+**스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit + OkHttp + kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 37 / Java 17.
 
 **정본 문서**
 
@@ -19,14 +19,21 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 **빌드 검증** (로컬 작업용 — 리뷰 대상 아님)
 
 ```bash
-./gradlew :app:assembleDevDebug     # 개발 축
-./gradlew :app:assembleProdRelease  # 스토어 축(R8) — 한쪽만으로는 못 잡는다
+./gradlew :app:assembleDevDebug             # 개발 축
+./gradlew :app:hiltJavaCompileProdRelease   # 스토어 축(release·prod 소스셋 + Hilt 그래프) — 한쪽만으로는 못 잡는다
+./gradlew :app:assembleProdRelease          # R8 포함 전체 조립 — PR 직전, 의존성·keep 규칙 변경 시
 ```
 
-> 루트 `CLAUDE.md`의 하네스 절(superpowers · `.claude/agents` · 스킬 위임 · issue/spec 절차)은 Claude Code 세션 전용이다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서만 따른다.
+> 루트 `CLAUDE.md`의 Claude Code 전용 도구·모델 설정은 Codex에 적용하지 않는다. Codex는 이 파일과 모듈 `CLAUDE.md`, 위 정본 문서를 따르고, 작업 절차는 동조된 `.agents/skills/untangle-workflow/SKILL.md`를 사용한다.
 
 ## 작업 방식
 
+- 범위·설계·검증 방법이 명확하고 새 모듈·소유권 이관·의존성 방향·저장 마이그레이션 같은 구조 결정이 없는 소규모 작업은 메인이 계획·구현·테스트·문서를 직접 처리한다. 합의된 issue의 구현 요청은 계획 재승인을 기다리지 않고 진행하며, 미결정·범위 변경은 먼저 묻는다. 줄 수만으로 소규모를 판정하지 않는다.
+- 위임은 넓은 탐색·구조 결정·독립적인 구현의 병렬화 이점이 있을 때만 한다. 동작을 바꾸는 코드는 독립 최종 리뷰 한 번을 기본으로 하고, 실패 경로·복잡한 주석/문서의 전문 리뷰는 확인할 구체적 위험이 있을 때만 추가한다. 태스크마다 리뷰하지 않는다. 인증·복원·동시성은 코드가 적어도 위험 검증과 독립 리뷰를 유지한다.
+- 테스트는 변경을 소유한 모듈과 바뀐 계약·동작을 실제로 소비하는 관련 모듈 suite만 실행한다. 전 모듈 집계 태스크는 변경이 실제로 모든 테스트 모듈의 입력을 바꿀 때만 쓴다. 빌드는 리뷰 반영까지 끝난 최종 입력에 한 번 실행하고, RED/GREEN에 전체 suite를 쓰거나 수정 전 기준선·중간 커밋마다 최종 관문을 반복하지 않는다. 실화면 검증은 캡처에서 달라지는 시각 변경에만 쓰며, 비시각적 동작은 자동 테스트를 우선하고 실제 플랫폼 생명주기가 완료 판정이거나 자동 테스트로 증명할 수 없을 때만 기기 동작 E2E를 한다. 동일 코드·빌드 입력에서 확인한 결과는 문서 수정이나 보고만을 이유로 다시 실행하지 않는다. 문서·하네스만 바꾸면 메인이 구조·참조·동조를 검사한다. 세부 판정은 `gradle-build-check`와 `untangle-workflow`가 정본이다.
+- 문서 동조는 이번 diff가 그 문서의 정본 사실을 실제로 바꾼 경우만 한다. issue·테크스펙은 사용자 동작·완료 판정·결정·범위가 바뀔 때, 모듈 문서와 결정 이력은 각각 이름·소유권·의존 계약과 구조·제품 계약이 바뀔 때만 갱신한다. 기존 parity issue에는 상대 플랫폼 구현 입력의 변경만 반영하고 Android 빌드·리뷰 같은 진행 상태는 옮기지 않는다. 테크스펙 수정 사항 표의 행과 기존 parity issue의 갱신은 PR이 머지된 뒤 최종 diff로 한 번 하고, Android issue 본문과 PR 본문은 머지 전에 바로 고친다. PR 본문은 현재 PR의 완료 판정과 검증 근거에 필요한 범위만 고친다.
+- PR 생성·커밋 push만 요청받았으면 비동기 Codex 리뷰가 실행 중이어도 완료까지 기다리지 않고 현재 상태를 보고한다. 리뷰 완료·리뷰 반영·병합을 사용자가 요청했거나 issue 완료 판정에 리뷰 완료가 명시된 경우만 기다리고, 이때도 반복 폴링 대신 제공된 wait/monitor 수단을 쓴다.
+- 하네스 정본은 `.claude/skills`·`.claude/agents`다. `.agents/skills`는 정본을 참조하고 `.codex/agents`는 생성한 Codex 어댑터이므로 사본을 직접 수정하지 않는다. 정본 변경 뒤 `python3 scripts/sync-codex-harness.py`와 `python3 scripts/sync-codex-harness.py --check`로 동조한다. Codex의 경로별 규율은 자동 주입을 가정하지 않고 해당 `.claude/rules/` 문서를 직접 읽는다. 탐색·계획 역할은 조회 기준·경로:행 근거·적용 제약이 전달된 규율을 재사용하고 누락·충돌·대상 파일 변경 때만 직접 보충한다. 독립 리뷰는 직접 확인을 유지하며, 모델·도구는 Codex 런타임 지침을 따른다.
 - 브랜치 이름은 `{종류}/tea-{번호}-{짧은-설명}`이다(예: `feat/tea-755-card-view-queue`). 종류는 변경의 성격을 나타내는 짧은 영어 단어로 고른다: `feat`(새 기능) · `fix`(버그 수정) · `refactor` · `chore` · `docs` · `test` · `perf` 등.
 - `tea-{번호}`는 부모 issue 첫 줄에 적힌 Linear 플랫폼 이슈 번호다. Linear의 GitHub 연동이 이 번호로 PR을 그 이슈에 붙인다. Linear 티켓을 새로 만들지 않는다 — 작업 추적은 GitHub issue가 하고, Linear 번호는 연결에만 쓴다.
 - PR 본문에서 GitHub issue는 `Closes #번호`로 닫는다. Linear 이슈는 중간 PR이면 `Part of TEA-번호`, 그 플랫폼 이슈의 마지막 PR이면 `Fixes TEA-번호`로 잇는다.
@@ -42,9 +49,13 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 ### 모듈 의존성 방향
 
-- 허용 방향은 `app → feature/* → core/*` 하나뿐이다. diff가 `feature → feature`, `core → feature`, `core → app` 엣지를 새로 만들면 지적한다.
+- 허용 방향은 `app → feature/* → core/*`와 `app → :sync → core/*`다(`:sync`는 서버 동기화를 맡는 피처 밖 층). diff가 `feature → feature`, `core → feature`, `core → app` 엣지를 새로 만들거나, `app` 밖에서 `:sync`를 의존하거나 `:sync`가 피처·app을 의존하면 지적한다.
 - 안전한 경로: 피처 간 공유가 필요하면 `core`로 올리거나 `app` 컴포지션 루트에서 배선한다. 진짜 공유 도메인은 `:feature:<name>:common:domain` 스코프 서브모듈로 제한 노출한다.
-- 예외(정상): `app`은 로그인 게이트 판정을 위해 `core:auth`(판정 전용)·`core:datastore`(루트 소유 상태 전용)를 직접 의존한다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
+- 예외(정상): `app`은 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정을 위해 `core:auth`를, 설치 수명 계측 마커처럼 루트가 소유하는 상태를 위해 `core:datastore`를 직접 의존한다. 시작 화면의 세션 판정은 `feature:splash`가 맡는다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
+- `app`이 `core:database`·`core:network`를 직접 의존하면 지적한다 — app은 조립 전용이라 제품 데이터 계층을 만지지 않는다. `app → core:datastore`로 제품 데이터를 읽고 쓰는 것도 같은 위반이다.
+- 알림·위젯처럼 앱 밖 표면에서 앱을 여는 피처가 `core:navigation`을 의존하면 지적한다 — 그 피처는 목적지의 탭 키를 모르고 `core:deeplink`로만 링크를 만든다.
+- 새 core→core 엣지와 `:sync`의 새 core 의존(`core:common`·`core:datastore`·`core:database`·`core:network`·`core:auth` 밖)은 구조 결정이다. 그 결정이 `docs/decisions/changelog.md` 행과 소비자 모듈 `CLAUDE.md`의 `## 의존성` 절에 없으면 지적한다.
+- 쓰지 않는 의존 선언은 지적한다. 반대로 선언을 지운 것을 금지 규칙의 변경으로 읽지 않는다 — 허용 여부는 규칙이 정하고, 빌드 파일은 지금 쓰는 엣지만 보여 준다.
 - 공유 도메인 버킷(`core:model` 류)을 새로 만들지 않는다. 도메인은 피처 `domain/` 소유다.
 
 ### 피처 내부 구조와 가시성
@@ -72,7 +83,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 문자열 리소스
 
 - 사용자에게 보이는 카피는 그 모듈 `res/values/strings.xml`에 둔다. 코드에 리터럴로 적으면 지적한다.
-- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `plan_` · `settings_` · `login_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
+- 키는 `<모듈접두>_<표면>_<역할>`, 접근성 라벨은 `_cd_`. 접두: `todo_` · `chat_` · `plan_` · `settings_` · `login_` · `splash_` · `notice_` · `notification_` · `timer_` · `widget_` · `ui_` · `ds_` · `app_`.
 - 새 키를 추가하기 전에 **같은 모듈 파일에 같은 값이 이미 있는지** 확인한다 — 모듈 내 값 중복은 `:app`의 `StringResourceHygieneTest`가 실패로 잡는다.
 - 모듈을 넘나드는 동일 값은 **의도된 허용**이다. 합치라고 요구하지 않는다.
 - 값이 같아도 뜻이 다르면 합치지 않는다(예: 신고 고지는 chat만 대화 내용을 함께 보내므로 settings와 별개 키다).
@@ -90,7 +101,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 ### 구조를 늘리는 변경
 
-- 새 인터페이스 · 위임 어댑터 · seam · 우회 · 방어 검증 · 정본이 있는데 만드는 리소스/자산 사본에는 하나만 묻는다: **"이걸 없애면 무엇이 깨지나?"** 답이 "관례라서" · "나중에 필요할 수도" · "혹시 몰라서"면 제거를 제안한다.
+- 간접층·우회·방어/수명 관리·자산 사본에는 **"이걸 없애면 무엇이 깨지나?"**를 묻는다. 수명 소유자의 생성·종료·중복 처리 보장은 재사용하고 실제 입력 교체·재호출·개별 취소에만 별도 관리를 둔다. "관례·나중에·혹시 몰라서"면 제거를 제안한다.
 - 호출자가 0인 코드는 자동으로 죽은 코드가 아니다. **"죽은 코드"와 "배선 누락"을 먼저 가른다.**
 - 선례를 복제하는 변경은 그 선례가 적은 근거가 지금 모듈에도 성립하는지 `build.gradle.kts`로 확인한다 — 조건부 근거를 일반 관례로 읽어 자산을 복제한 실사례가 있다.
 

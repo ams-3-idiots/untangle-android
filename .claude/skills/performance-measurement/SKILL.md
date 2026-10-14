@@ -5,236 +5,150 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 
 # Performance Measurement — 성능 측정 플레이북 정본
 
-레퍼런스 프로젝트 AndroidArchi의 성능 측정 3축을 Untangle에 번안한 정본. **각 항목의 상태 라벨(✅ 구현됨 / ⛔ 현재 미구축 — 도입 시)을 혼동하지 마라** — 미구축 항목을 "이미 있다"고 보고하거나, 요청 없이 선제 구현하지 마라.
+성능 측정 3축의 운영 규약이다. 구현이 지금 어떤 모양인지는 코드가 정본이고, 이 문서는 확장·실행 절차와 불변식, 그 근거만 둔다. **축이 이미 있는지는 아래 "현황 확인"으로 코드에서 확인하라** — 있는 축은 재작성하지 말고 확장만 하며, 없는 축(예: §D)은 요청 없이 선제 구현하지 마라.
 
-## 현황 요약 (실코드 확인 기준)
+## 현황 확인
 
-| 축 | 상태 | 위치 |
-|---|---|---|
-| JankStats 프레임 수집 | ✅ 구현됨 — per-frame logcat을 **집계형으로 대체**(TEA-251) | `app/.../di/JankStatsModule.kt`(리스너→reporter) + `MainActivity`(토글·onStop flush) |
-| core:ui Compose 확장 | ✅ 배선됨 — `TrackScrollJank`(feature:todo `TodoScreen` "todo:list") · `TrackPageJank`(app `UntangleApp` 백스택 top + Chat 오버레이) | `core/ui/.../JankStatsExtensions.kt` |
-| 집계형 JankReporter | ✅ 구현됨 (§A-2, TEA-251) | `core/ui/.../jank/`(`JankReporter`·`JankSnapshot`·`JankReport`·Debug/Release sink·`LocalJankReporter`) |
-| Baseline Profile / Macrobenchmark | ✅ 구축됨 [TEA-252] (§B) | `:baselineprofile` + 플러그인 생성 variant `devBenchmarkRelease`·`devNonMinifiedRelease` + testTag 4종 |
-| TTI seam | ✅ 구현됨 [#187] (§C) — chat AI 턴 4종 계측 | `core/analytics/.../tti/`(`TtiTracker`·`TtiSnapshot`·`TtiReport`·Debug/Release sink) + 소비처 feature:chat(`ChatViewModel`·`ChatRepositoryImpl`) |
-| Compose 컴파일러 메트릭 | ⛔ 미구성 (도입 시 §D) | — |
-
-카탈로그(`gradle/libs.versions.toml`)의 성능 관련 별칭: `androidx-metrics-performance`(androidx.metrics:metrics-performance 1.0.0-beta01) + [TEA-252]로 등록된 benchmark 계열(`androidx-benchmark-macro-junit4`·`androidx-test-uiautomator`·`androidx-profileinstaller`·`androidx-test-runner`, 플러그인 `android-test`·`androidx-baselineprofile`) — 버전 근거는 §B-2.
+- JankStats 프레임 수집: `app/src/main/java/com/untangle/app/di/JankStatsModule.kt`(리스너 → reporter 위임) · `app/src/main/java/com/untangle/app/MainActivity.kt`(생명주기 토글·flush).
+- Compose 태깅 확장과 집계: `core/ui/src/main/kotlin/com/untangle/core/ui/JankStatsExtensions.kt` · `core/ui/src/main/kotlin/com/untangle/core/ui/jank/`. 호출부는 `grep -rn -E 'TrackScrollJank|TrackPageJank' app core feature --include='*.kt'`로 찾는다.
+- Baseline Profile / Macrobenchmark: `baselineprofile/` 모듈 · `app/build.gradle.kts`의 `baselineProfile` 블록. variant·서명 표는 `app/CLAUDE.md`.
+- TTI seam: `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/` · `core/analytics/CLAUDE.md`의 TTI 절. 소비처는 `grep -rln TtiTracker feature --include='*.kt'`.
+- Compose 컴파일러 메트릭: §D. `grep -rn -E 'reportsDestination|metricsDestination' build-logic --include='*.kt'`가 비어 있으면 미구성이다.
+- 성능 관련 카탈로그 별칭: `grep -n -i -E 'metrics|benchmark|uiautomator|profileinstaller|baselineprofile|firebase.?perf' gradle/libs.versions.toml`. benchmark 계열 핀 근거는 §B-2.
 
 ## A. JankStats 운영 규약
 
-### A-1. 현재 배선 (✅ 구현됨 — 재작성 금지, 확장만)
+### A-1. 배선 규약 (재작성 금지, 확장만)
 
-`app/src/main/java/com/untangle/app/di/JankStatsModule.kt` — `@Module @InstallIn(ActivityComponent::class)`(JankStats가 Activity 소유 `Window` 단위이므로). **TEA-251부터 리스너 본문은 per-frame 로깅이 아니라 집계기 위임이다:**
+- 리스너는 프레임마다 로그를 남기지 않고 집계기(`JankReporter`)에 위임한다 — 프레임당 1건 로그는 스팸이고 비용이다.
+- JankStats는 Activity 소유 `Window` 단위라 `ActivityComponent`에 설치한다. 추적 토글은 Activity 생명주기(resume/pause)에, 잔여 버킷 flush는 백그라운드 진입(stop)에 묶는다.
+- `FrameData`는 JankStats가 재사용하는 가변 객체다 — 리스너에서 동기로 읽고 붙잡아 두지 않는다.
+- Compose 쪽 태깅 확장은 스크롤 구간과 페이지에 `PerformanceMetricsState` 상태를 붙이고 reporter 훅을 부른다. 시그니처·동작은 `JankStatsExtensions.kt`의 KDoc이 정본이다. 스크롤 컨테이너는 스크롤 확장으로, 화면(페이지) 단위는 페이지 확장으로 태깅한다.
+- 별도 window(`ModalBottomSheet` 등) 안의 `putState`는 Activity의 JankStats에 잡히지 않는다. 버킷의 페이지 귀속은 상태 태그가 아니라 reporter의 페이지 스택이 정하므로 무해하다(`TrackPageJank` 위 KDoc).
 
-```kotlin
-@Provides
-fun providesOnFrameListener(jankReporter: JankReporter): JankStats.OnFrameListener =
-    JankStats.OnFrameListener { frameData -> jankReporter.onFrame(frameData) }  // 매 프레임 → 버킷 누적
+### A-2. 집계형 JankReporter 불변식
 
-@Provides fun providesWindow(activity: Activity): Window = activity.window
+구현은 `core/ui/src/main/kotlin/com/untangle/core/ui/jank/`다. 수치는 그 파일의 상수가 정본이다.
 
-@Provides
-fun providesJankStats(window: Window, frameListener: JankStats.OnFrameListener): JankStats =
-    JankStats.createAndTrack(window, frameListener)
-```
+- 프레임은 JankStats 전용 스레드에서, 페이지·스크롤 훅은 main 스레드에서 온다. reporter의 변이는 전부 동기화하며 새 메서드도 같다.
+- frozen frame(Android Vitals 기준 700ms 이상)은 버킷과 별개로 즉시 단일 프레임 스냅샷으로 보고하고, 버킷은 계속 누적한다.
+- 일반 보고는 표본이 충분하고 janky 비율이 임계 이상일 때만 하고 버킷을 reset한다 — 정상 구간의 보고 스팸을 막는다.
+- 구간이 끝나는 경계(페이지 전환·스크롤 시작/끝·백그라운드 진입)에서 잔여 버킷을 강제 보고한다. 보고하지 않고 넘기면 다음 구간의 프레임과 섞여 귀속이 틀어진다.
+- 데이터(`JankSnapshot`)와 sink(`JankReport`)를 나누고, 빌드타입별 sink의 `@Binds` 모듈은 `src/debug`·`src/release` 미러에만 둔다(`src/main`에 두면 이중 바인딩 — `core/analytics/CLAUDE.md`와 같은 규칙).
+- Compose에서는 `LocalJankReporter`로 받는다. 기본값이 no-op sink라 프리뷰·테스트에서 provide 없이도 안전하다.
+- 페이지 식별자는 NavKey 이름이다. 오버레이처럼 위에 얹히는 화면은 페이지 스택 top이 되고, dismiss되면 자동으로 밑 페이지로 복귀한다(재-enter 불필요).
 
-`MainActivity`(`app/src/main/java/com/untangle/app/MainActivity.kt`) — 지연 생성 + 생명주기 토글 + 백그라운드 flush + CompositionLocal 제공:
+## B. Baseline Profile / Macrobenchmark (재작성 금지, 여정·태그 확장만)
 
-```kotlin
-@Inject lateinit var lazyStats: dagger.Lazy<JankStats>
-@Inject lateinit var jankReporter: JankReporter
-override fun onResume() { super.onResume(); lazyStats.get().isTrackingEnabled = true }
-override fun onPause() { super.onPause(); lazyStats.get().isTrackingEnabled = false }
-override fun onStop() { super.onStop(); jankReporter.onAppBackground() }  // 잔여 버킷 강제 flush
-// setContent { CompositionLocalProvider(LocalJankReporter provides jankReporter) { ... } }
-```
+### B-1. 구성 요소
 
-`core/ui/src/main/kotlin/com/untangle/core/ui/JankStatsExtensions.kt` — Compose 태깅 확장 5종:
-- `rememberMetricsStateHolder()`: `PerformanceMetricsState.getHolderForHierarchy(LocalView.current)`
-- `TrackScrollJank(scrollableState, stateName)`: `isScrollInProgress` 동안 `putState(stateName, "Scrolling=true")` / 종료 시 `removeState(stateName)` + **reporter의 `onScrollStart`/`onScrollEnd` 호출**(초기 false 방출은 flush를 유발하지 않음)
-- `TrackPageJank(pageName)`: `putState("page", pageName)` + `DisposableEffect`로 reporter `onPageEnter`/`onPageExit` 훅 (TEA-251 신설)
-- `TrackJank(vararg keys) { holder -> }` / `TrackDisposableJank(vararg keys) { holder -> }`
+- 정본: 계측 모듈 `baselineprofile/build.gradle.kts`, 테스트 `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/`(`BaselineProfileGenerator.kt`·`StartupBenchmarks.kt`), app 소비 배선 `app/build.gradle.kts`.
+- 이 모듈은 **제품 의존성 그래프 밖**이다 — app이 의존하지 않고, 이 모듈도 어떤 프로젝트 모듈에 의존할 수 없다. 규칙의 정본은 `module-dependency-contract` §2다.
+- 벤치마크는 dev flavor에만 산다(prod 조합은 `beforeVariants`로 비활성). 프로필은 dev variant에서 생성되지만 적용 대상은 prodRelease라 `src/main`으로 병합한다(`app/build.gradle.kts`의 `baselineProfile` 블록).
+- GMD는 **aosp 이미지**여야 한다 — 프로필 캡처에 root 접근이 필요한데 Play Services가 든 이미지는 막는다.
 
-**호출부(실배선, TEA-251):** feature:todo `TodoScreen`이 `rememberLazyListState()` + `TrackScrollJank(listState, "todo:list")`, app `UntangleApp()`이 백스택 top NavKey 이름으로 `TrackPageJank` + Chat 오버레이(`ModalBottomSheet` 내부)에서 `TrackPageJank("ChatRoute")`. 라이브러리는 core:ui에 `api`로 선언되어 있어 피처에 transitive 노출 — 좌표 추가 불필요. (오버레이 시트는 **별도 window**라 시트 내부 `putState`는 Activity JankStats에 안 잡히지만, reporter의 페이지 스택이 귀속을 담당하므로 무해 — `TrackPageJank` KDoc 참조.)
-
-### A-2. 집계형 JankReporter (✅ 구현됨 — TEA-251, AndroidArchi 번안)
-
-per-frame `Log.v`(프레임당 1건 = 스팸·비용)를 **집계기**로 교체 완료. 구현 위치: `core/ui/src/main/kotlin/com/untangle/core/ui/jank/`.
-
-- **Bucket 누적** (`JankReporter`, `@Singleton`): `totalFrames / jankFrames / frozenFrames / maxFrameDurationNanos / sumFrameDurationNanos` + janky 프레임의 states 태그(`"key=value"`→건수). 프레임은 JankStats 전용 스레드, 훅은 main 스레드에서 오므로 전 메서드 `@Synchronized`.
-- **frozen frame 즉시 보고**: 프레임 duration ≥ **700ms**(Android Vitals frozen 기준)는 버킷과 별개로 즉시 1건(단일 프레임 스냅샷, reason=`FROZEN_FRAME`) 보고 — 버킷은 계속 누적.
-- **threshold 보고**: 표본 `totalFrames ≥ 120` **이고** `jankRatio ≥ 5%`일 때만 보고(reason=`THRESHOLD_EXCEEDED`) 후 버킷 reset — 정상 구간에서의 보고 스팸 방지.
-- **flush 시점**: `onPageEnter`(이전 페이지 잔여 안전망)/`onPageExit`(reason=`PAGE_EXIT`) · `onScrollStart`(스크롤 전 idle 구간 절단, reason=`PAGE_EXIT`)/`onScrollEnd`(reason=`SCROLL_END`) · `onAppBackground`(**MainActivity `onStop`**, reason=`BACKGROUND`) 시 잔여 버킷 강제 보고. idle 절단과 실제 페이지 이탈은 states 맵(스크롤 태그 유무)으로 구분.
-- **데이터/싱크 분리**: `JankSnapshot(page, reason, totalFrames, jankFrames, frozenFrames, maxFrameDurationMs, sumFrameDurationMs, states)` + 파생 `jankRatio`/`avgFrameDurationMs` — sink는 `JankReport` 인터페이스. 빌드타입 `@Binds` 분리(core:analytics의 Stub/Firebase 분리와 동일 모양): impls는 `src/main`(`DebugJankReport`=Log.d `"UntangleJank"` 한 줄 요약 / `ReleaseJankReport`=no-op seam·원격 전송 TODO), `@Binds` `JankReportModule`은 `src/debug`·`src/release` 소스셋에 미러로만 존재.
-- **페이지 태깅**: `TrackPageJank`가 `putState("page", <NavKey 이름>)` + reporter 페이지 스택 유지. 페이지 식별자는 **NavKey 이름**(`TodoRoute`/`ChatRoute`). one-tab + 오버레이 위상: 오버레이 표시 중엔 `"ChatRoute"`가 스택 top → dismiss 시 자동으로 밑 페이지로 복귀(재-enter 불필요).
-- **배치(결정)**: core:ui `jank/` 패키지 — jank 확장·metrics-performance `api` 노출을 이미 core:ui가 소유하고, 확장(`TrackScrollJank`)이 reporter를 직접 불러야 하므로(app 배치면 core:ui가 app 타입을 못 봄) core:ui에 `untangle.android.hilt`를 적용해 배치. Compose 쪽 접근은 `LocalJankReporter`(CompositionLocal, 기본값=no-op sink reporter — 프리뷰/테스트 안전). 원격 sink 실배선은 원격 연동 미확정이므로 no-op seam까지만.
-
-## B. Baseline Profile / Macrobenchmark (✅ 구축됨 [TEA-252] — 재작성 금지, 여정·태그 확장만)
-
-### B-1. 구성 요소 (실코드 경로)
-
-| 요소 | 위치 |
-|---|---|
-| 계측 모듈 | `baselineprofile/build.gradle.kts` — `com.android.test` + `androidx.baselineprofile`, `targetProjectPath = ":app"`. **제품 의존성 그래프 밖**(app이 이 모듈에 의존하지 않고, 이 모듈은 어떤 프로젝트 모듈에도 의존 불가) |
-| 프로필 생성기 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/BaselineProfileGenerator.kt` |
-| 시작 벤치마크 | `baselineprofile/src/main/kotlin/com/untangle/baselineprofile/StartupBenchmarks.kt` |
-| app 소비 배선 | `app/build.gradle.kts` — `androidx.baselineprofile` 플러그인이 만드는 `benchmarkRelease`·`nonMinifiedRelease` build type(수동 선언 없음) + `profileinstaller` + `"baselineProfile"(project(":baselineprofile"))`(artifact-only 구성). **prod 조합은 `beforeVariants`로 비활성**이라 벤치마크는 dev flavor에만 산다. dev flavor 전체가 **debug 키로 서명**되므로 minify가 켜진 채로 설치할 수 있다. `baselineProfile { mergeIntoMain = true }` — 프로필은 dev variant에서 생성되지만 `src/main`으로 병합돼 prodRelease에 적용된다 |
-| GMD | `pixel6Api34` — Pixel 6 · API 34 · **aosp 이미지**(프로필 캡처의 root 접근에 Play Services 없는 이미지 필수) |
-
-**소스셋 주의**: `com.android.test` 모듈은 테스트 클래스가 **`src/main/kotlin`**에 있다(androidTest 아님). Kotlin은 AGP 9 built-in — 별도 kotlin 플러그인 없음. 또한 이 모듈은 `androidx.test.ext:junit` 미의존 — 테스트 클래스에 `@RunWith(AndroidJUnit4::class)`를 **붙이지 않는다**(AndroidJUnitRunner가 순수 JUnit4 클래스를 기본 러너로 실행).
+**소스셋 주의**: `com.android.test` 모듈은 테스트 클래스가 **`src/main/kotlin`**에 있다(androidTest 아님). Kotlin은 AGP built-in이라 별도 kotlin 플러그인을 넣지 않는다. 또한 이 모듈은 `androidx.test.ext:junit`에 의존하지 않으므로 테스트 클래스에 `@RunWith(AndroidJUnit4::class)`를 **붙이지 않는다**(AndroidJUnitRunner가 순수 JUnit4 클래스를 기본 러너로 실행).
 
 ### B-2. 버전 선택 근거 (카탈로그 핀)
 
-`benchmark = "1.5.0-alpha07"` — `androidx.baselineprofile` gradle 플러그인과 `benchmark-macro-junit4`를 **한 버전으로 동시 핀**. 안정판 **benchmark 1.4.x는 AGP 9.1.1과 비호환**이라 1.5.0-alpha 계열이 강제된 선택이다(AGP 9 지원은 1.5.0-alpha부터). AGP를 올리거나 benchmark 안정판이 AGP 9을 지원하게 되면 핀을 재검토하라. `uiautomator = 2.3.0` 선언은 benchmark의 transitive로 2.4.0-beta02로 상향 해석된다(정상).
+`benchmark` 버전 하나가 `androidx.baselineprofile` gradle 플러그인과 `benchmark-macro-junit4`를 **동시에 핀**한다 — 둘을 따로 올리지 않는다. 안정판이 AGP를 지원하지 않아 alpha 계열을 쓰는 근거와 재검토 조건(AGP를 올릴 때, 안정판이 AGP를 지원할 때)은 `gradle/libs.versions.toml`의 `benchmark` 핀 주석이 정본이다. `uiautomator` 선언은 benchmark의 transitive로 더 높은 버전으로 해석될 수 있다(정상).
 
-### B-3. testTag 계측 4종 (드리프트 주의 — 하드코딩 복제 계약)
+### B-3. testTag 계측 (드리프트 주의 — 하드코딩 복제 계약)
 
-| 태그 | 원본 (상수) | 부착 지점 |
-|---|---|---|
-| `today_list` | `TODAY_LIST_TEST_TAG` — `feature/todo/.../presentation/TodoScreen.kt` | Today LazyColumn |
-| `todo_item` | `TODO_ITEM_TEST_TAG` — 〃 | `TodoRow` 호출부 modifier |
-| `chat_fab` | `CHAT_FAB_TEST_TAG` — `app/.../MainActivity.kt` | 하단 바 채팅 버튼(`UntangleBottomBarTangleItem`의 `modifier`) |
-| `chat_sheet` | `CHAT_SHEET_TEST_TAG` — `app/.../MainActivity.kt` | Chat `ModalBottomSheet` modifier |
-
-- **루트 플래그 2곳**: `MainActivity`의 루트 `Surface`에 `Modifier.semantics { testTagsAsResourceId = true }` + Chat `ModalBottomSheet`에도 재설정(시트는 **별도 window**라 메인 루트의 플래그가 닿지 않는다).
+- 원본 상수는 `grep -rn TEST_TAG app feature --include='*.kt'`로 찾고, 복제본은 `BaselineProfileGenerator.kt`의 companion 상수다.
+- **드리프트 함정**: `com.android.test`는 타 모듈에 의존할 수 없어 그 상수는 원본의 **문자열 하드코딩 복제**다. 태그를 바꾸면 양쪽을 동시에 고친다(원본·복제 양쪽에 상호 참조 주석이 있다). 한쪽만 바꾸면 여정의 대기가 타임아웃으로 끝나고 프로필이 시작 구간만 담은 채 조용히 퇴화한다.
+- `testTagsAsResourceId = true`는 별도 window(`ModalBottomSheet` 등)에 닿지 않으므로 그 window의 루트에서 다시 세운다. 켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`.
 - UiAutomator 탐색은 **단일 인자 `By.res(tag)`**(`pkg:id/name` 오버로드 아님) — testTagsAsResourceId 경유 시 raw 태그 문자열이 곧 리소스 이름.
-- **드리프트 함정**: `com.android.test`는 타 모듈 의존 불가 → `BaselineProfileGenerator.kt`의 companion 상수는 위 원본의 **문자열 하드코딩 복제**다. 태그 변경 시 양쪽 동시 수정(원본·복제 양쪽에 상호 참조 주석 있음).
 
-### B-4. 프로필 여정 (BaselineProfileGenerator — 구현됨)
+### B-4. 프로필 여정 작성 규칙
 
-`rule.collect(packageName = "untangle.ai.kr.dev", includeInStartupProfile = true)`:
-cold start → `today_list` 대기(`Until.hasObject`, 10s) → 리스트 fling DOWN 3회(`By.scrollable(true)` **null-safe** — 리스트가 비었거나 짧아 스크롤 불가면 no-op 스킵, `gestureMargin = displayWidth/5`) → `chat_fab` 클릭 → `chat_sheet` 대기 → back으로 시트 닫기(반복 iteration 상태 동일화). 상수(패키지/태그/타임아웃/횟수)는 companion object.
+여정의 정본은 `BaselineProfileGenerator.kt`다. 단계를 더하거나 고칠 때 지킨다.
 
-### B-5. 시작 벤치마크 (StartupBenchmarks — 구현됨)
+- 화면이 뜰 때까지의 대기는 `Until.hasObject`와 타임아웃으로 한다. 상수(패키지·태그·타임아웃·횟수)는 companion object에 둔다.
+- 스크롤 대상은 비었거나 짧아 스크롤할 수 없을 수 있다 — `By.scrollable(true)` 결과를 null-safe로 다뤄 no-op으로 넘긴다.
+- 반복(iteration)마다 시작 상태가 같아야 한다 — 여정 끝에서 연 시트·오버레이를 back으로 닫는다.
 
-`startupCompilationNone()` = `CompilationMode.None()` vs `startupCompilationBaselineProfile()` = `CompilationMode.Partial(BaselineProfileMode.Require)`(프로필 없으면 조용히 오염된 측정 대신 **실패**). `StartupTimingMetric` · `StartupMode.COLD` · iterations 10 · setupBlock `pressHome()`. 두 모드의 `timeToInitialDisplay` 비교 = 프로필 효과 정량화.
+### B-5. 시작 벤치마크
+
+`CompilationMode.None()`과 `CompilationMode.Partial(BaselineProfileMode.Require)`를 같은 콜드 스타트 측정으로 비교해 프로필 효과를 정량화한다(`StartupBenchmarks.kt`). `Require`는 프로필이 없으면 조용히 오염된 측정 대신 **실패**한다 — 이 의미를 약화하지 않는다.
 
 ### B-6. 실행 명령
 
 ```bash
-./gradlew :app:generateBaselineProfile                             # GMD(pixel6Api34)에서 프로필 생성 → app/src/main/generated/baselineProfiles (mergeIntoMain)
+./gradlew :app:generateBaselineProfile                             # GMD에서 프로필 생성 → app/src/main/generated/baselineProfiles (mergeIntoMain)
 ./gradlew :baselineprofile:connectedDevBenchmarkReleaseAndroidTest # 연결 기기에서 시작 벤치마크 (useConnectedDevices=true)
 ./gradlew :baselineprofile:assemble                                # 벤치마크 클래스 컴파일만 검증 (기기 불필요)
 ```
 
 - GMD 최초 실행은 aosp 시스템 이미지 다운로드가 필요하다(대용량·장시간) — CI/로컬 환경 준비 없이 트리거하지 마라.
 - 에뮬레이터 벤치마크 절대치는 신뢰 불가(경고만 참고) — 비교/회귀 감지는 실기기.
-- google-services 플러그인이 app에 적용돼 있다 — `devBenchmarkRelease`·`devNonMinifiedRelease`에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토(현재는 문제 없음). 이 두 variant는 dev flavor 소스셋의 파일(`app/src/dev/google-services.json`)을 읽는다.
+- google-services 플러그인이 app에 적용돼 있다 — 벤치마크·논미니파이드 variant에서 `google-services.json` 처리 에러가 나면 variant별 비활성화를 검토한다. 이 variant들은 flavor 소스셋의 파일(`app/src/<flavor>/google-services.json`)을 읽는다.
 
-## C. TTI(응답 대기 타임라인) seam (✅ 구현됨 [#187] — 재작성 금지, 추적 지점 확장만)
+## C. TTI(응답 대기 타임라인) seam (재작성 금지, 추적 지점 확장만)
 
-### C-1. 구성 요소 (실코드 경로)
+### C-1. 구성 요소와 불변식
 
-| 요소 | 위치 |
-|---|---|
-| 수집기 | `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/TtiTracker.kt` — `@Singleton`, 열린 추적을 start 순서 `LinkedHashMap`으로 보관. 호출자가 임의 디스패처의 코루틴이라 **전 메서드 `@Synchronized`** |
-| 데이터 | `TtiSnapshot`(`trace`·`outcome`·`totalMs`·`stages[Stage(stage, atMs, deltaMs, metadata)]`) · `TtiStage{SESSION_READY, RESPONSE, RETRY}` · `TtiOutcome{SUCCESS, FAILURE, BOUNCE, TIMEOUT}` |
-| sink seam | `TtiReport` 인터페이스(`onStart(trace)` 기본 no-op + `report(snapshot)`) + 구현 2종(`src/main`): `DebugTtiReport`(logcat 태그 **`UntangleTTI`** 한 줄, `onStart` 미override) / `ReleaseTtiReport`(Firebase Performance **custom trace** 실전송). `@Binds` `TtiReportModule`은 **`src/debug`·`src/release` 미러에만**(src/main에 두면 이중 바인딩) |
-| 테스트 | `core/analytics/src/test/.../tti/TtiTrackerTest.kt` — 시계가 생성자 seam이라 `SystemClock` 미접촉(순수 JVM junit+truth, Robolectric 불요) |
-| 소비처 | feature:chat — `ChatViewModel`(추적 개폐) + `ChatRepositoryImpl`(단계 마킹) |
+정본은 `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/`와 `core/analytics/CLAUDE.md`의 TTI 절이다. 설계 근거는 `TtiTracker`·`TtiReport`·`ReleaseTtiReport`의 KDoc과 `docs/decisions/changelog.md`의 TTI 도입 행에 있다. 동작은 `core/analytics/src/test/kotlin/com/untangle/core/analytics/tti/TtiTrackerTest.kt`가 고정한다(시계가 생성자 seam이라 순수 JVM 테스트다).
 
-**배치(결정)**: 신규 `:core:tti` 모듈이 아니라 **core:analytics `tti/` 패키지**. feature convention plugin이 이미 core:analytics를 주입하므로 소비처 의존성 배선이 0이고, 모듈 신설이면 의존성 매트릭스 개정 + iOS 미러 issue가 딸려온다. 빌드타입 `@Binds` sink 분리 형상은 같은 모듈의 `CrashReporter`·core:ui `JankReport`와 동일.
+- **시간 기준은 `SystemClock.elapsedRealtime()`** — 부팅 이후 monotonic이라 추적 도중 기기 시각이 바뀌어도 음수·과장 duration이 나오지 않는다.
+- **타임아웃은 타이머 없는 lazy sweep** — 모든 진입 메서드가 먼저 임계를 넘긴 열린 추적을 `TIMEOUT`으로 닫는다. 그래서 `TIMEOUT` 스냅샷의 `totalMs`는 임계값이 아니라 **실제 경과**다(회수 시점 = 다음 상호작용). 데이터를 읽을 때 이렇게 해석한다.
+- **sink는 추적이 열릴 때도 통보받는다(`TtiReport.onStart`)** — Firebase `Trace`는 자기 start~stop 사이의 벽시계를 재므로 완료된 스냅샷으로 재구성할 수 없다. 같은 이름으로 재시작하면 BOUNCE `report`가 새 `onStart`보다 먼저 온다(이름으로 키를 잡는 sink가 살아 있는 항목을 덮어쓰지 않게 — 테스트가 순서를 고정한다).
+- **release 전송(Firebase Performance custom trace) 규칙**: 상세는 `ReleaseTtiReport` KDoc이 정본이다.
+  - trace 이름이 곧 콘솔 지표 키다 — 바꾸면 히스토리가 갈린다.
+  - **모든 outcome을 stop한다.** 성공만 남기면 정작 아픈 구간(실패·이탈·타임아웃)이 대시보드에서 사라진다.
+  - 한 추적에서 반복되는 단계(RETRY)는 `incrementMetric`, 한 번뿐인 단계는 `putMetric` — 반복 단계를 `putMetric`으로 올리면 2회가 1회로 보인다.
+  - duration은 trace 자체이고 별도 `total_ms`를 올리지 않는다 — 같은 대기의 두 번째 숫자는 콘솔이 percentile을 세우는 duration과 어긋날 수 있다.
+  - `Stage.metadata`는 올리지 않는다 — 키가 소비자 소유라 무한한데 attribute는 trace당 5개뿐이다(metric 한도는 32개).
+- **빌드 배선 규칙**: Performance Gradle 플러그인은 자동 계측(앱 시작·HTTP 요청)용이고, custom trace는 플러그인 없이도 동작한다. debug는 수집을 끄고(`src/debug/AndroidManifest.xml`) ASM 계측도 끈다(`app/build.gradle.kts` debug 블록의 주석이 근거). `core:analytics`는 SDK를 `implementation`으로 캡슐화해 피처로 전이 누설하지 않는다.
 
-**시간 기준**: `SystemClock.elapsedRealtime()` — 부팅 이후 monotonic이라 추적 도중 기기 시각이 바뀌어도 음수·과장 duration이 나오지 않는다.
+### C-2. API 규칙
 
-**타임아웃**: 타이머 없는 **lazy sweep** — 모든 진입 메서드가 먼저 20s 넘은 열린 추적을 `TIMEOUT`으로 닫는다. 그래서 `TIMEOUT` 스냅샷의 `totalMs`는 임계값이 아니라 **실제 경과**다(회수 시점 = 다음 상호작용).
+시그니처는 `TtiTracker.kt`가 정본이다(`start` · 이름 있는/없는 `stage` · `end` · `cancelAll`).
 
-**개시 훅 `onStart`**: Firebase `Trace`는 자기 `start()`~`stop()` 사이의 벽시계를 재므로 완료된 `TtiSnapshot`으로 재구성할 수 없다(만들자마자 멈추면 duration이 0 — percentile 대시보드를 쓰려고 Perf를 골랐으니 목적 자체를 잃는다). 그래서 sink는 추적이 **열릴 때**도 통보받고, 기본 구현이 no-op이라 완료본만 쓰는 sink는 그대로 무시한다. `TtiTracker.start()`는 추적 등록 **후** `onStart`를 부르며, 같은 이름 재시작 시 **BOUNCE `report`가 새 `onStart`보다 먼저** 온다 — 이름으로 키를 잡는 sink가 살아 있는 항목을 덮어쓰면 안 되기 때문이고, 이 순서는 테스트가 고정한다.
+- `stage`/`end`는 대상 추적이 없으면 **no-op**이다 — 계측이 제품 경로를 깨지 않는다.
+- 같은 이름의 추적이 열려 있는데 `start`하면 열려 있던 것은 BOUNCE로 닫힌다.
+- 이름 없는 `stage`는 가장 최근 열린 추적에 귀속한다. 동시에 여러 개가 열릴 수 있으면 추적을 지목한다.
+- `metadata: Map<String, String>`는 그 마일스톤에만 붙는다.
 
-**release 전송(Firebase Performance)**: `ReleaseTtiReport`가 `onStart`에서 trace를 열어 이름으로 보관하고, `report`에서 꺼내 속성·메트릭을 붙인 뒤 `stop()`한다. 짝이 없는 `report`는 조용히 버린다(계측이 제품 경로를 깨지 않는다). 콘솔에 뜨는 키:
+### C-3. 측정 구간과 배선 규약
 
-| 키 | 값 |
-|---|---|
-| trace 이름 | `chat_turn` — `:`→`_` 정규화. **이 이름이 곧 콘솔 지표 키**라 나중에 바꾸면 히스토리가 갈린다 |
-| attribute `outcome` | `success`\|`failure`\|`bounce`\|`timeout` — **모든 outcome을 stop한다**. 성공만 남기면 정작 아픈 구간(실패·이탈·타임아웃)이 대시보드에서 사라진다 |
-| metric | `session_ready_ms`·`response_ms`는 `putMetric`, `retry_count`는 `incrementMetric` — RETRY는 한 추적에서 반복되므로 `putMetric`이면 2회가 1회로 보인다 |
-| duration | trace 자체(별도 `total_ms` 없음 — 같은 대기의 두 번째 숫자는 콘솔이 percentile을 세우는 duration과 어긋날 수 있다) |
+**측정 구간** = 입력이 대기를 시작한 순간 → 결과가 상태로 반영돼 다시 입력 가능해진 순간. 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
 
-한도 사용량은 attribute **1/5** · metric **3/32**. `Stage.metadata`는 올리지 않는다 — 키가 소비자 소유라 무한한데 attribute는 5개뿐이다.
-
-**빌드 배선**: 카탈로그 `firebase-perf`(BOM 관리) + 플러그인 `firebase-perf 2.0.2`(BOM 밖이라 명시 핀, AGP 9.1.1 호환은 실빌드로 확인) · 루트 `apply false` · `:app`에 적용 · `core:analytics`는 `implementation(libs.firebase.perf)`로 캡슐화(피처 전이 누설 금지). **플러그인은 자동 계측(앱 시작·HTTP 요청)용이고, custom trace는 플러그인 없이도 동작한다.** debug는 **수집 끔**(`src/debug/AndroidManifest.xml` `firebase_performance_collection_enabled=false` — Crashlytics와 같은 형상) + **ASM 계측 끔**(build type DSL `setInstrumentationEnabled(false)`): 수집이 꺼진 빌드에서 전 의존성 클래스를 재작성할 이유가 없고, 플랫폼 제공 타입에 대한 미해결 경고도 함께 사라진다.
-
-### C-2. API
-
-```kotlin
-tracker.start(trace)                                  // 열기(같은 이름이 열려 있으면 그건 BOUNCE로 닫음)
-tracker.stage(TtiStage.RESPONSE)                      // 가장 최근 열린 추적에 귀속
-tracker.stage(trace, TtiStage.RESPONSE, metadata)     // 추적을 지목(동시에 여러 개 열릴 때)
-tracker.end(trace, TtiOutcome.SUCCESS)                // 닫기(기본값 SUCCESS)
-tracker.cancelAll()                                   // 열린 것 전부 BOUNCE
-```
-
-`stage`/`end`는 대상 추적이 없으면 **no-op**(계측이 제품 경로를 깨지 않는다). `metadata: Map<String, String>`는 그 마일스톤에만 붙는다.
-
-### C-3. 배선 (feature:chat, 실코드)
-
-**측정 구간** = 입력이 AI 턴을 시작한 순간 → 결과가 상태로 반영돼 다시 입력 가능해진 순간. 픽셀 draw가 아니라 **ViewModel 상태 방출** 기준이다(차이는 한 프레임 수준).
-
-- **trace 이름은 피처 소유**(중앙 enum 없음): `chat:turn` 하나 — `ChatViewModel`의 private `ChatTti` 상수. 대화가 엔드포인트 하나(`ai-sessions/{id}/chat`)로 모여 요청 종류로 나눌 축이 없다.
-- **개폐 = `ChatViewModel`**: `onSendTurn`이 `start(ChatTti.TURN)` → 성공/실패 분기에서 각각 `end(TURN, SUCCESS)` / `end(TURN, FAILURE)`. 재시도는 `stage(TURN, RETRY, {attempt})`로 남는다. `onEnter`가 `cancelAll()` — 오버레이 ViewModel은 시트 close를 넘어 살아남으므로, 결과를 못 보고 나간 직전 턴을 여기서 BOUNCE로 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
-- **단계 = `ChatRepositoryImpl`**: 이 계층은 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다. 세션이 없어 `createSession()`을 먼저 타는 턴은 그 성공 직후 `SESSION_READY`, 대화 응답이 `RESPONSE`, 재시도 분기가 `RETRY{attempt}`.
-- **함정 — `RESPONSE`는 `callAi` 안에 두지 않는다**: `createSession()`도 `callAi`를 타므로 안에 두면 세션 생성 응답까지 `RESPONSE`로 잡힌다. `chat()`이 `markResponse()`로 찍는다.
+- trace 이름은 소비 피처가 소유한다(중앙 enum 없음). 소비처와 이름은 `grep -rn TtiTracker feature --include='*.kt'`로 찾고 그 피처의 `CLAUDE.md`가 설명한다.
+- 추적의 개폐는 ViewModel이, 단계 마킹은 데이터 레이어가 한다. 데이터 레이어는 trace 이름을 모르므로 **이름 없는 `stage` 오버로드만** 쓴다.
+- **함정 — 응답 도착 단계(`RESPONSE`)는 공용 호출 헬퍼 안에 두지 않는다.** 같은 헬퍼를 타는 다른 호출(예: 세션 생성)의 응답까지 같은 단계로 잡힌다. 각 플로우에서 찍는다.
+- 오버레이 ViewModel처럼 화면(시트)을 닫아도 살아남는 홀더는 진입 때 `cancelAll()`로 직전의 미완 추적을 BOUNCE로 회수한다. 회수하지 않으면 다음 진입의 시간에 섞인다.
 
 ### C-4. 확인 방법
 
-**debug(logcat)** — 완료된 추적당 한 줄:
+`$ADB`는 verify-screen §1에서 잡는다.
+
+**debug(logcat)** — 완료된 추적당 한 줄. 태그는 `DebugTtiReport.kt`의 `TAG`가 정본이다.
 
 ```bash
-adb logcat -s UntangleTTI
+"$ADB" logcat -s UntangleTTI
 ```
 
-에뮬레이터 실측(실 백엔드, 2026-07-29 — 대화 엔드포인트로 합치기 전 옛 경로의 수치라 지금 이름과 다르다. 지금은 같은 대기가 전부 `chat:turn`으로 찍힌다):
+**release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleDevRelease`로 확인한다(release build type이라 sink가 붙고, dev flavor라 debug 키로 서명돼 설치 가능하다). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat(`FirebasePerformance` 태그)으로 한다.
 
-```
-D UntangleTTI: trace=chat:brain_dump outcome=SUCCESS total=6150ms | session_ready=289ms(+289) response=6149ms(+5860)
-D UntangleTTI: trace=chat:split       outcome=SUCCESS total=4446ms | response=4445ms(+4445)
-D UntangleTTI: trace=chat:split       outcome=FAILURE total=77ms
-```
-
-세션을 새로 열지 않은 턴에는 `session_ready`가 없고, 세 번째 줄은 오프라인 상태에서 전송한 경우다.
-
-**release(Firebase Performance)** — 이 경로는 **debug 빌드로 볼 수 없다**: sink 바인딩이 release이고 debug는 수집 자체가 꺼져 있다. `:app:assembleDevRelease`로 확인한다(release build type이라 sink가 붙고, dev flavor라 debug 키로 서명돼 설치 가능하다). Perf 로그를 보려면 app main 매니페스트에 `firebase_performance_logcat_enabled=true` meta-data를 **일시적으로** 넣는다 — 커밋하지 않는다. 콘솔 반영은 수 시간 지연되므로 배선 확인은 logcat으로 한다.
-
-에뮬레이터 실측(release sink, 실 백엔드, 2026-07-29 — 대화 엔드포인트로 합치기 전 옛 경로의 수치라 trace 이름과 요청 경로가 지금과 다르다):
-
-```
-I FirebasePerformance: Logging trace metric: chat_brain_dump (duration: 6550.753ms)
-D FirebasePerformance: Setting attribute 'outcome' to 'success' on trace 'chat_brain_dump'
-D FirebasePerformance: Setting metric 'session_ready_ms' to '185' on trace 'chat_brain_dump'
-D FirebasePerformance: Setting metric 'response_ms' to '6551' on trace 'chat_brain_dump'
-I FirebasePerformance: Logging network request trace: .../ai-sessions (responseCode: 201, responseTime: 173.659ms)
-I FirebasePerformance: Logging network request trace: .../ai-sessions/{id}/dump (responseCode: 200, responseTime: 6362.885ms)
-```
-
-뒤 두 줄은 custom trace가 아니라 플러그인의 **자동 HTTP 계측**이다 — 같은 대기를 서버 왕복 관점에서 따로 잡아 주므로, `response_ms`와 대조하면 네트워크 밖에서 쓴 시간이 드러난다.
+그 로그에는 custom trace 외에 플러그인의 **자동 HTTP 계측**(network request trace)도 찍힌다. 같은 대기를 서버 왕복 관점에서 따로 잡아 주므로, custom trace의 `response_ms`와 대조하면 네트워크 밖에서 쓴 시간이 드러난다.
 
 ### C-5. 새 추적 지점 추가 절차
 
 1. **trace 이름은 그 슬라이스가 소유**한다 — 중앙 enum을 만들지 말고 피처 안 private 상수에 둔다(문자열 계약). 이름은 **열 때** 정해지므로, 나누는 축은 응답 결과가 아니라 시작 시점에 이미 아는 것(요청 종류·진입 경로)이어야 한다.
-2. 그 대기를 시작·종료하는 지점(보통 ViewModel handler)에서 `start`/`end`를 **양 분기 모두** 덮는다. 실패 분기를 빠뜨리면 그 추적은 `TIMEOUT`으로만 닫혀 실패 시간이 20s로 오염돼 보인다.
+2. 그 대기를 시작·종료하는 지점(보통 ViewModel handler)에서 `start`/`end`를 **양 분기 모두** 덮는다. 실패 분기를 빠뜨리면 그 추적은 `TIMEOUT`으로만 닫혀 실패 시간이 타임아웃 값으로 오염돼 보인다.
 3. 화면·시트를 떠나거나 재사용되는 홀더에 재진입할 때 `cancelAll()`.
 4. 중간 마일스톤은 `stage`. trace 이름을 모르는 계층(데이터 레이어)은 이름 없는 오버로드, 동시에 여러 추적이 열릴 수 있으면 이름 있는 오버로드.
 5. 새 마일스톤 종류가 필요하면 `TtiStage`에 값을 더한다(공용 enum이므로 core:analytics 변경).
 
-### C-6. AndroidArchi 원본 대비 편차
-
-| 원본 | Untangle | 근거 |
-|---|---|---|
-| `:tti` 순수 Kotlin JVM 모듈 | core:analytics `tti/` 패키지 | C-1 배치 결정(배선 0·매트릭스 불변) |
-| 타이머 강제 flush | 타이머 없는 lazy sweep(20s) | 이 seam이 달리 필요로 하지 않는 백그라운드 스코프를 만들지 않는다 — 다음 상호작용이 똑같이 회수 |
-| bounce 자동 판정 | 호출자가 `cancelAll()` 명시 | "이탈"의 정의는 화면 수명주기를 아는 쪽이 안다 |
-| `TimelineCategory` 5종 | `TtiStage` 3종 | 지금 계측이 필요로 하는 단계만 — 값 추가로 확장 |
-| `TTIPage` 정의 = 피처 소유 | trace 이름 = 피처 소유 | 원칙 승계(중앙 enum 없음) |
-| `TTIReporter.startView/stopView`(Datadog RUM 지향) + release 로그 sink 미연결(TODO) | `TtiReport.onStart` + `report(snapshot)`, release = Firebase Performance custom trace **실전송** | 이미 Analytics·Crashlytics로 Firebase를 쓰므로 새 SDK·전송 계층 없이 percentile 대시보드를 얻는다. 완료 스냅샷만으로는 `Trace` duration이 0이라 개시 훅이 필요 |
-
-## D. Compose 컴파일러 메트릭 (⛔ 현재 미구성 — 도입 시)
+## D. Compose 컴파일러 메트릭 (도입 시)
 
 AndroidArchi 패턴: `-Pcomposecompiler.reports=true` 프로퍼티 게이트 → `composeCompiler { reportsDestination/metricsDestination = build/compose_reports }` → stability/recomposition 리포트로 불안정 클래스·과다 recomposition 진단.
 
-**Untangle build-logic 확인 결과: 없음**(`build-logic/convention/src/main/kotlin/com/untangle/AndroidCompose.kt`에 관련 설정 부재). 도입 시 `configureAndroidCompose`에 프로퍼티 게이트로 추가하라(항상 켜면 빌드 캐시가 오염되므로 반드시 opt-in 플래그 뒤에).
+구성 여부는 "현황 확인"의 grep으로 먼저 본다. 없으면 `build-logic/convention/src/main/kotlin/com/untangle/AndroidCompose.kt`의 `configureAndroidCompose`에 프로퍼티 게이트로 추가하라(항상 켜면 빌드 캐시가 오염되므로 반드시 opt-in 플래그 뒤에).
 
 ## 공통 마무리 규칙
 
-- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 `:app:assembleDevDebug`·`:app:assembleProdRelease` green 확인(프로젝트 불변).
-- MainActivity·core:ui는 공유 파일 — 디스패치 파일 목록에 있는 범위(jank 훅·확장 파일)만 수정한다.
-- 카탈로그 별칭 추가는 implementer 소관. TTI는 Firebase Performance로 이미 전송된다.
+- 코드 변경을 동반한 작업은 완료 전 `gradle-build-check` 스킬 절차로 green을 확인한다(R8 전체 조립은 PR 직전).
+- `MainActivity`·core:ui는 공유 파일 — 디스패치 파일 목록에 있는 범위(jank 훅·확장 파일)만 수정한다.
+- 카탈로그 별칭 추가는 implementer 소관.

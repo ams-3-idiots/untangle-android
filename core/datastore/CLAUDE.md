@@ -10,13 +10,13 @@
 | 파일 | qualifier | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
 | `untangle_user` | `@UserDataStore` | 계정 | 피드백 요청 마커·계획 탭 언제든지 줄 접힘(`planAnytimeCollapsed`)·할 일 탭 완료한 할 일 숨김(`todoDoneHidden`)·동기화 기록 | 앱 초기화가 `clearFeedbackPrompt()`로 마커 두 키를, `clearPlanAnytimeCollapsed()`로 접힘 값을, `clearTodoDoneHidden()`으로 숨김 값을 지운다. 동기화 키는 아무도 지우지 않는다. 옛 토큰 세 키는 `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
-| `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·알림 권한 요청 횟수·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
+| `untangle_settings` | `@SettingsDataStore` | 기기 | 세션 리플레이 수집 여부·리마인더 토글 | **없음**(어느 경로도 지우지 않는다) |
 | `untangle_install` | `@InstallDataStore` | 설치 | 유입 경로 캡처 마커·온보딩 완료 판정 마커 | **없음** |
 
 - 파일을 나눠 두는 값은 계정 키를 지우는 쓰기가 계정보다 오래 사는 설정·설치 파일에 닿지 않는다는 것이다. 새 키는 수명이 같은 파일에 넣고, 수명이 다르면 파일·qualifier를 새로 만든다.
 - 새 스토어에는 `replaceCorruptedStore()`를 **반드시** 단다 — 없으면 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던져 앱 데이터 삭제 말고는 회복 경로가 없다. 맨 `ReplaceFileCorruptionHandler { emptyPreferences() }`는 쓰지 않는다: 파싱 도중의 I/O 에러도 손상으로 와서 멀쩡한 파일을 비운다.
 - 각 키의 기본값·강등 규칙·그 근거는 해당 DataSource의 KDoc에 있다(값을 바꾸기 전에 읽을 것).
-- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`와 홈 카드 뷰 키 여섯(`homeNowTaskId`·`homeNextTaskId`·`homeNextOrigin`·`homeQueueDay`·`homeViewMode`·`homeSentBackCounts`)은 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션·지우는 코드 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
+- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`와 홈 카드 뷰 키 여섯(`homeNowTaskId`·`homeNextTaskId`·`homeNextOrigin`·`homeQueueDay`·`homeViewMode`·`homeSentBackCounts`), `untangle_settings`의 `notificationPermissionRequestCount`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션·지우는 코드 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
 
 ## 소비처
 | 키 그룹 | 쓰기 | 읽기 |
@@ -27,7 +27,6 @@
 | `planAnytimeCollapsed` | `feature:plan`, `feature:settings`(앱 초기화의 `clearPlanAnytimeCollapsed()` — 지우기만) | `feature:plan` |
 | `todoDoneHidden` | `feature:todo`, `feature:settings`(앱 초기화의 `clearTodoDoneHidden()` — 지우기만) | `feature:todo` |
 | `sessionRecordingEnabled` | `feature:settings` | `core:analytics`(`feature:settings`의 `PrefsSessionRecordingPreference` 바인딩 경유) |
-| `notificationPermissionRequestCount` | `:app`, `feature:settings` | 같음 — 진입점을 구분하지 않는 하나의 카운터 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `entryPointCapture` | `:app`(`InstallAttribution`) | 같음 |
 | `onboardingPendingSince`·`onboardingCompletedSent` | `feature:login` | `feature:login` — 전송 기록이 서면 대기 값은 무시된다 |
@@ -40,7 +39,7 @@
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.hilt`. 의존: `androidx.datastore.preferences`가 전부(프로젝트 모듈 의존 없음).
-- 다른 core(database/network)·app 의존 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
+- 의존 가능 core는 `core:common` 하나다 — 쓰는 코드가 없어 선언하지 않았을 뿐 금지가 아니다. 그 밖의 core·app 의존은 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
 
 ## 관례
 - 읽기=`Flow`, 쓰기=`suspend`. 모든 읽기는 `PreferencesFlow.dataOrEmpty()`를 지난다 — `Flow.catch`는 금지(이유는 그 파일 KDoc). 안전 기본값은 각 flow의 `map`이 정한다. 유일한 예외 `legacySession()`은 읽기 `IOException`을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정해 새 계정이 발급되고, 다음 실행이 옛 토큰을 버려 계정을 잃는다.

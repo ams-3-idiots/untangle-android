@@ -19,7 +19,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// `@Config(sdk = [34])`: Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 36 이다.
+// `@Config(sdk = [34])`: Robolectric 4.14.1 은 SDK <= 35 만 지원하는데 `compileSdk` 는 37 이다.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class FocusRecordDaoTest {

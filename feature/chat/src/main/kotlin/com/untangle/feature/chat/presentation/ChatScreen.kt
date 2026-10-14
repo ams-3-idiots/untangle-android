@@ -53,6 +53,7 @@ import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
@@ -280,6 +281,8 @@ internal fun ChatScreen(
             ChatTaskEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
+                sentDay = card.baseline?.plannedFor.toPlannedDateOrNull(),
+                canDeleteExistingSubtasks = card.baseline == null || card.baselineSubtasks != null,
                 onConfirm = { parent, subtasks ->
                     onIntent(ChatContract.Intent.EditSplitCard(id, parent, subtasks))
                     editingCardId = null

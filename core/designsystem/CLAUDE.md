@@ -3,17 +3,17 @@
 > 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈의 역할과 함정만 적는다.
 
 ## 역할
-Material3 위에 올린 **테마**(색·타이포·모양·치수·모션)와 **stateless 아톰 컴포넌트**. 도메인·데이터·상태를 전혀 모르고, ADHD 사용자용 인지부하 낮은 미니멀 기조를 따른다.
+Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateless 아톰 컴포넌트**. 도메인·데이터·상태를 전혀 모르고, ADHD 사용자용 인지부하 낮은 미니멀 기조를 따른다.
 
 ## 여기 두는 것
 | 경로 | 내용 |
 | --- | --- |
-| `theme/` | `UntangleTheme` + CompositionLocal 5종(colors·typography·shapes·dimens·motion) |
+| `theme/` | `UntangleTheme` + CompositionLocal 4종(colors·typography·shapes·dimens) |
 | `icon/UntangleIcons` | Figma "[Design] UX-UI" [Icon] 시트를 매핑한 아이콘 |
 | `component/` | stateless 아톰 · `TangleFace`(브랜드 마스코트) · `pressScaleClickable` 유틸 |
 
 - **`UntangleTheme`은 토큰을 CompositionLocal로 직행 제공하고 `MaterialTheme`는 bare wrapper다** — 브랜드 토큰이 M3 슬롯을 거치지 않으므로 M3-native 위젯(`ModalBottomSheet` 등)을 쓸 땐 containerColor·scrimColor 등을 호출부가 토큰으로 **명시**해야 한다(안 주면 M3 기본 보라가 샌다).
-- **모션 토큰**(`UntangleMotion`): 값을 직접 쓰지 말고 `motion.spec(...)`을 쓴다 — 이징을 함께 내주므로 호출부가 감속 곡선을 빠뜨릴 수 없다. 화면 전환 조립(Nav3 `ContentTransform`)은 app 소유(`ScreenTransitions.kt`)이고 designsystem은 Nav3를 모른다.
+- **모션은 토큰이 아니다** — 쓰는 쪽이 `tween`을 직접 선언한다(`UntangleDialog` 등장 180ms). `tween`의 기본 이징이 `FastOutSlowInEasing`이라 이징은 적지 않는다. 화면 전환 spec은 `core:navigation`의 `util/ScreenTransitions.kt`이고 designsystem은 Nav3를 모른다. 값 목록은 `docs/design/designer-token-mapping-confirmation.md`에 있다.
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(`feature:todo`의 삭제 동작과 `feature:plan`의 지금 시각 표시·드래그 시각 라벨).
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
 - **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarTangleItem; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `MainActivity`), 선택 모드의 동작 막대는 `feature:todo`. `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다.
@@ -84,7 +84,7 @@ Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵�
 - 치수 raw scale은 `space1`~`space16` 이름 체계의 4~64dp이고, 실제 토큰은 `space1`~`space10`·`space12`·`space13`·`space14`·`space16`이다. 간격과 크기가 이 scale을 함께 쓰며 화면 좌우는 `gutter`(24)를 쓴다. 토큰 밖 간격은 작은 쪽 토큰으로 내리고, 0보다 크고 4보다 작으면 4로 둔다. 크기는 변형이 있으면 `UntangleIconSize`(small 16·medium 20·large 24), `UntangleCheckboxSize`(small 20·medium 24·large 28), `UntangleButtonSize`(Small 40·Medium 48·Large 56)를 고르고, 변형이 없으면서 scale 값이면 `space*` 토큰을 쓴다. scale 밖 Figma exact 크기는 내림하지 않고 그 요소를 그리는 파일의 private named constant로 둔다. 0·계산한 위치·터치 영역·드래그 기하는 scale 적용 대상이 아니다.
 - **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_WIDTH/HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`·`core:ui`의 `DateSheet`와 일정 줄·`feature:plan` 수정 시트가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
 - **의도적 light-only** — 다크 스킴 파라미터가 없다. 다크 모드는 토큰 계층 재설계가 선행돼야 하는 별도 결정.
-- 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계·모션 값)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.
+- 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.
 
 ## 관련 모듈
 `:core:ui`가 이 아톰을 조합해 stateful 공유 컴포넌트를 만들고, `:app`·`:feature:*`는 `UntangleTheme`으로 앱을 감싸 아톰을 소비한다.

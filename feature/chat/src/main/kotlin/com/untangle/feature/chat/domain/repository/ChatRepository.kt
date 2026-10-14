@@ -22,22 +22,31 @@ internal interface ChatRepository {
     ): ChatOutcome<ChatTurn>
 
     /**
-     * 오늘 배정된 활성 부모 할 일 전부 + 각 부모의 활성 하위 단계 전부. 전송 **순간에** 뜬다:
-     * 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
+     * 요청에 싣는 목록: 오늘 행([todayTasks]) 뒤에 오늘 앞뒤 일정(다른 날 배정)을 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
+     * 각 부모의 활성 하위 단계를 싣는다. 전송 **순간에** 뜬다: 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
      */
     suspend fun sessionTasks(): List<Task>
+
+    /** 오늘 배정된 활성 부모 할 일(할 일 탭 순서) + 각 부모의 활성 하위 단계. 일정은 싣지 않는다. */
+    suspend fun todayTasks(): List<Task>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 이 트랜잭션에서 실제로 삽입한 행뿐이다.
      *
      * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이다.
-     * 응답에 없는 항목은 손대지 않는다(서버는 빼는 방식으로 삭제를 표현하지 않는다).
+     * 아무것도 지우지 않는다 — 응답에 없는 항목은 손대지 않는다.
      */
     suspend fun applyTurn(
         sessionId: String,
         sent: List<Task>,
         received: List<Task>,
     ): List<CreatedTask>
+
+    /**
+     * 쪼개기 카드 저장 — [applyTurn]과 같은 반영에 더해 [baseline]의 하위 작업 중 [card]에 없는 것을 지운다.
+     * 삭제는 카드 저장에만 둔다: 자동 반영까지 지우면 subtasks를 빠뜨린 응답이 하위 작업을 날린다.
+     */
+    suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask>
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
@@ -64,6 +73,6 @@ internal interface ChatRepository {
 
     suspend fun setTurnSeq(conversationId: String, turnSeq: Int)
 
-    /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]이 쓰는 새 행은 전부 `active`다. */
+    /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]·[applySplit]이 쓰는 새 행은 전부 `active`다. */
     suspend fun markDone(ids: List<String>): List<String>
 }

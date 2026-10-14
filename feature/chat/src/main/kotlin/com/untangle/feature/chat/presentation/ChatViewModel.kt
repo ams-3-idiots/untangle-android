@@ -32,6 +32,7 @@ import com.untangle.feature.chat.presentation.contract.constants.splitRequestTex
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
+import com.untangle.feature.chat.presentation.contract.state.baselineTask
 import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
 import com.untangle.feature.chat.presentation.contract.state.sessionId
@@ -363,7 +364,7 @@ internal class ChatViewModel @Inject constructor(
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
-            val created = chatRepository.applyTurn(sessionId, listOfNotNull(card.baseline?.toTask()), listOf(card.toTask()))
+            val created = chatRepository.applySplit(sessionId, card.baselineTask(), card.toTask())
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Split) }
             // 반영이 만든 행은 전부 active다 — 체크된 채 저장된 단계만 뒤이어 완료로 돌린다.
             val completedIds = chatRepository.markDone(card.subtasks.filter { it.isDone }.map { it.id }).toSet()
@@ -390,6 +391,8 @@ internal class ChatViewModel @Inject constructor(
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findSplitCard(intent.cardId) ?: return
         if (card.saved || card.superseded) return
+        // 쓰기 판정은 부모·단계 전체 비교다 — CardField에는 날짜·시각이 없어 그 변경은 fields가 비어도 저장한다.
+        if (card.parent == intent.parent && card.subtasks == intent.subtasks) return
         val fields = buildList {
             if (card.parent.title != intent.parent.title) add(CardField.Title)
             if (card.parent.estimatedMinutes != intent.parent.estimatedMinutes) add(CardField.Estimate)
@@ -397,7 +400,6 @@ internal class ChatViewModel @Inject constructor(
             if (card.subtasks != intent.subtasks) add(CardField.Subtask)
             if (card.parent.description != intent.parent.description) add(CardField.Memo)
         }
-        if (fields.isEmpty()) return
         launchWrite {
             if (updateStored(conversationId, card.copy(parent = intent.parent, subtasks = intent.subtasks))) {
                 fields.forEach { analyticsHelper.logChatCardEdited(CardType.Split, it) }
@@ -417,7 +419,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(chatRepository.sessionTasks().map { it.toUiState() }))
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.todayTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {
@@ -548,7 +550,7 @@ internal class ChatViewModel @Inject constructor(
             TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
                 chatRepository.appendMessage(conversationId, it.toStored())
             }
-            TurnOutcome.UNKNOWN -> Unit
+            TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> Unit
         }
     }
 

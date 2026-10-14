@@ -15,8 +15,6 @@ import com.untangle.feature.widget.domain.model.STATUS_DONE
 
 private const val EVENT_WIDGET_PLACED = "widget_placed"
 private const val EVENT_WIDGET_REMOVED = "widget_removed"
-private const val EVENT_WIDGET_OPENED = "widget_opened"
-private const val EVENT_WIDGET_ADD_OPENED = "widget_add_opened"
 
 /**
  * `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면
@@ -30,8 +28,6 @@ private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
  */
 internal const val WIDGET_COUNT = "widget_count"
 
-private const val PARAM_REMAINING_COUNT = "remaining_count"
-private const val PARAM_TARGET = "target"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_PARENT_ID = "parent_id"
@@ -43,8 +39,6 @@ private const val PARAM_IS_SPLIT = "is_split"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_COMPLETED_SUBTASKS = "completed_subtasks"
 
-private const val TARGET_TASK = "task"
-private const val TARGET_HOME = "home"
 private const val SOURCE_WIDGET = "widget"
 
 /** 고유값이 많은 값을 맞춤 측정기준으로 올리지 않는다는 기존 방침을 따라 세 값으로 접는다. */
@@ -62,41 +56,6 @@ internal fun AnalyticsHelper.logWidgetPlaced(count: Int) =
 
 internal fun AnalyticsHelper.logWidgetRemoved(count: Int) =
     logEvent(EVENT_WIDGET_REMOVED, mapOf(WIDGET_COUNT to count))
-
-/**
- * 위젯 진입은 `app` 이 인텐트를 받는 자리에서만 알 수 있어 이 함수만 공개다.
- *
- * 행 탭과 그 밖의 자리를 이벤트 둘로 가르지 않는 것은 두 진입이 같은 질문의 분자를 이루기 때문이다
- * — 나누어 두면 볼 때마다 두 이벤트를 더해야 한다. 반대로 `+` 는 **별개 이벤트**다: 진입과 생성을
- * 한 이벤트로 합치면 `+` 를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로
- * 위젯의 `+` 가 쓸모 있는지를 가르는 값이다.
- */
-fun AnalyticsHelper.logWidgetEntry(entry: WidgetEntry) = when (entry) {
-    is WidgetEntry.AddTodo -> logEvent(
-        EVENT_WIDGET_ADD_OPENED,
-        mapOf(PARAM_REMAINING_COUNT to entry.remainingCount),
-    )
-
-    is WidgetEntry.OpenTodo -> logEvent(
-        EVENT_WIDGET_OPENED,
-        mapOf(
-            PARAM_TARGET to TARGET_TASK,
-            PARAM_TASK_ID to entry.taskId,
-            PARAM_IS_SAMPLE to entry.isSample,
-            PARAM_REMAINING_COUNT to entry.remainingCount,
-        ),
-    )
-
-    // `task_id` 는 `target` 이 task 일 때만 싣는다 — 홈으로만 들어온 진입에 아무 id 나 실으면
-    // 그 할 일을 열어 본 것으로 읽힌다.
-    is WidgetEntry.Home -> logEvent(
-        EVENT_WIDGET_OPENED,
-        mapOf(
-            PARAM_TARGET to TARGET_HOME,
-            PARAM_REMAINING_COUNT to entry.remainingCount,
-        ),
-    )
-}
 
 /**
  * 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id 를 **비워서** 보낸다 — 위젯은 하위 작업을

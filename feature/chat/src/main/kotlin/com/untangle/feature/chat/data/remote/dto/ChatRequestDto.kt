@@ -19,6 +19,8 @@ internal data class TaskRequestDto(
     val description: String = "",
     val remindAt: String? = null,
     val estimatedMinutes: Int? = null,
+    val plannedFor: String? = null,
+    val plannedTime: String? = null,
     val subtasks: List<SubtaskRequestDto> = emptyList(),
 )
 

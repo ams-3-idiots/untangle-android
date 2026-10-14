@@ -4,6 +4,7 @@
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
     <string name="todo_menu_select_tasks">작업 선택</string>
+    <string name="todo_menu_notice">소식</string>
     <string name="todo_menu_settings">설정</string>
     <string name="todo_menu_hide_done">완료한 할 일 숨기기</string>
     <string name="todo_menu_show_done">완료한 할 일 보기</string>

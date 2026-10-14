@@ -5,7 +5,7 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 # Gradle Build Check — 경량 빌드 검증
 
-코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDevDebug`와 `:app:assembleProdRelease`가 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라. 두 축을 다 도는 이유: devDebug는 개발 조립을, prodRelease는 R8(minify·리소스 축소)을 통과시키는 축이라 한쪽만으로는 못 잡는 실패가 있다.
+코드 수정 → 완료 보고 사이의 최소 관문. **프로젝트 불변: `:app:assembleDevDebug`와 `:app:assembleProdRelease`가 항상 green** — 이걸 깨뜨린 채로 작업을 끝내지 마라. 두 축을 다 도는 이유: devDebug에서는 release·prod 소스셋(`core:analytics`·`core:ui`·`feature:login`의 Hilt 모듈 등)이 컴파일되지 않고, prodRelease만 R8(minify·리소스 축소)·lintVital을 통과시킨다. 다만 R8은 증분이 없어 매번 전 코어를 쓰므로 평소(§2)에는 prodRelease를 컴파일·Hilt 그래프까지만 돌리고, 전체 조립은 §3에서 한다.
 
 ## 0. 실행 환경 (그대로 믿어라 — 손대지 말 것)
 
@@ -26,13 +26,21 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 
 단, 모듈 단독 컴파일 성공 ≠ 앱 조립 성공(app의 entryProvider/DI 조립은 별개). 소비자 쪽(app 또는 의존하는 상위)이 영향권이면 곧장 §2로.
 
+테스트도 개발 중에는 실패를 확인할 최소 대상부터 돈다. 새 테스트의 RED/GREEN이나 한 실패의 재현에 루트 집계 태스크를 쓰지 않는다.
+
+```bash
+./gradlew :app:testDevDebugUnitTest --tests '*PendingDeepLinkNavigationTest*'
+./gradlew :feature:todo:testDevDebugUnitTest --tests '*TodoViewModelTest*'
+```
+
 ## 2. 기본 검증 (대부분의 경우 이걸로 충분)
 
 ```bash
-./gradlew :app:assembleDevDebug :app:assembleProdRelease
+./gradlew :app:assembleDevDebug :app:hiltJavaCompileProdRelease
 ```
 
-- 전 모듈 컴파일 + KSP + APK 조립까지 한 번에 검증. **작업 완료 보고 전 최소 1회 필수.**
+- devDebug는 APK 조립까지, prodRelease는 전 모듈 컴파일 + KSP + Hilt 그래프 검증까지 한다(R8·dex·lintVital 제외, dry-run 확인). **작업 완료 보고 전 최소 1회 필수.**
+- 의존성(`libs.versions.toml`·`build.gradle.kts`)이나 `proguard-rules.pro`를 바꾼 턴은 R8 실패("Missing class")가 날 수 있으므로 §3의 전체 조립으로 확인한다.
 - 첫 빌드/콜드 데몬은 수 분 걸릴 수 있다 → `run_in_background`로 실행하고 다른 정리를 진행. 이후 incremental은 빠르다.
 
 ## 2-b. 주석 감사 (`.kt`를 고친 턴은 빌드와 함께 필수)
@@ -47,19 +55,34 @@ description: "Untangle 코드 수정 후의 경량 빌드 검증 절차 — 코�
 - **남기는 것**: 코드만으로 복원할 수 없고 다음 편집자가 실수할 사실 — 실행 순서 제약("관찰자가 쓰기 전에 읽는다"), 값이 물러서면 안 되는 이유(id 재발급), 플랫폼 제약(Robolectric SDK 상한), 외부 계약(서버 와이어 값). 한 줄이면 `//`, 두 줄을 넘기면 다시 의심한다.
 - 완료 보고에 감사 결과를 한 줄 적는다: "추가 주석 N줄, 남긴 근거: …" 또는 "추가된 주석 없음".
 
-## 3. 전체 검증 (PR 직전)
+## 3. 최종 검증 (PR 직전, 최종 입력에 한 번)
 
 ```bash
 ./gradlew :app:assembleDevDebug :app:assembleProdRelease :app:lintDevDebug
 ```
 
-- §2보다 약한 관문이 되지 않도록 PR 직전에도 두 축(devDebug·prodRelease)을 모두 부른다 — lint만 추가하고 prodRelease를 빠뜨리면 R8·리소스 축소 실패를 못 잡는다.
+- 프로젝트 불변(두 축 assemble green)을 실제로 확인하는 유일한 자리다 — GitHub Actions 워크플로가 없어 로컬 외 관문이 없다. prodRelease를 빠뜨리면 R8·리소스 축소·lintVital 실패를 못 잡는다.
 - 이 프로젝트에 **별도 lint 설정은 없다**(build-logic·모듈 build.gradle.kts 어디에도 `lint {}` 블록 없음) — `:app:lintDevDebug`는 AGP 기본 태스크로 동작한다(dry-run 확인됨). 결과는 `app/build/reports/lint-results-devDebug.html`.
-- 유닛 테스트는 `./gradlew testDevDebugUnitTest`(전 모듈) — 테스트를 건드린 턴은 이것도 돈다.
+- 리뷰에서 반영할 코드·테스트 수정과 문서 동조를 끝낸 **최종 입력**에 이 관문을 한 번 실행한다. 수정 전 기준선을 잡거나 중간 커밋마다 이 관문을 반복하지 않는다. 실패 재현과 RED/GREEN은 §1의 대상 테스트로 확인한다.
+
+### 최종 유닛 테스트 범위
+
+| 변경 영향 | 최종 명령 | 이유 |
+|---|---|---|
+| 한 모듈의 production/test 변경 | `./gradlew :<owner>:testDevDebugUnitTest` | 변경을 소유한 모듈의 suite가 기본 범위임 |
+| 여러 모듈 변경 | 각 변경 모듈의 `testDevDebugUnitTest` | 바뀐 모듈의 suite만 한 명령에 나열함 |
+| 공개 계약·DI 배선·공유 저장/네트워크 동작 변경 | 변경 모듈 suite + 영향받는 소비 모듈 suite | 해당 계약·동작을 실제로 사용하는 소비자의 테스트만 관련됨 |
+| 어느 모듈이든 `res/values*/strings.xml` 변경 | 소유 모듈 suite + `./gradlew :app:testDevDebugUnitTest --tests '*StringResourceHygieneTest*'` | 모듈 내부 값 중복 검사는 app의 저장소 hygiene 테스트가 소유함 |
+| `build-logic`·Gradle 설정·버전 카탈로그·의존성 그래프·Room schema/migration 변경 | 테스트 컴파일·실행 입력이 달라진 모듈 suite | 설정 파일을 건드렸다는 이유만으로 무관한 모듈 테스트를 포함하지 않음 |
+| 문서·하네스만 변경 | 실행하지 않음 | 코드·테스트 입력이 바뀌지 않음 |
+
+관련 모듈은 변경 파일의 소유 모듈에서 시작해 `build.gradle.kts`의 프로젝트 의존성, import, DI 배선을 따라 **바뀐 계약·동작을 실제로 소비하는 곳까지만** 특정한다. 단지 `app`까지 전이 의존한다는 이유로 모든 중간·형제 모듈 테스트를 넣지 않는다. 컴파일·DI 조립은 위 assemble 축이 확인한다.
+
+`./gradlew testDevDebugUnitTest`는 관련 모듈을 특정하지 못했을 때의 폴백이 아니다. 공용 테스트 실행 규칙처럼 변경이 실제로 모든 테스트 모듈의 입력을 바꿔, 위에서 특정한 집합이 전 모듈과 같을 때만 단축 명령으로 쓴다. 저장소 전체 입력을 읽는 hygiene 테스트는 그 입력이 바뀔 때 해당 클래스만 추가한다.
 
 ## 4. 결과 처리
 
-- **성공 = 한 줄 보고**("`:app:assembleDevDebug`·`:app:assembleProdRelease` green"). 로그를 길게 인용하지 마라.
+- **성공 = 한 줄 보고**(실행한 태스크 이름 그대로, 예: "`:app:assembleDevDebug`·`:app:hiltJavaCompileProdRelease` green"). 로그를 길게 인용하지 마라.
 - **실패 = 첫 에러에 집중.** Gradle/Kotlin은 첫 에러 뒤로 연쇄 에러를 쏟아낸다 — 출력에서 **첫 번째** `e: file://.../Foo.kt:12:34` 를 `[경로:라인]`으로 특정해 고치고 재실행. 뒤쪽 에러를 따라가며 헤매지 마라.
 
 ## 5. 흔한 함정 → 처방

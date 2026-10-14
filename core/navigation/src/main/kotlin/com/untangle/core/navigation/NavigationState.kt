@@ -9,22 +9,19 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
+import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.TodoRoute
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
 /**
- * [TodoRoute]에 뿌리내린 **단일** 백스택 + 오버레이 하나. 오버레이의 가시성과 인자를 nullable
- * 필드 하나로 접어 "닫혔는데 itemId가 남은" 상태를 **표현 불가능**하게 만든다.
- * 불변식 정본: navigation-conventions 스킬 · core/navigation/CLAUDE.md.
+ * fresh 백스택은 [SplashRoute]에서 시작하고, 제품 루트 [TodoRoute]는 [startKey]로 유지된다.
  */
 class NavigationState internal constructor(
     val backStack: NavBackStack<NavKey>,
     private val chatOverlayState: MutableState<ChatRoute?>,
-    private val pendingTodoState: MutableState<String?>,
-    private val pendingPlanTodoState: MutableState<String?>,
-    private val pendingAddTodoState: MutableState<Boolean>,
-    private val pendingDismissTodoSheetsState: MutableState<Boolean>,
 ) {
     /**
      * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
@@ -36,31 +33,6 @@ class NavigationState internal constructor(
             chatOverlayState.value = value
         }
 
-    var pendingTodoId: String?
-        get() = pendingTodoState.value
-        internal set(value) {
-            pendingTodoState.value = value
-        }
-
-    var pendingPlanTodoId: String?
-        get() = pendingPlanTodoState.value
-        internal set(value) {
-            pendingPlanTodoState.value = value
-        }
-
-    /** 밖에서(위젯) 들어온 "추가 시트를 열어라" 신호. 홈 진입점이 한 번 소비하고 비운다. */
-    var pendingAddTodo: Boolean
-        get() = pendingAddTodoState.value
-        internal set(value) {
-            pendingAddTodoState.value = value
-        }
-
-    var pendingDismissTodoSheets: Boolean
-        get() = pendingDismissTodoSheetsState.value
-        internal set(value) {
-            pendingDismissTodoSheetsState.value = value
-        }
-
     val startKey: NavKey get() = TodoRoute
 
     val currentKey: NavKey? get() = backStack.lastOrNull()
@@ -68,23 +40,17 @@ class NavigationState internal constructor(
 
 @Composable
 fun rememberNavigationState(): NavigationState {
-    val backStack = rememberNavBackStack(TodoRoute)
+    val backStack = rememberNavBackStack(*initialBackStackKeys())
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
-    val pendingTodoId = rememberSaveable { mutableStateOf<String?>(null) }
-    val pendingPlanTodoId = rememberSaveable { mutableStateOf<String?>(null) }
-    val pendingAddTodo = rememberSaveable { mutableStateOf(false) }
-    val pendingDismissTodoSheets = rememberSaveable { mutableStateOf(false) }
     return remember(backStack) {
         NavigationState(
             backStack = backStack,
             chatOverlayState = chatOverlay,
-            pendingTodoState = pendingTodoId,
-            pendingPlanTodoState = pendingPlanTodoId,
-            pendingAddTodoState = pendingAddTodo,
-            pendingDismissTodoSheetsState = pendingDismissTodoSheets,
         )
     }
 }
+
+internal fun initialBackStackKeys(): Array<NavKey> = arrayOf(SplashRoute)
 
 /**
  * [ChatRoute]는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라
