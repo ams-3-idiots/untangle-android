@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -166,10 +165,7 @@ internal fun ChoicePillList(
     }
 }
 
-/**
- * 탭 = 즉시 전송이라 pressed 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다.
- * 높이는 최소값이라 긴 제목이 잘리지 않고 두 줄로 늘어난다.
- */
+/** 탭 = 즉시 전송이라 pressed 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다. */
 @Composable
 internal fun ChoicePill(
     label: String,
@@ -183,7 +179,6 @@ internal fun ChoicePill(
         contentAlignment = Alignment.CenterStart,
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(min = UntangleTheme.dimens.space14)
             .clip(shape)
             .background(if (pressed) colors.background.lightViolet else colors.background.basic)
             .border(
@@ -197,11 +192,11 @@ internal fun ChoicePill(
                 role = Role.Button,
                 onClick = onClick,
             )
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space4),
+            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space3),
     ) {
         Text(
             text = label,
-            style = UntangleTheme.typography.label1,
+            style = UntangleTheme.typography.caption1,
             color = colors.label.strong,
         )
     }
