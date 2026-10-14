@@ -9,6 +9,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.request.PlanRequest
@@ -108,6 +109,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
             is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
+            PlanContract.Intent.OpenNotice -> setSideEffect(PlanContract.SideEffect.Navigate(NoticeRoute))
             PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
             PlanContract.Intent.OpenAdd -> openAdd()
             PlanContract.Intent.OpenToday -> openToday()
