@@ -29,9 +29,6 @@ internal class NoticeRepositoryImpl @Inject constructor(
     override fun observeNotice(id: String): Flow<Notice?> =
         noticeLocalStore.observeNotice(id).retryOnError(crashReporter::recordException)
 
-    override fun observeHasFetchedNotices(): Flow<Boolean> =
-        noticeLocalStore.observeHasFetchedNotices().retryOnError(crashReporter::recordException)
-
     override suspend fun fetchNotices(): Result<List<Notice>> =
         runCatching {
             noticeRemoteDataSource.getNotices().toNotices().also {

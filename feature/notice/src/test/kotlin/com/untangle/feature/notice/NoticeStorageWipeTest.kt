@@ -44,7 +44,7 @@ class NoticeStorageWipeTest {
     }
 
     @Test
-    fun `Loading keeps stored notices and fetched marker`() = runTest {
+    fun `Loading keeps stored notices`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Loading)
         val store = store(authState)
         db.noticeDao().replaceNotices(listOf(noticeEntity()))
@@ -53,11 +53,10 @@ class NoticeStorageWipeTest {
         runCurrent()
 
         assertThat(db.noticeDao().observeNotices().first()).isNotEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices().first()).isTrue()
     }
 
     @Test
-    fun `Authenticated keeps stored notices and fetched marker`() = runTest {
+    fun `Authenticated keeps stored notices`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
         val store = store(authState)
         db.noticeDao().replaceNotices(listOf(noticeEntity()))
@@ -66,11 +65,10 @@ class NoticeStorageWipeTest {
         runCurrent()
 
         assertThat(db.noticeDao().observeNotices().first()).isNotEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices().first()).isTrue()
     }
 
     @Test
-    fun `initial Unauthenticated clears stored notices and fetched marker`() = runTest {
+    fun `initial Unauthenticated clears stored notices`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Unauthenticated)
         val store = store(authState)
         db.noticeDao().replaceNotices(listOf(noticeEntity()))
@@ -79,11 +77,10 @@ class NoticeStorageWipeTest {
         runCurrent()
 
         assertThat(db.noticeDao().observeNotices().first()).isEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices().first()).isFalse()
     }
 
     @Test
-    fun `transition to Unauthenticated clears stored notices and fetched marker`() = runTest {
+    fun `transition to Unauthenticated clears stored notices`() = runTest {
         val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
         val store = store(authState)
         db.noticeDao().replaceNotices(listOf(noticeEntity()))
@@ -94,7 +91,6 @@ class NoticeStorageWipeTest {
         runCurrent()
 
         assertThat(db.noticeDao().observeNotices().first()).isEmpty()
-        assertThat(db.noticeDao().observeHasFetchedNotices().first()).isFalse()
     }
 
     private fun store(authState: MutableStateFlow<AuthState>): NoticeLocalStore =

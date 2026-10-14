@@ -64,21 +64,6 @@ class NoticeRepositoryImplTest {
     }
 
     @Test
-    fun `fetch history observation retries a database failure and records it`() = runTest {
-        val failure = IOException("disk")
-        var subscriptions = 0
-        every { noticeLocalStore.observeHasFetchedNotices() } returns flow {
-            if (subscriptions++ == 0) throw failure
-            emit(true)
-        }
-
-        val observed = noticeRepository.observeHasFetchedNotices().first()
-
-        assertThat(observed).isTrue()
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-    }
-
-    @Test
     fun `mark read finishes the local write after caller cancellation`() = runTest {
         val started = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
