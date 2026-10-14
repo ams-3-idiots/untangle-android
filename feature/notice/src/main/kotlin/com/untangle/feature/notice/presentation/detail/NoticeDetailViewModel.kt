@@ -26,12 +26,14 @@ internal class NoticeDetailViewModel @AssistedInject constructor(
     NoticeDetailContract.SideEffect,
     >(NoticeDetailContract.State()) {
 
+    private var hasRequestedBack = false
+
     init {
         viewModelScope.launch {
             noticeRepository.observeNotice(noticeId)
                 .takeWhile { notice ->
                     if (notice == null) {
-                        setSideEffect(NoticeDetailContract.SideEffect.NavigateBack)
+                        navigateBackOnce()
                     }
                     notice != null
                 }
@@ -48,8 +50,14 @@ internal class NoticeDetailViewModel @AssistedInject constructor(
 
     override fun handleIntent(intent: NoticeDetailContract.Intent) {
         when (intent) {
-            NoticeDetailContract.Intent.Back -> setSideEffect(NoticeDetailContract.SideEffect.NavigateBack)
+            NoticeDetailContract.Intent.Back -> navigateBackOnce()
         }
+    }
+
+    private fun navigateBackOnce() {
+        if (hasRequestedBack) return
+        hasRequestedBack = true
+        setSideEffect(NoticeDetailContract.SideEffect.NavigateBack)
     }
 
     override fun reduce(

@@ -182,6 +182,17 @@ class NoticeDetailViewModelTest {
     }
 
     @Test
+    fun `소식 삭제와 사용자 뒤로가기가 겹쳐도 상세 화면을 한 번만 닫는다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        stored.value = null
+        vm.handleIntent(NoticeDetailContract.Intent.Back)
+
+        assertThat(effects).containsExactly(NoticeDetailContract.SideEffect.NavigateBack)
+    }
+
+    @Test
     fun `뒤로가기는 호스트로 전달된다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)

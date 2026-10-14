@@ -20,9 +20,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.notice.R
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.presentation.toNoticeDetailDate
 
@@ -45,7 +47,9 @@ internal fun NoticeArticle(
             ),
     ) {
         Text(
-            text = notice.createdAt.toNoticeDetailDate(),
+            text = notice.createdAt.toNoticeDetailDate(
+                pattern = stringResource(R.string.notice_detail_date_pattern),
+            ),
             style = UntangleTheme.typography.caption1,
             color = UntangleTheme.colors.label.alternative,
         )
