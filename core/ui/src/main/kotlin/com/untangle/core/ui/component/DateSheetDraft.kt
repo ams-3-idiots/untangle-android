@@ -17,12 +17,6 @@ internal data class DateSheetDraft(
 ) {
     val canConfirm: Boolean get() = day != null
 
-    // 호출자가 지난 날로 열면 초안의 day가 지난 날이다 — 그 날은 유지할 수 있고, 벗어나면 돌아갈 수 없다.
-    fun isSelectable(date: LocalDate, today: LocalDate): Boolean = !date.isBefore(today) || date == day
-
-    fun pick(date: LocalDate, today: LocalDate): DateSheetDraft =
-        if (isSelectable(date, today)) copy(day = date) else this
-
     fun setStartTime(time: LocalTime): DateSheetDraft = copy(startTime = time)
 
     fun clearStartTime(): DateSheetDraft = copy(startTime = null, remindBeforeMinutes = null)

@@ -25,7 +25,6 @@ internal fun DayCircle(
     selected: Boolean,
     isToday: Boolean,
     isOutsideMonth: Boolean,
-    enabled: Boolean,
     description: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -33,7 +32,7 @@ internal fun DayCircle(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .pressScaleClickable(onClick = onClick, enabled = enabled)
+            .pressScaleClickable(onClick = onClick)
             .clearAndSetSemantics {
                 contentDescription = description
                 this.selected = selected
@@ -52,7 +51,7 @@ fun DayNumber(
     overlay: @Composable BoxScope.() -> Unit = {},
 ) {
     val colors = UntangleTheme.colors
-    // 지난 날은 고를 수 없어도 흐리게 하지 않는다. 흐린 숫자는 달력에서 이번 달이 아닌 날만 뜻한다.
+    // 지난 날도 흐리게 하지 않는다. 흐린 숫자는 달력에서 이번 달이 아닌 날만 뜻한다.
     val numberColor = when {
         selected -> colors.staticWhite
         isToday -> colors.primary.strong
