@@ -15,11 +15,11 @@
 
 - `todoEntry`의 `homeUncovered`는 값 캡처가 굳지 않도록 `State<…>`로 받는다. contentKey는 `clazzContentKey`로 고정한다.
 - `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫고 챗 게이트를 소비한다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
-- app의 `homeUncovered`와 권한 판정 완료(`State.isNotificationPermissionResolved`)가 모두 참이어야 빈 홈의 챗 자동 오픈·피드백 시트를 허용한다.
+- app의 `homeUncovered`가 참이어야 빈 홈의 챗 자동 오픈·피드백 시트를 허용한다. 알림 권한 대화상자의 응답은 기다리지 않는다.
 
 ### 알림 권한 자동 요청
 - `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 거부 상태면 한 번 요청한다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
-- 요청 준비는 State에 남기고 launcher 실행 직후 응답 대기로 바꾼다. 회전 중 실행이 미뤄져도 다시 요청하지 않는다.
+- 요청은 일회성 `SideEffect.RequestNotificationPermission`으로 보낸다. 회전과 전달이 겹쳐 그 ViewModel에서 묻지 못하는 경우는 허용한다. 다른 판정이 이 요청을 기다리지 않아 막히는 것이 없다.
 - 권한 API는 Route, 판정·계측은 ViewModel, 선언은 app 소유다. 출처 `startup`을 유지하고 `notif_permission`은 탭 복귀·권한 결과에 갱신한다.
 - 할 일 탭이 화면에서 빠진 동안의 launcher 결과는 같은 프로세스의 탭 복귀 때 지연 계측을 허용하며, 복귀 없이 앱을 종료하면 결과 계측이 소실될 수 있다.
 
