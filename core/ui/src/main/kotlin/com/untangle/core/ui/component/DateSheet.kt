@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.ZeroCornerSize
 import androidx.compose.foundation.verticalScroll
@@ -353,7 +354,8 @@ private fun CalendarCard(
                     text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
                     style = UntangleTheme.typography.subtitle1,
                     color = UntangleTheme.colors.label.strong,
-                    modifier = Modifier.weight(1f),
+                    // 줄 높이(24sp)가 행 높이보다 커서, 글자 배율이 오르면 행에 맞춰 측정한 글자의 아래가 잘린다.
+                    modifier = Modifier.weight(1f).wrapContentHeight(unbounded = true),
                 )
                 MonthArrow(
                     icon = UntangleIcons.ArrowLeft,
