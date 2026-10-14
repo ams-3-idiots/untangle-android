@@ -4,7 +4,6 @@ import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -19,14 +18,24 @@ internal class SaveTodoEditUseCase @Inject constructor(
     suspend operator fun invoke(initial: Todo, draft: Todo): Todo {
         val fields = commitFields(initial, draft)
         val subtasks = commitSubtasks(initial, draft)
-        return fields.copy(subtasks = subtasks, remindAt = commitReminder(initial, draft))
+        val isReminderRejected = commitSchedule(initial, draft)
+        return fields.copy(
+            subtasks = subtasks,
+            plannedFor = draft.plannedFor,
+            startTime = draft.startTime,
+            remindAt = if (isReminderRejected) null else draft.remindAt,
+        )
     }
 
-    /** 날짜 없는 할 일은 새 알림을 걸 수 없다(계획 탭 화면 4-1 R4) — 초안의 새 값은 버리고 끄기만 쓴다. */
-    private suspend fun commitReminder(initial: Todo, draft: Todo): Instant? {
-        if (initial.remindAt == null || draft.remindAt != null) return initial.remindAt
-        repository.setRemindAt(initial.id, null)
-        return null
+    /** 날짜·시작 시각·알림은 셋 중 하나만 바뀌어도 함께 한 번에 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. */
+    private suspend fun commitSchedule(initial: Todo, draft: Todo): Boolean {
+        if (draft.plannedFor == initial.plannedFor && draft.startTime == initial.startTime &&
+            draft.remindAt == initial.remindAt
+        ) {
+            return false
+        }
+        val rejected = repository.setSchedules(draft.plannedFor, draft.startTime, mapOf(initial.id to draft.remindAt))
+        return initial.id in rejected
     }
 
     private suspend fun commitFields(initial: Todo, draft: Todo): Todo {

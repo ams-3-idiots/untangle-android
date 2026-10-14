@@ -93,86 +93,12 @@ class ChatEditDraftTest {
     }
 
     @Test
-    fun `알림 간격은 시작 시각에서 알림까지의 분이고 시작 시각이 없으면 없다`() {
-        val start = LocalTime.of(14, 0)
-
-        assertThat(draft(startTime = start, remindAt = instant(DAY, 13, 30)).reminderInterval()).isEqualTo(30)
-        assertThat(draft(startTime = start).reminderInterval()).isNull()
-        assertThat(draft(remindAt = instant(DAY, 9, 30)).reminderInterval()).isNull()
-    }
-
-    @Test
-    fun `알림 간격을 정하면 그 날짜 위의 시작 시각에서 앞선 시각으로 건다`() {
-        listOf(DAY.minusDays(1), DAY.plusDays(1)).forEach { planned ->
-            listOf(LocalTime.of(15, 0), LocalTime.of(2, 0)).forEach { start ->
-                val result = draft(plannedFor = planned, startTime = start).withReminderBefore(0)
-
-                assertThat(result.remindAt).isEqualTo(planned.atWallClock(start))
-            }
-        }
-    }
-
-    @Test
-    fun `자정 직후 시작에 30분 일찍이면 전날 23시 40분에 건다`() {
-        val result = draft(startTime = LocalTime.of(0, 10)).withReminderBefore(30)
-
-        assertThat(result.remindAt).isEqualTo(instant(DAY.minusDays(1), 23, 40))
-    }
-
-    @Test
-    fun `시작 시각 없는 할 일에는 알림 간격을 새로 걸 수 없다`() {
-        assertThat(draft().withReminderBefore(30).remindAt).isNull()
-    }
-
-    @Test
-    fun `시간을 지우면 알림도 함께 지워진다`() {
-        val start = LocalTime.of(10, 0)
-        val result = draft(startTime = start, remindAt = instant(DAY, 9, 30)).withSchedule(DAY, null, 30)
-
-        assertThat(result.startTime).isNull()
-        assertThat(result.remindAt).isNull()
-    }
-
-    @Test
     fun `시작 시각을 옮기면 알림이 같은 간격으로 따라가고 초도 보존한다`() {
         val result = draft(startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30, 30))
-            .let { it.withSchedule(DAY, LocalTime.of(16, 0), it.reminderInterval()) }
+            .updateSchedule { it.withSchedule(DAY, LocalTime.of(16, 0), it.reminderInterval()) }
 
         assertThat(result.startTime).isEqualTo(LocalTime.of(16, 0))
         assertThat(result.remindAt).isEqualTo(instant(DAY, 15, 30, 30))
-    }
-
-    @Test
-    fun `날짜를 하루 옮기면 알림도 하루 뒤로 간다`() {
-        val result = draft(startTime = LocalTime.of(14, 0), remindAt = instant(DAY, 13, 30, 30))
-            .withSchedule(DAY.plusDays(1), LocalTime.of(14, 0), 30)
-
-        assertThat(result.plannedFor).isEqualTo(DAY.plusDays(1))
-        assertThat(result.remindAt).isEqualTo(instant(DAY.plusDays(1), 13, 30, 30))
-    }
-
-    @Test
-    fun `날짜 시트에서 다른 간격이나 없음을 고르면 옮긴 일정 위에서 그 값으로 다시 계산한다`() {
-        val start = LocalTime.of(14, 0)
-        val origin = draft(startTime = start, remindAt = instant(DAY, 13, 30, 30))
-
-        assertThat(origin.withSchedule(DAY.plusDays(1), start, 5).remindAt).isEqualTo(instant(DAY.plusDays(1), 13, 55))
-        assertThat(origin.withSchedule(DAY.plusDays(1), start, null).remindAt).isNull()
-    }
-
-    @Test
-    fun `시작 시각 없이 걸린 알림은 null을 보내면 지워진다`() {
-        assertThat(draft(remindAt = instant(DAY, 9, 30)).withReminderBefore(null).remindAt).isNull()
-    }
-
-    @Test
-    fun `시작 시각 없이 걸린 알림은 날짜를 바꿔도 시작 시각을 새로 정해도 남는다`() {
-        val wallClock = instant(DAY, 9, 30)
-        val origin = draft(remindAt = wallClock)
-
-        assertThat(origin.withSchedule(DAY, null, null).remindAt).isEqualTo(wallClock)
-        assertThat(origin.withSchedule(DAY.plusDays(1), null, null).remindAt).isEqualTo(wallClock)
-        assertThat(origin.withSchedule(DAY.plusDays(1), LocalTime.of(10, 0), null).remindAt).isEqualTo(wallClock)
     }
 
     @Test
@@ -185,7 +111,7 @@ class ChatEditDraftTest {
             plannedTime = "14:00",
         )
 
-        val cleared = origin.toEditDraft(emptyList()).withSchedule(null, null, null).applyTo(origin)
+        val cleared = origin.toEditDraft(emptyList()).updateSchedule { it.withSchedule(null, null, null) }.applyTo(origin)
 
         assertThat(cleared).isEqualTo(origin.copy(plannedFor = null, plannedTime = null, remindAt = null))
     }

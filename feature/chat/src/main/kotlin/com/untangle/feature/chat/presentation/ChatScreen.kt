@@ -74,10 +74,9 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.util.applyTo
 import com.untangle.feature.chat.presentation.util.plannedDateLabel
-import com.untangle.feature.chat.presentation.util.reminderInterval
+import com.untangle.feature.chat.presentation.util.schedule
 import com.untangle.feature.chat.presentation.util.toEditDraft
-import com.untangle.feature.chat.presentation.util.withReminderBefore
-import com.untangle.feature.chat.presentation.util.withSchedule
+import com.untangle.feature.chat.presentation.util.updateSchedule
 import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -528,12 +527,14 @@ private fun SplitCardEditSheet(
                 ?: context.getString(R.string.chat_card_edit_date_none),
             today = today,
             startTime = draft.startTime,
-            remindBeforeMinutes = draft.reminderInterval(),
+            remindBeforeMinutes = draft.schedule.reminderInterval(),
             remindAt = draft.remindAt?.toWallClockTime(),
-            onChange = { day, time, before -> draft = draft.withSchedule(day, time, before) },
-            onStartTimeChange = { draft = draft.withSchedule(draft.plannedFor, it, draft.reminderInterval()) },
-            onReminderChange = { draft = draft.withReminderBefore(it) },
-            onClear = { draft = draft.withSchedule(null, null, null) },
+            onChange = { day, time, before -> draft = draft.updateSchedule { it.withSchedule(day, time, before) } },
+            onStartTimeChange = { time ->
+                draft = draft.updateSchedule { it.withSchedule(it.day, time, it.reminderInterval()) }
+            },
+            onReminderChange = { before -> draft = draft.updateSchedule { it.withReminderBefore(before) } },
+            onClear = { draft = draft.updateSchedule { it.withSchedule(null, null, null) } },
         ),
     )
 }

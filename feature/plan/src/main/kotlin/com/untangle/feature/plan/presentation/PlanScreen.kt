@@ -29,7 +29,7 @@ import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.WeekStrip
 import com.untangle.feature.plan.presentation.component.dayLabel
 import com.untangle.feature.plan.presentation.contract.PlanContract
-import com.untangle.feature.plan.presentation.util.reminderInterval
+import com.untangle.feature.plan.presentation.util.schedule
 import java.time.Instant
 
 private class AnytimeHeightAnchor {
@@ -127,7 +127,7 @@ internal fun PlanScreen(
         // 알림 탭은 열린 시트를 닫지 않고 다른 할 일로 바꾸므로 id로도 시트를 새로 만든다 — 키 없는 remember 필드가 이전 할 일의 글자를 남긴다.
         key(state.editSheetKey, it.origin.id) {
             val draft = it.draft
-            val interval = draft.reminderInterval()
+            val interval = draft.schedule.reminderInterval()
             EditSheet(
                 title = draft.title,
                 onTitleChange = { title -> onIntent(PlanContract.Intent.DraftTitleChanged(title)) },

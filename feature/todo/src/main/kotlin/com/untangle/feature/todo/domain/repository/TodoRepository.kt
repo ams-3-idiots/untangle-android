@@ -41,14 +41,6 @@ internal interface TodoRepository {
     suspend fun updateTitle(id: String, title: String)
 
     /**
-     * `remind_at`만 쓰는 부분 update — 시각 지정은 콘텐츠 편집이 아니라 `edited_at`을 건드리면
-     * AI locked 판별 마커에 걸린다. `parent_id`가 있는 행에는 쓰지 않는다(뜻이 미결정).
-     *
-     * @return 저장 여부. 지난 시각은 저장하지 않고 `false`, `null`은 알림 해제이며 `true`.
-     */
-    suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean
-
-    /**
      * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
      * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
      */

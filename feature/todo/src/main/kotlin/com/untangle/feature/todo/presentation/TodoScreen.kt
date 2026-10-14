@@ -32,6 +32,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
 import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.EditSheet
+import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
@@ -40,13 +41,14 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
-import com.untangle.feature.todo.presentation.component.SavedReminderRows
 import com.untangle.feature.todo.presentation.component.SelectionActionBar
 import com.untangle.feature.todo.presentation.component.SelectionHeader
+import com.untangle.feature.todo.presentation.component.dayLabel
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
+import com.untangle.feature.todo.presentation.util.schedule
 import kotlinx.coroutines.flow.first
 
 /**
@@ -137,6 +139,8 @@ internal fun TodoScreen(
         val draft = edit.draft
         // 삭제 확인처럼 시트 안에 저장되는 상태가 프로세스가 바뀐 뒤 다른 할 일의 시트에 되살아나지 않게 한다.
         key(edit.origin.id) {
+            val today = remember { logicalToday() }
+            val interval = draft.schedule.reminderInterval()
             EditSheet(
                 title = draft.title,
                 onTitleChange = { onIntent(TodoContract.Intent.DraftTitleChanged(it)) },
@@ -159,15 +163,23 @@ internal fun TodoScreen(
                 onDiscard = { onIntent(TodoContract.Intent.ConfirmDiscard) },
                 isDone = draft.status == TaskStatus.DONE,
                 onToggleDone = { onIntent(TodoContract.Intent.DraftToggleDone) },
+                schedule = EditSheetSchedule(
+                    day = draft.plannedFor,
+                    dayLabel = dayLabel(draft.plannedFor, today),
+                    today = today,
+                    startTime = draft.startTime,
+                    remindBeforeMinutes = interval,
+                    remindAt = draft.remindAt?.toWallClockTime(),
+                    onChange = { day, time, before ->
+                        onIntent(TodoContract.Intent.DraftScheduleChanged(day, time, before))
+                    },
+                    onStartTimeChange = { time ->
+                        onIntent(TodoContract.Intent.DraftScheduleChanged(draft.plannedFor, time, interval))
+                    },
+                    onReminderChange = { before -> onIntent(TodoContract.Intent.DraftReminderBeforeChanged(before)) },
+                    onClear = { onIntent(TodoContract.Intent.DraftScheduleChanged(null, null, null)) },
+                ),
                 focusedSeconds = draft.focusedSeconds,
-                extraAttributes = {
-                    if (edit.hasSavedReminder) {
-                        SavedReminderRows(
-                            remindAt = draft.remindAt?.toWallClockTime(),
-                            onToggle = { onIntent(TodoContract.Intent.DraftReminderToggled(it)) },
-                        )
-                    }
-                },
                 onSplit = { onIntent(TodoContract.Intent.SplitTodo) },
                 onDelete = { onIntent(TodoContract.Intent.DeleteFromEdit) },
                 onStartTimer = { onIntent(TodoContract.Intent.StartFocusTimer) },

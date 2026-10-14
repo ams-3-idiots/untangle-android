@@ -36,6 +36,7 @@ import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
+import com.untangle.feature.todo.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -225,11 +226,13 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.DraftMinutesChanged ->
                 updateDraft { it.copy(estimatedMinutes = intent.minutes) }
 
-            // 날짜 없는 할 일은 새 알림을 걸 수 없어(계획 탭 화면 4-1 R4) 켜기는 연 시점의 알림으로 되돌릴 뿐이다.
-            is TodoContract.Intent.DraftReminderToggled -> {
-                val opened = currentState.edit?.origin?.remindAt
-                updateDraft { it.copy(remindAt = opened.takeIf { intent.on }) }
-            }
+            is TodoContract.Intent.DraftScheduleChanged ->
+                updateDraft { draft ->
+                    draft.updateSchedule { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                }
+
+            is TodoContract.Intent.DraftReminderBeforeChanged ->
+                updateDraft { draft -> draft.updateSchedule { it.withReminderBefore(intent.minutes) } }
 
             // 시트 안의 완료 토글은 지연 커밋([completionJobs])을 타지 않는다 — 초안이라 쓰기가 없다.
             TodoContract.Intent.DraftToggleDone ->
@@ -565,6 +568,10 @@ internal class TodoViewModel @Inject constructor(
                     before = edit.origin.remindAt,
                     after = saved.remindAt,
                 )
+                // 저장소가 지난 알림을 거절하면 저장 결과에서만 알림이 빠진다.
+                if (edit.draft.remindAt != null && saved.remindAt == null) {
+                    setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_reminder_past)))
+                }
             }
         }
         return edit?.origin?.id

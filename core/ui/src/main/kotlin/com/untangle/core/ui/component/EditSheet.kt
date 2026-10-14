@@ -156,7 +156,6 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
  * 그 아톰의 스펙(흰 바닥·핸들·좌우 22dp 패딩)과 겹치는 부분이 없다.
  *
  * @param subtasks 그릴 순서 그대로 받는다.
- * @param extraAttributes 속성 카드 맨 아래에 붙는 줄.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -181,7 +180,6 @@ fun EditSheet(
     onToggleDone: (() -> Unit)? = null,
     schedule: EditSheetSchedule? = null,
     focusedSeconds: Int = 0,
-    extraAttributes: @Composable () -> Unit = {},
     onSplit: (() -> Unit)? = null,
     onDelete: (() -> Unit)? = null,
     onStartTimer: (() -> Unit)? = null,
@@ -279,7 +277,6 @@ fun EditSheet(
                                 estimatedMinutes = estimatedMinutes,
                                 onEstimateChange = onEstimateChange,
                                 focusedSeconds = focusedSeconds,
-                                extraAttributes = extraAttributes,
                                 onDateClick = {
                                     dismissKeyboard()
                                     dateSheetOpen = true
@@ -492,7 +489,6 @@ private fun AttributesCard(
     estimatedMinutes: Int?,
     onEstimateChange: (Int?) -> Unit,
     focusedSeconds: Int,
-    extraAttributes: @Composable () -> Unit,
     onDateClick: () -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
@@ -577,8 +573,6 @@ private fun AttributesCard(
                 FocusedTimePill(text = focused)
             }
         }
-
-        extraAttributes()
     }
 }
 
