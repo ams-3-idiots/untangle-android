@@ -34,21 +34,6 @@ class NoticeRepositoryImplTest {
     private val noticeRepository = NoticeRepositoryImpl(noticeRemoteDataSource, noticeLocalStore, crashReporter)
 
     @Test
-    fun `single notice observation retries a database failure and records it`() = runTest {
-        val failure = IOException("disk")
-        var subscriptions = 0
-        every { noticeLocalStore.observeNotice(NOTICE_ID) } returns flow {
-            if (subscriptions++ == 0) throw failure
-            emit(storedNotice())
-        }
-
-        val observed = noticeRepository.observeNotice(NOTICE_ID).first()
-
-        assertThat(observed).isEqualTo(storedNotice())
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-    }
-
-    @Test
     fun `notice list observation retries a database failure and records it`() = runTest {
         val failure = IOException("disk")
         var subscriptions = 0

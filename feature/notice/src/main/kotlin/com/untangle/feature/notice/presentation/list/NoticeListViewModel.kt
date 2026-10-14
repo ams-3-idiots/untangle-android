@@ -4,9 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.feature.notice.domain.repository.NoticeRepository
-import com.untangle.feature.notice.presentation.util.isExpandableInList
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -51,7 +49,6 @@ internal class NoticeListViewModel @Inject constructor(
                     .sortedByDescending { it.createdAt },
                 expandedNoticeIds = state.expandedNoticeIds.intersect(
                     event.notices
-                        .filter { it.isExpandableInList() }
                         .mapTo(mutableSetOf()) { it.id },
                 ),
                 optimisticReadNoticeIds = optimisticReadNoticeIds,
@@ -111,13 +108,6 @@ internal class NoticeListViewModel @Inject constructor(
 
     private fun onNoticeTapped(noticeId: String) {
         val notice = currentState.notices.firstOrNull { it.id == noticeId } ?: return
-        if (!notice.isExpandableInList()) {
-            setSideEffect(
-                NoticeListContract.SideEffect.Navigate(NoticeDetailRoute(noticeId)),
-            )
-            return
-        }
-
         val isExpanding = noticeId !in currentState.expandedNoticeIds
         dispatch(NoticeListContract.Event.NoticeExpansionToggled(noticeId))
         if (isExpanding && !notice.isRead) {
