@@ -220,6 +220,11 @@ internal class PlanViewModel @Inject constructor(
             // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
             is PlanRequest.OpenTask ->
                 openTask(request.taskId, fromReminder = true, entry = request, onRead = markHandled)
+            is PlanRequest.ShowDay -> {
+                openDay(LocalDate.parse(request.date))
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
         }
     }
 
@@ -581,10 +586,12 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
-    private fun openToday() {
+    private fun openToday() = openDay(planRepository.today())
+
+    private fun openDay(day: LocalDate) {
         dispatch(PlanContract.Event.AddClosed)
         closeEdit()
-        selectDay(planRepository.today())
+        selectDay(day)
     }
 
     private fun openAdd() {

@@ -108,6 +108,7 @@ class NavigatorTest {
             PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
             PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
             PlanRoute(PlanRequest.AddToday("r3")),
+            PlanRoute(PlanRequest.ShowDay("2026-10-16", "r4")),
         )
 
         val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }

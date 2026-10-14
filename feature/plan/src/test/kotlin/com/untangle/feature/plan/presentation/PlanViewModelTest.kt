@@ -2492,6 +2492,19 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `날짜 보기 외부 요청은 열린 시트를 닫고 그 날짜를 고르며 진입 이벤트를 남기지 않는다`() {
+        val viewModel = viewModel()
+        viewModel.onExternalRequest(PlanRequest.AddToday("a"))
+
+        viewModel.onExternalRequest(PlanRequest.ShowDay(DAY.plusDays(5).toString(), "b"))
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY.plusDays(5))
+        assertThat(viewModel.state.add).isNull()
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
     fun `할 일 열기 외부 요청은 그 할 일의 날짜를 고르고 수정 시트를 연다`() {
         val nextWeek = DAY.plusDays(7)
         val viewModel = editViewModel(parent.copy(id = "r1", plannedFor = nextWeek))
