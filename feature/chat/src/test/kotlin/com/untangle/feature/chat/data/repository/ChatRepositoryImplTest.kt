@@ -899,6 +899,25 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `applyTurn clears the reminder the user changed while the AI cleared the schedule`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = dayKey(1), plannedTime = "15:00", remindAt = "2026-09-11T00:30:00.000Z")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindSent, plannedFor = dayKey(1), plannedTime = "15:00"),
+            ),
+            received = listOf(Task(id = "t1", title = "task-t1", remindAt = null, scheduleCleared = true)),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", null, null, any()) }
+        verifyPlanWritten("t1", estimatedMinutes = null, remindAt = null)
+    }
+
+    @Test
     fun `applyTurn writes nothing when the AI clears the schedule of an already undated task`() = runTest {
         coEvery { dao.getTask("t1") } returns taskEntity("t1")
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs

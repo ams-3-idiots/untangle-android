@@ -236,8 +236,13 @@ internal class ChatRepositoryImpl @Inject constructor(
                         (sentPlan.plannedFor != null || undatedSentIsKnown) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
                     val schedulePlanned = cardDate != null || plan?.scheduleCleared == true
+                    // 일정 → 투두리스트: 응답의 null 날짜는 "그대로"라 지움은 [Task.scheduleCleared]로만 온다.
+                    val clearsSchedule = plan?.scheduleCleared == true && cardDate == null &&
+                        !movedWhileWaiting && existing.plannedFor != null
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt
+                        // 날짜 없는 할 일은 알림을 가질 수 없어 사용자가 고친 알림도 함께 지운다.
+                        clearsSchedule -> null
                         sentPlan != null && existing.remindAt != sentPlan.remindAt -> existing.remindAt
                         // 응답의 알림은 막힌 일정 변경을 따라 옮겨진 값이라 함께 버린다.
                         movedWhileWaiting && schedulePlanned -> existing.remindAt
@@ -256,10 +261,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                     ) {
                         dao.setPlannedDateTime(id, cardDate, plan.plannedTime, now)
                     }
-                    // 일정 → 투두리스트: 응답의 null 날짜는 "그대로"라 지움은 [Task.scheduleCleared]로만 온다.
-                    if (plan?.scheduleCleared == true && cardDate == null && !movedWhileWaiting &&
-                        existing.plannedFor != null
-                    ) {
+                    if (clearsSchedule) {
                         dao.setPlannedDateTime(id, null, null, now)
                     }
                 }
