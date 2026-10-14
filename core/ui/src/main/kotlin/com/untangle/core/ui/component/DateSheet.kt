@@ -112,11 +112,11 @@ fun DateSheet(
             onClose = { slideOutThen(onDismiss) },
             onConfirm = { confirm(draft) },
             onQuickPick = { date ->
-                val picked = draft.pick(date, today)
+                val picked = draft.copy(day = date)
                 draft = picked
                 confirm(picked)
             },
-            onPickDay = { draft = draft.pick(it, today) },
+            onPickDay = { draft = draft.copy(day = it) },
             onPrevMonth = { monthIndex-- },
             onNextMonth = { monthIndex++ },
             onStartTimeChange = { time -> draft = time?.let(draft::setStartTime) ?: draft.clearStartTime() },
@@ -371,7 +371,6 @@ private fun CalendarCard(
                             selected = date == draft.day,
                             isToday = date == today,
                             isOutsideMonth = YearMonth.from(date) != month,
-                            enabled = draft.isSelectable(date, today),
                             description = stringResource(
                                 R.string.ui_date_sheet_cd_day,
                                 date.monthValue,

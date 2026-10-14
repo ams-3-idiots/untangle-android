@@ -125,8 +125,11 @@ private fun HeaderMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = Modifier.width(MenuWidth),
-        // 앵커는 ⋯ 버튼이고, 메뉴는 오른쪽 끝과 위쪽 끝을 버튼에 맞춘다.
-        offset = DpOffset(x = -(MenuWidth - ActionButtonSize), y = -ActionButtonSize),
+        // 앵커는 ⋯ 버튼이지만 메뉴는 오른쪽 끝을 + 버튼에, 위쪽 끝을 두 버튼 상단에 맞춘다.
+        offset = DpOffset(
+            x = -(MenuWidth - ActionButtonSize * 2 - dimens.space2),
+            y = -ActionButtonSize,
+        ),
         shape = UntangleTheme.shapes.card,
         containerColor = colors.background.basic,
         tonalElevation = 0.dp,
