@@ -81,7 +81,7 @@ class ChatViewModelTest {
     }
 
     private fun enteredViewModel(
-        cardInTranscript: MessageUiState.SplitCard = card,
+        cardInTranscript: MessageUiState = card,
         serverSessionId: String? = null,
     ): ChatViewModel {
         val window = SessionHistoryWindow(
@@ -221,6 +221,24 @@ class ChatViewModelTest {
         assertThat(split.baselineSubtasks)
             .containsExactly(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")).inOrder()
         assertThat(split.subtasks.map { it.id }).containsExactly("s1", "n1").inOrder()
+    }
+
+    @Test
+    fun `쏟아내기 카드 저장은 고른 항목만 applyDump에 넘긴다`() {
+        val dump = MessageUiState.DumpCard(
+            id = "d1",
+            items = listOf(TaskUiState("t1", "빨래"), TaskUiState("t2", "장보기", plannedFor = "2026-10-16")),
+            checked = setOf("t2"),
+            sessionId = "server-1",
+        )
+        coEvery { chatRepository.applyDump(any(), any()) } returns emptyList()
+
+        enteredViewModel(dump, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveDumpCard(dump.id))
+
+        coVerify(exactly = 1) {
+            chatRepository.applyDump("server-1", listOf(Task(id = "t2", title = "장보기", plannedFor = "2026-10-16")))
+        }
+        coVerify(exactly = 0) { chatRepository.applyTurn(any(), any(), any()) }
     }
 
     @Test

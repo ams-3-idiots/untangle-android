@@ -1,7 +1,7 @@
 # :feature:chat — AI 대화 bottom sheet vertical slice
 
 ## 역할
-AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
+AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
 - 진입점 `ChatSheet(itemId, splitIntro, onDismiss, onOpened, onNavigate)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다.
 - 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 대화에 덧붙인다.
@@ -67,5 +67,5 @@ AI와 주고받으며 오늘 할 일을 만들고(쏟아내기) 쪼개는 대화
 ## 관례
 - 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onNavigate`(저장 안내 칩)뿐이고, 내려가는 애니메이션은 app이 맡는다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
-- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(지난 날짜도 그대로)에 배정되고, 날짜가 없으면 자동 반영은 **논리적 오늘**(`logicalTodayKey()`), 카드 저장(`applySplit`)은 null(할 일 탭)이고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮되(시각 없는 카드는 null) 날짜를 실어 보낸 행이 그사이 옮겨졌으면 쌍도, 그 변경을 따라간 응답의 알림도 쓰지 않는다. 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 새 행과 `applySplit`에서만 60분이다. `sessionTasks`는 오늘 active 행 뒤에 앞뒤 다른 날 일정을 가까운 날 먼저 날짜·시각과 함께 싣는다(상한은 `ChatRepositoryImpl` 상수). 할 일 탭은 날짜 없는 행만 읽어 일정 행을 그리지 않는다.
+- **날짜 축**: 새 큰 할 일은 카드의 `plannedFor`(지난 날짜도 그대로)에 배정되고, 날짜가 없으면 자동 반영은 **논리적 오늘**(`logicalTodayKey()`), 카드 저장(`applySplit`·`applyDump`)은 null이고 `plannedTime`은 카드에 날짜가 있을 때만 카드 값이다. 이미 있는 ACTIVE 큰 할 일은 카드에 날짜가 있을 때 두 값을 한 쌍으로 덮되(시각 없는 카드는 null) 날짜를 실어 보낸 행이 그사이 옮겨졌으면 쌍도, 그 변경을 따라간 응답의 알림도 쓰지 않는다. 날짜 없는 카드는 기존 날짜를 두고, 하위 단계의 새 행은 오늘이다. 날짜가 있고 소요 시간이 없는 카드는(수정 시트에서 지운 경우 포함) 새 행과 카드 저장에서만 60분이다. `sessionTasks`는 오늘 active 행 뒤에 앞뒤 다른 날 일정을 가까운 날 먼저 날짜·시각과 함께 싣는다(상한은 `ChatRepositoryImpl` 상수). 할 일 탭은 날짜 없는 행만 읽어 일정 행을 그리지 않는다.
 - 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.

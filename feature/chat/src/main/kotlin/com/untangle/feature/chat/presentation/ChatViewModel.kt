@@ -340,7 +340,7 @@ internal class ChatViewModel @Inject constructor(
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            val created = chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            val created = chatRepository.applyDump(sessionId, picked.map { it.toTask() })
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             updateStored(conversationId, card.copy(saved = true))
             if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1

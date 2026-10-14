@@ -679,7 +679,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applySplit files an undated new parent under the todo tab and its new subtasks under today`() = runTest {
+    fun `applySplit stores an undated new parent without a date and its new subtasks under today`() = runTest {
         val inserted = mutableListOf<TaskEntity>()
         coEvery { dao.getTask(any()) } returns null
         coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
@@ -695,6 +695,22 @@ class ChatRepositoryImplTest {
         assertThat(inserted.first().plannedTime).isNull()
         assertThat(inserted.first().estimatedMinutes).isNull()
     }
+
+    @Test
+    fun `applyDump stores an undated new task without a date and a dated one on its date with the default estimate`() =
+        runTest {
+            val inserted = mutableListOf<TaskEntity>()
+            coEvery { dao.getTask(any()) } returns null
+            coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
+
+            repo.applyDump(
+                sessionId = "s1",
+                items = listOf(Task(id = "u", title = "빨래"), Task(id = "d", title = "장보기", plannedFor = "2026-10-16")),
+            )
+
+            assertThat(inserted.map { Triple(it.id, it.plannedFor, it.estimatedMinutes) })
+                .containsExactly(Triple("u", null, null), Triple("d", "2026-10-16", 60)).inOrder()
+        }
 
     @Test
     fun `getPlacement reads the stored date, time and estimate, null once the row is gone or not active`() = runTest {

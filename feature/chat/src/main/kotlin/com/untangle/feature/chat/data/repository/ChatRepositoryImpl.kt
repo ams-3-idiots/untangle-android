@@ -131,6 +131,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         received: List<Task>,
     ): List<CreatedTask> = apply(sessionId, sent, received, emptyList(), isCardSave = false)
 
+    override suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask> =
+        apply(sessionId, emptyList(), items, emptyList(), isCardSave = true)
+
     override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
@@ -178,7 +181,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         memo = description?.ifBlank { null },
                         estimatedMinutes = planMinutes,
                         remindAt = plan?.remindAt,
-                        // 카드 저장은 날짜를 말하지 않은 새 큰 할 일을 할 일 탭에 둔다. 자동 반영과 하위 단계는 오늘이다.
+                        // 카드 저장은 날짜를 말하지 않은 새 큰 할 일을 날짜 없이 쓴다. 자동 반영과 하위 단계는 오늘이다.
                         plannedFor = cardDate ?: today.takeUnless { isCardSave && plan != null },
                         plannedTime = plan?.plannedTime.takeIf { cardDate != null },
                         status = TaskStatus.ACTIVE.toCode(),

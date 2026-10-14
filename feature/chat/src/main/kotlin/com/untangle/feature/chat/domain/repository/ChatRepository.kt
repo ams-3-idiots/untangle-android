@@ -49,6 +49,9 @@ internal interface ChatRepository {
      */
     suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask>
 
+    /** 쏟아내기 카드 저장 — 고른 [items]를 [applySplit]과 같은 카드 저장 규칙으로 반영하고 아무것도 지우지 않는다. */
+    suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask>
+
     /** 지워졌거나 active가 아니면 null — 반영이 건너뛴 부모(대기 중 완료·보관)는 놓인 자리가 없다. */
     suspend fun getPlacement(id: String): TaskPlacement?
 
