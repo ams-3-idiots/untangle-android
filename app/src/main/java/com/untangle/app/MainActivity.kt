@@ -372,6 +372,10 @@ private fun UntangleApp(
                         mapOf("source" to chat.source, "onboarding" to false),
                     )
                 },
+                // 시트를 내린 뒤 옮긴다 — navigate가 오버레이를 바로 지우면 내려가는 애니메이션이 없다.
+                onNavigate = { key ->
+                    chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion { navigator.navigate(key) }
+                },
             )
         }
     }
