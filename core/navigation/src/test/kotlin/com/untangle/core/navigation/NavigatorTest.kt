@@ -174,39 +174,15 @@ class NavigatorTest {
     }
 
     @Test
-    fun openFromOutside_closesChatAndPopsToRootBeforeStackingTheTarget() {
+    fun navigateToPlan_fromSettings_keepsSettingsAndClosesChat() {
         val navigator = navigatorOnPlan()
         navigator.navigate(SettingsRoute)
         navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.openFromOutside(PlanRoute())
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun openFromOutside_toTheRoot_leavesOnlyTheRoot() {
-        val navigator = navigatorOnPlan()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-
-        navigator.openFromOutside(TodoRoute)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun openFromOutside_withPlanRequest_stacksThatKeyOnTodo() {
-        val navigator = navigator()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-        val target = PlanRoute(PlanRequest.ShowToday("a"))
-
-        navigator.openFromOutside(target)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target).inOrder()
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
@@ -263,7 +239,7 @@ class NavigatorTest {
     fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
         val navigator = navigator()
         val target = PlanRoute(PlanRequest.AddToday("a"))
-        navigator.openFromOutside(target)
+        navigator.navigate(target)
         navigator.navigate(SettingsRoute)
 
         navigator.navigate(PlanRoute())
@@ -274,9 +250,9 @@ class NavigatorTest {
     @Test
     fun sameTab_staysSingleInTheBackStack() {
         val navigator = navigator()
-        navigator.openFromOutside(PlanRoute(PlanRequest.ShowToday("a")))
+        navigator.navigate(PlanRoute(PlanRequest.ShowToday("a")))
         val second = PlanRoute(PlanRequest.ShowToday("b"))
-        navigator.openFromOutside(second)
+        navigator.navigate(second)
 
         navigator.navigate(PlanRoute())
 

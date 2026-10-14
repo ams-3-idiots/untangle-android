@@ -249,11 +249,15 @@ private fun UntangleApp(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    LaunchedEffect(pendingDeepLink) {
-        val encoded = pendingDeepLink ?: return@LaunchedEffect
-        val uri = encoded.toUri()
-        entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }?.let(navigator::openFromOutside)
-        onPendingDeepLinkTaken(encoded)
+    val pendingDeepLinkReady = canOpenPendingDeepLink(navigator.state.backStack)
+    LaunchedEffect(pendingDeepLink, pendingDeepLinkReady) {
+        openPendingDeepLinkIfReady(
+            pendingDeepLink = pendingDeepLink,
+            backStack = navigator.state.backStack,
+            entryLinkHandlers = entryLinkHandlers,
+            navigate = navigator::navigate,
+            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+        )
     }
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -410,6 +414,25 @@ private fun UntangleApp(
             )
         }
     }
+}
+
+internal fun canOpenPendingDeepLink(backStack: Iterable<NavKey>): Boolean =
+    backStack.any { it == TodoRoute } &&
+        backStack.none { it == SplashRoute || it == LoginNavKey }
+
+internal fun openPendingDeepLinkIfReady(
+    pendingDeepLink: String?,
+    backStack: Iterable<NavKey>,
+    entryLinkHandlers: Iterable<EntryLinkHandler>,
+    navigate: (NavKey) -> Unit,
+    onPendingDeepLinkTaken: (String) -> Unit,
+) {
+    val encoded = pendingDeepLink ?: return
+    if (!canOpenPendingDeepLink(backStack)) return
+    val uri = encoded.toUri()
+    val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
+    navigate(destination)
+    onPendingDeepLinkTaken(encoded)
 }
 
 /**

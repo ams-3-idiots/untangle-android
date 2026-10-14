@@ -39,12 +39,6 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /** 외부 진입(알림·위젯)의 유일한 이동 경로 — 끝나면 Chat 오버레이는 닫히고 백스택은 루트 하나이거나 루트 위 목적지 하나다. */
-    fun openFromOutside(key: NavKey) {
-        navigate(state.startKey)
-        navigate(key)
-    }
-
     fun replaceAll(key: NavKey) {
         dismissChat()
         state.backStack.clear()

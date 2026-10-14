@@ -63,4 +63,18 @@ class MainActivityViewModelTest {
         authState.value = AuthState.Unauthenticated
         assertThat(viewModel.uiState.value).isEqualTo(MainActivityUiState.Login)
     }
+
+    @Test
+    fun consumePendingDeepLink_doesNotClearNewerLink() {
+        viewModel.replacePendingDeepLink("untangle://plan")
+        viewModel.replacePendingDeepLink("untangle://plan/add")
+
+        viewModel.consumePendingDeepLink("untangle://plan")
+
+        assertThat(viewModel.pendingDeepLink.value).isEqualTo("untangle://plan/add")
+
+        viewModel.consumePendingDeepLink("untangle://plan/add")
+
+        assertThat(viewModel.pendingDeepLink.value).isNull()
+    }
 }
