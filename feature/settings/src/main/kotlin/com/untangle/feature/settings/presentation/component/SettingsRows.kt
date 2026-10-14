@@ -20,7 +20,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
@@ -149,16 +148,14 @@ internal fun ExternalLinkRow(
     )
 }
 
-/** [note]는 토글 상태를 풀어 쓰는 보조 문구라 본문([body])과 달리 회색 블록으로 갈라 둔다. */
 @Composable
 internal fun SettingsToggleRow(
     title: String,
-    body: String,
     icon: ImageVector,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    note: String? = null,
+    body: String? = null,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -181,28 +178,17 @@ internal fun SettingsToggleRow(
                     style = UntangleTheme.typography.body1,
                     color = colors.label.strong,
                 )
-                Spacer(Modifier.height(dimens.space1))
-                Text(
-                    text = body,
-                    style = UntangleTheme.typography.caption1,
-                    color = colors.label.neutral,
-                )
+                if (body != null) {
+                    Spacer(Modifier.height(dimens.space1))
+                    Text(
+                        text = body,
+                        style = UntangleTheme.typography.caption1,
+                        color = colors.label.neutral,
+                    )
+                }
             }
             Spacer(Modifier.width(dimens.space3))
             UntangleToggle(checked = checked, onCheckedChange = onCheckedChange)
-        }
-        if (note != null) {
-            Spacer(Modifier.height(dimens.space3))
-            Text(
-                text = note,
-                style = UntangleTheme.typography.caption1,
-                color = colors.label.alternative,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(UntangleTheme.shapes.sm)
-                    .background(colors.background.gray)
-                    .padding(dimens.space3),
-            )
         }
     }
 }
