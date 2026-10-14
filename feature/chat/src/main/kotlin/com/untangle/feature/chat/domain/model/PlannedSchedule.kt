@@ -13,3 +13,10 @@ internal fun String?.toPlannedDateOrNull(): LocalDate? =
 
 internal fun String?.toPlannedTimeOrNull(): LocalTime? =
     this?.let { runCatching { LocalTime.parse(it, PLANNED_TIME_FORMAT) }.getOrNull() }
+
+/** 저장된 큰 할 일의 자리 — [plannedFor]가 null이면 할 일 탭이다. */
+internal data class TaskPlacement(
+    val plannedFor: String?,
+    val plannedTime: String?,
+    val estimatedMinutes: Int?,
+)

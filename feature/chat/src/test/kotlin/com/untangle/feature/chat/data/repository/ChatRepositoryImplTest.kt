@@ -32,6 +32,7 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
@@ -675,6 +676,34 @@ class ChatRepositoryImplTest {
 
         assertThat(row.plannedFor).isEqualTo(logicalTodayKey())
         assertThat(row.plannedTime).isNull()
+    }
+
+    @Test
+    fun `applySplit files an undated new parent under the todo tab and its new subtasks under today`() = runTest {
+        val inserted = mutableListOf<TaskEntity>()
+        coEvery { dao.getTask(any()) } returns null
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
+
+        repo.applySplit(
+            sessionId = "s1",
+            baseline = null,
+            card = Task(id = "p", title = "새 할 일", plannedTime = "09:30", subtasks = listOf(Subtask("a", "첫 단계"))),
+        )
+
+        assertThat(inserted.map { it.id to it.plannedFor })
+            .containsExactly("p" to null, "a" to logicalTodayKey()).inOrder()
+        assertThat(inserted.first().plannedTime).isNull()
+        assertThat(inserted.first().estimatedMinutes).isNull()
+    }
+
+    @Test
+    fun `getPlacement reads the stored date, time and estimate, null once the row is gone`() = runTest {
+        coEvery { dao.getTask("p") } returns
+            taskEntity("p", plannedFor = "2026-10-16", plannedTime = "14:00", estimatedMinutes = 30)
+        coEvery { dao.getTask("gone") } returns null
+
+        assertThat(repo.getPlacement("p")).isEqualTo(TaskPlacement("2026-10-16", "14:00", 30))
+        assertThat(repo.getPlacement("gone")).isNull()
     }
 
     @Test
