@@ -4,7 +4,7 @@
 
 ## 역할
 - 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`, 로그인 게이트를 소유한다. 로직이 늘면 피처로 밀어낸다.
-- 유일하게 `feature:*`를 의존하는 모듈. 피처는 **login · chat · todo · plan · settings · notification · timer · widget · notice** 9개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
+- 유일하게 `feature:*`를 의존하는 모듈. 피처는 **splash · login · chat · todo · plan · settings · notification · timer · widget · notice** 10개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`의 전환 3종(spec은 `core:navigation`의 `util/ScreenTransitions.kt`) · `onBack = navigator::goBack` · `entryDecorators`를 전부 명시한다(명시하는 순간 기본값이 사라지므로 `SaveableStateHolder`와 `ViewModelStore`를 함께 넘긴다).
 - 명시적으로 백스택을 초기화할 때는 `replaceAll(SplashRoute)`로 직접 보낸다. 저장 상태의 복원 자체는 초기화를 요청하지 않는다.
 
@@ -26,6 +26,7 @@
 - `MainActivity` — `@AndroidEntryPoint`, edge-to-edge, 테마·`Surface`·`UntangleApp()` 세팅, `LocalAnalyticsHelper`·`LocalSessionRecorder`·`LocalJankReporter` provide. **세션 리플레이 초기화(`SessionRecorder.start()`)도 여기** — Clarity가 Application이 아니라 스타트업 Activity의 `onCreate`를 요구한다.
 - **알림·위젯 외부 진입 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleEntryIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점). `MainActivity`가 Hilt로 주입받은 `Set<EntryLinkHandler>`(`core:deeplink`)로 `intent.data`를 판별해 어느 핸들러에도 맞지 않으면 보관하지 않고, 맞으면 URI 문자열 하나를 `SavedStateHandle`에 보관한다 — 로그인·Activity 재생성을 지나며, 소비 시 같은 URI일 때만 비워 더 늦게 온 요청을 지우지 않는다. 로그인 게이트 뒤 `UntangleApp`이 보관한 문자열을 `toUri()`로 되돌려 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.openFromOutside(key)`에 넘긴다. **app은 링크 형식·출처 이름·`PlanRequest`·`Source`·`newRequestId`를 모른다** — 패턴·해석·요청 만들기는 목적지 피처(`feature:plan`의 `PlanEntryLinks`)가 갖고, 요청 id는 `match`를 부를 때마다 새로 만들어지므로 `handleEntryIntent`의 판별 결과는 버린다. 진입 이벤트는 `MainActivity`가 아니라 `feature:plan`이 기록하고, 계획 탭이 찾지 못한 할 일은 할 일 탭으로 넘기지 않고 아무것도 열지 않는다. 계획 탭 위에 있던 할 일 탭의 낡은 시트는 app이 정리하지 않는다 — 할 일 탭이 가려져 떠날 때 스스로 닫는다(`feature:todo`).
 - `UntangleApp()` 조립 — 백스택·오버레이 상태와 조작은 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. app은 `navigator.state`를 읽어 그리고 `navigator::navigate`를 피처 helper에 넘길 뿐이며, "ChatRoute는 백스택이 아닌 오버레이"라는 **분기 판단도 `Navigator.navigate`가 갖는다** — Chat이 아닌 화면으로 가면 오버레이도 거기서 닫는다.
+- 스플래시 목적지는 `feature:splash`가 그린다. app은 `onNavigateToApp`에 `removePreStartRoutes`, `onNavigateToLogin`에 `replaceAll(LoginRoute)`를 배선하고 공통 목적지 매핑에서 `screen_view(splash)`를 보낸다. 루트 게이트의 Loading 화면은 app에 남아 있으며 화면 계측은 보내지 않는다.
 - **앱 레벨 시트: Chat 오버레이**(백스택 목적지가 아니다) — `navigator.state.chatOverlay`가 열려 있을 때만 앱 소유 `ModalBottomSheet`로 `ChatSheet`를 띄운다(가시성+인자를 단일 `ChatRoute?` 필드에서 함께 읽는다). `ChatSheet.onOpened`에서 `ChatRoute.source`를 `chat_opened`에 싣고, 시트 생명주기와 대화 집계는 chat이 소유한다.
 - **하단 바(`navigation/TopLevelNavItem` + `MainActivity`)** — 탭 목적지와 그 UI 정보(아이콘 · 라벨)는 `TOP_LEVEL_NAV_ITEMS`(`TabRoute` → `TopLevelNavItem`, 순서가 바의 순서)가 갖고, `UntangleApp`이 그 목록을 돌며 Scaffold `bottomBar`에 designsystem `UntangleBottomBar`를 그린다. 백스택 맨 위가 `TabRoute`(`TodoRoute`·`PlanRoute`)일 때만 보인다(그 위에 쌓인 설정·타이머·소식 목록·상세에서는 숨는다). 탭 키는 클래스로 비교한다(`is`·`::class`) — 인자가 생겨도 같은 탭. 할 일 탭이 맨 위이고 선택 중이면 숨긴다 — `todoEntry`의 `onSelectionModeChange`가 알리는 "선택 중인가" Boolean 하나(`todoSelecting`)만 받고, 그 자리의 동작 막대는 `feature:todo`가 그린다. 탭은 `navigator::navigate`로만 바꾼다. **채팅 항목은 탭이 아니라 `ChatRoute(source = "fab")` 오버레이를 여는 버튼**이라 선택 상태가 되지 않는다. 피처 화면은 이 하단 바·채팅 버튼을 그리지 않는다. 바가 보이는 동안은 바가 내비게이션 바 영역을 이미 품으므로 `SnackbarHost`는 `navigationBarsPadding`을 받지 않고 본문은 `consumeWindowInsets(padding)`을 건다.
 - **챗 자동 오픈 허용 신호** — 여는 조건 판정과 프로세스당 1회 가드는 `feature:todo`가 쥐고, app은 "지금 띄워도 되는 상황인가"(`homeUncovered`)만 알려준다. app만 아는 사실 둘: ① 챗 오버레이가 이미 열려 있는가(방금 띄운 챗을 인자 없는 자동 오픈이 갈아치우는 경합 방지) ② 할 일 탭이 맨 위인가(`topKey is TodoRoute`) — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈되므로, 잠그지 않으면 계획 탭 위에서 빈 홈의 챗 자동 오픈과 피드백 시트가 뜬다. 값이 아니라 `State`로 넘긴다 — `NavDisplay`가 엔트리를 백스택 내용으로만 `remember`해서 `entry { }`가 캡처한 값은 갱신되지 않는다.
@@ -57,14 +58,14 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 위 "루트 게이트"의 루트 소유 상태 둘뿐이다.
 
 ## 의존성
-- 피처 9개 + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(게이트 예외) + Nav3 runtime/ui. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
+- 피처 10개 + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(게이트 예외) + Nav3 runtime/ui. `feature:splash`는 시작 전 목적지 등록과 판정 결과 콜백 배선에 쓴다. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
 - `core:analytics`는 `core:ui`가 `api`로 노출하지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 직접 주입받으므로 좌표를 빌려 쓰지 않는다.
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 
 ## 관례
 - 피처는 서로 모른다 — 피처 간 이동은 `entryProvider` + `onNavigate(NavKey)`로만 성립.
 - 백스택 홈 = `TodoRoute`(start), 계획 탭 `PlanRoute`는 그 위에 쌓이고, Chat은 오버레이 시트.
-- **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다.
+- **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다. `SplashRoute`도 `splash`로 매핑하고 피처에서 중복 기록하지 않는다.
 
 ## 관련 모듈
 - `:baselineprofile` — `com.android.test` 모듈이라 프로젝트 모듈에 의존할 수 없어 testTag 문자열(`chat_sheet`·`chat_fab`=`MainActivity`, `today_list`·`todo_item`=`feature:todo`)을 하드코딩으로 복제한다(리네임 시 동반 수정).

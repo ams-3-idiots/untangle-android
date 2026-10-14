@@ -71,6 +71,7 @@ import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
@@ -94,12 +95,14 @@ import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
+import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import untangle.ai.kr.R
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -159,9 +162,6 @@ class MainActivity : ComponentActivity() {
                         ) { stage ->
                             when (stage) {
                                 MainActivityUiState.Loading -> {
-                                    // 백스택 목적지가 아니라 화면이 아니라 이 호스트가 쏜다 —
-                                    // 계측을 화면으로 들이면 그 프리뷰가 provider를 요구한다.
-                                    TrackScreenViewEvent(screenName = "splash")
                                     SplashScreen()
                                 }
 
@@ -349,6 +349,10 @@ private fun UntangleApp(
                 // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
                 predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
+                    splashEntry(
+                        onNavigateToApp = navigator::removePreStartRoutes,
+                        onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -435,6 +439,7 @@ private fun RequestNotificationPermissionEffect(
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
+    SplashRoute -> "splash"
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"
