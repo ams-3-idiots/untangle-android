@@ -217,7 +217,7 @@ private fun UntangleApp(
             pendingDeepLink = pendingDeepLink,
             backStack = navigator.state.backStack,
             entryLinkHandlers = entryLinkHandlers,
-            openFromOutside = navigator::openFromOutside,
+            navigate = navigator::navigate,
             onPendingDeepLinkTaken = onPendingDeepLinkTaken,
         )
     }
@@ -393,14 +393,14 @@ internal fun openPendingDeepLinkIfReady(
     pendingDeepLink: String?,
     backStack: Iterable<NavKey>,
     entryLinkHandlers: Iterable<EntryLinkHandler>,
-    openFromOutside: (NavKey) -> Unit,
+    navigate: (NavKey) -> Unit,
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val encoded = pendingDeepLink ?: return
     if (!canOpenPendingDeepLink(backStack)) return
     val uri = encoded.toUri()
     val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
-    openFromOutside(destination)
+    navigate(destination)
     onPendingDeepLinkTaken(encoded)
 }
 

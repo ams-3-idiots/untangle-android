@@ -66,7 +66,7 @@ class PendingDeepLinkNavigationTest {
                 pendingDeepLink = pendingDeepLink,
                 backStack = backStack,
                 entryLinkHandlers = setOf(handler),
-                openFromOutside = opened::add,
+                navigate = opened::add,
                 onPendingDeepLinkTaken = { taken ->
                     consumed += taken
                     if (pendingDeepLink == taken) pendingDeepLink = null
@@ -111,7 +111,7 @@ class PendingDeepLinkNavigationTest {
                 pendingDeepLink = pending,
                 backStack = listOf(TodoRoute),
                 entryLinkHandlers = setOf(handler),
-                openFromOutside = opened::add,
+                navigate = opened::add,
                 onPendingDeepLinkTaken = consumed::add,
             )
         }
