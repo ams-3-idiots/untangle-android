@@ -55,7 +55,7 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
-    fun restoredState_withNewActivityOwner_addsSplashAndClosesChat() {
+    fun restoredState_withNewActivityOwner_keepsBackStackAndChat() {
         val controller = startActivity()
         openProductScreen(controller.get().navigator)
         val savedState = Bundle()
@@ -64,8 +64,8 @@ class NavigationStartupLifecycleTest {
         val restored = startActivity(savedState)
 
         assertThat(restored.get().navigator.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute, SplashRoute).inOrder()
-        assertThat(restored.get().navigator.state.chatOverlay).isNull()
+            .containsExactly(TodoRoute, SettingsRoute).inOrder()
+        assertThat(restored.get().navigator.state.chatOverlay).isEqualTo(ChatRoute(itemId = "task"))
         restored.pause().stop().destroy()
     }
 

@@ -6,7 +6,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -43,12 +42,11 @@ class NavigationState internal constructor(
 fun rememberNavigationState(): NavigationState {
     val backStack = rememberNavBackStack(*initialBackStackKeys())
     val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
-    val startupViewModel = viewModel { NavigationStartupViewModel() }
-    return remember(backStack, startupViewModel) {
+    return remember(backStack) {
         NavigationState(
             backStack = backStack,
             chatOverlayState = chatOverlay,
-        ).also { startupViewModel.initialize(Navigator(it)) }
+        )
     }
 }
 
