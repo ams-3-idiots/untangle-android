@@ -8,6 +8,10 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
@@ -176,6 +180,12 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
 
+            is ChatContract.Intent.OpenPlacement -> setSideEffect(
+                ChatContract.SideEffect.Navigate(
+                    intent.plannedFor?.let { PlanRoute(PlanRequest.ShowDay(it, newRequestId())) } ?: TodoRoute,
+                ),
+            )
+
             ChatContract.Intent.LoadMore -> {
                 val limit = windowLimit.value
                 if (limit != null) {
@@ -330,7 +340,7 @@ internal class ChatViewModel @Inject constructor(
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            val created = chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            val created = chatRepository.applyDump(sessionId, picked.map { it.toTask() })
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             updateStored(conversationId, card.copy(saved = true))
             if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
@@ -381,6 +391,15 @@ internal class ChatViewModel @Inject constructor(
                 taskId = parent.id,
                 subtaskCount = card.subtasks.size,
             )
+            // 저장한 뒤 다시 읽은 자리를 알린다 — 그사이 지워진 부모는 놓인 자리가 없다.
+            chatRepository.getPlacement(parent.id)?.let { placement ->
+                val notice = MessageUiState.SaveNotice(
+                    plannedFor = placement.plannedFor,
+                    plannedTime = placement.plannedTime,
+                    estimatedMinutes = placement.estimatedMinutes,
+                )
+                chatRepository.appendMessage(conversationId, notice.toStored())
+            }
 
             onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
         }

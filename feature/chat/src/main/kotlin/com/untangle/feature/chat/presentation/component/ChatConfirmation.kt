@@ -145,7 +145,18 @@ internal fun SplitCardView(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                CardDateLine(card.parent)
+                // 날짜 없는 카드는 저장이 기준선의 날짜·시각을 그대로 두고, 기준선도 없으면 할 일 탭에 넣는다.
+                val dated = card.parent.takeIf { it.plannedFor != null }
+                    ?: card.baseline?.takeIf { it.plannedFor != null }?.copy(estimatedMinutes = card.parent.estimatedMinutes)
+                if (dated != null) {
+                    CardDateLine(dated)
+                } else {
+                    Text(
+                        text = stringResource(R.string.chat_card_date_none),
+                        style = UntangleTheme.typography.caption1,
+                        color = colors.label.alternative,
+                    )
+                }
             }
             if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }

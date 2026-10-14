@@ -391,7 +391,7 @@ private fun TrailingAction(content: @Composable () -> Unit) {
  */
 private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
     is MessageUiState.Ai -> previous !is MessageUiState.Ai
-    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> true
+    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System, is MessageUiState.SaveNotice -> true
     else -> false
 }
 
