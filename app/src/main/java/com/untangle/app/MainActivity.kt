@@ -1,20 +1,11 @@
 package com.untangle.app
 
 import android.content.Intent
-import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
@@ -42,7 +33,6 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalAccessibilityManager
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -63,6 +53,7 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
+import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
@@ -71,6 +62,7 @@ import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
@@ -86,20 +78,21 @@ import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
-import com.untangle.app.ui.SplashScreen
-import com.untangle.feature.login.presentation.login.LoginRoute
+import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
 import com.untangle.feature.settings.settingsEntry
 import com.untangle.feature.plan.planEntry
+import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.todoEntry
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.delay
 import untangle.ai.kr.R
+import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
@@ -146,47 +139,14 @@ class MainActivity : ComponentActivity() {
                             .semantics { testTagsAsResourceId = true },
                         color = UntangleTheme.colors.background.gray,
                     ) {
-                        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-                        // targetState가 값을 나르지 않는 것이 계약이다(MainActivityUiState 참조).
-                        AnimatedContent(
-                            targetState = uiState,
-                            modifier = Modifier.fillMaxSize(),
-                            transitionSpec = {
-                                fadeIn(tween(MAIN_STAGE_FADE_MILLIS)) togetherWith
-                                    fadeOut(tween(MAIN_STAGE_FADE_MILLIS)) using null
-                            },
-                            label = "main_stage",
-                        ) { stage ->
-                            when (stage) {
-                                MainActivityUiState.Loading -> {
-                                    // 백스택 목적지가 아니라 화면이 아니라 이 호스트가 쏜다 —
-                                    // 계측을 화면으로 들이면 그 프리뷰가 provider를 요구한다.
-                                    TrackScreenViewEvent(screenName = "splash")
-                                    SplashScreen()
-                                }
-
-                                MainActivityUiState.Login -> LoginRoute()
-
-                                MainActivityUiState.App -> {
-                                    val notificationPermissionPending by
-                                        viewModel.notificationPermissionPending
-                                            .collectAsStateWithLifecycle()
-                                    val pendingDeepLink by viewModel.pendingDeepLink
-                                        .collectAsStateWithLifecycle()
-                                    UntangleApp(
-                                        notificationPermissionPending = notificationPermissionPending,
-                                        onNotificationPermissionRequested =
-                                            viewModel::markNotificationPermissionRequested,
-                                        onNotificationPermissionResult =
-                                            viewModel::onNotificationPermissionResult,
-                                        entryLinkHandlers = entryLinkHandlers,
-                                        pendingDeepLink = pendingDeepLink,
-                                        onPendingDeepLinkTaken =
-                                            viewModel::consumePendingDeepLink,
-                                    )
-                                }
-                            }
-                        }
+                        val authState by viewModel.authState.collectAsStateWithLifecycle()
+                        val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
+                        UntangleApp(
+                            isSessionMissing = authState == AuthState.Unauthenticated,
+                            entryLinkHandlers = entryLinkHandlers,
+                            pendingDeepLink = pendingDeepLink,
+                            onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
+                        )
                     }
                 }
             }
@@ -203,11 +163,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         lazyStats.get().isTrackingEnabled = true
-        viewModel.updateNotificationPermission(
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) null
-            else checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-                PackageManager.PERMISSION_GRANTED,
-        )
     }
 
     override fun onPause() {
@@ -237,27 +192,29 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 private fun UntangleApp(
-    notificationPermissionPending: Boolean,
-    onNotificationPermissionRequested: () -> Unit,
-    onNotificationPermissionResult: (Boolean) -> Unit,
+    isSessionMissing: Boolean,
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberNavigator()
-    LaunchedEffect(pendingDeepLink) {
-        val encoded = pendingDeepLink ?: return@LaunchedEffect
-        val uri = encoded.toUri()
-        entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }?.let(navigator::openFromOutside)
-        onPendingDeepLinkTaken(encoded)
+    val productBackStack = isProductBackStack(navigator.state.backStack)
+    // 같은 프레임에 세션 소실과 외부 진입이 함께 오면 이 효과가 먼저 Login으로 바꿔야 URI가 로그인 뒤까지 남는다.
+    LaunchedEffect(isSessionMissing, productBackStack) {
+        if (shouldNavigateToLogin(isSessionMissing, navigator.state.backStack)) {
+            navigator.replaceAll(LoginNavKey)
+        }
+    }
+    LaunchedEffect(pendingDeepLink, productBackStack) {
+        openPendingDeepLinkIfReady(
+            pendingDeepLink = pendingDeepLink,
+            backStack = navigator.state.backStack,
+            entryLinkHandlers = entryLinkHandlers,
+            navigate = navigator::navigate,
+            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+        )
     }
     val snackbarHostState = remember { SnackbarHostState() }
-
-    RequestNotificationPermissionEffect(
-        shouldRequest = notificationPermissionPending,
-        onRequested = onNotificationPermissionRequested,
-        onResult = onNotificationPermissionResult,
-    )
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
         snackbarHostState.showSnackbar(
@@ -349,6 +306,13 @@ private fun UntangleApp(
                 // 스와이프 edge는 무시한다 — pop과 같은 모양이어야 한다.
                 predictivePopTransitionSpec = predictivePopTransition(),
                 entryProvider = entryProvider {
+                    splashEntry(
+                        onNavigateToApp = navigator::removePreStartRoutes,
+                        onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
+                    )
+                    loginEntry(
+                        onLoginCompleted = { navigator.replaceAll(TodoRoute) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -401,32 +365,28 @@ private fun UntangleApp(
     }
 }
 
-/**
- * API 33 미만은 런타임 알림 권한이 없어 launcher를 아예 만들지 않는다. 이미 허용된 상태에서는
- * `launch`가 대화상자 없이 즉시 답하므로, 그 경로에서 카운터가 올라가면 사용자가 본 적 없는
- * 요청이 설정 화면 몫까지 소진시킨다 — 그래서 요청 직전에 시스템 값을 확인한다.
- */
-@Composable
-private fun RequestNotificationPermissionEffect(
-    shouldRequest: Boolean,
-    onRequested: () -> Unit,
-    onResult: (Boolean) -> Unit,
-) {
-    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+internal fun isProductBackStack(backStack: Iterable<NavKey>): Boolean =
+    backStack.any { it == TodoRoute } &&
+        backStack.none { it == SplashRoute || it == LoginNavKey }
 
-    val context = LocalContext.current
-    val launcher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission(),
-        onResult = onResult,
-    )
-    LaunchedEffect(shouldRequest) {
-        if (!shouldRequest) return@LaunchedEffect
-        val granted = context.checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) ==
-            PackageManager.PERMISSION_GRANTED
-        if (granted) return@LaunchedEffect
-        onRequested()
-        launcher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-    }
+internal fun shouldNavigateToLogin(
+    isSessionMissing: Boolean,
+    backStack: Iterable<NavKey>,
+): Boolean = isSessionMissing && isProductBackStack(backStack)
+
+internal fun openPendingDeepLinkIfReady(
+    pendingDeepLink: String?,
+    backStack: Iterable<NavKey>,
+    entryLinkHandlers: Iterable<EntryLinkHandler>,
+    navigate: (NavKey) -> Unit,
+    onPendingDeepLinkTaken: (String) -> Unit,
+) {
+    val encoded = pendingDeepLink ?: return
+    if (!isProductBackStack(backStack)) return
+    val uri = encoded.toUri()
+    val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
+    navigate(destination)
+    onPendingDeepLinkTaken(encoded)
 }
 
 /**
@@ -435,6 +395,8 @@ private fun RequestNotificationPermissionEffect(
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
+    SplashRoute -> "splash"
+    LoginNavKey -> "login"
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"
@@ -455,5 +417,3 @@ private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
 private const val SNACKBAR_DURATION_MILLIS = 3_000L
-
-private const val MAIN_STAGE_FADE_MILLIS = 250

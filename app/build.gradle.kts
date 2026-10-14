@@ -97,6 +97,7 @@ baselineProfile {
 }
 
 dependencies {
+    implementation(projects.feature.splash)
     implementation(projects.feature.login)
     implementation(projects.feature.chat)
     implementation(projects.feature.todo)
@@ -114,7 +115,8 @@ dependencies {
     // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
     implementation(projects.sync)
 
-    // 루트 전용 — 인증 상태(core:auth), 알림 권한 요청 횟수와 설치 유입 마커(core:datastore)를 읽는다(계약 §2 예외).
+    // 루트 전용 — 하이드레이션·계측 신원·제품 백스택의 세션 소실 이동 판정(core:auth)과
+    // 설치 유입 마커(core:datastore)만 읽는다. 시작 화면의 세션 판정은 feature:splash 몫이다.
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 

@@ -8,9 +8,11 @@ import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.request.PlanRequest
 import kotlinx.serialization.encodeToString
@@ -172,47 +174,72 @@ class NavigatorTest {
     }
 
     @Test
-    fun openFromOutside_closesChatAndPopsToRootBeforeStackingTheTarget() {
+    fun navigateToPlan_fromSettings_keepsSettingsAndClosesChat() {
         val navigator = navigatorOnPlan()
         navigator.navigate(SettingsRoute)
         navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.openFromOutside(PlanRoute())
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
-    fun openFromOutside_toTheRoot_leavesOnlyTheRoot() {
+    fun replaceAll_withLogin_leavesOnlyLoginAndClosesChat() {
         val navigator = navigatorOnPlan()
         navigator.navigate(SettingsRoute)
         navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.openFromOutside(TodoRoute)
+        navigator.replaceAll(LoginRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
+        assertThat(navigator.state.chatOverlay).isNull()
+    }
+
+    @Test
+    fun replaceAll_withTodo_leavesOnlyTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute, PlanRoute())
+
+        navigator.replaceAll(TodoRoute)
 
         assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
+
+    @Test
+    fun removePreStartRoutes_removesAllSplashAndLoginEntriesAndClosesChat() {
+        val navigator = navigatorWithBackStack(
+            SplashRoute,
+            TodoRoute,
+            LoginRoute,
+            SettingsRoute,
+            SplashRoute,
+            PlanRoute(),
+        )
+        navigator.navigate(ChatRoute("chat-task"))
+
+        navigator.removePreStartRoutes()
+
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
     @Test
-    fun openFromOutside_withPlanRequest_stacksThatKeyOnTodo() {
-        val navigator = navigator()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-        val target = PlanRoute(PlanRequest.ShowToday("a"))
+    fun removePreStartRoutes_whenOnlyPreStartRoutesRemain_addsTodo() {
+        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute)
 
-        navigator.openFromOutside(target)
+        navigator.removePreStartRoutes()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target).inOrder()
-        assertThat(navigator.state.chatOverlay).isNull()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
     }
 
     @Test
     fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
         val navigator = navigator()
         val target = PlanRoute(PlanRequest.AddToday("a"))
-        navigator.openFromOutside(target)
+        navigator.navigate(target)
         navigator.navigate(SettingsRoute)
 
         navigator.navigate(PlanRoute())
@@ -223,9 +250,9 @@ class NavigatorTest {
     @Test
     fun sameTab_staysSingleInTheBackStack() {
         val navigator = navigator()
-        navigator.openFromOutside(PlanRoute(PlanRequest.ShowToday("a")))
+        navigator.navigate(PlanRoute(PlanRequest.ShowToday("a")))
         val second = PlanRoute(PlanRequest.ShowToday("b"))
-        navigator.openFromOutside(second)
+        navigator.navigate(second)
 
         navigator.navigate(PlanRoute())
 
@@ -253,6 +280,13 @@ class NavigatorTest {
         assertThat(navigator.state.backStack)
             .containsExactly(TodoRoute, PlanRoute(), SettingsRoute).inOrder()
     }
+
+    private fun navigatorWithBackStack(vararg keys: NavKey) = Navigator(
+        NavigationState(
+            backStack = NavBackStack(*keys),
+            chatOverlayState = mutableStateOf(null),
+        ),
+    )
 
     private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute()) }
 }

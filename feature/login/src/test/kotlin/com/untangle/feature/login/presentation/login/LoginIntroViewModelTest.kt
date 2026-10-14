@@ -13,12 +13,16 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -98,6 +102,83 @@ class LoginIntroViewModelTest {
     }
 
     @Test
+    fun `게스트 세션 성공은 완료를 한 번 알린다`() = runTest {
+        coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+
+        assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
+        assertNoSideEffect()
+        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+    }
+
+    @Test
+    fun `개발 계정 로그인 성공은 완료를 한 번 알린다`() = runTest {
+        coEvery { loginRepository.startDevSession() } returns Result.success(Unit)
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+
+        assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
+        assertNoSideEffect()
+        coVerify(exactly = 1) { loginRepository.startDevSession() }
+    }
+
+    @Test
+    fun `게스트 세션 실패는 오류만 알리고 완료를 알리지 않는다`() = runTest {
+        coEvery { loginRepository.startGuestSession() } returns
+            Result.failure(LoginFailure(LoginFailureReason.OFFLINE))
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+
+        assertThat(viewModel.sideEffect.first())
+            .isInstanceOf(LoginContract.SideEffect.ShowMessage::class.java)
+        assertNoSideEffect()
+    }
+
+    @Test
+    fun `게스트 발급 중 다시 게스트 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
+        val result = CompletableDeferred<Result<Unit>>()
+        coEvery { loginRepository.startGuestSession() } coAnswers { result.await() }
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+        result.complete(Result.success(Unit))
+
+        assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
+        assertNoSideEffect()
+        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+    }
+
+    @Test
+    fun `개발 로그인 중 다시 개발 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
+        val result = CompletableDeferred<Result<Unit>>()
+        coEvery { loginRepository.startDevSession() } coAnswers { result.await() }
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+        result.complete(Result.success(Unit))
+
+        assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
+        assertNoSideEffect()
+        coVerify(exactly = 1) { loginRepository.startDevSession() }
+    }
+
+    @Test
+    fun `게스트 발급 중 개발 시작을 요청해도 첫 요청만 실행하고 완료한다`() = runTest {
+        val result = CompletableDeferred<Result<Unit>>()
+        coEvery { loginRepository.startGuestSession() } coAnswers { result.await() }
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+        result.complete(Result.success(Unit))
+
+        assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
+        assertNoSideEffect()
+        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+        coVerify(exactly = 0) { loginRepository.startDevSession() }
+    }
+
+    @Test
     fun `게스트 시작은 설명용 할 일을 발급 전에 넣는다`() {
         coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
 
@@ -129,5 +210,9 @@ class LoginIntroViewModelTest {
 
         coVerify(exactly = 1) { loginRepository.startDevSession() }
         coVerify(exactly = 0) { seedSampleTasks() }
+    }
+
+    private suspend fun assertNoSideEffect() {
+        assertThat(withTimeoutOrNull(1) { viewModel.sideEffect.first() }).isNull()
     }
 }

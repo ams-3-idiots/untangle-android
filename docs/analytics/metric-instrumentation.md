@@ -15,8 +15,8 @@
 | 메모와 수동 하위 작업을 쓰는가 | 저장 성공으로 확정된 행 | `task_created`에 `parent_id` · `memo_length`; 수동 추가 하위 행도 실제 id로 생성 이벤트 발화 |
 | 계획 탭의 입력 시트로 만드는가 | PlanViewModel 저장 성공 | `task_created(source=plan,is_today,has_start_time)` |
 | 피드백·문의·정책 링크를 쓰는가 | 각 피처 VM | `feedback_sent(source,type,text_length)` · `settings_contact_tapped` · `login_link_tapped(which)` |
-| 알림을 허용하고 설정하는가 | 권한 콜백 · 사용자 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
-| 시스템에서 권한을 바꿨는가 | 앱 포그라운드 복귀 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
+| 알림을 허용하고 설정하는가 | Todo 권한 결과 · 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
+| 시스템에서 권한을 바꿨는가 | 할 일 탭·알림 설정 복귀, 권한 결과 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
 
 텍스트 원문·제목·메모·대화·신고 본문·토큰은 이벤트에 싣지 않는다. 길이와 고정 분류 값만 보낸다. 사용자 신원은 기존 `user_id`/`app_user_id` 배선을 유지한다.
 
@@ -32,7 +32,7 @@
 - 저장 전 `chat_card_edited`는 현재 편집 표면인 쪼개기 카드(`card_type=split`)에서 변경된 필드마다 한 건씩 보낸다. 단순 편집 시트 열기·무변경 저장은 제외한다. 어휘에 날짜·시작 시각이 없어서 그 둘만 바꾼 확정은 이벤트를 보내지 않고 저장만 된다. 시작 시각을 옮겨 알림이 따라 움직이면 `reminder`는 남는다.
 - `task_edited.fields`는 실제 저장된 결과와 편집 시작값을 비교한다. 바뀐 값이 없으면 수정 이벤트를 보내지 않는다. 어휘에 날짜·시작 시각이 없어서, 계획 탭 수정 시트에서 그 둘만 바꾼 저장도 이벤트를 보내지 않는다. `is_split`은 수정 전 하위 작업 유무여서 마지막 하위 작업을 삭제한 경우도 분석할 수 있다.
 - 계획 탭의 수정 시트(`feature:plan` `PlanViewModel`)도 `task_detail_viewed`·`todo_edit_opened`·`task_edited`·`task_status_changed`(시트의 부모·하위 토글 포함)를 할 일 탭과 같은 이름·키로 보내며 `source=plan`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. 알림 탭이나 위젯 행으로 열린 수정 시트도 같아서 `reminder_opened`·`widget_opened`와 각각 함께 `task_detail_viewed`·`todo_edit_opened`가 `source=plan`으로 나가며, 진입 이벤트가 같은 순간 둘보다 앞에 나간다. 계획 탭이 찾지 못한 할 일은 어느 이벤트도 남기지 않는다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source=manual`)는 할 일 탭과 같은 값이라 출처로 가를 수 없다. 입력 시트로 만든 할 일의 `task_created`는 `source=plan`이고, 알림을 걸고 만들었으면 `reminder_set`도 같은 값으로 나간다.
-- `feedback_sent`는 전송 성공이며 시도 횟수가 아니다. `text_length`는 입력 공백을 정리한 사용자 본문 길이를 전송 상한 2,000자로 제한한 값이며, 본문 없이 유형만 보낸 경우 서버 폴백 코드를 길이로 세지 않고 0을 보낸다. 권한 결과 이벤트도 실제 시스템 요청 콜백만 뜻하고 앱 실행 때의 속성 갱신은 결과 이벤트를 만들지 않는다.
+- `feedback_sent`는 전송 성공이며 시도 횟수가 아니다. `text_length`는 입력 공백을 정리한 사용자 본문 길이를 전송 상한 2,000자로 제한한 값이며, 본문 없이 유형만 보낸 경우 서버 폴백 코드를 길이로 세지 않고 0을 보낸다. 권한 결과 이벤트도 실제 시스템 요청 콜백만 뜻하고 앱 실행 때의 속성 갱신은 결과 이벤트를 만들지 않는다. 다만 앱이 요청 횟수를 세지 않아, 두 번 거부한 기기에서는 대화상자 없는 OS 자동 거부가 실행마다 `granted=false`로 남는다. 허용률은 이벤트 수가 아니라 사용자당 마지막 결과로 계산한다.
 - `notif_permission`은 API 33+의 런타임 권한이다. API 28~32의 시스템 알림 차단/개별 채널 차단은 이 속성의 `n_a`와 별개로 기존 `reminder_blocked`에서 관측한다.
 - 활성화·세션·W1/W2·리텐션은 수집한 원시 이벤트로 분석 도구에서 계산한다. 앱이 `activation`이나 North Star 집계 이벤트를 별도로 발화하지 않는다. GA4 기본 세션 경계와 `ga_session_id`를 사용하며 AI `session_id`와 혼동하지 않는다.
 

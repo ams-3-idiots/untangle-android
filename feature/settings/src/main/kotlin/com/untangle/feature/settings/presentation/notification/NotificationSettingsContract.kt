@@ -27,9 +27,6 @@ internal interface NotificationSettingsContract {
             val granted: Boolean,
             val isRuntimePermissionRequired: Boolean,
         ) : Intent
-
-        /** 권한 대화상자의 답 — 허용이면 사용자가 방금 요청한 켜기를 완결한다. */
-        data class PermissionRequestResult(val granted: Boolean) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -43,9 +40,6 @@ internal interface NotificationSettingsContract {
 
         data object NavigateBack : SideEffect
 
-        data object RequestPermission : SideEffect
-
-        /** 요청 횟수를 소진한 뒤 켜기를 시도한 자리 — OS가 더는 묻지 않으므로 설정으로 보낸다. */
         data object OpenSystemNotificationSettings : SideEffect
     }
 }

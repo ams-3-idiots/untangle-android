@@ -4,7 +4,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.NoticeDetailRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 
 /**
@@ -37,10 +39,18 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /** 외부 진입(알림·위젯)의 유일한 이동 경로 — 끝나면 Chat 오버레이는 닫히고 백스택은 루트 하나이거나 루트 위 목적지 하나다. */
-    fun openFromOutside(key: NavKey) {
-        navigate(state.startKey)
-        navigate(key)
+    fun replaceAll(key: NavKey) {
+        dismissChat()
+        state.backStack.clear()
+        state.backStack.add(key)
+    }
+
+    fun removePreStartRoutes() {
+        dismissChat()
+        state.backStack.removeAll { it == SplashRoute || it == LoginRoute }
+        if (state.backStack.isEmpty()) {
+            state.backStack.add(state.startKey)
+        }
     }
 
     /** 홈(size ≤ 1)에서의 no-op은 의도 — 시스템이 back을 받아 앱을 종료한다(throw 금지). */

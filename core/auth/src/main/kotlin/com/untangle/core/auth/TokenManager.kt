@@ -147,7 +147,7 @@ class TokenManager internal constructor(
      * 파일 쓰기가 `IOException`으로 실패해도 던지지 않고 백그라운드에서 재시도한다 — 호출자는 저장
      * 공간을 고칠 수 없고, 갱신 경로에서 던지면 회전된 새 토큰을 쥔 요청이 실패한다.
      *
-     * @throws IllegalArgumentException 토큰이 비었을 때. 빈 토큰을 세션으로 커밋하면 게이트는
+     * @throws IllegalArgumentException 토큰이 비었을 때. 빈 토큰을 세션으로 커밋하면 인증 상태는
      *   인증됐다고 판단하는데 모든 요청이 401을 받는다.
      */
     suspend fun persist(tokens: AuthTokens) {
@@ -159,7 +159,7 @@ class TokenManager internal constructor(
         cache.set(session)
         pending.set(session)
         try {
-            // cache.set이 게이트를 뒤집어 호출자 스코프가 걷혀도 쓰기가 재시도 없이 끊기지 않게 한다.
+            // cache.set의 인증 상태 전환으로 호출자 스코프가 걷혀도 쓰기가 재시도 없이 끊기지 않게 한다.
             // onlyIf: pending.set과 큐 진입 사이에 낀 forgetSession의 clear를 이 세션이 덮지 않는다.
             withContext(NonCancellable) { store.write(session) { pending.get() === session } }
             pending.compareAndSet(session, null)
@@ -184,11 +184,11 @@ class TokenManager internal constructor(
      * 서버 세션을 폐기하지 **않고** 로컬만 비운다 — 계정 삭제처럼 폐기할 세션이 서버에 이미 없는
      * 경우다. 캐시를 직접 비우지 않고 이 지점을 지나야 인메모리 스냅샷과 토큰 파일이 갈리지 않는다.
      *
-     * **토큰 파일이 먼저다**(커밋의 역순): 뒤집으면 `store.clear()`가 던져도 캐시는 이미 비어 게이트가
-     * 로그인 화면으로 넘어가 **로그아웃이 성공한 것처럼 보이는데**, 파일엔 토큰이 남아 다음 콜드스타트가
+     * **토큰 파일이 먼저다**(커밋의 역순): 뒤집으면 `store.clear()`가 던져도 캐시는 이미 비어
+     * 소비자가 **세션 정리가 성공한 것처럼 반응하는데**, 파일엔 토큰이 남아 다음 콜드스타트가
      * 그 세션을 되살린다. 이 순서라면 실패가 인증 상태로 드러난다.
      *
-     * clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어내므로 [NonCancellable] 안에서 돈다 —
+     * clear가 인증 상태를 바꿔 호출자 스코프를 걷어낼 수 있으므로 [NonCancellable] 안에서 돈다 —
      * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
      */
     suspend fun forgetSession() = withContext(NonCancellable) {

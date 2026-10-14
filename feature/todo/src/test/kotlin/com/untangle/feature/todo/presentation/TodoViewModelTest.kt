@@ -3,6 +3,7 @@ package com.untangle.feature.todo.presentation
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.navigation.key.ChatRoute
@@ -91,6 +92,7 @@ class TodoViewModelTest {
         doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
         feedbackRepository: FeedbackRepository = mockk(relaxed = true),
+        analyticsHelper: AnalyticsHelper = analytics,
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
         every { todoRepository.observeDoneHidden() } returns doneHidden
@@ -102,7 +104,7 @@ class TodoViewModelTest {
             checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = feedbackRepository,
             chatAutoOpenGate = ChatAutoOpenGate(),
-            analyticsHelper = analytics,
+            analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
         )
     }
@@ -1481,5 +1483,60 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.EndSelection)
         vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
         assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+    }
+
+    @Test
+    fun `이미 허용되거나 Android 13 미만이면 요청하지 않는다`() = runTest {
+        listOf(true, null).forEach { granted ->
+            val vm = viewModel()
+            vm.sideEffect.test {
+                vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
+                expectNoEvents()
+            }
+        }
+    }
+
+    @Test
+    fun `거절 상태면 같은 ViewModel에서 한 번만 요청하고 새 ViewModel은 다시 요청한다`() = runTest {
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            expectNoEvents()
+        }
+
+        val next = viewModel()
+        next.sideEffect.test {
+            next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+        }
+    }
+
+    @Test
+    fun `할 일 탭 복귀의 권한 갱신은 property만 기록한다`() = runTest {
+        val helper = mockk<AnalyticsHelper>(relaxed = true)
+        val vm = viewModel(analyticsHelper = helper)
+        listOf(false, true, null).forEach { granted ->
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(granted))
+        }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "denied") }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "granted") }
+        verify(exactly = 1) { helper.setUserProperty("notif_permission", "n_a") }
+        verify(exactly = 0) { helper.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `권한 응답은 granted와 startup 출처를 한 번 기록하고 property를 갱신한다`() = runTest {
+        listOf(false, true).forEach { granted ->
+            val helper = mockk<AnalyticsHelper>(relaxed = true)
+            val vm = viewModel(analyticsHelper = helper)
+            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(granted))
+            verify(exactly = 1) {
+                helper.logEvent("notification_permission_result", mapOf("granted" to granted, "source" to "startup"))
+            }
+            verify(exactly = 1) { helper.setUserProperty("notif_permission", if (granted) "granted" else "denied") }
+        }
     }
 }

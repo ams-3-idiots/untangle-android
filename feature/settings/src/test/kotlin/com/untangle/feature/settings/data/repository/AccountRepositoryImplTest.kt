@@ -44,7 +44,7 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * prefs clear는 로그인 게이트를 뒤집어 이 화면과 그 스코프를 걷어내므로 Room 데이터부터 지운다.
+ * 세션 clear를 관찰한 app이 Login으로 이동해 이 화면과 그 스코프를 걷어내므로 Room 데이터부터 지운다.
  * 실패 계열(HTTP/오프라인/기타)에선 서버 계정이 살아 있어, 기기만 비우면 복구 수단이 사라진다.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -148,7 +148,7 @@ class AccountRepositoryImplTest {
     @Test
     fun `deleteAccount still clears the session and returns true when the local task wipe fails`() = runTest {
         // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다: 한 단계가 실패해도 나머지 정리는 계속돼야
-        // 하고(특히 세션 clear = 로그인 게이트 복귀), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
+        // 하고(특히 세션 clear 뒤 Login 이동), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
         coEvery { remote.deleteAccount() } just Runs
         coEvery { taskDao.deleteAll() } throws IllegalStateException("db is gone")
 
@@ -159,8 +159,8 @@ class AccountRepositoryImplTest {
 
     @Test
     fun `the local wipe finishes both steps even when the scope is cancelled mid-way`() = runTest {
-        // 실제 순서를 모사한다: 세션 clear가 로그인 게이트를 뒤집으면 이 화면의 엔트리와 그
-        // 스코프가 사라져, 취소 가능한 자리면 남은 단계가 잘린다. 서버 계정은 이미 없다.
+        // 실제 순서를 모사한다: 세션 clear 뒤 app이 Login으로 이동하면 이 화면의 엔트리와
+        // 그 스코프가 사라져, 취소 가능한 자리면 남은 단계가 잘린다. 서버 계정은 이미 없다.
         coEvery { remote.deleteAccount() } just Runs
         val completed = mutableListOf<String>()
         val job = Job()

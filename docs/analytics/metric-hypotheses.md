@@ -241,7 +241,7 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 |---|---|---|---|---|---|
 | 피드백 보내는 사람이 있나 | 📱 🆕 `feedback_sent{source: home_prompt\|settings, type, text_length}` + 🖥 본문 | 홈 프롬프트 경로가 설정 경로보다 10배 많다 | 주간 사용자의 1%+ | 피드백 전송 사용자 비율 / 경로별 · 유형별 | 주 · GA4 + 서버 |
 | 문의 아이콘을 카톡으로 | 개선 항목. 🆕 `settings_contact_tapped` 전후 비교 | — | 탭률 상승 | 설정 진입 대비 문의 탭률 | 릴리즈 전후 |
-| 알림 설정을 많이 켜나 | 📱 🆕 `notification_toggle_changed{enabled}` + user property `notif_permission`(앱 시작마다 시스템 값) | 끄는 사람은 드물다. 껐다면 알림 빈도 문제 | 앱 내 토글 off 5% 이하 | 토글 off 비율 / 시스템 권한 상태 분포 | 월 · GA4 |
+| 알림 설정을 많이 켜나 | 📱 🆕 `notification_toggle_changed{enabled}` + user property `notif_permission`(할 일 탭 복귀·권한 결과) | 끄는 사람은 드물다. 껐다면 알림 빈도 문제 | 앱 내 토글 off 5% 이하 | 토글 off 비율 / 시스템 권한 상태 분포 | 월 · GA4 |
 
 ### 3.6 Chat
 
@@ -286,7 +286,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |
-| `notification_permission_result` | `granted` · `source`: startup · settings | 3.2-2 · 3.4 알림 · 3.5 | `RequestNotificationPermissionEffect.onResult`(지금 빈 람다) · NotificationSettingsRoute |
+| `notification_permission_result` | `granted` · `source`: startup | 3.2-2 · 3.4 알림 · 3.5 | TodoViewModel(`startup`) |
 | `session_id` · `turn_index` 파라미터 추가 | `chat_ai_thumbs_up` · report 이벤트에 | §0.3 서버 조인 · 3.7 | ChatViewModel · OnboardingViewModel |
 
 ### P1
@@ -297,7 +297,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 | todo `task_created`에 `parent_id` · `memo_length` | 수동 하위 추가가 지금 미기록 | 3.4 하위작업·메모 | TodoViewModel `SubmitNewTodo` · 편집 저장 시 새 하위 행(할 일 탭·계획 탭 모두) |
 | `feedback_sent` | `source` · `type` · `text_length` | 3.5 | TodoViewModel `SendFeedback` · SettingsViewModel |
 | `settings_contact_tapped` · `notification_toggle_changed` | `enabled` | 3.5 | SettingsViewModel |
-| user property `notif_permission` | granted · denied · n_a — 앱 시작마다 시스템 값 | 3.4 · 3.5 | MainActivityViewModel |
+| user property `notif_permission` | granted · denied · n_a — 탭 복귀·권한 결과 | 3.4 · 3.5 | TodoViewModel · NotificationSettingsViewModel |
 | user property `onboarding_variant` · `chat_variant` | Remote Config 값 | 3.2-4·5 · 3.6-1 | app |
 | `onboarding_sheet_dismiss_attempted` | — | 3.2-3 | OnboardingSheet(드래그를 가로채는 지점이 있을 때만 — 없으면 Clarity로 대체) |
 | `login_link_tapped` | `which`: terms · privacy | 3.2-1 | LoginViewModel |
