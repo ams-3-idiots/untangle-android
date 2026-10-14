@@ -96,9 +96,12 @@ data class EditSheetSubtask(
     val canDelete: Boolean = true,
 )
 
-/** 날짜·시작 시각·알림 줄. [day]는 날짜 시트가 처음 고른 날이고, 줄에 보일 글은 [dayLabel]이다. */
+/**
+ * 날짜·시작 시각·알림 줄. [day]는 날짜 시트가 처음 고른 날(null이면 날짜 없이 연다)이고, 줄에 보일 글은 [dayLabel]이다.
+ * [onClear]는 날짜 시트의 "없음"이다(`DateSheet` 참고).
+ */
 class EditSheetSchedule(
-    val day: LocalDate,
+    val day: LocalDate?,
     val dayLabel: String,
     val today: LocalDate,
     val startTime: LocalTime?,
@@ -107,6 +110,7 @@ class EditSheetSchedule(
     val onChange: (day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) -> Unit,
     val onStartTimeChange: (LocalTime?) -> Unit,
     val onReminderChange: (Int?) -> Unit,
+    val onClear: (() -> Unit)? = null,
 )
 
 /** 정본 733:12338 기준 시트 높이 / 화면 높이. */
@@ -327,6 +331,12 @@ fun EditSheet(
                             dateSheetOpen = false
                         },
                         onDismiss = { dateSheetOpen = false },
+                        onClear = schedule.onClear?.let { clear ->
+                            {
+                                clear()
+                                dateSheetOpen = false
+                            }
+                        },
                     )
                 }
 
