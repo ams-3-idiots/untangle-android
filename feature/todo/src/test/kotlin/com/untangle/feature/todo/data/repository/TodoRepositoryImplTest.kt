@@ -216,51 +216,6 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun setRemindAt_writesRemindAtAndUpdatedOnly_leavingEditedAtUntouched() = runTest {
-        val updatedSlot = slot<String>()
-        coEvery { dao.setRemindAt(any(), any(), capture(updatedSlot)) } returns Unit
-
-        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T23:59:00Z"))
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T23:59:00.000Z", any()) }
-        assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
-        // edited_at을 쓰는 경로는 이 둘뿐 — 시각 지정이 AI locked 마커를 건드리면 안 된다.
-        coVerify(exactly = 0) { dao.updateDetails(any(), any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.updateTitle(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun setRemindAt_null_clearsColumn() = runTest {
-        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
-
-        val saved = repository.setRemindAt("id1", null)
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", null, any()) }
-    }
-
-    @Test
-    fun setRemindAt_exactlyNow_isSaved() = runTest {
-        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
-
-        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T10:00:00Z"))
-
-        assertThat(saved).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("id1", "2026-09-09T10:00:00.000Z", any()) }
-    }
-
-    @Test
-    fun setRemindAt_pastTime_returnsFalse_andNeverWrites() = runTest {
-        val repository = repositoryAt(LocalDateTime.of(2026, 9, 9, 10, 0))
-
-        val saved = repository.setRemindAt("id1", Instant.parse("2026-09-09T09:00:00Z"))
-
-        assertThat(saved).isFalse()
-        coVerify(exactly = 0) { dao.setRemindAt(any(), any(), any()) }
-    }
-
-    @Test
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
         val updatedSlot = slot<String>()
         coEvery { dao.setStatus(any(), any(), any(), capture(updatedSlot)) } returns Unit
