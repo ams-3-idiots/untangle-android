@@ -89,6 +89,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
+import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.settings.notificationSettingsEntry
@@ -160,12 +161,15 @@ class MainActivity : ComponentActivity() {
                             },
                             label = "main_stage",
                         ) { stage ->
+                            stage.rootGateAnalyticsScreenName()?.let { screenName ->
+                                TrackScreenViewEvent(screenName = screenName)
+                            }
                             when (stage) {
                                 MainActivityUiState.Loading -> {
                                     SplashScreen()
                                 }
 
-                                MainActivityUiState.Login -> LoginRoute()
+                                MainActivityUiState.Login -> LoginRoute(onLoginCompleted = {})
 
                                 MainActivityUiState.App -> {
                                     val notificationPermissionPending by
@@ -353,6 +357,9 @@ private fun UntangleApp(
                         onNavigateToApp = navigator::removePreStartRoutes,
                         onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
                     )
+                    loginEntry(
+                        onLoginCompleted = { navigator.replaceAll(TodoRoute) },
+                    )
                     todoEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -440,6 +447,7 @@ private fun RequestNotificationPermissionEffect(
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SplashRoute -> "splash"
+    LoginNavKey -> "login"
     is TodoRoute -> "home"
     is PlanRoute -> "plan"
     SettingsRoute -> "settings"
@@ -448,6 +456,13 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     NoticeRoute -> "notice"
     is TimerRoute -> "timer"
     else -> "unknown"
+}
+
+internal fun MainActivityUiState.rootGateAnalyticsScreenName(): String? = when (this) {
+    MainActivityUiState.Login -> LoginNavKey.analyticsScreenName()
+    MainActivityUiState.Loading,
+    MainActivityUiState.App,
+    -> null
 }
 
 /**

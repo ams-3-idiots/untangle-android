@@ -53,21 +53,25 @@ internal class LoginViewModel @Inject constructor(
                 analytics.logEvent("login_link_tapped", mapOf("which" to "privacy"))
 
             LoginContract.Intent.StartAsGuest -> {
+                if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    // 토큰이 저장되는 순간 루트가 홈을 그리므로 발급 전에 심는다. 실패해도 발급은 진행한다.
+                    // 세션 저장 성공 뒤 완료를 알리므로 설명용 할 일은 발급 전에 심는다. 실패해도 발급은 진행한다.
                     runCatchingCancellable { seedSampleTasks() }.onFailure(crashReporter::recordException)
                     loginRepository.startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
+                        .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
                         .onFailure { reportFailure(it) }
                 }
             }
 
             LoginContract.Intent.StartAsDev -> {
+                if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
                     loginRepository.startDevSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
+                        .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
                         .onFailure { reportFailure(it) }
                 }
             }
