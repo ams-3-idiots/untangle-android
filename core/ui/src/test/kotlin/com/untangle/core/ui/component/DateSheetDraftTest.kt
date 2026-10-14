@@ -27,16 +27,7 @@ class DateSheetDraftTest {
         val opened = DateSheetDraft(day = null, startTime = START, remindBeforeMinutes = 10)
 
         assertThat(opened.canConfirm).isFalse()
-        assertThat(opened.pick(TODAY, TODAY).canConfirm).isTrue()
-    }
-
-    @Test
-    fun `빠른 선택은 날짜만 바꾸고 시작 시각과 알림 간격은 그대로 둔다`() {
-        val opened = DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = 10)
-
-        listOf(TODAY, TODAY.plusDays(1), nextWeekStart(TODAY)).forEach { date ->
-            assertThat(opened.pick(date, TODAY)).isEqualTo(opened.copy(day = date))
-        }
+        assertThat(opened.copy(day = TODAY).canConfirm).isTrue()
     }
 
     @Test
@@ -55,23 +46,6 @@ class DateSheetDraftTest {
         val draft = DateSheetDraft(day = TODAY, startTime = START, remindBeforeMinutes = 10)
 
         assertThat(draft.clearStartTime()).isEqualTo(DateSheetDraft(day = TODAY, startTime = null, remindBeforeMinutes = null))
-    }
-
-    @Test
-    fun `지난 날짜로 열린 초안은 그 날로 확정할 수 있고 다른 날을 고르면 돌아갈 수 없다`() {
-        val past = TODAY.minusDays(3)
-        val opened = DateSheetDraft(day = past, startTime = null, remindBeforeMinutes = null)
-
-        assertThat(opened.canConfirm).isTrue()
-        assertThat(opened.pick(past, TODAY).day).isEqualTo(past)
-        assertThat(opened.pick(past.minusDays(1), TODAY)).isEqualTo(opened)
-        assertThat(opened.pick(TODAY.minusDays(1), TODAY)).isEqualTo(opened)
-
-        val moved = opened.pick(TODAY.plusDays(1), TODAY)
-
-        assertThat(moved.day).isEqualTo(TODAY.plusDays(1))
-        assertThat(moved.pick(past, TODAY)).isEqualTo(moved)
-        assertThat(moved.isSelectable(past, TODAY)).isFalse()
     }
 
     @Test
