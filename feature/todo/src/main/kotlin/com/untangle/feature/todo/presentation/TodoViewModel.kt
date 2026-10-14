@@ -8,6 +8,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.feature.todo.R
@@ -182,6 +183,11 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.ToggleDoneHidden -> {
                 dispatch(TodoContract.Event.MenuClosed)
                 toggleDoneHidden()
+            }
+
+            TodoContract.Intent.OpenNotice -> {
+                dispatch(TodoContract.Event.MenuClosed)
+                setSideEffect(TodoContract.SideEffect.Navigate(NoticeRoute))
             }
 
             TodoContract.Intent.OpenSettings -> {

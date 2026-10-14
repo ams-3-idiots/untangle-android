@@ -5,6 +5,7 @@ import androidx.compose.runtime.remember
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.LoginRoute
+import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 
@@ -13,6 +14,10 @@ import com.untangle.core.navigation.key.TabRoute
  * 아는 유일한 지점. 불변식 정본: navigation-conventions 스킬.
  */
 class Navigator(val state: NavigationState) {
+
+    init {
+        state.backStack.removeAll { it is NoticeDetailRoute }
+    }
 
     /** Chat이 아닌 화면은 언제나 Chat 없이 보이므로, [ChatRoute] 말고는 오버레이를 먼저 닫는다. */
     fun navigate(key: NavKey) {
@@ -32,12 +37,6 @@ class Navigator(val state: NavigationState) {
                 state.backStack.add(next)
             }
         }
-    }
-
-    /** 외부 진입(알림·위젯)의 유일한 이동 경로 — 끝나면 Chat 오버레이는 닫히고 백스택은 루트 하나이거나 루트 위 목적지 하나다. */
-    fun openFromOutside(key: NavKey) {
-        navigate(state.startKey)
-        navigate(key)
     }
 
     fun replaceAll(key: NavKey) {

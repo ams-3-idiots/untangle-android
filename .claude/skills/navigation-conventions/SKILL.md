@@ -32,7 +32,7 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 - **Chat이 아닌 이동은 오버레이를 먼저 닫는다.** Chat이 아닌 화면은 언제나 Chat 없이 보이므로, 이동하는 쪽이 Chat 닫기를 따로 알 필요가 없다.
 - **같은 목적지는 백스택에 한 번만 존재한다**(아래 "중복 키/백스택 주의"). 홈으로 가면 루트 위를 전부 pop(clear-to-root)하고, 홈이 중복 entry로 쌓이지 않는다.
 - **요청 없는 탭 키(하단 바 이동)로 이미 쌓인 탭에 가면 쌓인 키를 그대로 둔다** — 새 키로 갈아 끼우면 아직 처리하지 않은 요청이 사라진다.
-- **외부 진입(알림·위젯)의 이동은 `openFromOutside` 하나다.** Chat을 닫고 루트까지 되돌린 뒤 목적지로 이동하며, 끝나면 백스택은 홈 하나이거나 홈 위에 목적지 하나다. app이 Chat 닫기와 루트 복귀의 순서를 알면 진입 경로를 더할 때 하나를 빠뜨릴 수 있다.
+- **외부 진입(알림·위젯)도 `navigate`로 이동한다.** 별도 루트 pop 없이 기존 제품 백스택을 유지하고, Chat 닫기와 같은 목적지 처리는 일반 이동 규칙을 그대로 쓴다.
 - **`goBack`은 오버레이가 열려 있으면 오버레이만 닫고, 스택이 루트뿐이면 throw하지 않고 no-op으로 시스템 back에 양보한다.**
 
 피처에는 `Navigator`를 넘기지 않고 중립 콜백(`navigator::navigate` 등)만 넘긴다.
@@ -48,7 +48,7 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 7. **엔트리 스코프 ViewModel — `entryDecorators`에는 `rememberSaveableStateHolderNavEntryDecorator`(navigation3-runtime)와 `rememberViewModelStoreNavEntryDecorator`(lifecycle-viewmodel-navigation3)를 함께 넘긴다.** 후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 홈 ViewModel은 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
 8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(`core:navigation`의 `util/ScreenTransitions.kt`가 세 전환을 내놓고 app은 꽂기만 한다). 지정하지 않으면 Nav3 기본값이 push·pop과 스와이프 back을 서로 다른 모양으로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받더라도 쓰지 않고 pop과 같은 결과를 내야 한다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
 9. **외부 진입 요청은 탭 키의 직렬화 가능한 인자(`TabRoute.request`)로 싣고, 받는 ViewModel이 요청 `id`로 한 번만 처리한다.** 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다. 키는 처리 뒤에도 백스택에 남으므로 받는 ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 같은 `id`를 거른다(재구성·회전·프로세스 종료 뒤 복원). `Navigator`는 요청의 종류를 모르고 `request == null` 여부만 읽는다. 상세 전용 NavKey는 두지 않는다 — 상세는 화면이 아니라 탭 안의 시트라 탭의 시트 상태와 이중 관리가 된다.
-10. **초기 목적지와 제품 홈을 혼동하지 않는다.** 저장 상태 없는 시작은 스플래시이며, 새 프로세스로 복원할 때만 스플래시를 중복 없이 앞세운다. 스플래시를 추가할 때 Chat을 닫고, 같은 프로세스의 상태는 유지한다. 시작 전 화면이 있는 동안 일반 이동·외부 진입을 쓰지 않는다 — 전체 목적지를 바꿀 때는 `replaceAll`, 보던 제품 화면을 이어갈 때는 `removePreStartRoutes`를 사용해 시작 전 화면으로 뒤로 갈 수 없게 한다. 두 이동은 Chat을 남기거나 스택을 빈 채로 두지 않아야 한다. 초기화·복원 판정의 정본은 `NavigationState.kt`와 `NavigationStateTest`, 이동 정책은 `Navigator.kt`와 `NavigatorTest`다.
+10. **초기 목적지와 제품 홈을 혼동하지 않는다.** 저장 상태 없는 시작은 스플래시이며, 명시적 초기화는 `replaceAll(SplashRoute)`로 기존 백스택과 Chat을 비우고 직접 보낸다. 화면 회전·프로세스 복원 모두 저장된 백스택과 Chat을 그대로 복원한다. 복원 자체로 스플래시를 앞세우거나 Chat을 닫지 않으며, 이를 구분하는 ViewModel·플래그·식별 토큰을 두지 않는다. 시작 전 화면이 있는 동안 일반 이동·외부 진입을 쓰지 않는다 — 전체 목적지를 바꿀 때는 `replaceAll`, 보던 제품 화면을 이어갈 때는 `removePreStartRoutes`를 사용해 시작 전 화면으로 뒤로 갈 수 없게 한다. 두 이동은 Chat을 남기거나 스택을 빈 채로 두지 않아야 한다. 초기화·복원의 정본은 `NavigationState.kt`·`NavigationStateTest`·app의 `NavigationStartupLifecycleTest`, 이동 정책은 `Navigator.kt`와 `NavigatorTest`다.
 
 ### 새 화면 추가 — shape 2가지
 
@@ -74,7 +74,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 
 ### 1. 현재 구조 — 목적지 피처가 해석하고, app은 핸들러 집합만 쓴다
 - **계약은 `core:deeplink`, 구현은 목적지 피처다.** 출처(알림·위젯)는 링크 인터페이스에 출처와 진입 값을 넘겨 링크를 만들고, 목적지 피처가 `EntryLinkHandler`로 링크를 탭 키로 해석한다. 정본: `core/deeplink/CLAUDE.md`·`core/deeplink/src/main/kotlin/com/untangle/core/deeplink/EntryLinks.kt`, 계획 탭의 구현은 `feature/plan/CLAUDE.md`·`feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`.
-- **흐름**: 출처가 링크를 만들어 인텐트에 싣는다 → app이 핸들러 집합으로 판별해 보관한다 → 백스택에 홈이 있고 시작 전 화면이 모두 빠지면 핸들러가 탭 키로 해석하고 `Navigator.openFromOutside`로 넘긴다. app은 링크 형식·출처 이름·요청 타입을 모른다(§B.2 불변식 1·2). app 쪽 단계의 정본은 `app/CLAUDE.md`.
+- **흐름**: 출처가 링크를 만들어 인텐트에 싣는다 → app이 핸들러 집합으로 판별해 보관한다 → 백스택에 홈이 있고 시작 전 화면이 모두 빠지면 핸들러가 탭 키로 해석하고 `Navigator.navigate`로 넘긴다. app은 링크 형식·출처 이름·요청 타입을 모른다(§B.2 불변식 1·2). app 쪽 단계의 정본은 `app/CLAUDE.md`.
 - **패턴은 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다.** 패턴 변수는 `@Serializable` 링크 타입이 받는다 — 경로 변수는 `{이름}`, 파라미터는 `이름={이름}`으로 쓰고 변수 이름은 링크 타입의 필드 이름과 같아야 한다. `DeepLinkUri`가 `android.net.Uri`라 해석 테스트는 Robolectric이다(`PlanEntryLinksTest`가 선례).
 - **목적지 피처에 진입을 더하는 절차**: 그 피처의 `EntryLinkHandler` 구현(계획 탭은 `PlanEntryLinks`)에 패턴·링크 타입·분기를 더한다. `core:navigation`과 app은 고치지 않는다. 출처가 새 링크를 만들어야 하면 목적지 피처의 링크 인터페이스(계획 탭은 `core:deeplink`의 `PlanLinks`)에 만드는 함수를 더한다.
 - **링크 형식**: `untangle://{route}/{경로}?source={출처}&…`. scheme은 `untangle` 하나, host(route)는 목적지 피처, 출처는 `source` 파라미터다. `source`는 패턴에 적지 않아 목적지를 고르는 데 쓰이지 않는다. 만드는 모든 링크에 `source`를 붙이고(빠지면 계측에서 조용히 빠지므로 테스트로 확인) 맨 앞에 두며, 나머지는 키 이름순이고 값이 없는 파라미터는 쓰지 않는다. 옛 scheme은 만들지 않고 받기만 한다(§B.2 불변식 9).
@@ -101,7 +101,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 11. **출처는 새 링크면 `source` 값, 옛 링크면 scheme으로 판정하고, 그 출처가 만드는 링크에만 그 출처의 진입 값을 싣는다.** `source`가 없거나 모르는 값이거나 그 출처가 만들지 않는 링크는 진입 값 없이 목적지로 간다 — MainActivity는 런처라 다른 앱도 임의의 `source`를 붙여 보낼 수 있고, 그 링크를 기록하면 그 출처의 집계가 틀어진다. 생성 실수로 링크가 열리지 않는 것이 계측 하나가 빠지는 것보다 나쁘므로 진입 값이 없어도 목적지로는 보낸다.
 
 ### 3. 미구현 — 일반 딥링크(App Links)와 synthetic 백스택
-위 §B.1의 알림·위젯 링크는 홈 위에 탭 키 하나를 올리는 `openFromOutside`로 끝난다. 아래는 부모 체인이 있는 목적지나 https 딥링크를 도입할 때 따를 설계이며 **아직 구현되지 않았다.** 링크 → 탭 키 해석은 도입 시에도 §B.1의 `EntryLinkHandler`로 한다.
+위 §B.1의 알림·위젯 링크는 기존 제품 백스택에 탭 키를 일반 이동하는 `navigate`로 끝난다. 아래는 부모 체인이 있는 목적지나 https 딥링크를 도입할 때 따를 설계이며 **아직 구현되지 않았다.** 링크 → 탭 키 해석은 도입 시에도 §B.1의 `EntryLinkHandler`로 한다.
 
 **콜드 스타트 — synthetic backstack**
 - `intent.data`를 매칭 → **부모 체인을 포함한 전체 스택을 단일 소스 함수에서 구성**(예: 상세 딥링크 → `[TodoRoute, DetailRoute(id)]`). 미매칭·null → `[TodoRoute]` fallback. 스택 구성 로직이 두 군데 이상 생기면 위반.
@@ -110,7 +110,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 
 **웜 스타트 — singleTop + onNewIntent**
 - `MainActivity`의 `singleTop`·`onNewIntent`가 외부 진입의 콜드·웜 단일 접점이다(정본: `app/CLAUDE.md`). 부모 체인을 포함한 재구성은 미구현이다.
-- **leaf 딥링크**: 기존 스택 보존 + bring-to-front. `Navigator.navigate`가 이미 이를 구현하므로(§A 중복 키) **웜 스타트 leaf는 `navigator.navigate(matchedKey)` 호출로 충분**하다 — Nav3 contentKey 중복 크래시도 같은 정책이 막는다. 외부 진입은 `openFromOutside`가 같은 정책을 쓴다.
+- **leaf 딥링크**: 기존 스택 보존 + bring-to-front. `Navigator.navigate`가 이미 이를 구현하므로(§A 중복 키) **웜 스타트 leaf는 `navigator.navigate(matchedKey)` 호출로 충분**하다 — Nav3 contentKey 중복 크래시도 같은 정책이 막고, 알림·위젯 외부 진입도 이 경로를 쓴다.
 - **루트(홈) 딥링크**: 스택 리셋 정책 — Navigator의 홈 복귀(clear-to-root)가 이미 구현. 별도 코드를 만들지 말고 Navigator 정책을 재사용하라.
 
 **매니페스트·검증**

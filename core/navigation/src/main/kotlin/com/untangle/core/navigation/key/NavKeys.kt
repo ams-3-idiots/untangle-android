@@ -47,8 +47,17 @@ data object PrivacyRoute : NavKey
 @Serializable
 data object NotificationSettingsRoute : NavKey
 
+@Serializable
+data object NoticeRoute : NavKey
+
 /** [taskId]는 시간을 잴 할 일의 `tasks.id` — 할 일 없이 여는 경로는 이번 범위에 없다. */
 @Serializable
 data class TimerRoute(
     val taskId: String,
+) : NavKey
+
+// 저장된 백스택은 클래스 이름으로 복원하므로 이 키의 이름을 유지한다.
+@Serializable
+internal data class NoticeDetailRoute(
+    val noticeId: String,
 ) : NavKey

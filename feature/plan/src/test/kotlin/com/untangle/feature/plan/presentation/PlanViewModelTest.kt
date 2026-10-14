@@ -9,6 +9,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.request.PlanRequest
@@ -1453,6 +1454,18 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.OpenSettings)
 
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsRoute))
+            cancelAndIgnoreRemainingEvents()
+        }
+    }
+
+    @Test
+    fun `OpenNotice는 소식 목록으로 이동하는 사이드 이펙트를 낸다`() = runTest {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.OpenNotice)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(NoticeRoute))
             cancelAndIgnoreRemainingEvents()
         }
     }

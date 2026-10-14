@@ -7,6 +7,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -1452,6 +1453,20 @@ class TodoViewModelTest {
 
             expectNoEvents()
             coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
+        }
+    }
+
+    @Test
+    fun `OpenNotice는 메뉴를 닫고 소식 목록으로 이동한다`() = runTest {
+        val viewModel = viewModel()
+        viewModel.handleIntent(TodoContract.Intent.OpenMenu)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(TodoContract.Intent.OpenNotice)
+
+            assertThat(viewModel.uiState.value.isMenuVisible).isFalse()
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(NoticeRoute))
+            cancelAndIgnoreRemainingEvents()
         }
     }
 

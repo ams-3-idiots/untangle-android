@@ -3,13 +3,16 @@ package com.untangle.core.navigation
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.serialization.NavBackStackSerializer
+import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
+import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.request.PlanRequest
 import kotlinx.serialization.encodeToString
@@ -17,6 +20,45 @@ import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class NavigatorTest {
+
+    @Test
+    fun restoredNoticeDetail_returnsToItsListAndOriginalTab() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.PlanRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"notice-1"}}
+            ]""",
+        )
+
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute(), NoticeRoute).inOrder()
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+    }
+
+    @Test
+    fun restoredNoticeDetail_fromTodo_returnsToTodoInOneBack() {
+        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
+        val restored = Json.decodeFromString(
+            serializer,
+            """[
+                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
+                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"removed"}}
+            ]""",
+        )
+
+        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, NoticeRoute).inOrder()
+        navigator.goBack()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+    }
 
     @Test
     fun chatEntrySource_survivesSerializationAndNavigation() {
@@ -132,39 +174,15 @@ class NavigatorTest {
     }
 
     @Test
-    fun openFromOutside_closesChatAndPopsToRootBeforeStackingTheTarget() {
+    fun navigateToPlan_fromSettings_keepsSettingsAndClosesChat() {
         val navigator = navigatorOnPlan()
         navigator.navigate(SettingsRoute)
         navigator.navigate(ChatRoute("chat-task"))
 
-        navigator.openFromOutside(PlanRoute())
+        navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun openFromOutside_toTheRoot_leavesOnlyTheRoot() {
-        val navigator = navigatorOnPlan()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-
-        navigator.openFromOutside(TodoRoute)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun openFromOutside_withPlanRequest_stacksThatKeyOnTodo() {
-        val navigator = navigator()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-        val target = PlanRoute(PlanRequest.ShowToday("a"))
-
-        navigator.openFromOutside(target)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target).inOrder()
+        assertThat(navigator.state.backStack)
+            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
         assertThat(navigator.state.chatOverlay).isNull()
     }
 
@@ -221,7 +239,7 @@ class NavigatorTest {
     fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
         val navigator = navigator()
         val target = PlanRoute(PlanRequest.AddToday("a"))
-        navigator.openFromOutside(target)
+        navigator.navigate(target)
         navigator.navigate(SettingsRoute)
 
         navigator.navigate(PlanRoute())
@@ -232,9 +250,9 @@ class NavigatorTest {
     @Test
     fun sameTab_staysSingleInTheBackStack() {
         val navigator = navigator()
-        navigator.openFromOutside(PlanRoute(PlanRequest.ShowToday("a")))
+        navigator.navigate(PlanRoute(PlanRequest.ShowToday("a")))
         val second = PlanRoute(PlanRequest.ShowToday("b"))
-        navigator.openFromOutside(second)
+        navigator.navigate(second)
 
         navigator.navigate(PlanRoute())
 

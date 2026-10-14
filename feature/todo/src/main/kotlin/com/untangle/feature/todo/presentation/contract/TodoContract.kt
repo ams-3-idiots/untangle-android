@@ -70,6 +70,8 @@ internal interface TodoContract {
 
         data object ToggleDoneHidden : Intent
 
+        data object OpenNotice : Intent
+
         data object OpenSettings : Intent
 
         data object ConsiderAutoOpenChat : Intent
