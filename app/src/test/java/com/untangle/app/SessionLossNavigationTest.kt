@@ -1,7 +1,6 @@
 package com.untangle.app
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.auth.AuthState
 import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
@@ -12,61 +11,45 @@ import org.junit.Test
 class SessionLossNavigationTest {
 
     @Test
-    fun `미인증인 제품 백스택은 로그인으로 교체한다`() {
+    fun `세션이 사라진 제품 백스택은 로그인으로 교체한다`() {
         assertThat(
-            sessionEntryAction(
-                authState = AuthState.Unauthenticated,
-                productBackStackReady = true,
-                pendingDeepLink = null,
+            shouldNavigateToLogin(
+                isSessionMissing = true,
+                backStack = listOf(TodoRoute),
             ),
-        ).isEqualTo(SessionEntryAction.NavigateToLogin)
+        ).isTrue()
     }
 
     @Test
-    fun `미인증 제품 백스택에서는 보류한 진입보다 로그인을 우선한다`() {
+    fun `세션이 있어도 제품 백스택은 로그인으로 교체하지 않는다`() {
         assertThat(
-            sessionEntryAction(
-                authState = AuthState.Unauthenticated,
-                productBackStackReady = true,
-                pendingDeepLink = "untangle://plan",
+            shouldNavigateToLogin(
+                isSessionMissing = false,
+                backStack = listOf(TodoRoute),
             ),
-        ).isEqualTo(SessionEntryAction.NavigateToLogin)
+        ).isFalse()
     }
 
     @Test
-    fun `스플래시와 로그인에서는 미인증이어도 개입하지 않는다`() {
-        assertThat(canOpenPendingDeepLink(listOf(SplashRoute))).isFalse()
-        assertThat(canOpenPendingDeepLink(listOf(LoginRoute))).isFalse()
-        assertThat(canOpenPendingDeepLink(listOf(TodoRoute, SplashRoute))).isFalse()
-    }
-
-    @Test
-    fun `인증 제품 백스택에서는 보류한 진입을 연다`() {
+    fun `스플래시와 로그인에서는 세션이 없어도 개입하지 않는다`() {
         assertThat(
-            sessionEntryAction(
-                authState = AuthState.Authenticated,
-                productBackStackReady = true,
-                pendingDeepLink = "untangle://plan",
+            shouldNavigateToLogin(
+                isSessionMissing = true,
+                backStack = listOf(SplashRoute),
             ),
-        ).isEqualTo(SessionEntryAction.OpenPendingDeepLink("untangle://plan"))
-    }
-
-    @Test
-    fun `제품 백스택이 아니거나 보류한 진입이 없으면 할 일이 없다`() {
+        ).isFalse()
         assertThat(
-            sessionEntryAction(
-                authState = AuthState.Unauthenticated,
-                productBackStackReady = false,
-                pendingDeepLink = "untangle://plan",
+            shouldNavigateToLogin(
+                isSessionMissing = true,
+                backStack = listOf(LoginRoute),
             ),
-        ).isEqualTo(SessionEntryAction.None)
+        ).isFalse()
         assertThat(
-            sessionEntryAction(
-                authState = AuthState.Authenticated,
-                productBackStackReady = true,
-                pendingDeepLink = null,
+            shouldNavigateToLogin(
+                isSessionMissing = true,
+                backStack = listOf(TodoRoute, SplashRoute),
             ),
-        ).isEqualTo(SessionEntryAction.None)
+        ).isFalse()
     }
 
     @Test
@@ -78,29 +61,19 @@ class SessionLossNavigationTest {
     }
 
     @Test
-    fun `실행 시점의 최신 인증 상태와 보류 진입을 함께 읽는다`() {
-        var authState: AuthState = AuthState.Authenticated
-        var pendingDeepLink: String? = "untangle://todo"
-        val currentAuthState = { authState }
-        val currentPendingDeepLink = { pendingDeepLink }
-
-        authState = AuthState.Unauthenticated
-        pendingDeepLink = "untangle://plan"
+    fun `세션이 사라진 제품 백스택에서는 보류한 외부 진입을 열지 않는다`() {
         assertThat(
-            currentSessionEntryAction(
-                currentAuthState = currentAuthState,
-                currentPendingDeepLink = currentPendingDeepLink,
-                currentProductBackStackReady = { true },
+            canHandlePendingDeepLink(
+                isSessionMissing = true,
+                backStack = listOf(TodoRoute),
             ),
-        ).isEqualTo(SessionEntryAction.NavigateToLogin)
-
-        authState = AuthState.Authenticated
+        ).isFalse()
         assertThat(
-            currentSessionEntryAction(
-                currentAuthState = currentAuthState,
-                currentPendingDeepLink = currentPendingDeepLink,
-                currentProductBackStackReady = { true },
+            canHandlePendingDeepLink(
+                isSessionMissing = false,
+                backStack = listOf(TodoRoute),
             ),
-        ).isEqualTo(SessionEntryAction.OpenPendingDeepLink("untangle://plan"))
+        ).isTrue()
     }
+
 }
