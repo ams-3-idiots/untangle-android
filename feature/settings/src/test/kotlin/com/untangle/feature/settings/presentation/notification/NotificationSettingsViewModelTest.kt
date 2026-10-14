@@ -69,8 +69,7 @@ class NotificationSettingsViewModelTest {
     }
 
     @Test
-    fun `권한 없이 켜면 켠 값을 저장하고 묻지 않고 시스템 알림 설정으로 보낸다`() = runTest {
-        reminderEnabled.value = false
+    fun `권한 없이 켜면 묻지 않고 시스템 알림 설정으로 보낸다`() = runTest {
         val vm = viewModelWithoutPermission()
         val effects = collectSideEffects(vm)
 
@@ -78,16 +77,8 @@ class NotificationSettingsViewModelTest {
 
         assertThat(effects)
             .containsExactly(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
-        coVerify(exactly = 1) { settingsPreferences.setReminderEnabled(true) }
-        verify(exactly = 1) {
-            analytics.logEvent("notification_toggle_changed", mapOf("enabled" to true))
-        }
-        assertThat(vm.uiState.value.isReminderOn).isFalse()
-
-        vm.handleIntent(
-            NotificationSettingsContract.Intent.PermissionRefreshed(granted = true, isRuntimePermissionRequired = true),
-        )
-        assertThat(vm.uiState.value.isReminderOn).isTrue()
+        coVerify(exactly = 0) { settingsPreferences.setReminderEnabled(any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test

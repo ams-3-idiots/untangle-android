@@ -28,7 +28,7 @@
 ## 알림 설정
 분기 동작은 `NotificationSettingsViewModelTest`가 잠근다. 그 밖의 제약:
 - **토글이 켜져 보이는 조건은 `reminderEnabled ∧ 알림 권한`** — 저장된 토글과 OS 권한은 별개 상태지만 권한이 없으면 알림이 오지 않으므로 켜진 것으로 보여선 안 된다. 권한은 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
-- **권한 없이 켜면 권한 대화상자를 띄우지 않고 켠 값을 저장한 뒤 시스템 알림 설정을 연다.** 시스템 설정은 결과를 돌려주지 않아, 먼저 저장해야 허용하고 돌아왔을 때 켜져 보인다. 런타임 권한 요청은 `feature:todo`의 자동 요청만 한다.
+- **권한 없이 켜면 권한 대화상자를 띄우지 않고 항상 시스템 알림 설정을 연다.** 런타임 권한 요청은 `feature:todo`의 자동 요청만 한다.
 - Android 12 이하는 `POST_NOTIFICATIONS`가 없어 화면은 늘 허용으로 읽고, 분석 사용자 속성 `notif_permission`은 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·자동 요청 결과의 갱신은 `feature:todo`가 소유한다.
 - **예약·취소는 여기가 아니다** — 이 화면은 `core:datastore`의 `reminderEnabled`를 쓰기만 하고, 알람표 반영은 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
 
