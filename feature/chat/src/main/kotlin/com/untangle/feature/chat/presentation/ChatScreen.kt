@@ -90,8 +90,8 @@ internal fun ChatScreen(
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
-    // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지가 함께 떠 리스트 영역이 줄어 방금 온 응답이
-    // 잘린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다.
+    // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지 패널이 함께 떠 아래 여백이 늘어 방금 온 응답이
+    // 패널 뒤에 가린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다.
     val tailKey = messages.lastIndex.takeIf { it >= 0 }?.let { state.messageKey(it) }
     LaunchedEffect(tailKey) {
         listState.scrollToItem(0)
