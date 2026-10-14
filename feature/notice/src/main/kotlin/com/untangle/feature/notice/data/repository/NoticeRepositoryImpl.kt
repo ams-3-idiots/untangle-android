@@ -1,6 +1,7 @@
 package com.untangle.feature.notice.data.repository
 
 import com.untangle.core.network.error.HttpResponseException
+import com.untangle.feature.notice.data.local.NoticeLocalStore
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
 import com.untangle.feature.notice.data.remote.dto.toNotices
 import com.untangle.feature.notice.domain.model.Notice
@@ -10,14 +11,24 @@ import com.untangle.feature.notice.domain.repository.NoticeRepository
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
+import kotlinx.coroutines.flow.Flow
 
 internal class NoticeRepositoryImpl @Inject constructor(
     private val noticeRemoteDataSource: NoticeRemoteDataSource,
+    private val noticeLocalStore: NoticeLocalStore,
 ) : NoticeRepository {
+
+    override fun observeNotices(): Flow<List<Notice>> = noticeLocalStore.observeNotices()
+
+    override fun observeNotice(id: String): Flow<Notice?> = noticeLocalStore.observeNotice(id)
+
+    override fun observeHasFetchedNotices(): Flow<Boolean> = noticeLocalStore.observeHasFetchedNotices()
 
     override suspend fun fetchNotices(): Result<List<Notice>> =
         runCatching {
-            noticeRemoteDataSource.getNotices().toNotices()
+            noticeRemoteDataSource.getNotices().toNotices().also {
+                noticeLocalStore.replaceIfAuthenticated(it)
+            }
         }.fold(
             onSuccess = { Result.success(it) },
             onFailure = { exception ->
@@ -31,4 +42,8 @@ internal class NoticeRepositoryImpl @Inject constructor(
                 Result.failure(failure)
             },
         )
+
+    override suspend fun markRead(id: String) {
+        noticeLocalStore.markRead(id)
+    }
 }
