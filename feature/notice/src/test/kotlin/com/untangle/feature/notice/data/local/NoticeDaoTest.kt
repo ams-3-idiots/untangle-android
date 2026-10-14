@@ -68,23 +68,21 @@ class NoticeDaoTest {
     }
 
     @Test
-    fun `empty replacement clears notices but keeps fetched marker`() = runTest {
+    fun `empty replacement clears notices`() = runTest {
         dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
 
         dao.replaceNotices(emptyList())
 
         assertThat(dao.observeNotices().first()).isEmpty()
-        assertThat(dao.observeHasFetchedNotices().first()).isTrue()
     }
 
     @Test
-    fun `clearing database removes notices and fetched marker`() = runTest {
+    fun `clearing database removes notices`() = runTest {
         dao.replaceNotices(listOf(noticeEntity(OLDER_ID)))
 
         db.clearAllTables()
 
         assertThat(dao.observeNotices().first()).isEmpty()
-        assertThat(dao.observeHasFetchedNotices().first()).isFalse()
     }
 
     private fun noticeEntity(

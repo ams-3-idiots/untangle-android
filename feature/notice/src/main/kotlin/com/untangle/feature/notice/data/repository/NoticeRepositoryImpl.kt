@@ -13,7 +13,9 @@ import com.untangle.feature.notice.domain.repository.NoticeRepository
 import java.io.IOException
 import java.util.concurrent.CancellationException
 import javax.inject.Inject
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.withContext
 
 internal class NoticeRepositoryImpl @Inject constructor(
     private val noticeRemoteDataSource: NoticeRemoteDataSource,
@@ -21,12 +23,11 @@ internal class NoticeRepositoryImpl @Inject constructor(
     private val crashReporter: CrashReporter,
 ) : NoticeRepository {
 
-    override fun observeNotices(): Flow<List<Notice>> = noticeLocalStore.observeNotices()
+    override fun observeNotices(): Flow<List<Notice>> =
+        noticeLocalStore.observeNotices().retryOnError(crashReporter::recordException)
 
     override fun observeNotice(id: String): Flow<Notice?> =
         noticeLocalStore.observeNotice(id).retryOnError(crashReporter::recordException)
-
-    override fun observeHasFetchedNotices(): Flow<Boolean> = noticeLocalStore.observeHasFetchedNotices()
 
     override suspend fun fetchNotices(): Result<List<Notice>> =
         runCatching {
@@ -47,7 +48,7 @@ internal class NoticeRepositoryImpl @Inject constructor(
             },
         )
 
-    override suspend fun markRead(id: String) {
+    override suspend fun markRead(id: String) = withContext(NonCancellable) {
         noticeLocalStore.markRead(id)
     }
 }

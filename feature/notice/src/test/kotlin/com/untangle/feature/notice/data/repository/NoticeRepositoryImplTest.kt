@@ -16,8 +16,10 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
@@ -44,6 +46,41 @@ class NoticeRepositoryImplTest {
 
         assertThat(observed).isEqualTo(storedNotice())
         verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `notice list observation retries a database failure and records it`() = runTest {
+        val failure = IOException("disk")
+        var subscriptions = 0
+        every { noticeLocalStore.observeNotices() } returns flow {
+            if (subscriptions++ == 0) throw failure
+            emit(listOf(storedNotice()))
+        }
+
+        val observed = noticeRepository.observeNotices().first()
+
+        assertThat(observed).containsExactly(storedNotice())
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `mark read finishes the local write after caller cancellation`() = runTest {
+        val started = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        var completed = false
+        coEvery { noticeLocalStore.markRead(NOTICE_ID) } coAnswers {
+            started.complete(Unit)
+            release.await()
+            completed = true
+        }
+        val job = launch { noticeRepository.markRead(NOTICE_ID) }
+        started.await()
+
+        job.cancel()
+        release.complete(Unit)
+        job.join()
+
+        assertThat(completed).isTrue()
     }
 
     @Test

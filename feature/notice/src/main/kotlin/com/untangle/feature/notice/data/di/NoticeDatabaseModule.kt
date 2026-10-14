@@ -18,7 +18,9 @@ internal object NoticeDatabaseModule {
     @Provides
     @Singleton
     fun providesNoticeDatabase(@ApplicationContext context: Context): NoticeDatabase =
-        Room.databaseBuilder(context, NoticeDatabase::class.java, "untangle_notice.db").build()
+        Room.databaseBuilder(context, NoticeDatabase::class.java, "untangle_notice.db")
+            .addMigrations(NoticeDatabase.MIGRATION_1_2)
+            .build()
 
     @Provides
     fun providesNoticeDao(db: NoticeDatabase): NoticeDao = db.noticeDao()

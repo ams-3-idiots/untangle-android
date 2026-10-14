@@ -59,13 +59,12 @@ class NoticeRepositoryStorageTest {
     }
 
     @Test
-    fun `authenticated fetch stores notices and fetched marker`() = runTest {
+    fun `authenticated fetch stores notices`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "first")
 
         noticeRepository.fetchNotices().getOrThrow()
 
         assertThat(noticeRepository.observeNotices().first().single().title).isEqualTo("first")
-        assertThat(noticeRepository.observeHasFetchedNotices().first()).isTrue()
     }
 
     @Test
@@ -78,7 +77,6 @@ class NoticeRepositoryStorageTest {
         noticeRepository.fetchNotices().getOrThrow()
 
         assertThat(noticeRepository.observeNotices().first()).isEmpty()
-        assertThat(noticeRepository.observeHasFetchedNotices().first()).isFalse()
     }
 
     @Test

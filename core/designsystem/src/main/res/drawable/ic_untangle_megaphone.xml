@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma “[Design] UX-UI” Icon/Megaphone `2055:42750`. Geometry is verbatim from the SVG
+     export; colour is normalised to black for Icon-tint colouring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M14.17,4.17V15.83L8.33,12.5H5C4.08,12.5 3.33,11.75 3.33,10.83V9.17C3.33,8.25 4.08,7.5 5,7.5H8.33L14.17,4.17Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M6.25,12.5L7.15,16.1C7.26,16.53 7.65,16.83 8.12,16.83H8.78C9.32,16.83 9.71,16.32 9.58,15.79L8.75,12.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M16.67,8.33C17.33,9.33 17.33,10.67 16.67,11.67"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
