@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelStore
 import com.google.common.truth.Truth.assertThat
 import com.untangle.app.attribution.InstallAttribution
+import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import io.mockk.coVerify
@@ -26,12 +27,14 @@ import org.junit.Test
 class MainActivityViewModelTest {
     private val store = ViewModelStore()
     private val tokenManager = mockk<TokenManager>(relaxed = true)
+    private val authState = MutableStateFlow<AuthState>(AuthState.Loading)
     private val installAttribution = mockk<InstallAttribution>(relaxed = true)
     private lateinit var viewModel: MainActivityViewModel
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        every { tokenManager.authState } returns authState
         every { tokenManager.userId } returns MutableStateFlow(null)
         val settingsPreferences = mockk<SettingsPreferencesDataSource>()
         every { settingsPreferences.notificationPermissionRequestCount } returns flowOf(0)
@@ -49,9 +52,9 @@ class MainActivityViewModelTest {
     }
 
     @Test
-    fun `초기화 작업은 인증 상태를 읽지 않고 시작한다`() = runTest {
+    fun `초기화 작업과 세션 소실 신호 노출은 화면 상태를 만들지 않는다`() = runTest {
         verify(exactly = 1) { tokenManager.start() }
-        verify(exactly = 0) { tokenManager.authState }
+        assertThat(viewModel.authState).isSameInstanceAs(authState)
         coVerify(exactly = 1) { installAttribution.captureOnce() }
     }
 

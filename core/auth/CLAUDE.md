@@ -33,7 +33,7 @@
 ## 소비처
 | 모듈 | 쓰는 것 |
 |---|---|
-| `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) |
+| `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(현재 제품 백스택의 세션 소실 이동 판정) |
 | `:feature:chat` | `authState` — `Unauthenticated`면 채팅 기록을 비우고 `Loading`은 거른다 |
 | `:feature:splash` | `authState` — 시작 전 세션 판정의 읽기 전용 신호 |
 | `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 |

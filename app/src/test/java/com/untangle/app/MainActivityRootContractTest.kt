@@ -17,11 +17,12 @@ class MainActivityRootContractTest {
     }
 
     @Test
-    fun `MainActivityViewModel은 인증 상태로 화면을 고르지 않는다`() {
+    fun `MainActivityViewModel은 인증 화면 상태를 만들지 않는다`() {
         val source = File(repoRoot(), MAIN_ACTIVITY_VIEW_MODEL_FILE).readText()
 
         assertThat(source).doesNotContain("MainActivityUiState")
-        assertThat(source).doesNotContain("authState")
+        assertThat(source).doesNotContain("AuthState.Loading ->")
+        assertThat(source).doesNotContain("AuthState.Unauthenticated ->")
     }
 
     @Test

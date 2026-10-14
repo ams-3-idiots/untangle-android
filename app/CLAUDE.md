@@ -11,13 +11,14 @@
 ## 시작 조립 (`MainActivity` + `MainActivityViewModel`)
 
 - **`MainActivity`는 시작 화면을 고르지 않는다** — 처음부터 `UntangleApp`과 `Navigator` 하나를 유지하고, 첫 `SplashRoute`가 세션 판정을 마친 뒤 로그인 또는 홈으로 백스택을 바꾼다.
-- **`MainActivityViewModel`은 인증 상태를 읽지 않는다** — 하이드레이션 시작과 계측 신원·설치 유입·Activity 수명 상태만 맡는다.
+- **`MainActivityViewModel`은 인증 상태로 화면을 고르지 않는다** — 하이드레이션 시작과 계측 신원·설치 유입·Activity 수명 상태를 맡고, `authState`는 현재 제품 백스택의 세션 소실 여부를 계산하는 입력으로만 노출한다.
+- **제품 백스택의 세션 소실 이동은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립은 `Unauthenticated` 여부를 Boolean으로 바꿔 현재 백스택과 함께 본다. 세션이 사라진 제품 백스택만 `LoginRoute` 하나로 바꾸며 Activity와 프로세스는 유지한다. 외부 진입 효과는 세션을 모르고 `isProductBackStack`만 본다 — Login은 제품 백스택이 아니라 보류 URI가 로그인 뒤까지 남지만, 인증 값이 URI보다 늦은 프레임에 오면 URI가 먼저 열리고 로그인 이동이 덮는다. 이 손실은 허용한 것이고, 막으려고 두 효과를 다시 묶지 않는다.
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
 - **알림 권한 요청도 여기** — `POST_NOTIFICATIONS`는 제품 백스택이 준비된 뒤 `UntangleApp`이 요청하며 스플래시·로그인 위에서는 요청하지 않는다. Android 13 미만은 요청하지 않는다. 요청 횟수는 `core:datastore`의 기기 수명 스토어 `untangle_settings`에 누적하고(강제 로그아웃도 앱 초기화도 지우지 않는다), 권한 콜백은 `notification_permission_result(source=startup)`로 수집한다. 허용 여부의 정본은 시스템이며, Activity가 포그라운드로 돌아올 때 `notif_permission`을 갱신한다(API 33 미만은 `n_a`).
   - **상한 2회는 `feature:settings`의 리마인더 토글과 공유하는 누적 카운터**다(진입점 구분 없음). ⚠️ 두 모듈의 상수 **이름이 다르다** — app은 `MAX_NOTIFICATION_PERMISSION_REQUESTS`, settings는 `NotificationSettingsViewModel.MAX_PERMISSION_REQUESTS`. 이름으로 grep하면 한쪽만 잡히고, 한쪽만 바꾸면 결정이 깨진다.
-- `app → core:auth`는 하이드레이션 시작과 계측 신원 배선 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+- `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 이동 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install` · 알림 권한 요청 횟수)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`. `attributionTracker.start()`가 다른 `start()`보다 **먼저**(Airbridge SDK 계약). 그 외엔 **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `NoticeStorageWipe.start()`(인증 해제 판정과 소식 DB 비우기는 `feature:notice`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`), `OnboardingCompletion.start()`(첫 자기 할 일 판정과 온보딩 완료 전송은 `feature:login`). app은 Room을 읽지 않는다.

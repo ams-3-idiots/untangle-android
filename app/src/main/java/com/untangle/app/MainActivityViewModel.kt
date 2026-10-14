@@ -29,6 +29,7 @@ internal class MainActivityViewModel @Inject constructor(
 ) : ViewModel() {
 
     val pendingDeepLink: StateFlow<String?> = savedStateHandle.getStateFlow(PENDING_DEEP_LINK, null)
+    val authState = tokenManager.authState
 
     init {
         // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저

@@ -51,7 +51,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 - 허용 방향은 `app → feature/* → core/*`와 `app → :sync → core/*`다(`:sync`는 서버 동기화를 맡는 피처 밖 층). diff가 `feature → feature`, `core → feature`, `core → app` 엣지를 새로 만들거나, `app` 밖에서 `:sync`를 의존하거나 `:sync`가 피처·app을 의존하면 지적한다.
 - 안전한 경로: 피처 간 공유가 필요하면 `core`로 올리거나 `app` 컴포지션 루트에서 배선한다. 진짜 공유 도메인은 `:feature:<name>:common:domain` 스코프 서브모듈로 제한 노출한다.
-- 예외(정상): `app`은 하이드레이션 시작·계측 신원 배선을 위해 `core:auth`를, 설치 수명 계측 마커·알림 권한 요청 횟수처럼 루트가 소유하는 상태를 위해 `core:datastore`를 직접 의존한다. 시작 화면의 세션 판정은 `feature:splash`가 맡는다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
+- 예외(정상): `app`은 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정을 위해 `core:auth`를, 설치 수명 계측 마커·알림 권한 요청 횟수처럼 루트가 소유하는 상태를 위해 `core:datastore`를 직접 의존한다. 시작 화면의 세션 판정은 `feature:splash`가 맡는다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
 - `app`이 `core:database`·`core:network`를 직접 의존하면 지적한다 — app은 조립 전용이라 제품 데이터 계층을 만지지 않는다. `app → core:datastore`로 제품 데이터를 읽고 쓰는 것도 같은 위반이다.
 - 알림·위젯처럼 앱 밖 표면에서 앱을 여는 피처가 `core:navigation`을 의존하면 지적한다 — 그 피처는 목적지의 탭 키를 모르고 `core:deeplink`로만 링크를 만든다.
 - 새 core→core 엣지와 `:sync`의 새 core 의존(`core:common`·`core:datastore`·`core:database`·`core:network`·`core:auth` 밖)은 구조 결정이다. 그 결정이 `docs/decisions/changelog.md` 행과 소비자 모듈 `CLAUDE.md`의 `## 의존성` 절에 없으면 지적한다.

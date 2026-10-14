@@ -211,7 +211,7 @@ class TokenManagerTest {
 
     @Test
     fun `forgetSession - 호출 스코프가 걷혀도 로컬 clear를 끝낸다`() = runTest {
-        // clear가 인증 게이트를 뒤집어 호출자 스코프를 걷어낸다 — 취소 가능한 자리면 자기가
+        // clear의 인증 상태 전환으로 호출자 스코프가 걷힐 수 있다 — 취소 가능한 자리면 자기가
         // 유발한 전환에 자신이 잘려 토큰만 남은 반쪽 상태가 된다.
         persisted.value = storedSession(refreshToken = OLD_REFRESH)
         val manager = tokenManager()
@@ -331,7 +331,7 @@ class TokenManagerTest {
 
     @Test
     fun `persist - 호출 스코프가 걷혀도 실패한 쓰기를 재시도한다`() = runTest {
-        // cache.set이 인증 게이트를 뒤집어 로그인 스코프가 걷히는 상황 — 취소가 IOException catch를
+        // cache.set의 인증 상태 전환으로 로그인 스코프가 걷히는 상황 — 취소가 IOException catch를
         // 지나치면 재시도 없이 파일엔 옛 세션이 남는다.
         val manager = tokenManager()
         val job = Job()
