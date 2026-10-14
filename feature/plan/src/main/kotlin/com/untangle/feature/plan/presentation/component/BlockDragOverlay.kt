@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.clockLabel
+import com.untangle.feature.plan.presentation.util.hasBottomHandle
 import java.time.LocalTime
 import kotlin.math.roundToInt
 
@@ -125,6 +126,8 @@ private fun BlockLayer(
     // 오버레이 원점 기준 들린 블록의 왼쪽 위다. 레이아웃 단계에서만 읽어 손가락이 움직여도 재구성하지 않는다.
     fun blockTopLeft(): Offset = lifted.blockRoot + (drag.fingerRoot - lifted.startFinger) - origin()
 
+    val selected = drag.selectedTaskId == lifted.block.taskId
+
     TimelineBlockCard(
         block = card,
         onToggleDone = {},
@@ -133,7 +136,18 @@ private fun BlockLayer(
             .offset { blockTopLeft().round() }
             .size(widthDp, heightDp.dp)
             .liftedShadow(UntangleTheme.shapes.xxs),
+        isSelected = selected,
     )
+
+    // 점 자리는 DayTimeline의 ResizeHandle과 같다(위는 오른쪽, 아래는 왼쪽 모서리).
+    if (selected) {
+        ResizeHandleDot(
+            Modifier.centeredAt { blockTopLeft() + Offset(lifted.blockSize.width - ResizeHandleInset.toPx(), 0f) },
+        )
+        if (hasBottomHandle(card.startMinute, card.blockMinutes)) {
+            ResizeHandleDot(Modifier.centeredAt { blockTopLeft() + Offset(ResizeHandleInset.toPx(), heightDp.dp.toPx()) })
+        }
+    }
 
     if (!showsTimeLabels) return
     val labelStart = UntangleTheme.dimens.space2
@@ -189,5 +203,13 @@ internal fun Modifier.centeredVerticallyAt(position: Density.() -> IntOffset): M
     layout(placeable.width, placeable.height) {
         val at = position()
         placeable.place(at.x, at.y - placeable.height / 2)
+    }
+}
+
+private fun Modifier.centeredAt(center: Density.() -> Offset): Modifier = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, placeable.height) {
+        val at = center()
+        placeable.place((at.x - placeable.width / 2f).roundToInt(), (at.y - placeable.height / 2f).roundToInt())
     }
 }

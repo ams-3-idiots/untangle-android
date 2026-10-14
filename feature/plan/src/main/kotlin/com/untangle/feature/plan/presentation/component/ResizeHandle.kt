@@ -81,16 +81,20 @@ internal fun ResizeHandle(
             },
         contentAlignment = Alignment.TopCenter,
     ) {
-        val colors = UntangleTheme.colors
         val dotCenter = if (edge == ResizeEdge.Top) ResizeHandleTouchSize - inward else inward
-        Box(
-            modifier = Modifier
-                .offset(y = dotCenter - HandleSize / 2)
-                .size(HandleSize)
-                .background(colors.staticWhite, CircleShape)
-                .border(HandleBorderWidth, colors.label.strong, CircleShape),
-        )
+        ResizeHandleDot(Modifier.offset(y = dotCenter - HandleSize / 2))
     }
+}
+
+@Composable
+internal fun ResizeHandleDot(modifier: Modifier = Modifier) {
+    val colors = UntangleTheme.colors
+    Box(
+        modifier = modifier
+            .size(HandleSize)
+            .background(colors.staticWhite, CircleShape)
+            .border(HandleBorderWidth, colors.label.strong, CircleShape),
+    )
 }
 
 private fun finishResize(drag: BlockDragState, onResize: (startMinute: Int, minutes: Int) -> Unit) {

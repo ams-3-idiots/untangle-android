@@ -35,7 +35,7 @@
 - 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`UserPreferencesDataSource`).
 
 ## 수정 시트
-- 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 눌렀다 움직이지 않고 떼면 시트 대신 선택된다.
+- 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 누르면 시트 대신 선택된다(아래 블록 끌기).
 - `EditTaskSheet.kt`는 속성 카드를 뺀 나머지가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. `feature:chat`의 `ChatTaskEditSheet`(셸·하위 작업 행 메뉴)와 `ChatEditDraft.kt`(아래 `EditSchedule.kt` 규칙)도 이 시트의 사본이라 셸·행 메뉴·일정 규칙을 바꾸면 chat도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)이다. 일정 세 줄은 `core:ui` 날짜 시트와 같은 컴포저블이라 줄 높이·알림 메뉴 위치만 `EditSheetRowSpec`이 가른다.
 - `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐).
 - `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
@@ -48,6 +48,7 @@
 ## 블록 끌기
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. 놓을 때만 `Intent.DropTask`가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 길이 조절은 `Intent.ResizeTask`가 `placeTask(Set(분), Shift, Keep)`를 한 번 쓴다 — 끌어 놓은 시각을 찍지 않아 칸 순서가 그대로다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 끝이 24:00 안으로 들어와 길이가 몇 시간씩 줄어든다.
+- 블록은 길게 누름이 인정된 순간 선택되고, 손을 떼지 않고 끌면 그대로 옮겨진다. 끄는 동안 점은 `BlockDragOverlay`의 들린 블록에 그린다. 놓은 뒤에도 선택이 남고, 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨진다(`awaitDragOrLongPress`) — 그래서 선택된 블록 위에서는 세로로 끌어도 타임라인이 스크롤되지 않는다.
 - 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 되어(`isDraggable`) `blockSelectGesture`로 선택한다. `ResizeHandle`은 down을 소비해 빈 곳 탭(선택 해제)과 스크롤이 받지 않게 한다.
 - `State.pendingStarts: Map<String, LocalTime?>`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것). 파생값 `blocks`·`anytime`이 반영하고, 시각을 받은 항목은 칸 순서 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다(쓰기가 `droppedAt`을 가장 늦게 찍는다). 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같되 줄 높이가 바뀌지 않아 아래 보정 표시는 켜지 않는다).
 - `State.pendingResizes`는 `pendingStarts`와 따로 시작·길이를 덮고 칸 순서 비교자에는 넣지 않는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다(아래쪽 점은 시작이 그대로다).

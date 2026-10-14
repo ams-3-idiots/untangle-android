@@ -3,12 +3,15 @@ package com.untangle.feature.plan.presentation.component
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.AwaitPointerEventScope
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerInputChange
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onPlaced
@@ -48,11 +51,14 @@ internal fun Modifier.blockDragGesture(
         .pointerInput(block.taskId, density, timelineVerticalPadding) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+                val selected = currentOnSelect != null && drag.selectedTaskId == currentBlock.taskId
+                val press = (if (selected) awaitDragOrLongPress(down) else awaitLongPressOrCancellation(down.id))
+                    ?: return@awaitEachGesture
                 val coordinates = card.value ?: return@awaitEachGesture
                 val scroll = drag.timelineScroll ?: return@awaitEachGesture
                 // 다른 손가락이 끄는 중이면 그 상태를 덮지 않는다.
                 if (drag.isGesturing) return@awaitEachGesture
+                currentOnSelect?.invoke()
                 val blockRoot = coordinates.positionInRoot()
                 // 줄 카드의 블록은 시작 분이 0이라, 들 때 한 번 같은 화면 높이의 타임라인 시작 분으로 바꾼다. 그 뒤로는 타임라인 블록과 같은 상대 공식을 쓴다.
                 val lifted = if (fromAnytime) {
@@ -65,11 +71,13 @@ internal fun Modifier.blockDragGesture(
                     block = lifted,
                     blockRoot = blockRoot,
                     blockSize = coordinates.size,
-                    fingerRoot = coordinates.localToRoot(press.position),
+                    // 누른 자리에서 재야 slop만큼 블록이 손가락보다 뒤처지지 않는다.
+                    fingerRoot = coordinates.localToRoot(down.position),
                     scroll = scroll,
                     density = density,
                     fromAnytime = fromAnytime,
                 )
+                drag.moveTo(coordinates.localToRoot(press.position))
                 try {
                     while (true) {
                         val change = awaitPointerEvent(PointerEventPass.Initial)
@@ -95,11 +103,7 @@ internal fun Modifier.blockDragGesture(
                                     drag.dropResizePending = true
                                     currentOnDrop(null)
                                 }
-                                null -> {
-                                    val selects = !cancelled && drag.releasedWithoutMove(viewConfiguration.touchSlop)
-                                    drag.clear()
-                                    if (selects) currentOnSelect?.invoke()
-                                }
+                                null -> drag.clear()
                             }
                             break
                         }
@@ -122,18 +126,23 @@ internal fun Modifier.blockSelectGesture(onSelect: () -> Unit): Modifier {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
             val press = awaitLongPressOrCancellation(down.id) ?: return@awaitEachGesture
+            currentOnSelect()
             while (true) {
                 val change = awaitPointerEvent(PointerEventPass.Initial)
                     .changes
                     .firstOrNull { it.id == press.id } ?: break
-                val cancelled = change.isConsumed
                 change.consume()
-                if (!change.pressed) {
-                    val moved = (change.position - press.position).getDistance() > viewConfiguration.touchSlop
-                    if (!cancelled && !moved) currentOnSelect()
-                    break
-                }
+                if (!change.pressed) break
             }
         }
     }
+}
+
+// 선택된 블록은 slop을 넘으면 바로 든다. 넘기 전에 길게 누름 시간이 지나면 길게 누른 것처럼 누른 자리에서 든다.
+private suspend fun AwaitPointerEventScope.awaitDragOrLongPress(down: PointerInputChange): PointerInputChange? {
+    var dragged: PointerInputChange? = null
+    val timedOut = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        dragged = awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
+    } == null
+    return if (timedOut) down else dragged
 }
