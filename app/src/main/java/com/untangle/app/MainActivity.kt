@@ -67,7 +67,6 @@ import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.NotificationSettingsRoute
-import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
@@ -90,7 +89,6 @@ import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.app.ui.SplashScreen
 import com.untangle.feature.login.presentation.login.LoginRoute
 import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.notice.noticeDetailEntry
 import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.settings.notificationSettingsEntry
 import com.untangle.feature.settings.privacyEntry
@@ -365,12 +363,8 @@ private fun UntangleApp(
                     // 개인정보·알림 설정 — 설정에서 push되는 일반 백스택 목적지.
                     privacyEntry(onBack = navigator::goBack)
                     notificationSettingsEntry(onBack = navigator::goBack)
-                    noticeDetailEntry(onBack = navigator::goBack)
                     timerEntry(onBack = navigator::goBack)
-                    noticeEntry(
-                        onBack = navigator::goBack,
-                        onNavigate = navigator::navigate,
-                    )
+                    noticeEntry(onBack = navigator::goBack)
                     planEntry(
                         onNavigate = navigator::navigate,
                         onShowSnackbar = onShowSnackbar,
@@ -446,7 +440,6 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsRoute -> "settings"
     PrivacyRoute -> "privacy"
     NotificationSettingsRoute -> "notification_settings"
-    is NoticeDetailRoute -> "notice_detail"
     NoticeRoute -> "notice"
     is TimerRoute -> "timer"
     else -> "unknown"

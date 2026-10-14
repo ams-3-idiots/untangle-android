@@ -2,7 +2,6 @@ package com.untangle.feature.notice.presentation.list
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
-import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import io.mockk.Runs
@@ -172,9 +171,9 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `여러 짧은 소식은 서로 독립적으로 펼치고 접는다`() = runTest {
+    fun `짧은 글과 사진 있는 긴 글은 서로 독립적으로 펼치고 접는다`() = runTest {
         val first = notice(id = "first")
-        val second = notice(id = "second")
+        val second = notice(id = "second", body = "긴 본문".repeat(100), imageUrl = "https://example.com/notice.png")
         storedNotices.value = listOf(first, second)
         val vm = viewModel()
 
@@ -188,15 +187,15 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `펼친 소식이 재수신에서 상세 대상이 되면 펼침을 해제한다`() = runTest {
+    fun `펼친 소식의 본문과 사진이 갱신돼도 같은 id의 펼침을 유지한다`() = runTest {
         val shortNotice = notice()
         storedNotices.value = listOf(shortNotice)
         val vm = viewModel()
         vm.handleIntent(NoticeListContract.Intent.NoticeTapped(shortNotice.id))
 
-        storedNotices.value = listOf(shortNotice.copy(body = "a".repeat(151)))
+        storedNotices.value = listOf(shortNotice.copy(body = "a".repeat(151), imageUrl = "https://example.com/notice.png"))
 
-        assertThat(vm.uiState.value.expandedNoticeIds).isEmpty()
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(shortNotice.id)
     }
 
     @Test
@@ -252,7 +251,7 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `사용자가 한 글자로 보는 이모지 151개는 상세로 이동한다`() = runTest {
+    fun `이모지 151개도 목록에서 펼치고 읽음으로 저장한다`() = runTest {
         val familyEmoji = "👨‍👩‍👧‍👦"
         val longNotice = notice(body = familyEmoji.repeat(151))
         storedNotices.value = listOf(longNotice)
@@ -261,15 +260,13 @@ class NoticeListViewModelTest {
 
         vm.handleIntent(NoticeListContract.Intent.NoticeTapped(longNotice.id))
 
-        assertThat(vm.uiState.value.expandedNoticeIds).isEmpty()
-        assertThat(effects).containsExactly(
-            NoticeListContract.SideEffect.Navigate(NoticeDetailRoute(longNotice.id)),
-        )
-        coVerify(exactly = 0) { noticeRepository.markRead(longNotice.id) }
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(longNotice.id)
+        assertThat(effects).isEmpty()
+        coVerify(exactly = 1) { noticeRepository.markRead(longNotice.id) }
     }
 
     @Test
-    fun `본문이 151자이면 상세로 이동한다`() = runTest {
+    fun `본문이 151자여도 목록에서 펼치고 읽음으로 저장한다`() = runTest {
         val longNotice = notice(body = "a".repeat(151))
         storedNotices.value = listOf(longNotice)
         val vm = viewModel()
@@ -277,13 +274,14 @@ class NoticeListViewModelTest {
 
         vm.handleIntent(NoticeListContract.Intent.NoticeTapped(longNotice.id))
 
-        assertThat(effects).containsExactly(
-            NoticeListContract.SideEffect.Navigate(NoticeDetailRoute(longNotice.id)),
-        )
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(longNotice.id)
+        assertThat(effects).isEmpty()
+        assertThat(vm.uiState.value.notices.single().isRead).isTrue()
+        coVerify(exactly = 1) { noticeRepository.markRead(longNotice.id) }
     }
 
     @Test
-    fun `이미지가 있는 짧은 소식은 상세로 이동한다`() = runTest {
+    fun `이미지가 있는 소식도 목록에서 펼치고 읽음으로 저장한다`() = runTest {
         val imageNotice = notice(imageUrl = "https://example.com/notice.png")
         storedNotices.value = listOf(imageNotice)
         val vm = viewModel()
@@ -291,9 +289,10 @@ class NoticeListViewModelTest {
 
         vm.handleIntent(NoticeListContract.Intent.NoticeTapped(imageNotice.id))
 
-        assertThat(effects).containsExactly(
-            NoticeListContract.SideEffect.Navigate(NoticeDetailRoute(imageNotice.id)),
-        )
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(imageNotice.id)
+        assertThat(effects).isEmpty()
+        assertThat(vm.uiState.value.notices.single().isRead).isTrue()
+        coVerify(exactly = 1) { noticeRepository.markRead(imageNotice.id) }
     }
 
     @Test
@@ -307,6 +306,21 @@ class NoticeListViewModelTest {
 
         assertThat(first.uiState.value.expandedNoticeIds).containsExactly(shortNotice.id)
         assertThat(recreated.uiState.value.expandedNoticeIds).isEmpty()
+    }
+
+    @Test
+    fun `저장 목록에서 사라진 id만 펼침 상태에서 제거한다`() = runTest {
+        val first = notice(id = "first")
+        val second = notice(id = "second", body = "a".repeat(200))
+        storedNotices.value = listOf(first, second)
+        val vm = viewModel()
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(first.id))
+        vm.handleIntent(NoticeListContract.Intent.NoticeTapped(second.id))
+
+        storedNotices.value = listOf(second.copy(title = "수정된 제목"))
+
+        assertThat(vm.uiState.value.expandedNoticeIds).containsExactly(second.id)
+        assertThat(vm.uiState.value.notices.single().title).isEqualTo("수정된 제목")
     }
 
     @Test
