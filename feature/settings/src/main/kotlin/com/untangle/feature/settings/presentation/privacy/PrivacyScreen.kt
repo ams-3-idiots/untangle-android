@@ -17,6 +17,7 @@ import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.LegalLinks
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
+import com.untangle.feature.settings.presentation.component.SettingsGroup
 import com.untangle.feature.settings.presentation.component.SettingsToggleRow
 
 /**
@@ -47,11 +48,17 @@ internal fun PrivacyScreen(
                 onBack = { onIntent(PrivacyContract.Intent.Back) },
             )
 
-            ExternalLinkRow(
-                title = stringResource(R.string.settings_privacy_policy_link),
-                icon = Icons.Outlined.PrivacyTip,
-                url = LegalLinks.PRIVACY_POLICY_URL,
+            SettingsGroup(
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+                rows = listOf(
+                    {
+                        ExternalLinkRow(
+                            title = stringResource(R.string.settings_privacy_policy_link),
+                            icon = Icons.Outlined.PrivacyTip,
+                            url = LegalLinks.PRIVACY_POLICY_URL,
+                        )
+                    },
+                ),
             )
 
             SettingsToggleRow(
