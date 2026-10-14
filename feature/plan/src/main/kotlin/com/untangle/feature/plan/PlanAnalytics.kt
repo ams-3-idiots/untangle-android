@@ -122,6 +122,8 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
 
             null -> Unit
         }
+
+        is PlanRequest.ShowDay -> Unit
     }
 }
 

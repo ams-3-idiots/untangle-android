@@ -4,6 +4,9 @@ import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -12,6 +15,7 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
@@ -24,14 +28,17 @@ import com.untangle.feature.chat.presentation.contract.state.toUiState
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
@@ -64,6 +71,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.markDone(any()) } returns emptyList()
+        coEvery { chatRepository.getPlacement(any()) } returns null
         coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(ChatTurn.Chat("응", emptyList()))
     }
 
@@ -73,7 +81,7 @@ class ChatViewModelTest {
     }
 
     private fun enteredViewModel(
-        cardInTranscript: MessageUiState.SplitCard = card,
+        cardInTranscript: MessageUiState = card,
         serverSessionId: String? = null,
     ): ChatViewModel {
         val window = SessionHistoryWindow(
@@ -216,6 +224,24 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `쏟아내기 카드 저장은 고른 항목만 applyDump에 넘긴다`() {
+        val dump = MessageUiState.DumpCard(
+            id = "d1",
+            items = listOf(TaskUiState("t1", "빨래"), TaskUiState("t2", "장보기", plannedFor = "2026-10-16")),
+            checked = setOf("t2"),
+            sessionId = "server-1",
+        )
+        coEvery { chatRepository.applyDump(any(), any()) } returns emptyList()
+
+        enteredViewModel(dump, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveDumpCard(dump.id))
+
+        coVerify(exactly = 1) {
+            chatRepository.applyDump("server-1", listOf(Task(id = "t2", title = "장보기", plannedFor = "2026-10-16")))
+        }
+        coVerify(exactly = 0) { chatRepository.applyTurn(any(), any(), any()) }
+    }
+
+    @Test
     fun `쪼개기 카드 저장은 기준선 하위 작업을 applySplit에 넘긴다`() {
         val saved = savedCard(listOf(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")))
         coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
@@ -247,5 +273,51 @@ class ChatViewModelTest {
                 parent.copy(subtasks = listOf(Subtask("s1", "책상"))),
             )
         }
+    }
+
+    @Test
+    fun `쪼개기 카드 저장은 카드를 잠근 뒤 저장한 자리 안내를 붙이고 저장 보고 턴을 잇는다`() {
+        val saved = savedCard(listOf(SubtaskUiState("s1", "책상")))
+        coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
+        coEvery { chatRepository.getPlacement("p1") } returns TaskPlacement("2026-10-16", "14:00", 30)
+        val appended = capturedMessages()
+
+        enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
+
+        coVerifyOrder {
+            chatRepository.applySplit(any(), any(), any())
+            chatRepository.updateMessage(CONVERSATION_ID, saved.id, saved.copy(saved = true).toStored().payload)
+            chatRepository.getPlacement("p1")
+            chatRepository.appendMessage(CONVERSATION_ID, any())
+        }
+        assertThat(appended.decoded().take(2)).containsExactly(
+            MessageUiState.SaveNotice("2026-10-16", "14:00", 30),
+            MessageUiState.User("청소 저장했어"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `저장 사이 부모가 지워졌으면 안내 없이 저장 보고 턴만 잇는다`() {
+        val saved = savedCard(listOf(SubtaskUiState("s1", "책상")))
+        coEvery { chatRepository.applySplit(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
+
+        assertThat(appended.decoded().filterIsInstance<MessageUiState.SaveNotice>()).isEmpty()
+        assertThat(appended.decoded().first()).isEqualTo(MessageUiState.User("청소 저장했어"))
+    }
+
+    @Test
+    fun `저장 안내 칩은 날짜가 있으면 그 날짜의 계획 탭, 없으면 할 일 탭으로 보낸다`() = runTest {
+        val viewModel = enteredViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.OpenPlacement("2026-10-16"))
+        val plan = (viewModel.sideEffect.first() as ChatContract.SideEffect.Navigate).key as PlanRoute
+        viewModel.handleIntent(ChatContract.Intent.OpenPlacement(null))
+        val todo = (viewModel.sideEffect.first() as ChatContract.SideEffect.Navigate).key
+
+        assertThat((plan.request as PlanRequest.ShowDay).date).isEqualTo("2026-10-16")
+        assertThat(todo).isEqualTo(TodoRoute)
     }
 }

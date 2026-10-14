@@ -34,6 +34,15 @@ sealed interface PlanRequest : TabRequest {
         val isSample: Boolean = false,
         override val source: Source? = null,
     ) : PlanRequest
+
+    /** [date]는 `YYYY-MM-DD`다. 생성자에 [Source]를 두지 않아 `core:deeplink`를 모르는 모듈도 만든다. */
+    @Serializable
+    data class ShowDay(
+        val date: String,
+        override val id: String,
+    ) : PlanRequest {
+        override val source: Source? get() = null
+    }
 }
 
 fun newRequestId(): String = UUID.randomUUID().toString()

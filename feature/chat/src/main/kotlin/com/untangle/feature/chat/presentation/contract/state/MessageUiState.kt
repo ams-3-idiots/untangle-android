@@ -87,6 +87,15 @@ internal sealed interface MessageUiState {
     @Serializable
     @SerialName("system")
     data class System(val text: String) : MessageUiState
+
+    /** 쪼개기 카드를 저장한 뒤 부모가 놓인 자리 — 문구는 그릴 때 만든다. [plannedFor]가 null이면 할 일 탭이다. */
+    @Serializable
+    @SerialName("save_notice")
+    data class SaveNotice(
+        val plannedFor: String?,
+        val plannedTime: String? = null,
+        val estimatedMinutes: Int? = null,
+    ) : MessageUiState
 }
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
@@ -99,13 +108,13 @@ internal fun MessageUiState.SplitCard.baselineTask(): Task? =
 /** 저장 행 payload 형식 — 다른 앱 버전이 쓴 행도 읽도록 모르는 키는 버린다(없는 필드는 기본값). */
 private val TRANSCRIPT_JSON = Json { ignoreUnknownKeys = true }
 
-/** 사용자 발화·시스템 라인은 고치거나 지울 일이 없어 id가 비어 있다. */
+/** 사용자 발화·시스템 라인·저장 안내는 고치거나 지울 일이 없어 id가 비어 있다. */
 internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
     messageId = when (this) {
         is MessageUiState.Ai -> id
         is MessageUiState.DumpCard -> id
         is MessageUiState.SplitCard -> id
-        is MessageUiState.User, is MessageUiState.System, MessageUiState.Typing -> ""
+        is MessageUiState.User, is MessageUiState.System, is MessageUiState.SaveNotice, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
 )
