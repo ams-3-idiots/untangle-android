@@ -3,7 +3,7 @@ package com.untangle.core.navigation.key
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.navigation.request.RequestKey
-import com.untangle.core.navigation.request.TopLevelRequest
+import com.untangle.core.navigation.request.NavRequest
 import kotlinx.serialization.Serializable
 
 /** 하단 바 탭 키. 같은 탭은 클래스로 찾으므로 탭 entry는 contentKey를 클래스 이름으로 고정한다. */
@@ -17,7 +17,7 @@ data object LoginRoute : NavKey
 
 @Serializable
 data object TodoRoute : TopLevelRoute {
-    override val request: TopLevelRequest? get() = null
+    override val request: NavRequest? get() = null
 }
 
 @Serializable

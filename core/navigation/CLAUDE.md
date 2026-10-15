@@ -11,7 +11,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `key/NavKeys.kt` | 시작 전 목적지(`SplashRoute`·`LoginRoute`), 제품 백스택 목적지(`TodoRoute` · `PlanRoute` · `SettingsRoute` · `PrivacyRoute` · `NotificationSettingsRoute` · `TimerRoute` · `NoticeRoute`)와 오버레이 키 `ChatRoute`, 하단 바 탭 키의 상위 타입 `sealed interface TopLevelRoute : RequestKey`(`TodoRoute`·`PlanRoute`가 구현, 외부 진입 요청을 `request`로 싣는다). 키는 전부 `@Serializable` + `NavKey`. |
-| `request/TopLevelRequest.kt` | 요청 타입 `TopLevelRequest`·`PlanRequest`, 요청을 싣는 키의 인터페이스 `RequestKey`, `newRequestId()`. `TopLevelRequest`와 `RequestKey`는 다른 모듈의 요청 타입·키가 구현하도록 열어 둔다. 키가 아니라 키의 인자라 `key/`와 패키지를 나눈다. |
+| `request/NavRequest.kt` | 요청 타입 `NavRequest`·`PlanRequest`, 요청을 싣는 키의 인터페이스 `RequestKey`, `newRequestId()`. `NavRequest`와 `RequestKey`는 다른 모듈의 요청 타입·키가 구현하도록 열어 둔다. 키가 아니라 키의 인자라 `key/`와 패키지를 나눈다. |
 | `NavigationState.kt` | 시작 전 스택, 최상위 루트마다 하나인 스택(`topLevelStacks`), 지금 탭(`currentTopLevel`), 오버레이 하나(`overlay: NavKey?`)와 app이 넘긴 최상위 루트·키 역할 집합(오버레이·시작 전), `rememberNavigationState(initialKey, topLevelRoots, overlayKeys, preStartKeys)`, `NavDisplay`에 넘길 entry를 만드는 `rememberStackEntries(state, entryProvider)`. 한 클래스가 두 역할에 있으면 만들 때 실패한다. |
 | `Navigator.kt` | 백스택·오버레이 조작, 일반 이동 `navigate`, 시작 전 이동 `replaceAll`·`removePreStartRoutes`, 오버레이 닫기 `dismissOverlay`. |
 | `util/ScreenTransitions.kt` | 화면 전환 3종 `pushTransition()`·`popTransition()`·`predictivePopTransition()` — app이 `NavDisplay`의 세 spec 인자에 그대로 꽂는다. 목적지별 오버라이드(`entry(metadata = …)`)는 두지 않는다: 같은 back이 화면마다 다르게 보인다. 템포 250ms는 이 파일의 private 값이다(designsystem 토큰이 아니다). |
