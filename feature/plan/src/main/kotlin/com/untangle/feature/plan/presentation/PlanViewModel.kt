@@ -34,6 +34,7 @@ import com.untangle.feature.plan.logPlanTodoEditOpened
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
+import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.weekOf
 import com.untangle.feature.plan.presentation.util.updateSchedule
@@ -472,10 +473,16 @@ internal class PlanViewModel @Inject constructor(
     private fun dropTask(taskId: String, startTime: LocalTime?) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         dispatch(PlanContract.Event.TaskDropped(task.id, startTime))
+        // 길이를 알 수 없어 기본 길이로 그려지는 할 일은 그 길이를 소요시간으로 남긴다 — 시트와 블록이 같은 값을 보인다.
+        val isDefaultLength = (task.estimatedMinutes ?: 0) <= 0 && task.subtaskMinutesSum <= 0
         writePlacement(
             task,
             startTime,
-            EstimatedMinutesWrite.Keep,
+            if (startTime != null && isDefaultLength) {
+                EstimatedMinutesWrite.Set(DEFAULT_BLOCK_MINUTES)
+            } else {
+                EstimatedMinutesWrite.Keep
+            },
             if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
             revert = PlanContract.Event.DropReverted(task.id, startTime),
             failed = PlanContract.SideEffect.DropFailed(task.id),

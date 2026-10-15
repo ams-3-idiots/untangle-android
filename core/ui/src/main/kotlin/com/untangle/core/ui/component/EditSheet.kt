@@ -126,6 +126,7 @@ private val SubtaskCheckSize = 22.dp
 private val StartTimerButtonHeight = 44.dp
 
 private const val ESTIMATE_MAX_HOURS = 12
+private const val ESTIMATE_MIN_MINUTES = 5
 
 private val FloatingButtonClearance = 136.dp
 
@@ -559,7 +560,7 @@ private fun AttributesCard(
                     DurationWheelPopup(
                         minutes = estimatedMinutes,
                         maxHours = ESTIMATE_MAX_HOURS,
-                        zeroAsNull = true,
+                        minMinutes = ESTIMATE_MIN_MINUTES,
                         onSelect = onEstimateChange,
                         onDismissRequest = { wheelOpen = false },
                     )

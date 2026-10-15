@@ -288,9 +288,9 @@ fun ReminderRow(
                 DurationWheelPopup(
                     minutes = wheelMinutes,
                     maxHours = REMINDER_WHEEL_MAX_HOURS,
-                    zeroAsNull = false,
+                    minMinutes = 0,
                     onSelect = {
-                        wheelMinutes = it ?: 0
+                        wheelMinutes = it
                         onChange(it)
                     },
                     onDismissRequest = { wheelOpen = false },
