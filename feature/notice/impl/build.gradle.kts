@@ -15,6 +15,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.notice.api)
+
     implementation(projects.core.auth)
     implementation(projects.core.database)
     implementation(projects.core.network)

@@ -5,14 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.navigation.request.RequestKey
 import com.untangle.core.navigation.request.TabRequest
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class NavigatorTest {
@@ -25,63 +19,6 @@ class NavigatorTest {
     private data class Overlay(val id: String = "") : NavKey
     private data object Splash : NavKey
     private data object Login : NavKey
-
-    @Test
-    fun chatEntrySource_survivesSerialization() {
-        val route = ChatRoute(itemId = "task", source = "detail_split_more")
-
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
-
-        assertThat(restored).isEqualTo(route)
-    }
-
-    @Test
-    fun olderSavedChatRoute_canStillBeRestored() {
-        val restored = Json.decodeFromString<ChatRoute>("""{"itemId":"task"}""")
-
-        assertThat(restored.itemId).isEqualTo("task")
-        assertThat(restored.source).isEqualTo("unknown")
-        assertThat(restored.splitIntro).isFalse()
-    }
-
-    @Test
-    fun splitIntro_survivesSerialization() {
-        val route = ChatRoute(splitIntro = true)
-
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
-
-        assertThat(restored).isEqualTo(route)
-        assertThat(restored.splitIntro).isTrue()
-    }
-
-    @Test
-    fun planRouteRequest_survivesSerialization_andOlderPlanRouteRestoresWithoutRequest() {
-        val route = PlanRoute(PlanRequest.OpenTask(taskId = "task", id = "a"))
-
-        val restored = Json.decodeFromString<PlanRoute>(Json.encodeToString(route))
-        val older = Json.decodeFromString(PlanRoute.serializer(), "{}")
-
-        assertThat(restored).isEqualTo(route)
-        assertThat(older).isEqualTo(PlanRoute(null))
-    }
-
-    @Test
-    fun planRequestOrigin_survivesSerialization_andOlderRequestRestoresWithoutIt() {
-        val routes = listOf(
-            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
-            PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
-            PlanRoute(PlanRequest.AddToday("r3")),
-            PlanRoute(PlanRequest.ShowDay("2026-10-16", "r4")),
-        )
-
-        val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }
-        val older = Json.decodeFromString<PlanRoute>(
-            """{"request":{"type":"com.untangle.core.navigation.request.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
-        )
-
-        assertThat(restored).isEqualTo(routes)
-        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, source = null)))
-    }
 
     @Test
     fun screenOnStartTab_isStillThereAfterVisitingTheOtherTab() {

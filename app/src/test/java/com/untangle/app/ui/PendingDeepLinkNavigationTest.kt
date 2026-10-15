@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.feature.plan.api.PlanRoute
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test

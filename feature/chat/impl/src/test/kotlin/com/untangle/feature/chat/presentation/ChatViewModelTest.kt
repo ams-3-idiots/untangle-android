@@ -4,9 +4,6 @@ import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -25,6 +22,9 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toUiState
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.todo.api.TodoRoute
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify

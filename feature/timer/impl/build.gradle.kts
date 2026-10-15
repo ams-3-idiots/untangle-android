@@ -13,6 +13,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.timer.api)
+
     implementation(projects.core.database)
 
     implementation(libs.androidx.activity.compose)

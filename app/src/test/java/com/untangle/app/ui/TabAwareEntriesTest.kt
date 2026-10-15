@@ -11,11 +11,11 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.feature.login.api.LoginRoute
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.splash.api.SplashRoute
+import com.untangle.feature.todo.api.TodoRoute
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith

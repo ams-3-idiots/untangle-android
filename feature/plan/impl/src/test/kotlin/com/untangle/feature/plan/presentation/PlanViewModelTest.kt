@@ -8,12 +8,10 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.NoticeRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.TimerRoute
-import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.feature.chat.api.ChatRoute
+import com.untangle.feature.notice.api.NoticeRoute
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
@@ -28,6 +26,8 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
 import com.untangle.feature.plan.presentation.util.relativeDay
+import com.untangle.feature.settings.api.SettingsRoute
+import com.untangle.feature.timer.api.TimerRoute
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify

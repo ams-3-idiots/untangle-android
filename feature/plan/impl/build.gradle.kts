@@ -11,6 +11,12 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.plan.api)
+    implementation(projects.feature.chat.api)
+    implementation(projects.feature.notice.api)
+    implementation(projects.feature.settings.api)
+    implementation(projects.feature.timer.api)
+
     implementation(projects.core.database)
     implementation(projects.core.datastore)
     implementation(projects.core.deeplink)

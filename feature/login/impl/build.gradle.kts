@@ -31,6 +31,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.login.api)
+
     // 토큰 수명주기는 여기서 소유하지 않는다 — 세션 발급을 위임할 TokenManager만 본다.
     implementation(projects.core.auth)
 

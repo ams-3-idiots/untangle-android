@@ -9,9 +9,9 @@ import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.navigation.request.newRequestId
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.api.PlanRoute
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

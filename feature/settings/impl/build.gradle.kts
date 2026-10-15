@@ -8,6 +8,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.settings.api)
+
     // 로그아웃 = 서버 세션 폐기 + 로컬 clear. 토큰은 이 피처에 노출되지 않는다.
     implementation(projects.core.auth)
 

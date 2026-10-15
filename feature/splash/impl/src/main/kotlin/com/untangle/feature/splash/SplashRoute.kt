@@ -8,7 +8,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.splash.presentation.SplashContract
 import com.untangle.feature.splash.presentation.SplashScreen
 import com.untangle.feature.splash.presentation.SplashViewModel
-import com.untangle.core.navigation.key.SplashRoute as SplashNavKey
+import com.untangle.feature.splash.api.SplashRoute as SplashNavKey
 
 @Composable
 fun SplashRoute(

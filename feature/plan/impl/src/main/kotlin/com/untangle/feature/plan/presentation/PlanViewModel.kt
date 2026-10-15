@@ -8,12 +8,10 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.NoticeRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.TimerRoute
-import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.feature.chat.api.ChatRoute
+import com.untangle.feature.notice.api.NoticeRoute
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
@@ -38,6 +36,8 @@ import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.weekOf
 import com.untangle.feature.plan.presentation.util.updateSchedule
+import com.untangle.feature.settings.api.SettingsRoute
+import com.untangle.feature.timer.api.TimerRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate

@@ -8,6 +8,12 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.todo.api)
+    implementation(projects.feature.chat.api)
+    implementation(projects.feature.notice.api)
+    implementation(projects.feature.settings.api)
+    implementation(projects.feature.timer.api)
+
     // 할 일 데이터의 정본은 Room이다(서버 sync 없음). core:network는 피드백 전송(POST report)
     // 한 경로에만 쓴다.
     implementation(projects.core.database)

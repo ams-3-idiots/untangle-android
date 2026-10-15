@@ -11,12 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavKey
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TabRoute
-import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.rememberNavigationState
+import com.untangle.feature.chat.api.ChatRoute
+import com.untangle.feature.login.api.LoginRoute
+import com.untangle.feature.splash.api.SplashRoute
+import com.untangle.feature.todo.api.TodoRoute
 
 @Stable
 internal class UntangleAppState(
@@ -33,8 +32,9 @@ internal class UntangleAppState(
     val currentTab: NavKey?
         get() = with(navigator.state) { if (isPreStart) null else stacks[stacksInUse.last()].firstOrNull() }
 
+    /** 지금 탭 스택에 탭 루트만 있을 때 보인다. */
     val showBottomBar: Boolean
-        get() = topKey.let { it is TabRoute && !(it is TodoRoute && todoSelecting) }
+        get() = currentTab != null && topKey == currentTab && !(topKey is TodoRoute && todoSelecting)
 }
 
 @Composable

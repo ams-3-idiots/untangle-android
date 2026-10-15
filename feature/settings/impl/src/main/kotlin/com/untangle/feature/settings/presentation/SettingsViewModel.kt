@@ -4,9 +4,9 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.key.NotificationSettingsRoute
-import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.feature.settings.R
+import com.untangle.feature.settings.api.NotificationSettingsRoute
+import com.untangle.feature.settings.api.PrivacyRoute
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository

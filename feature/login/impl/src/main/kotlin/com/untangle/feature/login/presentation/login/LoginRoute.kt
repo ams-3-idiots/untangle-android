@@ -18,7 +18,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.key.LoginRoute as LoginNavKey
+import com.untangle.feature.login.api.LoginRoute as LoginNavKey
 import com.untangle.core.ui.component.resolve
 import kotlinx.coroutines.launch
 

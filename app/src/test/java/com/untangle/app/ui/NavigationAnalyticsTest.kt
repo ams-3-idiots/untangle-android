@@ -2,10 +2,10 @@ package com.untangle.app.ui
 
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.NoticeRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.feature.login.api.LoginRoute
+import com.untangle.feature.notice.api.NoticeRoute
+import com.untangle.feature.splash.api.SplashRoute
+import com.untangle.feature.todo.api.TodoRoute
 import org.junit.Test
 
 class NavigationAnalyticsTest {

@@ -7,6 +7,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.splash.api)
+
     implementation(projects.core.auth)
 
     testImplementation(libs.junit)

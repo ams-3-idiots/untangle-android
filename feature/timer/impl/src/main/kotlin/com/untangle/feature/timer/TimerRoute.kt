@@ -11,7 +11,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.timer.presentation.TimerContract
 import com.untangle.feature.timer.presentation.TimerScreen
 import com.untangle.feature.timer.presentation.TimerViewModel
-import com.untangle.core.navigation.key.TimerRoute as TimerNavKey
+import com.untangle.feature.timer.api.TimerRoute as TimerNavKey
 
 @Composable
 fun TimerRoute(

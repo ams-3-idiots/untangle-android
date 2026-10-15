@@ -33,7 +33,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
-import com.untangle.core.navigation.key.TodoRoute as TodoNavKey
+import com.untangle.feature.todo.api.TodoRoute as TodoNavKey
 
 @Composable
 fun TodoRoute(
