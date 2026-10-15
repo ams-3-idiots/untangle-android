@@ -13,8 +13,6 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.plan.api.PlanRequest
@@ -25,11 +23,13 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import com.untangle.feature.plan.api.PlanRoute as PlanNavKey
 
 @Composable
 fun PlanRoute(
-    onNavigate: (NavKey) -> Unit,
+    onOpenNotice: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onOpenChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onOpenTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     request: PlanRequest?,
 ) {
@@ -53,9 +53,12 @@ fun PlanRoute(
         try {
             viewModel.sideEffect.collect { effect ->
                 when (effect) {
-                    // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 Navigate도 스낵바에 밀리지 않는다.
+                    // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 이동도 스낵바에 밀리지 않는다.
                     is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
-                    is PlanContract.SideEffect.Navigate -> onNavigate(effect.key)
+                    PlanContract.SideEffect.OpenNotice -> onOpenNotice()
+                    PlanContract.SideEffect.OpenSettings -> onOpenSettings()
+                    is PlanContract.SideEffect.OpenChat -> onOpenChat(effect.source, effect.itemId, effect.splitIntro)
+                    is PlanContract.SideEffect.OpenTimer -> onOpenTimer(effect.taskId)
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
                     is PlanContract.SideEffect.DropFailed -> {
@@ -93,19 +96,6 @@ fun PlanRoute(
         onIntent = viewModel::handleIntent,
         drag = drag,
     )
-}
-
-fun EntryProviderScope<NavKey>.planEntry(
-    onNavigate: (NavKey) -> Unit,
-    onShowSnackbar: suspend (String, String?) -> Boolean,
-) {
-    entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) { key ->
-        PlanRoute(
-            onNavigate = onNavigate,
-            onShowSnackbar = onShowSnackbar,
-            request = key.request,
-        )
-    }
 }
 
 private fun PlanContract.UndoMessage.resolve(context: Context): String = when (this) {

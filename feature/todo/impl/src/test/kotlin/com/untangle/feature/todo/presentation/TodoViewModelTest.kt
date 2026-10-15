@@ -6,8 +6,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
-import com.untangle.feature.chat.api.ChatRoute
-import com.untangle.feature.notice.api.NoticeRoute
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -502,7 +500,7 @@ class TodoViewModelTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.OpenChat(source = "auto_empty"))
         }
     }
 
@@ -526,7 +524,7 @@ class TodoViewModelTest {
             expectNoEvents()
 
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.OpenChat(source = "auto_empty"))
         }
     }
 
@@ -544,7 +542,7 @@ class TodoViewModelTest {
 
             home.value = emptyList()
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.OpenChat(source = "auto_empty"))
         }
     }
 
@@ -564,7 +562,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+                TodoContract.SideEffect.OpenChat(source = "detail_split_more", itemId = "p1"),
             )
 
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -572,7 +570,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split")),
+                TodoContract.SideEffect.OpenChat(source = "detail_split", itemId = "p1"),
             )
         }
     }
@@ -586,7 +584,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+                TodoContract.SideEffect.OpenChat(source = "detail_split", splitIntro = true),
             )
         }
     }
@@ -1093,7 +1091,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.UndoClosed(actionId))
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.OpenChat(source = "auto_empty"))
         }
     }
 
@@ -1488,7 +1486,7 @@ class TodoViewModelTest {
             viewModel.handleIntent(TodoContract.Intent.OpenNotice)
 
             assertThat(viewModel.uiState.value.isMenuVisible).isFalse()
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(NoticeRoute))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.OpenNotice)
             cancelAndIgnoreRemainingEvents()
         }
     }

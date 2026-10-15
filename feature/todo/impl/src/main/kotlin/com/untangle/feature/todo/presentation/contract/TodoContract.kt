@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.presentation.contract
 
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.Subtask
@@ -227,7 +226,13 @@ internal interface TodoContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        data class Navigate(val key: NavKey) : SideEffect
+        data object OpenNotice : SideEffect
+
+        data object OpenSettings : SideEffect
+
+        data class OpenChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+
+        data class OpenTimer(val taskId: String) : SideEffect
 
         /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
         data class ShowMessage(val message: UiText) : SideEffect
