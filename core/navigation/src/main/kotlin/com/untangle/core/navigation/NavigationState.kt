@@ -9,54 +9,63 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
-import kotlinx.serialization.decodeFromString
-import kotlinx.serialization.encodeToString
+import androidx.navigation3.runtime.serialization.NavKeySerializer
 import kotlinx.serialization.json.Json
+import kotlin.reflect.KClass
 
 /**
- * fresh 백스택은 [SplashRoute]에서 시작하고, 제품 루트 [TodoRoute]는 [startKey]로 유지된다.
+ * 키의 역할은 app이 넘긴 클래스 집합으로만 안다. 백스택과 [overlay]는 밖에 읽기 전용으로 내놓고
+ * 바꾸는 일은 [Navigator]만 한다.
  */
 class NavigationState internal constructor(
-    val backStack: NavBackStack<NavKey>,
-    private val chatOverlayState: MutableState<ChatRoute?>,
+    internal val mutableBackStack: NavBackStack<NavKey>,
+    private val overlayState: MutableState<NavKey?>,
+    internal val startKey: NavKey,
+    internal val topLevelKeys: Set<KClass<out NavKey>>,
+    internal val overlayKeys: Set<KClass<out NavKey>>,
+    internal val preStartKeys: Set<KClass<out NavKey>>,
 ) {
-    /**
-     * `null`이 두 겹이다 — **바깥**(`chatOverlay == null`)은 닫힘, **안쪽**
-     * (`chatOverlay.itemId == null`)은 빈 대화로 **열림**.
-     */
-    var chatOverlay: ChatRoute?
-        get() = chatOverlayState.value
+    init {
+        val roles = topLevelKeys.toList() + overlayKeys + preStartKeys
+        require(roles.size == roles.toSet().size) { "A key class belongs to more than one role: $roles" }
+    }
+
+    val backStack: List<NavKey> get() = mutableBackStack
+
+    var overlay: NavKey?
+        get() = overlayState.value
         internal set(value) {
-            chatOverlayState.value = value
+            overlayState.value = value
         }
-
-    val startKey: NavKey get() = TodoRoute
-
-    val currentKey: NavKey? get() = backStack.lastOrNull()
 }
 
 @Composable
-fun rememberNavigationState(): NavigationState {
-    val backStack = rememberNavBackStack(*initialBackStackKeys())
-    val chatOverlay = rememberSaveable(saver = ChatOverlaySaver) { mutableStateOf<ChatRoute?>(null) }
+fun rememberNavigationState(
+    initialKey: NavKey,
+    startKey: NavKey,
+    topLevelKeys: Set<KClass<out NavKey>>,
+    overlayKeys: Set<KClass<out NavKey>>,
+    preStartKeys: Set<KClass<out NavKey>>,
+): NavigationState {
+    val backStack = rememberNavBackStack(initialKey)
+    val overlay = rememberSaveable(saver = OverlaySaver) { mutableStateOf<NavKey?>(null) }
     return remember(backStack) {
         NavigationState(
-            backStack = backStack,
-            chatOverlayState = chatOverlay,
+            mutableBackStack = backStack,
+            overlayState = overlay,
+            startKey = startKey,
+            topLevelKeys = topLevelKeys,
+            overlayKeys = overlayKeys,
+            preStartKeys = preStartKeys,
         )
     }
 }
 
-internal fun initialBackStackKeys(): Array<NavKey> = arrayOf(SplashRoute)
-
 /**
- * [ChatRoute]는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라
- * 기본 autoSaver가 Bundle에 담지 못한다 — JSON 문자열로 저장해 프로세스 데스를 넘긴다.
+ * NavKey는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라
+ * 기본 autoSaver가 Bundle에 담지 못한다 — 백스택과 같은 형식의 JSON 문자열로 저장해 프로세스 데스를 넘긴다.
  */
-private val ChatOverlaySaver: Saver<MutableState<ChatRoute?>, String> = Saver(
-    save = { state -> state.value?.let { Json.encodeToString(it) } },
-    restore = { encoded -> mutableStateOf<ChatRoute?>(Json.decodeFromString<ChatRoute>(encoded)) },
+private val OverlaySaver: Saver<MutableState<NavKey?>, String> = Saver(
+    save = { state -> state.value?.let { Json.encodeToString(NavKeySerializer(), it) } },
+    restore = { encoded -> mutableStateOf<NavKey?>(Json.decodeFromString(NavKeySerializer(), encoded)) },
 )
