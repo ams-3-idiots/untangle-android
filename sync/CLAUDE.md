@@ -5,19 +5,16 @@
 ## 역할
 - `tasks`·`focus_records`를 서버와 맞춘다. 무엇을 어떤 순서로 보내는지, 충돌한 행을 어떻게 다루는지, 언제 도는지가 이 모듈 소유다.
 - 밖으로 나가는 심볼은 `app`이 부르는 시작 신호 하나뿐이고 나머지는 전부 `internal`이다.
-- `tasks`를 쓰는 다섯 피처(todo·chat·login·timer·settings)는 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블뿐이다. 미전송 판정이 행의 `updated_at`에 있어 피처가 동기화에 변경을 알릴 필요가 없다.
+- `tasks`를 쓰는 피처는 모두 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블뿐이다. 미전송 판정이 행의 `updated_at`에 있어 피처가 동기화에 변경을 알릴 필요가 없다.
 - **core도 feature도 app도 아닌 최상위 층이다** — 충돌 처리와 전송 순서는 전송 요소가 아니라 제품 규칙이라 core가 아니고, 사용자 표면이 없으며 여러 피처의 데이터(할 일·집중 기록)를 올리므로 한 피처에 두면 그 피처가 다른 피처 데이터의 주인이 된다. app은 제품 데이터 계층을 직접 만지지 않는다.
 
 ## 여기 두는 것
 
 | 파일 | 메모 |
 |---|---|
-| `data/remote/dto/` | 요청·응답 DTO와 ACL. **응답 DTO는 전 필드 nullable** — 서버가 빠뜨린 필드에서 역직렬화가 터지는 대신 그 행 하나만 보류한다. **요청 DTO에는 기본값을 두지 않는다** — kotlinx.serialization 이 기본값과 같은 값을 본문에서 빼는데, PATCH 에서 "생략"은 "유지한다"는 뜻이라 그 생략이 곧 계약 위반이다. |
-| `data/remote/dto/SyncTimestamps` | 서버의 offset ISO-8601 ↔ Room 의 UTC 밀리초. 읽지 못한 값은 null 이고 그 행은 적용하지 않는다. `focusedSeconds`는 서버 64비트·Room 32비트라 범위를 넘으면 잘라 저장하지 않고 보류한다. |
-| `data/remote/service/TaskSyncService` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 한다. |
-| `data/remote/datasource/` | 언랩만 한다. 실패를 삼키거나 번역하지 않는다. |
+| `data/remote/dto/` | 요청·응답 DTO와 ACL. **응답 DTO는 전 필드 nullable**(빠뜨린 필드에서 역직렬화가 터지는 대신 그 행 하나만 보류), **요청 DTO에는 기본값을 두지 않는다**(PATCH 에서 생략은 "유지한다"는 뜻인데 kotlinx.serialization 이 기본값과 같은 값을 본문에서 뺀다). `SyncTimestamps`는 서버 offset ISO-8601 ↔ Room UTC 밀리초 변환이고, 읽지 못한 값과 Room 32비트를 넘는 `focusedSeconds`는 null 이라 그 행을 적용하지 않는다. `FocusRecordDto`는 구간 업로드 요청·응답이며 구간은 수집 기록이라 `If-Match` 가 없다. |
+| `data/remote/service/`·`datasource/` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). service 는 `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 하며 datasource 는 언랩만 한다 — 실패를 삼키거나 번역하지 않는다. |
 | `data/remote/SyncFailure` | 실패 번역의 **단일 지점**. 본문을 여는 것은 409 하나뿐이다. |
-| `data/remote/dto/FocusRecordDto` | 집중 구간 업로드 요청·응답. 구간은 정정 대상이 아니라 수집 기록이라 `If-Match` 가 없다. |
 | `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. |
 | `TaskSync` | 밖으로 나가는 유일한 심볼. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부른다. |
 
@@ -51,5 +48,5 @@
 - 업로드가 성공해도 `tasks.focused_seconds` 를 건드리지 않는다. 누적은 구간을 저장할 때 이미 한 번 더했다.
 
 ## 의존성
-- plugins: `untangle.android.library`, `untangle.android.hilt`, `kotlin.serialization`. **`untangle.android.feature` 는 쓰지 않는다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
+- **`untangle.android.feature` 는 쓰지 않고 `untangle.android.library` 를 쓴다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
 - 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore`. 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
