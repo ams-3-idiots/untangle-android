@@ -49,7 +49,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 ### 모듈 의존성 방향
 
-- 허용 방향은 `app → feature/* → core/*`와 `app → :sync → core/*`다(`:sync`는 서버 동기화를 맡는 피처 밖 층). 화면이 있는 피처는 `:feature:<x>:api`(NavKey·이동 확장 함수·키 인자 타입)와 `:feature:<x>:impl`로 나뉘고, impl은 자기 api와 다른 feature의 api만 의존한다. diff가 feature impl → 다른 feature impl, feature api → 다른 feature 모듈, `app` 밖에서 feature impl을 의존하는 엣지, `core → feature`, `core → app` 엣지를 새로 만들거나, `app` 밖에서 `:sync`를 의존하거나 `:sync`가 피처·app을 의존하면 지적한다.
+- 허용 방향은 `app → feature/* → core/*`와 `app → :sync → core/*`다(`:sync`는 서버 동기화를 맡는 피처 밖 층). 화면이 있는 피처는 `:feature:<x>:api`(NavKey·키 인자 타입)와 `:feature:<x>:impl`로 나뉘고, impl은 자기 api와 다른 feature의 api만 의존한다. diff가 feature impl → 다른 feature impl, feature api → 다른 feature 모듈, `app` 밖에서 feature impl을 의존하는 엣지, `core → feature`, `core → app` 엣지를 새로 만들거나, `app` 밖에서 `:sync`를 의존하거나 `:sync`가 피처·app을 의존하면 지적한다.
 - 안전한 경로: 피처 간 이동은 목적지 feature의 api 키로 하고, 그 밖의 공유가 필요하면 `core`로 올리거나 `app` 컴포지션 루트에서 배선한다. 진짜 공유 도메인은 `:feature:<name>:common:domain` 스코프 서브모듈로 제한 노출한다.
 - 예외(정상): `app`은 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정을 위해 `core:auth`를, 설치 수명 계측 마커처럼 루트가 소유하는 상태를 위해 `core:datastore`를 직접 의존한다. 시작 화면의 세션 판정은 `feature:splash`가 맡는다. 피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존한다.
 - `app`이 `core:database`·`core:network`를 직접 의존하면 지적한다 — app은 조립 전용이라 제품 데이터 계층을 만지지 않는다. `app → core:datastore`로 제품 데이터를 읽고 쓰는 것도 같은 위반이다.
