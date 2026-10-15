@@ -77,7 +77,7 @@
 - **수집 거부 게이트는 `SessionRecordingPreference`** — 바인딩은 `feature:settings`가 채우고 그쪽은 Clarity를 모른다. 스위치가 끄는 것은 세션 리플레이 하나 — **GA4·Crashlytics·Performance는 대상이 아니다**.
 - **꺼져 있으면 `pause()`가 아니라 초기화 자체를 건너뛴다.** 일시정지는 SDK 동작 흔적(세션 생성·fetch·업로드 잡)을 남기지만, 초기화 안 한 프로세스는 Clarity 잡이 0이다(에뮬 실측). 그래서 저장값을 동기로 읽는다 — 근거·타임아웃 fail-closed 규칙은 `ClaritySessionRecorder.start()` KDoc.
 - **알려진 비대칭**: 꺼진 채로 시작해 다시 켜면 초기화는 즉시 일어나도 캡처는 **다음 포그라운드 진입부터** 붙는다(에뮬 실측, UI 문구 없음). **끄기 전에 수집된 세션은 남는다** — SDK에 회수 API가 없고, 설정 화면 캡션이 이 사실을 밝힌다.
-- 화면 이름은 `core:ui` `TrackScreenViewEvent`가 두 seam에 함께 넘기고(목록은 `app` `MainActivity.analyticsScreenName()` 하나), user id는 `app/MainActivityViewModel`이 `TokenManager.userId`를 `AnalyticsHelper`와 **같은 지점에서** 넘긴다. UUID라 PII가 아니며, Clarity엔 해제 API가 없어 세션 소실(null)은 다음 값이 덮을 때까지 남는다.
+- 화면 이름은 `core:ui` `TrackScreenViewEvent`가 두 seam에 함께 넘기고(목록은 `app` `ui/UntangleApp`의 `analyticsScreenName()` 하나), user id는 `app/MainActivityViewModel`이 `TokenManager.userId`를 `AnalyticsHelper`와 **같은 지점에서** 넘긴다. UUID라 PII가 아니며, Clarity엔 해제 API가 없어 세션 소실(null)은 다음 값이 덮을 때까지 남는다.
 - **dev flavor에는 SDK 자체가 없어** 대시보드에 개발 세션이 섞이지 않는다 — project id는 하나고 구분 태그를 달지 않는다.
 - **`src/prod`는 prodRelease에서만 컴파일된다** — `LOG_LEVEL`의 `BuildConfig.DEBUG` 분기는 도달할 수 없어, 초기화를 들여다보려면 그 상수를 직접 고친다. `buildConfig = true`는 이 분기와 `AIRBRIDGE_APP_TOKEN` 필드 때문이다.
 - **API 19~28 기기는 빌드·실행은 되지만 데이터를 보내지 못한다**(SDK 제약). `minSdk = 28`이라 Android 9 사용자 세션은 잡히지 않는다.
