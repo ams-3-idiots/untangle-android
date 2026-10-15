@@ -43,8 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
+import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberDecoratedNavEntries
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomBar
@@ -57,6 +59,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
+import com.untangle.core.navigation.NavigationState
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.NotificationSettingsRoute
@@ -190,17 +193,17 @@ private fun UntangleApp(
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val navigator = rememberUntangleNavigator()
-    val productBackStack = isProductBackStack(navigator.state.backStack)
+    val isProductScreen = !navigator.state.isPreStart
 
-    LaunchedEffect(isSessionMissing, productBackStack) {
-        if (shouldNavigateToLogin(isSessionMissing, navigator.state.backStack)) {
+    LaunchedEffect(isSessionMissing, isProductScreen) {
+        if (isSessionMissing && isProductScreen) {
             navigator.replaceAll(LoginNavKey)
         }
     }
-    LaunchedEffect(pendingDeepLink, productBackStack) {
+    LaunchedEffect(pendingDeepLink, isProductScreen) {
         openPendingDeepLinkIfReady(
             pendingDeepLink = pendingDeepLink,
-            backStack = navigator.state.backStack,
+            isProductScreen = isProductScreen,
             entryLinkHandlers = entryLinkHandlers,
             navigate = navigator::navigate,
             onPendingDeepLinkTaken = onPendingDeepLinkTaken,
@@ -228,6 +231,34 @@ private fun UntangleApp(
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
     val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.overlay == null)
+    val entryProvider = entryProvider {
+        splashEntry(
+            onNavigateToApp = navigator::removePreStartRoutes,
+            onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
+        )
+        loginEntry(
+            onLoginCompleted = { navigator.replaceAll(TodoRoute) },
+        )
+        todoEntry(
+            onNavigate = navigator::navigate,
+            onShowSnackbar = onShowSnackbar,
+            homeUncovered = homeUncovered,
+            onSelectionModeChange = { todoSelecting = it },
+        )
+        settingsEntry(
+            onBack = navigator::goBack,
+            onNavigate = navigator::navigate,
+            onShowSnackbar = onShowSnackbar,
+        )
+        privacyEntry(onBack = navigator::goBack)
+        notificationSettingsEntry(onBack = navigator::goBack)
+        timerEntry(onBack = navigator::goBack)
+        noticeEntry(onBack = navigator::goBack)
+        planEntry(
+            onNavigate = navigator::navigate,
+            onShowSnackbar = onShowSnackbar,
+        )
+    }
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -280,43 +311,11 @@ private fun UntangleApp(
         // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             NavDisplay(
-                backStack = navigator.state.backStack,
+                entries = rememberTabAwareEntries(navigator.state, entryProvider),
                 onBack = navigator::goBack,
-                entryDecorators = listOf(
-                    rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-                    rememberViewModelStoreNavEntryDecorator<NavKey>(),
-                ),
                 transitionSpec = pushTransition(),
                 popTransitionSpec = popTransition(),
                 predictivePopTransitionSpec = predictivePopTransition(),
-                entryProvider = entryProvider {
-                    splashEntry(
-                        onNavigateToApp = navigator::removePreStartRoutes,
-                        onNavigateToLogin = { navigator.replaceAll(LoginNavKey) },
-                    )
-                    loginEntry(
-                        onLoginCompleted = { navigator.replaceAll(TodoRoute) },
-                    )
-                    todoEntry(
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                        homeUncovered = homeUncovered,
-                        onSelectionModeChange = { todoSelecting = it },
-                    )
-                    settingsEntry(
-                        onBack = navigator::goBack,
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-                    privacyEntry(onBack = navigator::goBack)
-                    notificationSettingsEntry(onBack = navigator::goBack)
-                    timerEntry(onBack = navigator::goBack)
-                    noticeEntry(onBack = navigator::goBack)
-                    planEntry(
-                        onNavigate = navigator::navigate,
-                        onShowSnackbar = onShowSnackbar,
-                    )
-                },
             )
         }
     }
@@ -361,32 +360,44 @@ private fun UntangleApp(
 internal fun rememberUntangleNavigator(): Navigator {
     val state = rememberNavigationState(
         initialKey = SplashRoute,
-        startKey = TodoRoute,
-        tabKeys = TOP_LEVEL_NAV_ITEMS.keys.mapTo(mutableSetOf()) { it::class },
+        tabRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
         overlayKeys = setOf(ChatRoute::class),
         preStartKeys = setOf(SplashRoute::class, LoginNavKey::class),
     )
     return remember(state) { Navigator(state) }
 }
 
-internal fun isProductBackStack(backStack: Iterable<NavKey>): Boolean =
-    backStack.any { it == TodoRoute } &&
-        backStack.none { it == SplashRoute || it == LoginNavKey }
-
-internal fun shouldNavigateToLogin(
-    isSessionMissing: Boolean,
-    backStack: Iterable<NavKey>,
-): Boolean = isSessionMissing && isProductBackStack(backStack)
+/**
+ * 그려지지 않는 스택도 매번 꾸며야 그 스택의 entry가 빠진 것으로 보이지 않아 ViewModel과 저장 상태가 남는다.
+ * 데코레이터는 스택마다 따로 둔다.
+ */
+@Composable
+internal fun rememberTabAwareEntries(
+    state: NavigationState,
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
+): List<NavEntry<NavKey>> {
+    val entriesByStack = state.stacks.map { stack ->
+        rememberDecoratedNavEntries(
+            backStack = stack,
+            entryDecorators = listOf(
+                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+                rememberViewModelStoreNavEntryDecorator<NavKey>(),
+            ),
+            entryProvider = entryProvider,
+        )
+    }
+    return state.stacksInUse.flatMap { entriesByStack[it] }
+}
 
 internal fun openPendingDeepLinkIfReady(
     pendingDeepLink: String?,
-    backStack: Iterable<NavKey>,
+    isProductScreen: Boolean,
     entryLinkHandlers: Iterable<EntryLinkHandler>,
     navigate: (NavKey) -> Unit,
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
     val encoded = pendingDeepLink ?: return
-    if (!isProductBackStack(backStack)) return
+    if (!isProductScreen) return
     val uri = encoded.toUri()
     val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
     navigate(destination)
