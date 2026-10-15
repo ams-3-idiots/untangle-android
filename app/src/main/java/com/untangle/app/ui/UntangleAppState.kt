@@ -12,10 +12,10 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigationState
-import com.untangle.feature.chat.api.ChatRoute
-import com.untangle.feature.login.api.LoginRoute
-import com.untangle.feature.splash.api.SplashRoute
-import com.untangle.feature.todo.api.TodoRoute
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.login.api.LoginNavKey
+import com.untangle.feature.splash.api.SplashNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 
 @Stable
 internal class UntangleAppState(
@@ -34,16 +34,16 @@ internal class UntangleAppState(
 
     /** 지금 탭 스택에 탭 루트만 있을 때 보인다. */
     val showBottomBar: Boolean
-        get() = currentTab != null && topKey == currentTab && !(topKey is TodoRoute && todoSelecting)
+        get() = currentTab != null && topKey == currentTab && !(topKey is TodoNavKey && todoSelecting)
 }
 
 @Composable
 internal fun rememberUntangleAppState(): UntangleAppState {
     val navigationState = rememberNavigationState(
-        initialKey = SplashRoute,
+        initialKey = SplashNavKey,
         tabRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
-        overlayKeys = setOf(ChatRoute::class),
-        preStartKeys = setOf(SplashRoute::class, LoginRoute::class),
+        overlayKeys = setOf(ChatNavKey::class),
+        preStartKeys = setOf(SplashNavKey::class, LoginNavKey::class),
     )
     val todoSelecting = rememberSaveable { mutableStateOf(false) }
     return remember(navigationState) { UntangleAppState(Navigator(navigationState), todoSelecting) }

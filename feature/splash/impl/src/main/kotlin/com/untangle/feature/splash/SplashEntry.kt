@@ -4,7 +4,7 @@ import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.Navigator
 import com.untangle.feature.login.api.navigateToLogin
-import com.untangle.feature.splash.api.SplashRoute as SplashNavKey
+import com.untangle.feature.splash.api.SplashNavKey
 
 fun EntryProviderScope<NavKey>.splashEntry(navigator: Navigator) {
     entry<SplashNavKey> {

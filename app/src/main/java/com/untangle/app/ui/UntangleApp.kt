@@ -42,22 +42,22 @@ import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.ChatOverlay
 import com.untangle.feature.chat.api.navigateToChat
-import com.untangle.feature.login.api.LoginRoute
+import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.api.navigateToLogin
 import com.untangle.feature.login.presentation.login.loginEntry
-import com.untangle.feature.notice.api.NoticeRoute
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.notice.noticeEntry
-import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.plan.planEntry
-import com.untangle.feature.settings.api.NotificationSettingsRoute
-import com.untangle.feature.settings.api.PrivacyRoute
-import com.untangle.feature.settings.api.SettingsRoute
+import com.untangle.feature.settings.api.NotificationSettingsNavKey
+import com.untangle.feature.settings.api.PrivacyNavKey
+import com.untangle.feature.settings.api.SettingsNavKey
 import com.untangle.feature.settings.settingsEntry
-import com.untangle.feature.splash.api.SplashRoute
+import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.splash.splashEntry
-import com.untangle.feature.timer.api.TimerRoute
+import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
-import com.untangle.feature.todo.api.TodoRoute
+import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
 import kotlinx.coroutines.delay
 import untangle.ai.kr.R
@@ -105,7 +105,7 @@ internal fun UntangleApp(
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.overlay == null)
+    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
     val entryProvider = entryProvider {
         splashEntry(navigator)
         loginEntry(navigator)
@@ -227,15 +227,15 @@ internal fun openPendingDeepLinkIfReady(
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
-    SplashRoute -> "splash"
-    LoginRoute -> "login"
-    is TodoRoute -> "home"
-    is PlanRoute -> "plan"
-    SettingsRoute -> "settings"
-    PrivacyRoute -> "privacy"
-    NotificationSettingsRoute -> "notification_settings"
-    NoticeRoute -> "notice"
-    is TimerRoute -> "timer"
+    SplashNavKey -> "splash"
+    LoginNavKey -> "login"
+    is TodoNavKey -> "home"
+    is PlanNavKey -> "plan"
+    SettingsNavKey -> "settings"
+    PrivacyNavKey -> "privacy"
+    NotificationSettingsNavKey -> "notification_settings"
+    NoticeNavKey -> "notice"
+    is TimerNavKey -> "timer"
     else -> "unknown"
 }
 

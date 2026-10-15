@@ -7,7 +7,7 @@ import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.plan.api.PlanNavKey
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -34,7 +34,7 @@ class PlanEntryLinksTest {
     )
 
     private fun requestOf(uri: Uri): PlanRequest? {
-        val request = (links.match(uri) as PlanRoute?)?.request ?: return null
+        val request = (links.match(uri) as PlanNavKey?)?.request ?: return null
         assertThat(request.id).isNotEmpty()
         return when (request) {
             is PlanRequest.ShowToday -> request.copy(id = "")
@@ -74,8 +74,8 @@ class PlanEntryLinksTest {
         assertThat(published().map(::requestOf)).containsExactlyElementsIn(publishedRequests).inOrder()
 
         val link = published().first()
-        val first = requireNotNull((links.match(link) as PlanRoute).request).id
-        val second = requireNotNull((links.match(link) as PlanRoute).request).id
+        val first = requireNotNull((links.match(link) as PlanNavKey).request).id
+        val second = requireNotNull((links.match(link) as PlanNavKey).request).id
         assertThat(first).isNotEqualTo(second)
     }
 

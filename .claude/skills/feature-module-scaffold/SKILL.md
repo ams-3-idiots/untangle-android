@@ -22,7 +22,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐�
 ```
 feature/{name}/api/
 ├── build.gradle.kts          # plugins { id("untangle.android.feature.api") }; namespace = "com.untangle.feature.{name}.api"
-└── src/main/kotlin/com/untangle/feature/{name}/api/{Name}Route.kt   # public: @Serializable NavKey (+ 이동 확장 함수, 키 인자 타입)
+└── src/main/kotlin/com/untangle/feature/{name}/api/{Name}NavKey.kt  # public: @Serializable NavKey (+ 이동 확장 함수, 키 인자 타입)
 feature/{name}/impl/
 ├── build.gradle.kts          # plugins { id("untangle.android.feature") }; namespace = "com.untangle.feature.{name}"; implementation(projects.feature.{name}.api)
 └── src/main/kotlin/com/untangle/feature/{name}/
@@ -93,8 +93,8 @@ fun FeatureRoute(onOpenSettings: () -> Unit) {
     FeatureScreen(state = state, onIntent = viewModel::handleIntent)
 }
 
-// FeatureEntry.kt (public). NavKey는 Route 컴포저블과 이름이 겹치므로 api 모듈의 키를 alias로 import한다.
-import com.untangle.feature.feature.api.FeatureRoute as FeatureNavKey
+// FeatureEntry.kt (public). 키 이름은 {Name}NavKey라 Route 컴포저블과 겹치지 않는다.
+import com.untangle.feature.feature.api.FeatureNavKey
 import com.untangle.feature.settings.api.navigateToSettings
 
 // 수신 타입은 EntryProviderScope<NavKey>(EntryProviderBuilder 아님).
@@ -103,7 +103,7 @@ fun EntryProviderScope<NavKey>.featureEntry(navigator: Navigator) {
     entry<FeatureNavKey> { FeatureRoute(onOpenSettings = navigator::navigateToSettings) }
 }
 ```
-- ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 함수는 NavKey의 인자와 `Navigator` 이동을 Route에 넘기기만 한다. 실례는 `grep -rln 'as [A-Za-z]*NavKey' feature --include='*Entry.kt'`로 찾는다.
+- ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 함수는 NavKey의 인자와 `Navigator` 이동을 Route에 넘기기만 한다. 실례는 `grep -rl 'api\.[A-Za-z]*NavKey$' feature --include='*Entry.kt'`로 찾는다.
 - impl은 목적지 feature의 api 확장 함수를 entry 파일에서만 부른다. 대상 feature의 impl을 import하지 않는다.
 - NavKey 클래스는 그 화면을 가진 feature의 api가 소유하므로, 다른 feature의 api 키를 참조하는 것은 허용된 의존이다(`module-dependency-contract` §1.1).
 

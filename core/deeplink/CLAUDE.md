@@ -10,7 +10,7 @@
 - plan api의 `PlanRequest.source`가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
 
 ## 여기 두지 않는 것
-- 패턴·링크 타입·해석·진입 값 파라미터 이름 → 목적지 피처(`feature:plan:impl`). 탭 키·요청 타입 → 목적지 api(`PlanRoute`·`PlanRequest`는 plan api).
+- 패턴·링크 타입·해석·진입 값 파라미터 이름 → 목적지 피처(`feature:plan:impl`). 탭 키·요청 타입 → 목적지 api(`PlanNavKey`·`PlanRequest`는 plan api).
 
 ## 의존성
 - 내부 모듈 의존 **0**. 외부는 `api(androidx.navigation3.runtime)` 하나다 — `EntryLinkHandler.match`가 `NavKey`를 돌려줘 시그니처에 뜬다.

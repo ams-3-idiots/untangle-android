@@ -9,7 +9,7 @@
 - 원격 신고/계정 슬라이스 소유: `ReportService`(`POST report`) · `AccountService`(`DELETE me`).
 
 ## 여기 두는 것
-- api는 키 `SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute`(`SettingsRoutes.kt`, 전부 `data object : NavKey`)와 각 키로 가는 `Navigator` 확장 함수(`navigateToSettings`·`navigateToPrivacy`·`navigateToNotificationSettings`)를 내놓는다.
+- api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)와 각 키로 가는 `Navigator` 확장 함수(`navigateToSettings`·`navigateToPrivacy`·`navigateToNotificationSettings`)를 내놓는다.
 - impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개와 `settingsEntry` 하나뿐**, 나머지는 전부 `internal`. Route는 이동·back을 콜백으로 올리고 `settingsEntry`가 `Navigator`에 잇는다. 스낵바는 app 호스트로 hoist.
 - **시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
@@ -51,7 +51,7 @@
 ## 관련 모듈
 | 모듈 | 이 모듈이 쓰는 것 |
 |---|---|
-| `:feature:settings:api` | `SettingsRoute`·`PrivacyRoute`·`NotificationSettingsRoute` NavKey와 이동 확장 함수의 정의처 |
+| `:feature:settings:api` | `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey` NavKey와 이동 확장 함수의 정의처 |
 | `:core:ui` | `UntangleReportSheet`(chat과 공동 소비) · `UntangleScreenHeader`(소비처는 settings뿐) |
 | `:core:datastore` | 기기 수명 설정 prefs(`sessionRecordingEnabled`·`reminderEnabled`) · 초기화가 지우는 사용자 스토어 키(피드백 요청 마커 `clearFeedbackPrompt()`·계획 탭 접힘 `clearPlanAnytimeCollapsed()`·할 일 탭 완료 숨김 `clearTodoDoneHidden()`) |
 | `:core:database` | 초기화가 지우는 `TaskDao`·`FocusRecordDao` |

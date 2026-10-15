@@ -1,10 +1,10 @@
-package com.untangle.feature.notice.api
+package com.untangle.feature.todo.api
 
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.Navigator
 import kotlinx.serialization.Serializable
 
 @Serializable
-data object NoticeRoute : NavKey
+data object TodoNavKey : NavKey
 
-fun Navigator.navigateToNotice() = navigate(NoticeRoute)
+fun Navigator.navigateToTodo() = navigate(TodoNavKey)

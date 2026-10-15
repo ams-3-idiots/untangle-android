@@ -8,7 +8,7 @@ import com.untangle.feature.chat.api.navigateToChat
 import com.untangle.feature.notice.api.navigateToNotice
 import com.untangle.feature.settings.api.navigateToSettings
 import com.untangle.feature.timer.api.navigateToTimer
-import com.untangle.feature.todo.api.TodoRoute as TodoNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 
 /**
  * @param homeUncovered 챗 오버레이·다른 탭이 홈을 덮고 있지 않다. **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를

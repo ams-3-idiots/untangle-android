@@ -15,7 +15,7 @@ import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.TrackPageJank
-import com.untangle.feature.chat.api.ChatRoute
+import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.plan.api.navigateToPlanDay
 import com.untangle.feature.todo.api.navigateToTodo
 import kotlinx.coroutines.launch
@@ -24,7 +24,7 @@ import kotlinx.coroutines.launch
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 fun ChatOverlay(navigator: Navigator) {
-    val chat = navigator.state.overlay as? ChatRoute ?: return
+    val chat = navigator.state.overlay as? ChatNavKey ?: return
     val analytics = LocalAnalyticsHelper.current
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
@@ -40,7 +40,7 @@ fun ChatOverlay(navigator: Navigator) {
         contentPadding = PaddingValues(0.dp),
         showDragHandle = false,
     ) {
-        TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
+        TrackPageJank(pageName = chat::class.simpleName ?: "ChatNavKey")
         ChatSheet(
             itemId = chat.itemId,
             splitIntro = chat.splitIntro,

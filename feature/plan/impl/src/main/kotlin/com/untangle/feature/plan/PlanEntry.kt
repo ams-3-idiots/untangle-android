@@ -5,7 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.Navigator
 import com.untangle.feature.chat.api.navigateToChat
 import com.untangle.feature.notice.api.navigateToNotice
-import com.untangle.feature.plan.api.PlanRoute as PlanNavKey
+import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.settings.api.navigateToSettings
 import com.untangle.feature.timer.api.navigateToTimer
 

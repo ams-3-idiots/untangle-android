@@ -11,11 +11,11 @@ import kotlinx.serialization.Serializable
  * [source]는 계측 값일 뿐 챗 동작을 정하지 않는다(진입 방식은 [itemId]·[splitIntro]가 정한다).
  */
 @Serializable
-data class ChatRoute(
+data class ChatNavKey(
     val itemId: String? = null,
     val source: String = "unknown",
     val splitIntro: Boolean = false,
 ) : NavKey
 
 fun Navigator.navigateToChat(source: String, itemId: String? = null, splitIntro: Boolean = false) =
-    navigate(ChatRoute(itemId = itemId, source = source, splitIntro = splitIntro))
+    navigate(ChatNavKey(itemId = itemId, source = source, splitIntro = splitIntro))

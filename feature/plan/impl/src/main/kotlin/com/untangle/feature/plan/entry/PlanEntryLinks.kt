@@ -11,7 +11,7 @@ import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.plan.api.PlanNavKey
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -64,7 +64,7 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
             .maxWithOrNull { a, b -> a.compareTo(b) }
             ?.key ?: return null
         val source = sourceOf(uri, link)
-        return PlanRoute(
+        return PlanNavKey(
             when (link) {
                 PlanLink.Today -> PlanRequest.ShowToday(id = newRequestId(), source = source)
                 PlanLink.Add -> PlanRequest.AddToday(id = newRequestId(), source = source)

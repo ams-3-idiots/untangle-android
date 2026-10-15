@@ -130,8 +130,8 @@ val onClick = remember(item.id) { { viewModel.doThing(item.id) } }
 ```
 [CRITICAL] feature impl이 다른 feature의 impl을 import
 File: feature/todo/impl/src/main/kotlin/.../TodoViewModel.kt:12
-Issue: `import com.untangle.feature.plan.PlanRoute` — impl ↛ 다른 impl 위반(module-dependency-contract §1.1).
-Fix: plan api의 키(`com.untangle.feature.plan.api.PlanRoute`)로 이동. 다른 feature의 impl 패키지를 참조하지 않는다.
+Issue: `import com.untangle.feature.plan.PlanNavKey` — impl ↛ 다른 impl 위반(module-dependency-contract §1.1).
+Fix: plan api의 키(`com.untangle.feature.plan.api.PlanNavKey`)로 이동. 다른 feature의 impl 패키지를 참조하지 않는다.
 ```
 
 ## Summary 형식

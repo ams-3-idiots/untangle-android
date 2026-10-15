@@ -280,7 +280,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
-| `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | Navigator `overlay`(`ChatRoute`) 진입(진입 컨텍스트를 아는 쪽) |
+| `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | Navigator `overlay`(`ChatNavKey`) 진입(진입 컨텍스트를 아는 쪽) |
 | `chat_closed` | `turns` · `cards_saved` · `elapsed_ms` | 3.1-5 · 3.6 | ChatSheet dispose |
 | `chat_chip_tapped` | `chip`: dump · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
