@@ -13,6 +13,7 @@ import com.untangle.core.navigation.request.NavRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
+import kotlin.reflect.KClass
 
 class NavigatorTest {
 
@@ -20,6 +21,7 @@ class NavigatorTest {
     private data class TopLevel(override val request: NavRequest? = null) : RequestKey
     private data class Request(override val id: String) : NavRequest
     private data object Screen : NavKey
+    private data object Timer : NavKey
     private data class Overlay(val id: String = "") : NavKey
     private data object Splash : NavKey
     private data object Login : NavKey
@@ -82,35 +84,42 @@ class NavigatorTest {
     }
 
     @Test
-    fun navigateToTopLevel_fromHome_pushesOnTopOfHome() {
+    fun screenOnStartTopLevel_isStillThereAfterVisitingTheOtherTopLevel() {
         val navigator = navigator()
+        navigator.navigate(Screen)
 
         navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
-    }
-
-    @Test
-    fun navigateToTopLevel_whenOnTopLevel_keepsSingleEntry() {
-        val navigator = navigatorOnTopLevel()
-
-        navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
-    }
-
-    @Test
-    fun navigateToHome_fromTopLevel_popsBackToHome() {
-        val navigator = navigatorOnTopLevel()
-
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen, TopLevel()).inOrder()
         navigator.navigate(Home)
 
-        assertThat(navigator.state.backStack).containsExactly(Home)
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
     }
 
     @Test
-    fun goBack_fromTopLevel_returnsToHome() {
+    fun screenOpenedOnTopLevel_stacksOnThatTopLevelOnly() {
         val navigator = navigatorOnTopLevel()
+
+        navigator.navigate(Screen)
+
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Screen).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
+    }
+
+    @Test
+    fun goBack_fromTopLevelRoot_switchesToStartTopLevelAndKeepsItsStack() {
+        val navigator = navigator(home = listOf(Home, Screen))
+        navigator.navigate(TopLevel())
+
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
+    }
+
+    @Test
+    fun goBack_fromStartTopLevelRoot_changesNothing() {
+        val navigator = navigator()
 
         navigator.goBack()
 
@@ -118,91 +127,62 @@ class NavigatorTest {
     }
 
     @Test
-    fun navigateToOverlay_fromTopLevel_opensOverlayAndKeepsBackStack() {
+    fun goBack_withOverlayOpen_closesOnlyTheOverlay() {
         val navigator = navigatorOnTopLevel()
+        navigator.navigate(Overlay())
+
+        navigator.goBack()
+
+        assertThat(navigator.state.overlay).isNull()
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
+    }
+
+    @Test
+    fun navigateToCurrentTopLevel_withoutRequest_leavesItsStackAndRequest() {
+        val target = TopLevel(Request("a"))
+        val navigator = navigator(topLevel = listOf(target, Screen))
+        navigator.navigate(TopLevel())
+
+        navigator.navigate(TopLevel())
+
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target, Screen).inOrder()
+    }
+
+    @Test
+    fun navigateToTopLevel_withRequest_replacesOnlyThatTopLevelsStack() {
+        val navigator = navigator(home = listOf(Home, Screen), topLevel = listOf(TopLevel(), Timer))
+        val target = TopLevel(Request("a"))
+
+        navigator.navigate(target)
+
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target)
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen, target).inOrder()
+        assertThat(navigator.state.topLevelStack).containsExactly(Home, TopLevel()).inOrder()
+    }
+
+    @Test
+    fun screenInAnotherTopLevelsStack_movesToTheCurrentTopLevelsStack() {
+        val navigator = navigator(home = listOf(Home, Timer))
+        navigator.navigate(TopLevel())
+
+        navigator.navigate(Timer)
+
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Timer).inOrder()
+        assertThat(navigator.state.backStack).containsNoDuplicates()
+    }
+
+    @Test
+    fun navigateToOverlay_opensOverlayAndLeavesTheStacks() {
+        val navigator = navigatorOnTopLevel()
+        navigator.navigate(Screen)
         val overlay = Overlay("fab")
 
         navigator.navigate(overlay)
 
-        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
         assertThat(navigator.state.overlay).isEqualTo(overlay)
-    }
-
-    @Test
-    fun navigateToTopLevel_fromScreen_keepsScreenAndClosesOverlay() {
-        val navigator = navigatorOnTopLevel()
-        navigator.navigate(Screen)
-        navigator.navigate(Overlay())
-
-        navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.backStack).containsExactly(Home, Screen, TopLevel()).inOrder()
-        assertThat(navigator.state.overlay).isNull()
-    }
-
-    @Test
-    fun replaceAll_withPreStartKey_leavesOnlyItAndClosesOverlay() {
-        val navigator = navigatorOnTopLevel()
-        navigator.navigate(Screen)
-        navigator.navigate(Overlay())
-
-        navigator.replaceAll(Login)
-
-        assertThat(navigator.state.backStack).containsExactly(Login)
-        assertThat(navigator.state.overlay).isNull()
-    }
-
-    @Test
-    fun replaceAll_withHome_leavesOnlyHome() {
-        val navigator = navigatorWithBackStack(Splash, Login, TopLevel())
-
-        navigator.replaceAll(Home)
-
-        assertThat(navigator.state.backStack).containsExactly(Home)
-    }
-
-    @Test
-    fun removePreStartRoutes_removesAllPreStartEntriesAndClosesOverlay() {
-        val navigator = navigatorWithBackStack(Splash, Home, Login, Screen, Splash, TopLevel())
-        navigator.navigate(Overlay())
-
-        navigator.removePreStartRoutes()
-
-        assertThat(navigator.state.backStack).containsExactly(Home, Screen, TopLevel()).inOrder()
-        assertThat(navigator.state.overlay).isNull()
-    }
-
-    @Test
-    fun removePreStartRoutes_whenOnlyPreStartRoutesRemain_addsStartKey() {
-        val navigator = navigatorWithBackStack(Splash, Login)
-
-        navigator.removePreStartRoutes()
-
-        assertThat(navigator.state.backStack).containsExactly(Home)
-    }
-
-    @Test
-    fun navigateToTopLevel_withoutRequest_keepsTheStackedKeysRequest() {
-        val navigator = navigator()
-        val target = TopLevel(Request("a"))
-        navigator.navigate(target)
-        navigator.navigate(Screen)
-
-        navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.backStack.last()).isEqualTo(target)
-    }
-
-    @Test
-    fun sameTopLevel_staysSingleInTheBackStack() {
-        val navigator = navigator()
-        navigator.navigate(TopLevel(Request("a")))
-        val second = TopLevel(Request("b"))
-        navigator.navigate(second)
-
-        navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.backStack.filterIsInstance<TopLevel>()).containsExactly(second)
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
     }
 
     @Test
@@ -210,36 +190,82 @@ class NavigatorTest {
         val navigator = navigator()
         navigator.navigate(Overlay())
 
-        navigator.navigate(Screen)
+        navigator.navigate(TopLevel())
 
         assertThat(navigator.state.overlay).isNull()
-        assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
     }
 
     @Test
-    fun navigateToOverlay_leavesTheBackStackUnchanged() {
-        val navigator = navigatorOnTopLevel()
-        navigator.navigate(Screen)
+    fun preStartStack_isTheOnlyThingDrawnAndNotAProductScreen() {
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
 
-        navigator.navigate(Overlay())
-
-        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
+        assertThat(navigator.state.isPreStart).isTrue()
+        assertThat(navigator.state.backStack).containsExactly(Splash)
     }
 
-    private fun navigatorWith(backStack: NavBackStack<NavKey>) = Navigator(
+    @Test
+    fun removePreStartRoutes_emptiesPreStartStackAndFillsTopLevelRoots() {
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
+        navigator.navigate(Overlay())
+
+        navigator.removePreStartRoutes()
+
+        assertThat(navigator.state.isPreStart).isFalse()
+        assertThat(navigator.state.overlay).isNull()
+        assertThat(navigator.state.preStartStack).isEmpty()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun replaceAll_withPreStartKey_emptiesTopLevelStacksAndClosesOverlay() {
+        val navigator = navigator(home = listOf(Home, Screen), topLevel = listOf(TopLevel(Request("a")), Timer))
+        navigator.navigate(TopLevel())
+        navigator.navigate(Overlay())
+
+        navigator.replaceAll(Login)
+
+        assertThat(navigator.state.preStartStack).containsExactly(Login)
+        assertThat(navigator.subStack(Home::class)).isEmpty()
+        assertThat(navigator.subStack(TopLevel::class)).isEmpty()
+        assertThat(navigator.state.topLevelStack).isEmpty()
+        assertThat(navigator.state.overlay).isNull()
+        navigator.removePreStartRoutes()
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun replaceAll_withProductKey_leavesTopLevelRootsAndThatKey() {
+        val navigator = navigator(preStart = listOf(Login), home = emptyList(), topLevel = emptyList())
+
+        navigator.replaceAll(Screen)
+
+        assertThat(navigator.state.isPreStart).isFalse()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
+    }
+
+    private fun navigator(
+        preStart: List<NavKey> = emptyList(),
+        home: List<NavKey> = listOf(Home),
+        topLevel: List<NavKey> = listOf(TopLevel()),
+    ) = Navigator(
         NavigationState(
-            mutableBackStack = backStack,
+            preStartStack = NavBackStack(*preStart.toTypedArray()),
+            topLevelStack = if (preStart.isEmpty()) NavBackStack(Home) else NavBackStack(),
+            subStacks = mapOf(
+                Home::class to NavBackStack(*home.toTypedArray()),
+                TopLevel::class to NavBackStack(*topLevel.toTypedArray()),
+            ),
             overlayState = mutableStateOf(null),
-            startKey = Home,
-            topLevelKeys = setOf(Home::class, TopLevel::class),
+            topLevelRoots = listOf(Home, TopLevel()),
             overlayKeys = setOf(Overlay::class),
             preStartKeys = setOf(Splash::class, Login::class),
         ),
     )
 
-    private fun navigatorWithBackStack(vararg keys: NavKey) = navigatorWith(NavBackStack(*keys))
-
-    private fun navigator() = navigatorWithBackStack(Home)
-
     private fun navigatorOnTopLevel() = navigator().also { it.navigate(TopLevel()) }
+
+    private fun Navigator.subStack(key: KClass<out NavKey>) = state.subStacks.getValue(key)
 }

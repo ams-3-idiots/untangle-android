@@ -12,6 +12,7 @@ import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
+import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.request.PlanRequest
 import org.junit.Test
@@ -106,8 +107,32 @@ class NavigationStartupLifecycleTest {
 
         navigator.navigate(PlanRoute())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute, target).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target, SettingsRoute).inOrder()
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun restoredState_keepsBothTopLevelStacksCurrentTopLevelAndChat() {
+        val controller = startActivity()
+        val navigator = controller.get().navigator
+        val plan = PlanRoute(PlanRequest.ShowToday(id = "r"))
+        navigator.replaceAll(TodoRoute)
+        navigator.navigate(SettingsRoute)
+        navigator.navigate(plan)
+        navigator.navigate(TimerRoute(taskId = "task"))
+        navigator.navigate(ChatRoute(itemId = "task"))
+        val savedState = Bundle()
+        controller.pause().saveInstanceState(savedState).stop().destroy()
+
+        val restored = startActivity(savedState)
+
+        val restoredNavigator = restored.get().navigator
+        val state = restoredNavigator.state
+        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute, plan, TimerRoute(taskId = "task")).inOrder()
+        assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        restoredNavigator.navigate(TodoRoute)
+        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        restored.pause().stop().destroy()
     }
 
     private fun startActivity(savedState: Bundle? = null): ActivityController<NavigationTestActivity> {

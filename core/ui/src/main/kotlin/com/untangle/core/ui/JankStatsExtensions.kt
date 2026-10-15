@@ -62,7 +62,7 @@ fun TrackPageJank(pageName: String) {
         onDispose {
             jankReporter.onPageExit(pageName)
             // enter-before-dispose 순서에서는 들어오는 페이지의 태그를 지울 수 있다. 현재
-            // one-tab 위상(단일 백스택 목적지 + 별도 window 오버레이)에서는 무해.
+            // 지금 위상(NavDisplay 목적지 + 별도 window 오버레이)에서는 무해.
             metricsHolder.state?.removeState("page")
         }
     }

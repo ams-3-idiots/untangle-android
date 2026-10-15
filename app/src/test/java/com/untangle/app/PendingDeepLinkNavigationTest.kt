@@ -4,11 +4,7 @@ import android.net.Uri
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
@@ -21,50 +17,20 @@ import org.robolectric.annotation.Config
 class PendingDeepLinkNavigationTest {
 
     @Test
-    fun `처음 시작의 스플래시에서는 보류한 진입을 열지 않는다`() {
-        assertThat(isProductBackStack(backStack = listOf(SplashRoute))).isFalse()
-    }
-
-    @Test
-    fun `로그인 화면에서는 보류한 진입을 열지 않는다`() {
-        assertThat(isProductBackStack(backStack = listOf(LoginRoute))).isFalse()
-    }
-
-    @Test
-    fun `복원된 제품 백스택 위에 스플래시가 있으면 보류한 진입을 열지 않는다`() {
-        val restoredBackStack = listOf<NavKey>(TodoRoute, SettingsRoute, SplashRoute)
-
-        assertThat(isProductBackStack(backStack = restoredBackStack)).isFalse()
-    }
-
-    @Test
-    fun `복원된 제품 백스택에서 스플래시가 빠지면 보류한 진입을 연다`() {
-        val restoredBackStack = listOf<NavKey>(TodoRoute, SettingsRoute)
-
-        assertThat(isProductBackStack(backStack = restoredBackStack)).isTrue()
-    }
-
-    @Test
-    fun `할 일 탭이나 다른 탭이 보이면 보류한 진입을 연다`() {
-        assertThat(isProductBackStack(backStack = listOf(TodoRoute))).isTrue()
-        assertThat(isProductBackStack(backStack = listOf(TodoRoute, PlanRoute()))).isTrue()
-    }
-
-    @Test
-    fun `보류한 진입은 스플래시와 로그인이 빠진 뒤 한 번 열고 소비한다`() {
+    fun `보류한 진입은 시작 전 화면이 빠진 뒤 한 번 열고 소비한다`() {
         val encoded = "untangle://plan?source=widget&remaining=1"
         val destination = PlanRoute()
         val handler = mockk<EntryLinkHandler> {
             every { match(match<Uri> { it.toString() == encoded }) } returns destination
         }
-        val backStack = mutableListOf<NavKey>(SplashRoute)
+        var isProductScreen = false
         var pendingDeepLink: String? = encoded
         val opened = mutableListOf<NavKey>()
         val consumed = mutableListOf<String>()
         val evaluate = {
             openPendingDeepLinkIfReady(
                 pendingDeepLink = pendingDeepLink,
-                backStack = backStack,
+                isProductScreen = isProductScreen,
                 entryLinkHandlers = setOf(handler),
                 navigate = opened::add,
                 onPendingDeepLinkTaken = { taken ->
@@ -78,14 +44,7 @@ class PendingDeepLinkNavigationTest {
         assertThat(opened).isEmpty()
         assertThat(consumed).isEmpty()
 
-        backStack.clear()
-        backStack += LoginRoute
-        evaluate()
-        assertThat(opened).isEmpty()
-        assertThat(consumed).isEmpty()
-
-        backStack.clear()
-        backStack += TodoRoute
+        isProductScreen = true
         evaluate()
         evaluate()
 
@@ -94,7 +53,7 @@ class PendingDeepLinkNavigationTest {
     }
 
     @Test
-    fun `준비된 백스택에서 새 URI로 바뀌면 각각 연다`() {
+    fun `제품 화면에서 새 URI로 바뀌면 각각 연다`() {
         val first = "untangle://plan"
         val second = "untangle://plan/add"
         val firstDestination = PlanRoute()
@@ -109,7 +68,7 @@ class PendingDeepLinkNavigationTest {
         listOf(first, second).forEach { pending ->
             openPendingDeepLinkIfReady(
                 pendingDeepLink = pending,
-                backStack = listOf(TodoRoute),
+                isProductScreen = true,
                 entryLinkHandlers = setOf(handler),
                 navigate = opened::add,
                 onPendingDeepLinkTaken = consumed::add,

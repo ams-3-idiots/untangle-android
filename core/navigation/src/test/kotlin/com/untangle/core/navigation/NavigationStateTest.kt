@@ -12,10 +12,11 @@ class NavigationStateTest {
     @Test(expected = IllegalArgumentException::class)
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
-            mutableBackStack = NavBackStack(Key),
+            preStartStack = NavBackStack(),
+            topLevelStack = NavBackStack(),
+            subStacks = mapOf(Key::class to NavBackStack(Key)),
             overlayState = mutableStateOf(null),
-            startKey = Key,
-            topLevelKeys = setOf(Key::class),
+            topLevelRoots = listOf(Key),
             overlayKeys = setOf(Key::class),
             preStartKeys = emptySet(),
         )
