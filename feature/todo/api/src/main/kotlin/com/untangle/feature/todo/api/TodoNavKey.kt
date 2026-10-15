@@ -1,7 +1,7 @@
-package com.untangle.feature.notice.api
+package com.untangle.feature.todo.api
 
 import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
 @Serializable
-data object NoticeRoute : NavKey
+data object TodoNavKey : NavKey

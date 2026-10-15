@@ -4,20 +4,20 @@ import com.google.common.truth.Truth.assertThat
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
-class ChatRouteTest {
+class ChatNavKeyTest {
 
     @Test
     fun chatEntrySource_survivesSerialization() {
-        val route = ChatRoute(itemId = "task", source = "detail_split_more")
+        val route = ChatNavKey(itemId = "task", source = "detail_split_more")
 
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
+        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(route))
 
         assertThat(restored).isEqualTo(route)
     }
 
     @Test
-    fun olderSavedChatRoute_canStillBeRestored() {
-        val restored = Json.decodeFromString<ChatRoute>("""{"itemId":"task"}""")
+    fun olderSavedChatNavKey_canStillBeRestored() {
+        val restored = Json.decodeFromString<ChatNavKey>("""{"itemId":"task"}""")
 
         assertThat(restored.itemId).isEqualTo("task")
         assertThat(restored.source).isEqualTo("unknown")
@@ -26,9 +26,9 @@ class ChatRouteTest {
 
     @Test
     fun splitIntro_survivesSerialization() {
-        val route = ChatRoute(splitIntro = true)
+        val route = ChatNavKey(splitIntro = true)
 
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
+        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(route))
 
         assertThat(restored).isEqualTo(route)
         assertThat(restored.splitIntro).isTrue()

@@ -43,8 +43,8 @@ import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
 import com.untangle.feature.chat.presentation.contract.state.turnIndex
 import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.plan.api.PlanRoute
-import com.untangle.feature.todo.api.TodoRoute
+import com.untangle.feature.plan.api.PlanNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -182,7 +182,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.OpenPlacement -> setSideEffect(
                 ChatContract.SideEffect.Navigate(
-                    intent.plannedFor?.let { PlanRoute(PlanRequest.ShowDay(it, newRequestId())) } ?: TodoRoute,
+                    intent.plannedFor?.let { PlanNavKey(PlanRequest.ShowDay(it, newRequestId())) } ?: TodoNavKey,
                 ),
             )
 

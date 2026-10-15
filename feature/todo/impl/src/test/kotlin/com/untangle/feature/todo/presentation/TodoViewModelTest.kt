@@ -6,8 +6,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
-import com.untangle.feature.chat.api.ChatRoute
-import com.untangle.feature.notice.api.NoticeRoute
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -502,7 +502,7 @@ class TodoViewModelTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
         }
     }
 
@@ -526,7 +526,7 @@ class TodoViewModelTest {
             expectNoEvents()
 
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
         }
     }
 
@@ -544,7 +544,7 @@ class TodoViewModelTest {
 
             home.value = emptyList()
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
         }
     }
 
@@ -564,7 +564,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+                TodoContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split_more")),
             )
 
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -572,7 +572,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split")),
+                TodoContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split")),
             )
         }
     }
@@ -586,7 +586,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+                TodoContract.SideEffect.Navigate(ChatNavKey(splitIntro = true, source = "detail_split")),
             )
         }
     }
@@ -1093,7 +1093,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.UndoClosed(actionId))
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatRoute(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
         }
     }
 
@@ -1488,7 +1488,7 @@ class TodoViewModelTest {
             viewModel.handleIntent(TodoContract.Intent.OpenNotice)
 
             assertThat(viewModel.uiState.value.isMenuVisible).isFalse()
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(NoticeRoute))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(NoticeNavKey))
             cancelAndIgnoreRemainingEvents()
         }
     }

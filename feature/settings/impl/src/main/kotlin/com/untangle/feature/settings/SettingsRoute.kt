@@ -12,7 +12,7 @@ import com.untangle.core.ui.component.resolve
 import com.untangle.feature.settings.presentation.SettingsContract
 import com.untangle.feature.settings.presentation.SettingsScreen
 import com.untangle.feature.settings.presentation.SettingsViewModel
-import com.untangle.feature.settings.api.SettingsRoute as SettingsNavKey
+import com.untangle.feature.settings.api.SettingsNavKey
 
 /** [onShowSnackbar]: `(message, actionLabel?) -> actionPerformed`. */
 @Composable

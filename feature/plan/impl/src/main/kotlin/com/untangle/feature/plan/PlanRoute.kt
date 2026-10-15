@@ -25,7 +25,7 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
-import com.untangle.feature.plan.api.PlanRoute as PlanNavKey
+import com.untangle.feature.plan.api.PlanNavKey
 
 @Composable
 fun PlanRoute(

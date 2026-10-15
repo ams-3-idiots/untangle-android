@@ -2,7 +2,7 @@ package com.untangle.feature.settings.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.feature.settings.api.PrivacyRoute
+import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
@@ -54,7 +54,7 @@ class SettingsViewModelTest {
 
         vm.handleIntent(SettingsContract.Intent.OpenPrivacy)
 
-        assertThat(effects).containsExactly(SettingsContract.SideEffect.Navigate(PrivacyRoute))
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.Navigate(PrivacyNavKey))
     }
 
     @Test

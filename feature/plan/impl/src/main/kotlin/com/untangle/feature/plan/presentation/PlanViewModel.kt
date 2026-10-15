@@ -8,8 +8,8 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.feature.chat.api.ChatRoute
-import com.untangle.feature.notice.api.NoticeRoute
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
@@ -36,8 +36,8 @@ import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.weekOf
 import com.untangle.feature.plan.presentation.util.updateSchedule
-import com.untangle.feature.settings.api.SettingsRoute
-import com.untangle.feature.timer.api.TimerRoute
+import com.untangle.feature.settings.api.SettingsNavKey
+import com.untangle.feature.timer.api.TimerNavKey
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
 import java.time.LocalDate
@@ -109,8 +109,8 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
             is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
-            PlanContract.Intent.OpenNotice -> setSideEffect(PlanContract.SideEffect.Navigate(NoticeRoute))
-            PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsRoute))
+            PlanContract.Intent.OpenNotice -> setSideEffect(PlanContract.SideEffect.Navigate(NoticeNavKey))
+            PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.Navigate(SettingsNavKey))
             PlanContract.Intent.OpenAdd -> openAdd()
             PlanContract.Intent.OpenToday -> openToday()
             PlanContract.Intent.OpenAddToday -> {
@@ -180,15 +180,15 @@ internal class PlanViewModel @Inject constructor(
                 // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
                 val route = if (edit.origin.isSample) {
-                    ChatRoute(splitIntro = true, source = source)
+                    ChatNavKey(splitIntro = true, source = source)
                 } else {
-                    ChatRoute(itemId = edit.origin.id, source = source)
+                    ChatNavKey(itemId = edit.origin.id, source = source)
                 }
                 setSideEffect(PlanContract.SideEffect.Navigate(route))
             }
 
             PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
-                setSideEffect(PlanContract.SideEffect.Navigate(TimerRoute(taskId = edit.origin.id)))
+                setSideEffect(PlanContract.SideEffect.Navigate(TimerNavKey(taskId = edit.origin.id)))
             }
 
             PlanContract.Intent.DeleteFromEdit -> {

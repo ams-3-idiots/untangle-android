@@ -4,7 +4,7 @@ import android.net.Uri
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.feature.plan.api.PlanRoute
+import com.untangle.feature.plan.api.PlanNavKey
 import io.mockk.every
 import io.mockk.mockk
 import org.junit.Test
@@ -19,7 +19,7 @@ class PendingDeepLinkNavigationTest {
     @Test
     fun `보류한 진입은 시작 전 화면이 빠진 뒤 한 번 열고 소비한다`() {
         val encoded = "untangle://plan?source=widget&remaining=1"
-        val destination = PlanRoute()
+        val destination = PlanNavKey()
         val handler = mockk<EntryLinkHandler> {
             every { match(match<Uri> { it.toString() == encoded }) } returns destination
         }
@@ -56,8 +56,8 @@ class PendingDeepLinkNavigationTest {
     fun `제품 화면에서 새 URI로 바뀌면 각각 연다`() {
         val first = "untangle://plan"
         val second = "untangle://plan/add"
-        val firstDestination = PlanRoute()
-        val secondDestination = PlanRoute()
+        val firstDestination = PlanNavKey()
+        val secondDestination = PlanNavKey()
         val handler = mockk<EntryLinkHandler> {
             every { match(match<Uri> { it.toString() == first }) } returns firstDestination
             every { match(match<Uri> { it.toString() == second }) } returns secondDestination

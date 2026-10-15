@@ -8,8 +8,8 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.chat.api.ChatRoute
-import com.untangle.feature.notice.api.NoticeRoute
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.AddedPlanTask
@@ -26,8 +26,8 @@ import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.util.RelativeDay
 import com.untangle.feature.plan.presentation.util.relativeDay
-import com.untangle.feature.settings.api.SettingsRoute
-import com.untangle.feature.timer.api.TimerRoute
+import com.untangle.feature.settings.api.SettingsNavKey
+import com.untangle.feature.timer.api.TimerNavKey
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -1473,7 +1473,7 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenSettings)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsRoute))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(SettingsNavKey))
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -1485,7 +1485,7 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenNotice)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(NoticeRoute))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(NoticeNavKey))
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -3559,7 +3559,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+                PlanContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split_more")),
             )
             assertThat(viewModel.uiState.value.edit).isNull()
 
@@ -3568,7 +3568,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split")),
+                PlanContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split")),
             )
         }
     }
@@ -3583,7 +3583,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
 
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.Navigate(ChatRoute(splitIntro = true, source = "detail_split")),
+                PlanContract.SideEffect.Navigate(ChatNavKey(splitIntro = true, source = "detail_split")),
             )
         }
     }
@@ -3603,7 +3603,7 @@ class PlanViewModelTest {
 
             titleWritten.complete(Unit)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.Navigate(ChatRoute(itemId = "p1", source = "detail_split_more")),
+                PlanContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split_more")),
             )
         }
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
@@ -3623,7 +3623,7 @@ class PlanViewModelTest {
             expectNoEvents()
 
             titleWritten.complete(Unit)
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerRoute(taskId = "p1")))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.Navigate(TimerNavKey(taskId = "p1")))
         }
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
     }

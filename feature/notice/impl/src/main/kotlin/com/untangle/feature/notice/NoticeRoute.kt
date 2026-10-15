@@ -10,7 +10,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.notice.presentation.list.NoticeListContract
 import com.untangle.feature.notice.presentation.list.NoticeListScreen
 import com.untangle.feature.notice.presentation.list.NoticeListViewModel
-import com.untangle.feature.notice.api.NoticeRoute as NoticeNavKey
+import com.untangle.feature.notice.api.NoticeNavKey
 
 @Composable
 fun NoticeRoute(

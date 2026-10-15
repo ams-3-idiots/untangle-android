@@ -4,10 +4,10 @@ import androidx.navigation3.runtime.NavKey
 import kotlinx.serialization.Serializable
 
 @Serializable
-data object SettingsRoute : NavKey
+data object SettingsNavKey : NavKey
 
 @Serializable
-data object PrivacyRoute : NavKey
+data object PrivacyNavKey : NavKey
 
 @Serializable
-data object NotificationSettingsRoute : NavKey
+data object NotificationSettingsNavKey : NavKey
