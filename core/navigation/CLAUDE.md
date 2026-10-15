@@ -10,16 +10,16 @@
 ## 여기 두는 것
 | 파일 | 내용 |
 | --- | --- |
-| `request/TabRequest.kt` | 요청 타입의 인터페이스 `TabRequest`, 요청을 싣는 키의 인터페이스 `RequestKey`, `newRequestId()`. 구현은 목적지 feature의 api가 갖는다(plan api의 `PlanRoute`·`PlanRequest`). |
+| `request/TabRequest.kt` | 요청 타입의 인터페이스 `TabRequest`, 요청을 싣는 키의 인터페이스 `RequestKey`, `newRequestId()`. 구현은 목적지 feature의 api가 갖는다(plan api의 `PlanNavKey`·`PlanRequest`). |
 | `NavigationState.kt` | 시작 전 스택, 탭 루트마다 하나인 탭 스택, 지금 탭, 오버레이 하나(`overlay: NavKey?`)와 app이 넘긴 탭 루트·키 역할 집합(오버레이·시작 전), `rememberNavigationState(initialKey, tabRoots, overlayKeys, preStartKeys)`. 한 클래스가 두 역할에 있으면 만들 때 실패한다. 저장은 `navigationStateSaver`가 스택들·지금 탭·오버레이를 JSON 문자열 하나로 한다. |
 | `Navigator.kt` | 백스택·오버레이 조작, 일반 이동 `navigate`, 시작 전 이동 `replaceAll`·`removePreStartRoutes`, 오버레이 닫기 `dismissOverlay`. |
 | `util/ScreenTransitions.kt` | 화면 전환 3종 `pushTransition()`·`popTransition()`·`predictivePopTransition()` — app이 `NavDisplay`의 세 spec 인자에 그대로 꽂는다. 목적지별 오버라이드(`entry(metadata = …)`)는 두지 않는다: 같은 back이 화면마다 다르게 보인다. 템포 250ms는 이 파일의 private 값이다(designsystem 토큰이 아니다). |
 
 - **키의 역할은 app이 넘긴 탭 루트와 클래스 집합으로만 판단한다** — `Navigator`와 `NavigationState`는 키 타입을 import하지 않는다. 오버레이 집합의 키는 스택 대신 `overlay`에 열리고, 탭 루트와 클래스가 같은 키는 그 탭을 고르고, 시작 전 집합의 키는 `replaceAll`이 시작 전 스택에 놓는다. 그 밖의 키는 값으로 같은 목적지를 찾는다.
-- **오버레이 키(`ChatRoute`)는 백스택 목적지가 아니다** — app이 오버레이 집합으로 넘기고, 열리면 app이 ModalBottomSheet로 그린다. 키 인자의 뜻은 `feature/chat/CLAUDE.md`.
-- **시작 전 화면은 탭 스택 밖에 있다.** 초기 목적지 `SplashRoute`는 시작 전 스택에 놓이고, 시작 전 스택이 비어 있지 않으면 그것만 그린다(`isPreStart`가 제품 화면 판정이다). 그동안 탭 스택은 비어 있다 — 시작 전 키로 `replaceAll`하면 탭 스택을 비우고(같은 프레임에 루트를 다시 넣으면 탭 entry가 빠지지 않아 계정이 바뀐 뒤에도 ViewModel이 남는다), 시작 전 화면을 떠나는 이동이 빈 탭 스택을 루트로 채운다. 저장 상태가 있으면 모든 스택·지금 탭·오버레이를 그대로 복원하며, 초기 진입을 다시 판정하는 상태는 소유하지 않는다. **하나라도 읽지 못하면**(키 클래스 이름을 찾지 못함, 탭 수가 다름 등) 저장 상태를 전부 버리고 `initialKey`부터 시작한다 — 키를 옮기거나 이름을 바꿔도 복원 호환용 키·`@SerialName` 고정을 남기지 않는다(`NavigationStateTest`).
+- **오버레이 키(`ChatNavKey`)는 백스택 목적지가 아니다** — app이 오버레이 집합으로 넘기고, 열리면 app이 ModalBottomSheet로 그린다. 키 인자의 뜻은 `feature/chat/CLAUDE.md`.
+- **시작 전 화면은 탭 스택 밖에 있다.** 초기 목적지 `SplashNavKey`는 시작 전 스택에 놓이고, 시작 전 스택이 비어 있지 않으면 그것만 그린다(`isPreStart`가 제품 화면 판정이다). 그동안 탭 스택은 비어 있다 — 시작 전 키로 `replaceAll`하면 탭 스택을 비우고(같은 프레임에 루트를 다시 넣으면 탭 entry가 빠지지 않아 계정이 바뀐 뒤에도 ViewModel이 남는다), 시작 전 화면을 떠나는 이동이 빈 탭 스택을 루트로 채운다. 저장 상태가 있으면 모든 스택·지금 탭·오버레이를 그대로 복원하며, 초기 진입을 다시 판정하는 상태는 소유하지 않는다. **하나라도 읽지 못하면**(키 클래스 이름을 찾지 못함, 탭 수가 다름 등) 저장 상태를 전부 버리고 `initialKey`부터 시작한다 — 키를 옮기거나 이름을 바꿔도 복원 호환용 키·`@SerialName` 고정을 남기지 않는다(`NavigationStateTest`).
 - **시작 전 화면이 남아 있는 동안 일반 이동·외부 진입을 호출하지 않는다.** 시작 전 화면을 떠나는 콜백은 `replaceAll` 또는 `removePreStartRoutes`를 사용하고, 화면에서 백스택을 직접 수정하지 않는다.
-- **외부 진입 요청은 탭 키의 인자다.** 알림·위젯·채팅이 계획 탭의 상세나 날짜를 여는 요청은 plan api의 `PlanRoute(request: PlanRequest?)`로 실린다(요청 종류는 `feature/plan/CLAUDE.md`). `TodoRoute`는 `RequestKey`가 아니라 요청을 싣지 않는다. 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다. 키가 요청을 처리한 뒤에도 백스택에 남으므로 요청을 한 번만 처리하는 일은 받는 ViewModel이 `id`로 한다(`feature:plan:impl`). `Navigator`는 요청의 종류를 모르고 `RequestKey.request`가 있는지만 읽는다.
+- **외부 진입 요청은 탭 키의 인자다.** 알림·위젯·채팅이 계획 탭의 상세나 날짜를 여는 요청은 plan api의 `PlanNavKey(request: PlanRequest?)`로 실린다(요청 종류는 `feature/plan/CLAUDE.md`). `TodoNavKey`는 `RequestKey`가 아니라 요청을 싣지 않는다. 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다. 키가 요청을 처리한 뒤에도 백스택에 남으므로 요청을 한 번만 처리하는 일은 받는 ViewModel이 `id`로 한다(`feature:plan:impl`). `Navigator`는 요청의 종류를 모르고 `RequestKey.request`가 있는지만 읽는다.
 - 외부 진입도 `navigate(key)`를 쓴다. 요청이 실린 탭 키라 목적지 탭의 스택만 그 키 하나로 바뀌고 다른 탭의 스택은 유지하며, Chat 오버레이 닫기도 일반 이동 규칙을 따른다. 요청이 실린 탭 키는 목적지 피처(`feature:plan:impl`의 `PlanEntryLinks`)가 링크를 해석해 만들고, app이 이동을 호출한다(`app/CLAUDE.md`).
 - **탭마다 스택이 있고, app은 시작 탭(첫 탭 루트) 스택 뒤에 지금 탭 스택을 이어 그린다**(`stacksInUse`). 각 탭 스택의 바닥은 그 탭 루트다. `navigate`는 오버레이 키가 아니면 열린 오버레이를 먼저 닫는다(오버레이가 아닌 화면은 언제나 오버레이 없이 보인다). 탭 키는 클래스로 탭을 찾아 지금 탭만 바꾸고, **요청 없는 탭 키(`request == null`, 하단 바 이동)는 그 탭의 스택을 건드리지 않는다** — 새 키로 갈아 끼우면 아직 처리하지 않은 요청이 사라진다. 요청이 있는 탭 키는 그 탭의 스택을 그 키 하나로 바꾼다. 탭이 아닌 키는 지금 탭 스택에 쌓고 다른 탭 스택에 있던 같은 키는 뺀다 — 이어 그린 목록에 같은 contentKey가 둘이면 Navigation 3가 앱을 죽인다. 탭 entry(`todoEntry`·`planEntry`)는 contentKey를 클래스 이름으로 고정한다: 키 값을 따르면 요청이 바뀔 때마다 화면 상태와 ViewModel이 새로 만들어진다.
 - 가시성: `Navigator`·`NavigationState`·`rememberNavigationState`는 **public**(app 소비). 밖에는 `stacks`(0번이 시작 전 스택)·`stacksInUse`·그려지는 키를 이은 `backStack`·`isPreStart`와 `overlay`(setter `internal`)만 읽기 전용으로 내놓아, core:navigation 밖에서 백스택을 바꾸는 코드는 컴파일되지 않는다. 변경용 스택·지금 탭·탭 루트·키 역할 집합도 `internal`.
@@ -34,7 +34,7 @@
 - compose-runtime/saveable은 `untangle.android.library.compose` convention이 전이 제공한다(상태 홀더 호스팅용, 별도 카탈로그 별칭 없음).
 
 ## 관례
-- feature api의 키는 인자 없으면 `data object`, 있으면 `data class`. 인자는 원시/직렬화 가능 타입만.
+- feature api의 키 이름은 `<화면>NavKey`다 — impl의 진입점 컴포저블 `<화면>Route`와 겹치지 않게 한다. 인자 없으면 `data object`, 있으면 `data class`. 인자는 원시/직렬화 가능 타입만.
 
 ## 관련 모듈
 - `:app` — feature api의 키를 NavEntry/오버레이로 조립하고 키 역할 집합을 넘기는 유일한 곳. 직접 선언한다.

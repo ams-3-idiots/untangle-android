@@ -63,9 +63,9 @@ sequenceDiagram
     Note over R,VM: R이 uiState 구독 · sideEffect collect
     U->>S: "채팅 열기" 클릭
     S->>VM: handleIntent(OpenChatClicked)
-    VM->>VM: setSideEffect(Navigate(ChatRoute()))
+    VM->>VM: setSideEffect(Navigate(ChatNavKey()))
     VM-->>R: sideEffect 방출 (1회)
-    R->>Host: onNavigate(ChatRoute())
+    R->>Host: onNavigate(ChatNavKey())
 
     U->>S: 새로고침
     S->>VM: handleIntent(Refresh)
@@ -166,7 +166,7 @@ internal class TodoViewModel @Inject constructor() :
 
     override fun handleIntent(intent: TodoContract.Intent) = when (intent) {
         TodoContract.Intent.Refresh         -> updateState { copy(isLoading = false) }
-        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.Navigate(ChatNavKey()))
     }
 }
 ```

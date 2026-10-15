@@ -6,13 +6,13 @@
 - 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`을 소유한다. 로직이 늘면 피처로 밀어낸다.
 - feature impl을 의존하는 유일한 모듈. 피처는 **splash · login · chat · todo · plan · settings · notification · timer · widget · notice** 10개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
 - **화면 전환·백스택 배선의 유일한 지점** — `NavDisplay`의 전환 3종(spec은 `core:navigation`의 `util/ScreenTransitions.kt`) · `onBack = navigator::goBack` · `rememberTabAwareEntries`(스택마다 `SaveableStateHolder`·`ViewModelStore` 데코레이터로 꾸민 entry)를 전부 명시한다.
-- 명시적으로 백스택을 초기화할 때는 `replaceAll(SplashRoute)`로 직접 보낸다. 저장 상태의 복원 자체는 초기화를 요청하지 않는다.
+- 명시적으로 백스택을 초기화할 때는 `replaceAll(SplashNavKey)`로 직접 보낸다. 저장 상태의 복원 자체는 초기화를 요청하지 않는다.
 
 ## 시작 조립 (`MainActivity` + `MainActivityViewModel`)
 
 - **`MainActivity`는 시작 화면을 고르지 않는다** — 처음부터 `UntangleApp` 하나를 부르고, 첫 `SplashRoute`가 세션 판정을 마친 뒤 로그인 또는 홈으로 백스택을 바꾼다.
 - **`MainActivityViewModel`은 인증 상태로 화면을 고르지 않는다** — 하이드레이션 시작과 계측 신원·설치 유입·Activity 수명 상태를 맡고, `authState`는 현재 제품 백스택의 세션 소실 여부를 계산하는 입력으로만 노출한다.
-- **제품 백스택의 세션 소실 이동은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립은 `Unauthenticated` 여부를 Boolean으로 바꿔 제품 화면인지(`isPreStart`가 아닌지)와 함께 본다. 세션이 사라진 제품 화면만 `LoginRoute` 하나로 바꾸며 Activity와 프로세스는 유지한다. 외부 진입 효과는 세션을 모르고 제품 화면인지만 본다 — Login은 제품 화면이 아니라 보류 URI가 로그인 뒤까지 남지만, 인증 값이 URI보다 늦은 프레임에 오면 URI가 먼저 열리고 로그인 이동이 덮는다. 이 손실은 허용한 것이고, 막으려고 두 효과를 다시 묶지 않는다.
+- **제품 백스택의 세션 소실 이동은 app이 소유한다** — settings와 `core:auth`는 세션만 비우고, app 조립은 `Unauthenticated` 여부를 Boolean으로 바꿔 제품 화면인지(`isPreStart`가 아닌지)와 함께 본다. 세션이 사라진 제품 화면만 `LoginNavKey` 하나로 바꾸며 Activity와 프로세스는 유지한다. 외부 진입 효과는 세션을 모르고 제품 화면인지만 본다 — Login은 제품 화면이 아니라 보류 URI가 로그인 뒤까지 남지만, 인증 값이 URI보다 늦은 프레임에 오면 URI가 먼저 열리고 로그인 이동이 덮는다. 이 손실은 허용한 것이고, 막으려고 두 효과를 다시 묶지 않는다.
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
@@ -25,8 +25,8 @@
 - **알림·위젯 외부 진입 브리지** — 매니페스트의 `android:launchMode="singleTop"` + `handleEntryIntent`(콜드=`onCreate`의 `savedInstanceState == null`, 웜=`onNewIntent` 단일 접점). `MainActivity`가 Hilt로 주입받은 `Set<EntryLinkHandler>`(`core:deeplink`)로 `intent.data`를 판별해 어느 핸들러에도 맞지 않으면 보관하지 않고, 맞으면 URI 문자열 하나를 `SavedStateHandle`에 보관한다 — 시작 전 화면·Activity 재생성을 지나며, 소비 시 같은 URI일 때만 비워 더 늦게 온 요청을 지우지 않는다. `UntangleApp`은 시작 전 스택이 비었을 때만 보관한 문자열을 `toUri()`로 되돌려 `entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }`로 탭 키를 얻어 `navigator.navigate(key)`에 넘긴다. **app은 링크 형식·출처 이름·`PlanRequest`·`Source`·`newRequestId`를 모른다** — 패턴·해석·요청 만들기는 목적지 피처(`feature:plan`의 `PlanEntryLinks`)가 갖고, 요청 id는 `match`를 부를 때마다 새로 만들어지므로 `handleEntryIntent`의 판별 결과는 버린다. 진입 이벤트는 `MainActivity`가 아니라 `feature:plan`이 기록한다. 계획 탭 위에 있던 할 일 탭의 낡은 시트는 app이 정리하지 않는다 — 할 일 탭이 가려져 떠날 때 스스로 닫는다(`feature:todo`).
 - `ui/UntangleApp`·`ui/UntangleAppState` 조립 — 백스택·오버레이 상태와 조작은 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. `rememberUntangleAppState()`가 탭 루트와 키 역할 집합을 넘겨(탭 루트는 `TOP_LEVEL_NAV_ITEMS` 순서 그대로이고 첫 탭이 시작 탭이다) 둘을 만들어 갖고 지금 탭(`currentTab`)과 하단 바 표시 여부(`showBottomBar`)를 내놓는다. 스낵바·세션 소실·보류한 외부 진입은 `UntangleApp`이 갖는다. `UntangleApp`은 `navigator.state`를 읽어 그리고 `navigator::navigate`를 피처 helper에 넘길 뿐이다. 오버레이를 열지·탭을 바꿀지는 **`Navigator.navigate`가 판단한다**.
 - 스플래시 목적지는 `feature:splash`가 그린다. app은 `onNavigateToApp`에 `removePreStartRoutes`, `onNavigateToLogin`에 login api의 `navigateToLogin()`을 배선하고 공통 목적지 매핑에서 `screen_view(splash)`를 보낸다. 스플래시와 로그인도 같은 `NavDisplay` 안에 있어 그동안 하단 바와 Chat 버튼은 나오지 않는다.
-- **앱 레벨 시트: Chat 오버레이**(백스택 목적지가 아니다) — `navigator.state.overlay`가 `ChatRoute`일 때만 앱 소유 `ModalBottomSheet`로 `ChatSheet`를 띄운다(가시성과 인자를 오버레이 값 하나에서 함께 읽는다). `ChatSheet.onOpened`에서 `ChatRoute.source`를 `chat_opened`에 싣고, 시트 생명주기와 대화 집계는 chat이 소유한다.
-- **하단 바(`navigation/TopLevelNavItem` + `ui/`)** — 탭 목적지와 그 UI 정보(아이콘 · 라벨)는 `TOP_LEVEL_NAV_ITEMS`(`Map<NavKey, TopLevelNavItem>`, 순서가 바의 순서)가 갖고, `UntangleApp`이 그 목록을 돌며 Scaffold `bottomBar`에 designsystem `UntangleBottomBar`를 그린다. 지금 탭 스택에 그 탭 루트만 있을 때(`topKey == currentTab`)만 보인다(탭 스택에 쌓인 설정·타이머·소식 목록과 시작 전 화면에서는 숨는다). 탭 키는 클래스로 비교한다(`is`·`::class`) — 인자가 생겨도 같은 탭. 할 일 탭이 맨 위이고 선택 중이면 숨긴다 — `todoEntry`의 `onSelectionModeChange`가 알리는 "선택 중인가" Boolean 하나만 저장 상태 `UntangleAppState.todoSelecting`에 받고, 그 자리의 동작 막대는 `feature:todo`가 그린다. 탭은 `navigator::navigate`로만 바꾼다. **채팅 항목은 탭이 아니라 `ChatRoute(source = "fab")` 오버레이를 여는 버튼**이라 선택 상태가 되지 않는다. 피처 화면은 이 하단 바·채팅 버튼을 그리지 않는다.
+- **앱 레벨 시트: Chat 오버레이**(백스택 목적지가 아니다) — `navigator.state.overlay`가 `ChatNavKey`일 때만 앱 소유 `ModalBottomSheet`로 `ChatSheet`를 띄운다(가시성과 인자를 오버레이 값 하나에서 함께 읽는다). `ChatSheet.onOpened`에서 `ChatNavKey.source`를 `chat_opened`에 싣고, 시트 생명주기와 대화 집계는 chat이 소유한다.
+- **하단 바(`navigation/TopLevelNavItem` + `ui/`)** — 탭 목적지와 그 UI 정보(아이콘 · 라벨)는 `TOP_LEVEL_NAV_ITEMS`(`Map<NavKey, TopLevelNavItem>`, 순서가 바의 순서)가 갖고, `UntangleApp`이 그 목록을 돌며 Scaffold `bottomBar`에 designsystem `UntangleBottomBar`를 그린다. 지금 탭 스택에 그 탭 루트만 있을 때(`topKey == currentTab`)만 보인다(탭 스택에 쌓인 설정·타이머·소식 목록과 시작 전 화면에서는 숨는다). 탭 키는 클래스로 비교한다(`is`·`::class`) — 인자가 생겨도 같은 탭. 할 일 탭이 맨 위이고 선택 중이면 숨긴다 — `todoEntry`의 `onSelectionModeChange`가 알리는 "선택 중인가" Boolean 하나만 저장 상태 `UntangleAppState.todoSelecting`에 받고, 그 자리의 동작 막대는 `feature:todo`가 그린다. 탭은 `navigator::navigate`로만 바꾼다. **채팅 항목은 탭이 아니라 `ChatNavKey(source = "fab")` 오버레이를 여는 버튼**이라 선택 상태가 되지 않는다. 피처 화면은 이 하단 바·채팅 버튼을 그리지 않는다.
 - **챗 자동 오픈 허용 신호** — 여는 조건 판정과 프로세스당 1회 가드는 `feature:todo`가 쥐고, app은 "지금 띄워도 되는 상황인가"(`homeUncovered`: 챗 오버레이가 닫혀 있고 할 일 탭이 맨 위)만 `State`로 알려준다. 각 조건과 `State`로 넘기는 근거는 `ui/UntangleApp`의 그 자리 주석이 정본이다.
 - **스낵바 단일 호스팅** — `UntangleApp()`이 `SnackbarHostState` 하나를 소유하고 투명 `Scaffold` 슬롯에 건다. 피처는 직접 호스팅하지 않고 `onShowSnackbar` 콜백을 hoist 받는다(할 일·계획 탭 모두). 스낵바 모양은 designsystem `UntangleSnackbar`(Figma `Etc/Dialogue`) 하나가 정한다. **문서화된 예외**: Chat 오버레이 시트는 별도 window라 앱 호스트가 시트 뒤에 깔려 도달하지 못해 시트가 자기 스낵바를 호스팅한다.
 - `di/JankStatsModule` — 리스너는 매 프레임을 `core:ui`의 `JankReporter`(집계 버킷)로 위임한다(per-frame 로깅 없음). `MainActivity`가 onResume/onPause 토글 + onStop flush, `UntangleApp()`이 백스택 top·오버레이에 `TrackPageJank` 태깅.
@@ -62,7 +62,7 @@
 
 ## 관례
 - impl끼리는 서로 모른다 — 피처 간 이동은 목적지 api의 키와 `entryProvider` + `onNavigate(NavKey)`로 성립.
-- **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다. `SplashRoute`도 `splash`로 매핑하고 피처에서 중복 기록하지 않는다.
+- **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다. `SplashNavKey`도 `splash`로 매핑하고 피처에서 중복 기록하지 않는다.
 
 ## 관련 모듈
 - `:baselineprofile` — `com.android.test` 모듈이라 프로젝트 모듈에 의존할 수 없어 testTag 문자열(`chat_sheet`·`chat_fab`=`ui/UntangleApp`, `today_list`·`todo_item`=`feature:todo`)을 하드코딩으로 복제한다(리네임 시 동반 수정).

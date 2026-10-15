@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 하단 바의 **계획 탭 화면**. api는 계획 탭 스택의 바닥에 놓이는 탭 키 `PlanRoute(request: PlanRequest?)`와 요청 `PlanRequest`(`ShowToday`·`AddToday`·`OpenTask`·`ShowDay`)를 내놓는다. 요청 `id`는 진입마다 `newRequestId()`로 새로 만든다. 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
+- 하단 바의 **계획 탭 화면**. api는 계획 탭 스택의 바닥에 놓이는 탭 키 `PlanNavKey(request: PlanRequest?)`와 요청 `PlanRequest`(`ShowToday`·`AddToday`·`OpenTask`·`ShowDay`)를 내놓는다. 요청 `id`는 진입마다 `newRequestId()`로 새로 만든다. 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
 - `app → feature:plan:impl` — **다른 feature의 impl을 모른다.** 다른 feature 화면으로는 그 api의 키로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
