@@ -6,8 +6,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
-import com.untangle.feature.chat.api.ChatNavKey
-import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -502,7 +500,7 @@ class TodoViewModelTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
         }
     }
 
@@ -526,7 +524,7 @@ class TodoViewModelTest {
             expectNoEvents()
 
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
         }
     }
 
@@ -544,7 +542,7 @@ class TodoViewModelTest {
 
             home.value = emptyList()
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
         }
     }
 
@@ -564,7 +562,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split_more")),
+                TodoContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
             )
 
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -572,7 +570,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatNavKey(itemId = "p1", source = "detail_split")),
+                TodoContract.SideEffect.NavigateToChat(source = "detail_split", itemId = "p1"),
             )
         }
     }
@@ -586,7 +584,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.Navigate(ChatNavKey(splitIntro = true, source = "detail_split")),
+                TodoContract.SideEffect.NavigateToChat(source = "detail_split", splitIntro = true),
             )
         }
     }
@@ -1093,7 +1091,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.UndoClosed(actionId))
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
         }
     }
 
@@ -1480,15 +1478,15 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `OpenNotice는 메뉴를 닫고 소식 목록으로 이동한다`() = runTest {
+    fun `NavigateToNotice는 메뉴를 닫고 소식 목록으로 이동한다`() = runTest {
         val viewModel = viewModel()
         viewModel.handleIntent(TodoContract.Intent.OpenMenu)
 
         viewModel.sideEffect.test {
-            viewModel.handleIntent(TodoContract.Intent.OpenNotice)
+            viewModel.handleIntent(TodoContract.Intent.NavigateToNotice)
 
             assertThat(viewModel.uiState.value.isMenuVisible).isFalse()
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.Navigate(NoticeNavKey))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToNotice)
             cancelAndIgnoreRemainingEvents()
         }
     }

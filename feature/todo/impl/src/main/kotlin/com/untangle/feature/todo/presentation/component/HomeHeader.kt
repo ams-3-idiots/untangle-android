@@ -142,13 +142,13 @@ internal fun HeaderMenu(
             label = stringResource(R.string.todo_menu_notice),
             icon = UntangleIcons.Megaphone,
             contentPadding = itemPadding,
-            onClick = { onIntent(TodoContract.Intent.OpenNotice) },
+            onClick = { onIntent(TodoContract.Intent.NavigateToNotice) },
         )
         HeaderMenuItem(
             label = stringResource(R.string.todo_menu_settings),
             icon = UntangleIcons.Setting,
             contentPadding = itemPadding,
-            onClick = { onIntent(TodoContract.Intent.OpenSettings) },
+            onClick = { onIntent(TodoContract.Intent.NavigateToSettings) },
         )
     }
 }

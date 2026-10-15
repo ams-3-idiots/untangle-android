@@ -5,8 +5,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.settings.R
-import com.untangle.feature.settings.api.NotificationSettingsNavKey
-import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
@@ -64,11 +62,11 @@ internal class SettingsViewModel @Inject constructor(
                 }
             }
 
-            SettingsContract.Intent.OpenNotificationSettings ->
-                setSideEffect(SettingsContract.SideEffect.Navigate(NotificationSettingsNavKey))
+            SettingsContract.Intent.NavigateToNotificationSettings ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToNotificationSettings)
 
-            SettingsContract.Intent.OpenPrivacy ->
-                setSideEffect(SettingsContract.SideEffect.Navigate(PrivacyNavKey))
+            SettingsContract.Intent.NavigateToPrivacy ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToPrivacy)
 
             SettingsContract.Intent.ContactTapped ->
                 analytics.logEvent("settings_contact_tapped")

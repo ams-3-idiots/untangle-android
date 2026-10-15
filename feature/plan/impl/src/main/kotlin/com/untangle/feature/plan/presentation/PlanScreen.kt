@@ -56,8 +56,8 @@ internal fun PlanScreen(
             PlanHeader(
                 selectedDay = state.selectedDay,
                 onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
-                onOpenNotice = { onIntent(PlanContract.Intent.OpenNotice) },
-                onOpenSettings = { onIntent(PlanContract.Intent.OpenSettings) },
+                onNavigateToNotice = { onIntent(PlanContract.Intent.NavigateToNotice) },
+                onNavigateToSettings = { onIntent(PlanContract.Intent.NavigateToSettings) },
                 onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
             )
             WeekStrip(

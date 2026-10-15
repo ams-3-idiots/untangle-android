@@ -3,12 +3,12 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 하단 바의 **계획 탭 화면**. api는 계획 탭 스택의 바닥에 놓이는 탭 키 `PlanNavKey(request: PlanRequest?)`와 요청 `PlanRequest`(`ShowToday`·`AddToday`·`OpenTask`·`ShowDay`)를 내놓는다. 요청 `id`는 진입마다 `newRequestId()`로 새로 만든다. 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
-- `app → feature:plan:impl` — **다른 feature의 impl을 모른다.** 다른 feature 화면으로는 그 api의 키로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
+- 하단 바의 **계획 탭 화면**. api는 계획 탭 스택의 바닥에 놓이는 탭 키 `PlanNavKey(request: PlanRequest?)`와 요청 `PlanRequest`(`ShowToday`·`AddToday`·`OpenTask`·`ShowDay`)를 내놓는다. 요청 `id`는 진입마다 `newRequestId()`로 새로 만든다. 채팅 저장 안내가 쓰는 `Navigator.navigateToPlanDay(date)`도 api에 둔다. 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
+- `app → feature:plan:impl` — **다른 feature의 impl을 모른다.** 다른 feature 화면으로는 `planEntry`가 그 api의 `Navigator` 확장 함수로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `planEntry` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다.
+- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 `Navigator` 확장 함수에 잇는다.
 - **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(다른 feature의 impl을 의존할 수 없다) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 빠지며 그때 정리된다.
 

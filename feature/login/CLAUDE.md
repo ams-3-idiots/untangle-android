@@ -9,7 +9,7 @@
 - **dev flavor에만 보조 진입점 "개발 계정으로 시작하기"가 있다.** `POST auth/test-login`은 멱등이라 QA가 몇 번을 눌러도 계정이 쌓이지 않고, 주 CTA의 `auth/guest`는 누를 때마다 계정을 하나씩 만든다. **주 CTA를 이 버튼으로 바꾸지 말 것** — QA가 실 발급 경로를 한 번도 안 타면 그 경로의 회귀를 못 잡는다.
 - **게스트 시작하기는 발급 전에 설명용 할 일을 넣는다**(`LoginViewModel`이 `SeedSampleTasksUseCase` → `startGuestSession` 순서로 부른다). 세션 저장 성공 뒤 완료 콜백이 할 일 탭을 열므로 뒤에 넣으면 빈 홈이 먼저 보여 채팅이 자동으로 열린다. 시드 실패는 `CrashReporter`로만 보고하고 발급은 진행한다. dev 경로는 시드하지 않는다(서버에 할 일이 이미 있을 수 있다). 고정 id + `insertIfAbsent`라 발급 실패 뒤 재시도해도 행이 늘지 않고, 문구는 저장 시점의 리소스 값으로 고정된다.
 - **온보딩 완료 = 완료 대기가 켜진 뒤 사용자가 직접 만든 첫 상위 할 일**(`OnboardingCompletion`). 판정은 `TaskDao.observeOwnTaskCreatedAfter` 한 쿼리라 생성 경로(todo·chat·widget)를 보지 않는다. 대기가 없거나 전송 기록이 있으면 관찰하지 않는다.
-- **소비처는 `:app` 하나.** `loginEntry`가 login api의 `LoginNavKey` 키를 화면 진입점 `LoginRoute(onLoginCompleted)`에 연결한다. 화면은 성공만 콜백으로 알리고, app의 navigation 등록이 백스택 전체를 `TodoNavKey` 하나로 바꾼다. app은 프로세스 시작 시 `OnboardingCompletion.start()`도 부른다.
+- **소비처는 `:app` 하나.** `loginEntry(navigator)`가 login api의 `LoginNavKey` 키를 화면 진입점 `LoginRoute(onLoginCompleted)`에 연결한다. 화면은 성공만 콜백으로 알리고, entry가 `removePreStartRoutes`로 시작 전 화면을 걷는다 — 로그인은 늘 `replaceAll(LoginNavKey)`로 들어와 탭 스택이 비어 있으므로 시작 탭 루트가 보인다. app은 프로세스 시작 시 `OnboardingCompletion.start()`도 부른다.
 - **로그아웃은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이다. 세션이 사라지는 경로 둘은 모두 이 피처 밖이다: `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`)와 갱신이 **서버에 거절**됐을 때(`core:auth`의 `forceLogout()`). 로그인 목적지가 열리면 사용자는 시작하기로 새 세션을 받는다.
 
 ## :core:auth 경계 — 토큰은 이 피처를 지나지 않는다

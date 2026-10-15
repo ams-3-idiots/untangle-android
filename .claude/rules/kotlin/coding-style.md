@@ -18,6 +18,6 @@ paths:
 
 **저장·전송 값:** enum으로 선언된 값 집합(`TaskStatus`·`HttpResponseStatus` 등)을 상수·숫자로 접지 않는다. "값 선언 위치를 옮겨라"와 "타입을 지워라"는 다른 요청이다.
 
-**가시성:** 피처 진입점 `Route`만 `public`, 나머지(Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`.
+**가시성:** 피처 impl은 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)만 `public`, 나머지(Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO)는 전부 `internal`.
 
 출처: affaan-m/ECC@e482e579 rules/kotlin/coding-style.md 형식 (MIT, 고지는 .claude/hooks/LICENSE-ECC)

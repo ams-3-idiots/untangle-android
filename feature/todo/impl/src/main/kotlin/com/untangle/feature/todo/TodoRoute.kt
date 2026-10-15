@@ -11,7 +11,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
@@ -20,8 +19,6 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.todo.presentation.contract.TodoContract
@@ -33,11 +30,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.time.DayOfWeek
-import com.untangle.feature.todo.api.TodoNavKey
 
 @Composable
 fun TodoRoute(
-    onNavigate: (NavKey) -> Unit,
+    onNavigateToNotice: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     homeUncovered: Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
@@ -110,7 +109,10 @@ fun TodoRoute(
         var undoJob: Job? = null
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is TodoContract.SideEffect.Navigate -> onNavigate(effect.key)
+                TodoContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
+                TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
@@ -176,28 +178,5 @@ private fun TodoContract.UndoMessage.resolve(context: Context): String = when (t
             context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
         }
         if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
-    }
-}
-
-/**
- * @param homeUncovered 챗 오버레이·다른 탭이 홈을 덮고 있지 않다. **값이 아니라 [State]로 받는다** — Nav3의 `NavDisplay`는 엔트리를
- * 백스택 내용으로만 `remember`하므로(1.1.3 `rememberDecoratedNavEntries`), 아래 `entry { }` 람다가
- * **값**을 캡처하면 백스택이 바뀌기 전까지 갱신되지 않는다. 홈이 덮인 첫 컴포지션의
- * `false`가 그대로 굳어 자동 오픈이 영영 막히므로, 스냅샷 상태로 건네 컴포즈 시점에 읽는다
- * (값이 바뀌면 이 엔트리만 재구성된다).
- */
-fun EntryProviderScope<NavKey>.todoEntry(
-    onNavigate: (NavKey) -> Unit,
-    onShowSnackbar: suspend (String, String?) -> Boolean,
-    homeUncovered: State<Boolean>,
-    onSelectionModeChange: (Boolean) -> Unit,
-) {
-    entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) {
-        TodoRoute(
-            onNavigate = onNavigate,
-            onShowSnackbar = onShowSnackbar,
-            homeUncovered = homeUncovered.value,
-            onSelectionModeChange = onSelectionModeChange,
-        )
     }
 }

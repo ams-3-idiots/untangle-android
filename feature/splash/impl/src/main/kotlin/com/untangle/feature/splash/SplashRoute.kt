@@ -3,12 +3,9 @@ package com.untangle.feature.splash
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.splash.presentation.SplashContract
 import com.untangle.feature.splash.presentation.SplashScreen
 import com.untangle.feature.splash.presentation.SplashViewModel
-import com.untangle.feature.splash.api.SplashNavKey
 
 @Composable
 fun SplashRoute(
@@ -27,16 +24,4 @@ fun SplashRoute(
     }
 
     SplashScreen()
-}
-
-fun EntryProviderScope<NavKey>.splashEntry(
-    onNavigateToApp: () -> Unit,
-    onNavigateToLogin: () -> Unit,
-) {
-    entry<SplashNavKey> {
-        SplashRoute(
-            onNavigateToApp = onNavigateToApp,
-            onNavigateToLogin = onNavigateToLogin,
-        )
-    }
 }

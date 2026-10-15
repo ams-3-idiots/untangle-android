@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.presentation.contract
 
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -140,9 +139,9 @@ internal interface PlanContract {
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
-        data object OpenNotice : Intent
+        data object NavigateToNotice : Intent
 
-        data object OpenSettings : Intent
+        data object NavigateToSettings : Intent
 
         data object OpenAdd : Intent
 
@@ -264,7 +263,13 @@ internal interface PlanContract {
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
 
-        data class Navigate(val key: NavKey) : SideEffect
+        data object NavigateToNotice : SideEffect
+
+        data object NavigateToSettings : SideEffect
+
+        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+
+        data class NavigateToTimer(val taskId: String) : SideEffect
 
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect

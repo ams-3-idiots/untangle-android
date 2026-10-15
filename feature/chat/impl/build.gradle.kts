@@ -16,6 +16,7 @@ android {
 }
 
 dependencies {
+    implementation(projects.feature.chat.api)
     implementation(projects.feature.plan.api)
     implementation(projects.feature.todo.api)
 

@@ -7,10 +7,6 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
-import com.untangle.feature.chat.api.ChatNavKey
-import com.untangle.feature.notice.api.NoticeNavKey
-import com.untangle.feature.settings.api.SettingsNavKey
-import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -186,14 +182,14 @@ internal class TodoViewModel @Inject constructor(
                 toggleDoneHidden()
             }
 
-            TodoContract.Intent.OpenNotice -> {
+            TodoContract.Intent.NavigateToNotice -> {
                 dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.Navigate(NoticeNavKey))
+                setSideEffect(TodoContract.SideEffect.NavigateToNotice)
             }
 
-            TodoContract.Intent.OpenSettings -> {
+            TodoContract.Intent.NavigateToSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.Navigate(SettingsNavKey))
+                setSideEffect(TodoContract.SideEffect.NavigateToSettings)
             }
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
@@ -203,7 +199,7 @@ internal class TodoViewModel @Inject constructor(
                     // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                     // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
                     if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
-                        setSideEffect(TodoContract.SideEffect.Navigate(ChatNavKey(source = "auto_empty")))
+                        setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
                     }
                 }
             }
@@ -299,14 +295,18 @@ internal class TodoViewModel @Inject constructor(
                 val isSample = currentState.edit?.origin?.isSample == true
                 val id = commitEditAndClose()
                 id?.let {
-                    val route = if (isSample) ChatNavKey(splitIntro = true, source = source) else ChatNavKey(itemId = it, source = source)
-                    setSideEffect(TodoContract.SideEffect.Navigate(route))
+                    val chat = if (isSample) {
+                        TodoContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                    } else {
+                        TodoContract.SideEffect.NavigateToChat(source = source, itemId = it)
+                    }
+                    setSideEffect(chat)
                 }
             }
 
             TodoContract.Intent.StartFocusTimer -> {
                 val id = commitEditAndClose()
-                id?.let { setSideEffect(TodoContract.SideEffect.Navigate(TimerNavKey(taskId = it))) }
+                id?.let { setSideEffect(TodoContract.SideEffect.NavigateToTimer(taskId = it)) }
             }
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {

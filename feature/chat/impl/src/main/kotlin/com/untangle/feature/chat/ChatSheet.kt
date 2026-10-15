@@ -25,7 +25,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
@@ -38,19 +37,20 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
  * 시트 **뒤에** 그려져 보이지 않는다.
  */
 @Composable
-fun ChatSheet(
+internal fun ChatSheet(
     itemId: String?,
     splitIntro: Boolean,
     onDismiss: () -> Unit,
     onOpened: () -> Unit,
-    onNavigate: (NavKey) -> Unit,
+    onNavigateToPlanDay: (date: String) -> Unit,
+    onNavigateToTodo: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
 
-    // 챗은 NavDisplay entry가 아니라 app이 여는 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
+    // 챗은 NavDisplay entry가 아니라 오버레이 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
     TrackScreenViewEvent(SCREEN_CHAT)
 
     DisposableEffect(viewModel) {
@@ -84,7 +84,8 @@ fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
-                is ChatContract.SideEffect.Navigate -> onNavigate(effect.key)
+                is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
+                ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
             }
         }
     }

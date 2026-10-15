@@ -6,12 +6,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.timer.presentation.TimerContract
 import com.untangle.feature.timer.presentation.TimerScreen
 import com.untangle.feature.timer.presentation.TimerViewModel
-import com.untangle.feature.timer.api.TimerNavKey
 
 @Composable
 fun TimerRoute(
@@ -38,10 +35,4 @@ fun TimerRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
-}
-
-fun EntryProviderScope<NavKey>.timerEntry(
-    onBack: () -> Unit,
-) {
-    entry<TimerNavKey> { TimerRoute(taskId = it.taskId, onBack = onBack) }
 }

@@ -6,19 +6,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.settings.presentation.SettingsContract
 import com.untangle.feature.settings.presentation.SettingsScreen
 import com.untangle.feature.settings.presentation.SettingsViewModel
-import com.untangle.feature.settings.api.SettingsNavKey
 
 /** [onShowSnackbar]: `(message, actionLabel?) -> actionPerformed`. */
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
-    onNavigate: (NavKey) -> Unit,
+    onNavigateToNotificationSettings: () -> Unit,
+    onNavigateToPrivacy: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -30,7 +28,8 @@ fun SettingsRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is SettingsContract.SideEffect.NavigateBack -> onBack()
-                is SettingsContract.SideEffect.Navigate -> onNavigate(effect.key)
+                SettingsContract.SideEffect.NavigateToNotificationSettings -> onNavigateToNotificationSettings()
+                SettingsContract.SideEffect.NavigateToPrivacy -> onNavigateToPrivacy()
                 is SettingsContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message.resolve(context), null)
             }
@@ -41,14 +40,4 @@ fun SettingsRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
-}
-
-fun EntryProviderScope<NavKey>.settingsEntry(
-    onBack: () -> Unit,
-    onNavigate: (NavKey) -> Unit,
-    onShowSnackbar: suspend (String, String?) -> Boolean,
-) {
-    entry<SettingsNavKey> {
-        SettingsRoute(onBack = onBack, onNavigate = onNavigate, onShowSnackbar = onShowSnackbar)
-    }
 }

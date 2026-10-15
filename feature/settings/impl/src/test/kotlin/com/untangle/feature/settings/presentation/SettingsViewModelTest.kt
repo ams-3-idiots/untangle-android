@@ -2,7 +2,6 @@ package com.untangle.feature.settings.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
@@ -48,13 +47,13 @@ class SettingsViewModelTest {
     )
 
     @Test
-    fun `개인정보 처리 행은 호스트에 이동을 요청한다`() = runTest {
+    fun `개인정보 처리 행은 개인정보 처리 열기를 알린다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(SettingsContract.Intent.OpenPrivacy)
+        vm.handleIntent(SettingsContract.Intent.NavigateToPrivacy)
 
-        assertThat(effects).containsExactly(SettingsContract.SideEffect.Navigate(PrivacyNavKey))
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToPrivacy)
     }
 
     @Test

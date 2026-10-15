@@ -49,7 +49,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 api·impl로 나누지 않고 `untangle.android.feature` plugin도 쓰지 않으며 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
 
 **app → feature·`:sync`·core**
-- app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 헬퍼·시작 함수)만 부르고, 키와 이동 확장 함수는 api에서 받는다.
+- app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 함수·오버레이 컴포저블·시작 함수)만 부르고, 키와 이동 확장 함수는 api에서 받는다.
 - app은 조립에 쓰는 토대·UI·네비게이션·계측·링크 core(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`·`core:deeplink`)를 의존할 수 있다.
 - **app ↛ `core:database`·`core:network`.** app은 조립 전용이라 제품 데이터 계층을 직접 만지지 않는다. 화면 없는 백그라운드 일(알림 예약·위젯 갱신·동기화)을 app에 두지 않는 근거도 이것이다.
 - `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정 전용이다. 시작 화면의 세션 판정은 `feature:splash`가 맡고 app은 결과에 따른 백스택 변경만 배선한다.
@@ -124,18 +124,19 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 - **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비).
 - **피처 `data/local/` 셀.** 그 피처만 읽고 쓰는 **로컬 데이터 자리**다 — 사용자의 정보가 저장되고 조회되는 곳이며, 영속(자기 Room DB)이든 프로세스 수명의 메모리 보관이든 여기 속한다. **이것이 있으면 소비자는 보관 클래스를 직접 주입받지 않고 `data/repository/`를 거쳐 도메인 타입으로 받는다** (`data/local` → `data/repository` → 도메인 타입 → presentation·service). presentation이 repository를 직접 부르는 것은 괜찮고 UseCase는 그 피처에 필요할 때만 둔다 — 지켜야 할 것은 계층 개수가 아니라 `data/`에서 나오는 그 방향이다. `core:database`의 DAO를 Repository가 감싸는 것과 같은 모양이라, 피처 밖 local이든 안 local이든 소비 경로가 같다.
-- **피처 전용 Room DB.** 그 피처만 읽고 쓰며 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`이 **자기 Room DB**로 소유한다(`untangle.android.room` 플러그인을 피처에 적용, 스키마는 그 모듈 `schemas/`에 export) — `core:database`에 두면 한 피처만 쓰는 테이블이 공유 SSOT에 섞인다. **다른 피처가 그 테이블을 필요로 하는 순간 `core:database`로 올린다**(다른 feature의 impl을 의존할 수 없어 피처 DB를 다른 피처가 읽을 길이 없다). 그래서 여러 피처의 저장소를 한 번에 비우는 경로(계정 삭제·강제 로그아웃)는 피처 DB를 직접 지울 수 없다 — 각 피처가 인증 상태를 관찰해 스스로 비우는 형상으로 푼다: 시작점은 app, 판정은 피처다. 하이드레이션 전 상태는 거르고, 상태 판정이라 프로세스가 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다. 실례는 피처 Room DB를 가진 모듈의 `CLAUDE.md`(`grep -l 'untangle.android.room' feature/*/build.gradle.kts`)에 있다. **피처 DB 수가 늘어도 `Clearable` 멀티바인딩 좌표는 두지 않는다** — 각 DB가 같은 인증 상태로 자기 수명을 닫을 수 있어 공용 좌표를 추가해도 소유권이나 실패 처리가 단순해지지 않는다(`justify-or-remove`).
+- **피처 전용 Room DB.** 그 피처만 읽고 쓰며 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`이 **자기 Room DB**로 소유한다(`untangle.android.room` 플러그인을 피처에 적용, 스키마는 그 모듈 `schemas/`에 export) — `core:database`에 두면 한 피처만 쓰는 테이블이 공유 SSOT에 섞인다. **다른 피처가 그 테이블을 필요로 하는 순간 `core:database`로 올린다**(다른 feature의 impl을 의존할 수 없어 피처 DB를 다른 피처가 읽을 길이 없다). 그래서 여러 피처의 저장소를 한 번에 비우는 경로(계정 삭제·강제 로그아웃)는 피처 DB를 직접 지울 수 없다 — 각 피처가 인증 상태를 관찰해 스스로 비우는 형상으로 푼다: 시작점은 app, 판정은 피처다. 하이드레이션 전 상태는 거르고, 상태 판정이라 프로세스가 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다. 실례는 피처 Room DB를 가진 모듈의 `CLAUDE.md`(`grep -l 'untangle.android.room' feature/*/build.gradle.kts feature/*/impl/build.gradle.kts`)에 있다. **피처 DB 수가 늘어도 `Clearable` 멀티바인딩 좌표는 두지 않는다** — 각 DB가 같은 인증 상태로 자기 수명을 닫을 수 있어 공용 좌표를 추가해도 소유권이나 실패 처리가 단순해지지 않는다(`justify-or-remove`).
 - **`core:datastore`는 진짜 공유(계정·기기·설치 수명)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/`(로컬 seam으로 조합)가 소유한다 — `core:datastore`에 몰아넣지 않는다. 경계(한 피처만 쓰더라도 계정 수명을 공유하는 키)와 수명별 파일 구분은 `core/datastore/CLAUDE.md`가 정본이다. **세션 토큰은 계정 수명이어도 여기 두지 않는다** — `core:datastore`를 의존하는 모듈은 누구나 읽을 수 있어 "피처는 토큰 문자열을 얻을 수 없다"를 컴파일러가 지켜 주지 못한다. 토큰은 `core:auth`가 자기 파일에 두고 저장소 타입을 internal로 막는다.
 - **계정 초기화 seam은 `core:auth`를 지난다**: 앱 초기화는 계정 키를 먼저 지우고 세션 폐기를 마지막에 부른다. 세션 폐기가 토큰 파일과 인메모리 토큰을 함께 버리면 인증 상태 관찰자가 시작 흐름으로 복귀시킨다(초기화하는 피처는 로그인 impl을 의존하지 않는다). 세션이 마지막인 이유 — 세션이 먼저 사라진 직후 죽으면 이 경로를 다시 돌 기회가 없어 계정 키가 다음 계정에 남는다. refresh 거절로 세션이 사라지는 경로에서는 계정 키가 남는다. 순서와 지우는 목록의 정본은 `feature/settings/CLAUDE.md`와 그 테스트다.
 - **계정 초기화 좌표는 호출자가 하나인 동안 멀티바인딩(`Clearable` 류)으로 만들지 않는다.** 지울 저장소가 피처마다 생겨 앱 초기화가 모두를 알 수 없게 되는 순간(피처 전용 prefs가 실제로 생길 때) 이 판단을 다시 한다. 판정은 `justify-or-remove`로 하고, 없앨 수 없는 이유가 생기기 전에는 좌표를 만들지 않는다.
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·이동 확장 함수·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점 `Route`는 피처 루트 패키지에 남아 유일한 `public`이고, 나머지는 전부 `internal`이다.
+화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·이동 확장 함수·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
 
 ```
 feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
-  <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). entry 헬퍼 + ViewModel 연결
+  <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). ViewModel 연결
+  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 목적지 api 확장 함수에 잇는다
   presentation/               # (불변) Contract·Screen·ViewModel — MVI. §4-A·§4-C
   data/                       # 데이터 레이어 — remote(원격 seam) + repository(구현) + di(Hilt @Module)
     remote/
@@ -158,8 +159,8 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 - **presentation/·data/·domain/ = 패키지**(모듈 아님)로 self-contained. `data/`는 `data/remote/`·`di/`·`data/repository/`를 묶는다. (피처 내부 `presentation/`은 공유 UI 모듈 `core:ui`와 별개.)
 - **local datasource는 피처 패키지가 아니다** — `core:database`의 DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(피처는 `data/remote/`만 소유; local은 core 소유 seam).
 - **Hilt `@Module`은 `data/di/`**. `ServiceModule`(공유 `Retrofit` → 피처 service `@Provides`) + `RepositoryModule`(domain Repository 인터페이스 ← `data/repository/` 구현 `@Binds`). `data/repository/`·`data/remote/{dto,service,datasource}`는 구현·매퍼·seam만, `@Module`은 `data/di/`에.
-- **진입점 Route만 `public`.** ViewModel·UseCase·Repository(인터페이스·구현)·RemoteDataSource·service·DTO·매퍼·`XxxContract`·Screen은 전부 `internal`.
-- 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 Route만 알면 된다.
+- **진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)만 `public`.** ViewModel·UseCase·Repository(인터페이스·구현)·RemoteDataSource·service·DTO·매퍼·`XxxContract`·Screen은 전부 `internal`.
+- 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 entry 함수만 알면 된다.
 
 
 ### 4-A. presentation — Contract·UiState 배치, State 모양, 네이밍
@@ -207,9 +208,9 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 - **local datasource는 `data/remote/`가 아니다** — `core:database` DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(core 소유).
 
 ### 4-C. 화면 전용 컴포저블은 `presentation/component/` 서브패키지에 `internal` sibling 파일
-- 한 화면에서만 쓰는(비공유) 컴포저블은 그 화면의 `presentation/component/` 서브패키지에 **논리 그룹별 sibling 파일**(카드·섹션·시트·피커처럼 묶음마다 한 파일)로 두고 전부 **`internal`**로 선언한다(진입점 Route만 `public`). `XxxScreen.kt`에는 화면 조립(진입 composable)만 남긴다.
+- 한 화면에서만 쓰는(비공유) 컴포저블은 그 화면의 `presentation/component/` 서브패키지에 **논리 그룹별 sibling 파일**(카드·섹션·시트·피커처럼 묶음마다 한 파일)로 두고 전부 **`internal`**로 선언한다(`public`은 진입점인 Route·entry 함수뿐이다). `XxxScreen.kt`에는 화면 조립(진입 composable)만 남긴다.
 - 파일이 작을 땐 `XxxScreen.kt` 내부에 두어도 되지만, **파일이 커지면 분리**한다. 별도 모듈이 아니라 같은 피처 내부 패키지다(모듈 경계 불변).
-- **경계 불변:** 이 컴포저블들은 presentation 계층이라 **피처 domain 타입 참조는 정상**(presentation→domain 단방향)이되, **Entity/DTO 누설은 금지**한다(ACL은 `data/`에 갇힌다, §4-D). 새 `public` 심볼 0 — Route만 `public`.
+- **경계 불변:** 이 컴포저블들은 presentation 계층이라 **피처 domain 타입 참조는 정상**(presentation→domain 단방향)이되, **Entity/DTO 누설은 금지**한다(ACL은 `data/`에 갇힌다, §4-D). 새 `public` 심볼 0 — Route·entry 함수만 `public`.
 - **여러 화면/피처가 공유하는 컴포넌트만** `core:designsystem`(무상태 디자인 요소)·`core:ui`(공유 stateful 컴포넌트)로 승격한다.
 - 근거: 단일 Screen 파일이 1000줄+로 비대해지면 탐색·리뷰가 어렵다 — 논리 그룹 sibling 파일이 가시성(전부 `internal`)과 vertical slice 경계를 유지하면서 가독성을 회복한다.
 

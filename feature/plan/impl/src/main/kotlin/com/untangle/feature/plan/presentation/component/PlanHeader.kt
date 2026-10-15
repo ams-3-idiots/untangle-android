@@ -45,8 +45,8 @@ private val MenuWidth = 240.dp
 internal fun PlanHeader(
     selectedDay: LocalDate,
     onYearMonthClick: () -> Unit,
-    onOpenNotice: () -> Unit,
-    onOpenSettings: () -> Unit,
+    onNavigateToNotice: () -> Unit,
+    onNavigateToSettings: () -> Unit,
     onOpenAdd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -87,11 +87,11 @@ internal fun PlanHeader(
                     onDismissRequest = { menuExpanded = false },
                     onNoticeClick = {
                         menuExpanded = false
-                        onOpenNotice()
+                        onNavigateToNotice()
                     },
                     onSettingsClick = {
                         menuExpanded = false
-                        onOpenSettings()
+                        onNavigateToSettings()
                     },
                 )
             }
@@ -185,8 +185,8 @@ private fun PlanHeaderPreview() {
         PlanHeader(
             selectedDay = LocalDate.of(2026, 10, 1),
             onYearMonthClick = {},
-            onOpenNotice = {},
-            onOpenSettings = {},
+            onNavigateToNotice = {},
+            onNavigateToSettings = {},
             onOpenAdd = {},
         )
     }
