@@ -388,10 +388,14 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn> =
-        callAi { key ->
+    ): ChatOutcome<ChatTurn> {
+        tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
+            return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
+        }
+        return callAi { key ->
             remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
         }.markResponse()
+    }
 
     /**
      * AI 응답 도착 지점 — [callAi] 안이 아니라 **각 플로우에서** 찍는다: [createSession]도 [callAi]를
@@ -455,6 +459,9 @@ internal class ChatRepositoryImpl @Inject constructor(
 
         // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
         const val SERVER_TASK_LIMIT = 20
+
+        // 서버가 받는 할 일 하나의 하위 단계 상한이다 — 하나라도 넘기면 요청 전체가 422다. `chat_error_too_many_subtasks`의 숫자와 같다.
+        const val SERVER_SUBTASK_LIMIT = 15
 
         // 일정은 목록 합계가 15건이 될 때까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
         const val SCHEDULE_FILL_LIMIT = 15

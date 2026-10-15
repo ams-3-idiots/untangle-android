@@ -599,7 +599,9 @@ internal class ChatViewModel @Inject constructor(
         HttpResponseStatus.ServiceUnavailable,
         HttpResponseStatus.GatewayTimeout,
         -> uiText(R.string.chat_error_server_busy)
-        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> oversizedTaskTitle
+            ?.let { uiText(R.string.chat_error_too_many_subtasks, it) }
+            ?: uiText(R.string.chat_error_bad_request)
         HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
         HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)
