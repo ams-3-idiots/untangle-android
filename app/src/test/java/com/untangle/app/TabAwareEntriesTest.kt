@@ -2,10 +2,9 @@ package com.untangle.app
 
 import android.app.Application
 import android.os.Bundle
-import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
@@ -17,19 +16,21 @@ import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.request.PlanRequest
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.LooperMode
-import java.time.Duration
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
 class TabAwareEntriesTest {
+    // 프레임을 테스트 시계로 돌린다. 샌드박스에 남은 Choreographer에 기대면 다른 Compose 테스트 뒤에서 재구성이 멈춘다.
+    @get:Rule
+    val compose = createEmptyComposeRule()
 
     @Test
     fun planViewModel_survivesTabSwitchesAndRequestReplacement_andIsClearedWhenTabStacksEmpty() {
@@ -37,29 +38,22 @@ class TabAwareEntriesTest {
             .create().start().resume().visible()
         val activity = controller.get()
         val navigator = activity.navigator
-        navigator.replaceAll(TodoRoute)
-        settle()
+        fun move(action: () -> Unit) {
+            compose.runOnIdle(action)
+            compose.waitForIdle()
+        }
+        move { navigator.replaceAll(TodoRoute) }
 
-        navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "a")))
-        settle()
-        navigator.navigate(TodoRoute)
-        settle()
-        navigator.navigate(PlanRoute())
-        settle()
-        navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "b")))
-        settle()
+        move { navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "a"))) }
+        move { navigator.navigate(TodoRoute) }
+        move { navigator.navigate(PlanRoute()) }
+        move { navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "b"))) }
 
         val planViewModel = activity.planViewModels.distinct().single()
         assertThat(planViewModel.cleared).isFalse()
-        navigator.replaceAll(LoginRoute)
-        settle()
+        move { navigator.replaceAll(LoginRoute) }
         assertThat(planViewModel.cleared).isTrue()
         controller.pause().stop().destroy()
-    }
-
-    private fun settle() {
-        Snapshot.sendApplyNotifications()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(2))
     }
 
     class ProbeViewModel : ViewModel() {
