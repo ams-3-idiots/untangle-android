@@ -42,7 +42,7 @@
 
 - **@Binds 교체 모듈은 절대 `src/main`에 두지 않는다** — 이중 바인딩이 된다. `@Provides` provider(`FirebaseAnalyticsModule`·`FirebaseCrashlyticsModule`·`FirebasePerformanceModule`)만 src/main.
 - 축이 셋은 build type, `SessionRecorder`·`AttributionTracker`는 flavor인 이유: 갈리는 것이 로그 수준이 아니라 **SDK의 존재 여부**다(`clarity-compose`·`airbridge-sdk`가 `prodImplementation`).
-- Firebase 프로젝트는 flavor가 갈라 프로덕션 지표와 안 섞인다 — dev는 `untangle.ai.kr.dev`→`untangle-dev-8372d`, prod는 `untangle-a5c8e`(`app/src/<flavor>/google-services.json`). 측정기준 등재부는 `docs/analytics/ga4-dimensions.md`.
+- Firebase 프로젝트는 flavor가 갈라(`app/src/<flavor>/google-services.json`) 프로덕션 지표와 안 섞인다. 측정기준 등재부는 `docs/analytics/ga4-dimensions.md`.
 
 ## 여기 두는 것
 
@@ -88,7 +88,6 @@
 - **Compose 확장**(`logScreenView`·`TrackScreenViewEvent`·`LocalAnalyticsHelper`·`LocalSessionRecorder`) → `core:ui`의 `AnalyticsExtensions.kt`. 이 모듈을 compose-free로 두려는 분리다.
 - **이벤트명·파라미터 키 상수** → 발화하는 쪽. 계측 seam은 분류 체계를 모른다.
 - 화면/피처별 이벤트 빌더 → 단일 피처 전용이면 그 피처 로컬, 2+ 피처 공용이면 `core:ui`.
-- fatal 크래시 자동 캡처 → `:app` 빌드 배선. 프레임/jank 측정 → `core:ui`.
 
 ## 의존성
 - **프로젝트 의존 0**(다른 core도 없음) — 옵트아웃처럼 저장소가 필요한 게이트는 seam으로 두고 바깥에서 바인딩한다.
