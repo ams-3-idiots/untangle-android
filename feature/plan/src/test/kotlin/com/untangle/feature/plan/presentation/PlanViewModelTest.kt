@@ -495,6 +495,26 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `하위 합으로 그려지는 할 일을 놓으면 소요시간을 쓰지 않는다`() {
+        val viewModel = viewModel(task("a", estimated = null, subtaskMinutes = 30))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(14, 0)))
+
+        coVerify(exactly = 1) { repository.placeTask("a", DAY, LocalTime.of(14, 0), EstimatedMinutesWrite.Keep, any(), any()) }
+    }
+
+    @Test
+    fun `소요시간 없는 할 일을 언제든지 줄에 놓으면 소요시간을 쓰지 않는다`() {
+        val viewModel = viewModel(task("a", start = "10:00", estimated = null))
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
+
+        coVerify(exactly = 1) { repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Keep, any(), any()) }
+    }
+
+    @Test
     fun `놓기는 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
@@ -1039,7 +1059,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `소요시간 없는 카드를 놓으면 쓰기 전에 60분 블록이 생기고 줄에서 빠진다`() {
+    fun `소요시간 없는 카드를 놓으면 쓰기 전에 60분 블록이 생기고 줄에서 빠지며 60분을 소요시간으로 쓴다`() {
         val viewModel = viewModel(task("a", estimated = null))
         holdWrite()
 
@@ -1054,7 +1074,7 @@ class PlanViewModelTest {
                 "a",
                 DAY,
                 LocalTime.of(15, 0),
-                EstimatedMinutesWrite.Keep,
+                EstimatedMinutesWrite.Set(60),
                 ReminderMove.Shift,
                 DroppedAtWrite.Stamp,
             )

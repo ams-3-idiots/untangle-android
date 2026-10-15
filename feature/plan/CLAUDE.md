@@ -21,7 +21,7 @@
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 시작 시각이 움직인 만큼 옮기고(시작 시각이나 `remind_at`이 없으면 쓰지 않는다) 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. `Set`은 계산 없이 받은 값을 쓰고 지난 시각은 `ReminderMove.Set` KDoc의 규칙을 따른다(`setSchedule`과 같다) — 실행 취소가 그 사이 지난 알림을 되살리지 않고, 놓기가 건드리지 않은 지난 알림은 지우지 않는다.
-- 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않는다 — 끌고 있는 사이 동기화가 바꾼 값을 호출자가 들고 있던 옛 값이 덮지 않게 한다. `Set`은 트랜잭션 안에서 다시 읽은 행의 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이라 `edited_at`을 건드리지 않는다.
+- 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않는다 — 끌고 있는 사이 동기화가 바꾼 값을 호출자가 들고 있던 옛 값이 덮지 않게 한다. `Set`은 트랜잭션 안에서 다시 읽은 행의 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이라 `edited_at`을 건드리지 않고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이라 찍는다.
 
 ## 입력 시트
 - 입력 시트의 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
