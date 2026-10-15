@@ -1,4 +1,4 @@
-package com.untangle.app
+package com.untangle.app.ui
 
 import android.net.Uri
 import androidx.navigation3.runtime.NavKey

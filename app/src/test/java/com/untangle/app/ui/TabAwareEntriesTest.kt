@@ -1,4 +1,4 @@
-package com.untangle.app
+package com.untangle.app.ui
 
 import android.app.Application
 import android.os.Bundle
@@ -71,7 +71,7 @@ class TabAwareEntriesTest {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                navigator = rememberUntangleNavigator()
+                navigator = rememberUntangleAppState().navigator
                 val provider = entryProvider {
                     entry<SplashRoute> {}
                     entry<LoginRoute> {}
