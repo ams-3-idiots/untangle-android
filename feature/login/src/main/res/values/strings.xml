@@ -26,11 +26,9 @@
     <string name="login_legal_privacy">개인정보 처리방침</string>
 
     <!-- 시작하기가 넣는 설명용 할 일. 저장 시점의 값으로 행에 고정되어 이후 언어 변경을 따르지 않는다. -->
-    <string name="login_sample_split_title">✂️ 할 일을 쪼개 보세요</string>
-    <string name="login_sample_split_step_1">작업 시작을 누르면 25분 타이머가 돌아요</string>
-    <string name="login_sample_split_step_2">타이머가 도는 동안 하위 작업을 하나씩 체크해요</string>
-    <string name="login_sample_split_step_3">체크하면 각 단계에 실제로 걸린 시간이 남아요</string>
-    <string name="login_sample_reminder_title">🔔 알림을 켜고 제때 시작해요</string>
-    <string name="login_sample_widget_title">📱 홈 화면에 위젯을 추가해요</string>
-    <string name="login_sample_widget_memo">1. 홈 화면의 빈 곳을 길게 눌러요\n2. \'위젯\'을 누르고 Untangle을 찾아 끌어다 놓아요\n3. 위젯을 추가하면 오늘 할 일을 앱을 열지 않고 보고 체크할 수 있어요</string>
+    <string name="login_sample_split_title">막막한 일들은 채팅에서 작게 쪼개봐요.</string>
+    <string name="login_sample_swipe_title">이 할일을 좌측으로 스와이프해보세요.</string>
+    <string name="login_sample_widget_title">홈화면에 위젯을 추가해요.</string>
+    <string name="login_sample_widget_memo">1. 홈 화면의 빈 곳을 길게 눌러요\n2. \'위젯\'을 누르고 Untangle을 찾아 끌어다 놓아요\n3. 위젯에서 할 일을 확인하고 체크할 수 있어요</string>
+    <string name="login_sample_bulk_delete_title">상단 ⋯에서 작업 선택을 통해 할 일들을 모두 삭제해 보세요.</string>
 </resources>
