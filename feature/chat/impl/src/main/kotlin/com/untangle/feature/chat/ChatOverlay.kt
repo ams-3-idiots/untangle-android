@@ -13,11 +13,13 @@ import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.navigation.Navigator
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.feature.chat.api.ChatNavKey
-import com.untangle.feature.plan.api.navigateToPlanDay
-import com.untangle.feature.todo.api.navigateToTodo
+import com.untangle.feature.plan.api.PlanNavKey
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.todo.api.TodoNavKey
 import kotlinx.coroutines.launch
 
 /** 오버레이를 닫거나 다른 탭으로 가는 것은 시트가 내려간 뒤다. */
@@ -62,3 +64,7 @@ fun ChatOverlay(navigator: Navigator) {
  * `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
+
+private fun Navigator.navigateToPlanDay(date: String) = navigate(PlanNavKey(PlanRequest.ShowDay(date, newRequestId())))
+
+private fun Navigator.navigateToTodo() = navigate(TodoNavKey)
