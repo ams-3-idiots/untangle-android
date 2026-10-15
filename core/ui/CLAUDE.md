@@ -10,8 +10,8 @@
 ## 여기 두는 것
 | 자리 | 제약 |
 | --- | --- |
-| `component/` 공유 컴포넌트 (`UntangleInputBar`·`UntangleCheckRow`·`UntangleScreenHeader`·`UntangleReportSheet`·상태 뷰 2종(빈·로딩)+`StatusColumn`·`AttributePicker`(`AttributeChip` 칩 바탕·`MemoToggleChip`·`EstimatePickerChip` 포함)) | 값 전부 hoisted, 문구·아이콘·콜백은 호출부가 넘긴다. 저장·포커스 타이밍 같은 **정책은 컴포넌트가 갖지 않는다**(계약 세부는 각 파일 KDoc). |
-| `estimateLabel(minutes)` (`AttributePicker.kt`) | 분 → 라벨 변환의 **앱 전체 단일 구현**. 소비처(todo·chat)는 이 함수를 호출할 뿐 자체 포맷을 두지 않는다 — 벌이 갈리면 홈 카드와 시트 칩이 같은 값을 다르게 표기한다. 문구가 리소스라 `@Composable`이다. |
+| `component/` 공유 컴포넌트 (`UntangleInputBar`·`UntangleCheckRow`·`UntangleScreenHeader`·`UntangleReportSheet`·상태 뷰 2종(빈·로딩)+`StatusColumn`·`AttributePicker.kt`의 칩(`AttributeChip`·`AttributeDropdownMenu`·`MemoToggleChip`·`EstimatePickerChip`)) | 값 전부 hoisted, 문구·아이콘·콜백은 호출부가 넘긴다. 저장·포커스 타이밍 같은 **정책은 컴포넌트가 갖지 않는다**(계약 세부는 각 파일 KDoc). |
+| `estimateLabel(minutes)` (`AttributePicker.kt`) | 분 → 라벨 변환의 **앱 전체 단일 구현**. 소비처(todo의 `TodoCard`, 이 모듈의 `EditSheet`)는 이 함수를 호출할 뿐 자체 포맷을 두지 않는다 — 벌이 갈리면 홈 카드와 시트 칩이 같은 값을 다르게 표기한다. 문구가 리소스라 `@Composable`이다. |
 | `WheelColumn(width, items, selected, onSelect, label)` · `WHEEL_POPUP_HEIGHT` · `clockHour12`·`isAfternoon`·`clockLabel` (`WheelColumn.kt`) | 휠 팝업의 한 열과 높이, 12시간제 시각 라벨. `WheelColumn`과 높이는 `internal`이고 `ClockWheelPopup`과 `DurationWheelPopup`이 함께 쓴다. 시계·알림 휠은 좌우 `space3`, 소요시간 휠은 `space4`, 선택 띠는 `space2`를 쓴다. `clockHour12`·`isAfternoon`은 todo `AttributeChips.kt`와 chat `PlannedDateLine.kt`가 쓴다. `clockLabel(time)`(컴포저블)과 `Context.clockLabel(time)`은 같은 `ui_time_*` 키를 고르고, 일정 줄, plan(타임라인·끌기 라벨·입력 칩·`PlanRoute` 스낵바 문구), chat `PlannedDateLine.kt`가 쓴다. |
 | `ClockWheelPopup(time, onSelect, onDismissRequest, minuteStep)` (`ClockWheelPopup.kt`, `internal`) | 오전/오후·시·분 시각 휠 팝업. 소비처는 `StartTimeRow` 하나이고 `minuteStep` 5분 눈금으로 쓴다(기본은 1분 눈금). 눈금 처리와 `onSelect` 시점은 KDoc. 휠 문구는 `ui_wheel_*`다. |
 | `DurationWheelPopup(minutes, maxHours, minMinutes, onSelect, onDismissRequest, minuteStep, horizontalPadding)` (`DurationWheelPopup.kt`) | 시간·분 길이 휠 팝업. 소요시간(12시간·5분 눈금·최소 5분, 좌우 `space4`, `EditSheet`)과 알림 간격(23시간·1분 눈금·최소 0분, 좌우 `space3`, `ReminderRow`)이 인자만 달리해 쓴다. 0시간일 때는 최소보다 짧은 분을 목록에서 빼고(소요시간 휠의 0분), 시간 열을 0으로 돌려 합계가 최소보다 작아지면 최소로 올려 내보낸다. 휠은 바뀐 `selected`·목록을 따라 그 눈금으로 옮겨진다. 그래서 소요시간 휠로는 값을 비울 수 없다. |
@@ -33,7 +33,7 @@
 - 의존 가능: `:core:common`, `:core:designsystem`(implementation), `:core:analytics`(**api**), `androidx.metrics.performance`(**api**).
 - 두 `api`는 취향이 아니다 — `AnalyticsHelper`·JankStats 타입이 이 모듈 확장의 public 시그니처에 올라가 소비자가 타입을 보지 못하면 호출할 수 없다. 계측 seam 자체는 compose-free로 `:core:analytics`에 남고 **Compose 결합분만** 여기 온다.
 - 금지: `:core:navigation`, data 계층, 모든 `:feature:*`·`:app`.
-- 소비처: 모든 `:feature:*`와 `:app`(공유 컴포넌트 · jank/analytics 확장).
+- 소비처: `untangle.android.feature`를 적용한 `:feature:*`(notification·widget 제외)와 `:app`(공유 컴포넌트 · jank/analytics 확장).
 
 ## 함정
 - ⚠️ 시트 안의 포커스·키보드 핸들(`LocalFocusManager`·`LocalSoftwareKeyboardController`)은 **반드시 시트 콘텐츠 안에서** 읽는다 — `ModalBottomSheet`은 자체 window라 바깥에서 읽은 핸들은 메인 window를 가리켜 IME를 내리지 못한다. 내릴 때 순서는 `hide()` → `clearFocus(force = true)`(hide는 입력 세션 위임이라 포커스를 먼저 풀면 no-op).
