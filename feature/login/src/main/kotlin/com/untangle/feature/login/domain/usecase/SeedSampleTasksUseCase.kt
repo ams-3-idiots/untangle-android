@@ -15,20 +15,16 @@ internal class SeedSampleTasksUseCase @Inject constructor(
     }
 
     private companion object {
-        private const val SPLIT_ID = "sample-split"
-
         val SAMPLE_TASKS = listOf(
-            SampleTask(SPLIT_ID, SampleTaskText.SPLIT_TITLE, estimatedMinutes = 5),
-            SampleTask("$SPLIT_ID-1", SampleTaskText.SPLIT_STEP_1, parentId = SPLIT_ID),
-            SampleTask("$SPLIT_ID-2", SampleTaskText.SPLIT_STEP_2, parentId = SPLIT_ID),
-            SampleTask("$SPLIT_ID-3", SampleTaskText.SPLIT_STEP_3, parentId = SPLIT_ID),
-            SampleTask("sample-reminder", SampleTaskText.REMINDER_TITLE, estimatedMinutes = 25),
+            SampleTask("sample-split", SampleTaskText.SPLIT_TITLE, estimatedMinutes = 10),
+            SampleTask("sample-swipe", SampleTaskText.SWIPE_TITLE, estimatedMinutes = 5),
             SampleTask(
                 "sample-widget",
                 SampleTaskText.WIDGET_TITLE,
-                estimatedMinutes = 1,
+                estimatedMinutes = 15,
                 memo = SampleTaskText.WIDGET_MEMO,
             ),
+            SampleTask("sample-bulk-delete", SampleTaskText.BULK_DELETE_TITLE, estimatedMinutes = 5),
         )
     }
 }

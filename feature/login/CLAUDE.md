@@ -25,7 +25,7 @@
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
 | `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository`·`SampleTaskRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `LoginRepository`를 직접 부른다 |
 | `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
-| `data/repository/SampleTaskRepositoryImpl` | 받은 목록을 한 트랜잭션에 `insertIfAbsent`(`is_sample = true`, 알림 꺼짐; 상위 행은 `planned_for = null`이라야 할 일 탭에 보이고 하위 행은 논리적 오늘)하고 완료 대기를 기록한다. 무엇을 심는지는 정하지 않는다 |
+| `data/repository/SampleTaskRepositoryImpl` | 받은 목록을 한 트랜잭션에 `insertIfAbsent`(`is_sample = true`, 알림 꺼짐, `planned_for = null`인 상위 행이라야 할 일 탭에 보인다)하고 완료 대기를 기록한다. 무엇을 심는지는 정하지 않는다 |
 | `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등) |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
@@ -49,7 +49,7 @@
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 
 ## 의존성
-- 명시 선언: `projects.core.auth`(`TokenManager`·`AuthTokens`) · `projects.core.network`(`HttpResponseException`·`isCommonErrorHandling` + dev 경로의 `Retrofit`·`checkResponse`) · `projects.core.database`(`TaskDao`·`TransactionRunner`) · `projects.core.datastore`(`InstallPreferencesDataSource`) · `libs.kotlinx.serialization.json` · `libs.kotlinx.coroutines.android` · **`devImplementation(libs.retrofit.core)`**(Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다). `libs.lottie.compose`(인트로 목업). 나머지 core는 feature convention이 주입한다.
+- **`devImplementation(libs.retrofit.core)`** — Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다.
 - **`buildConfig`를 켠다** — `TEST_KEY`는 gitignore된 `local.properties`에서 읽어 **`productFlavors { getByName("dev") }`에만** `buildConfigField`로 넣는다. 소스에 하드코딩하지 않는다(서버가 refresh 토큰을 회전시켜 하드코딩한 토큰은 한 번 쓰면 죽는다). `prod`에 달면 스토어 빌드에 키가 실린다.
 
 ## 관례
