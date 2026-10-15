@@ -16,7 +16,7 @@
 | `Navigator.kt` | 백스택·오버레이 조작, 일반 이동 `navigate`, 시작 전 이동 `replaceAll`·`removePreStartRoutes`, 오버레이 닫기 `dismissOverlay`. |
 | `util/ScreenTransitions.kt` | 화면 전환 3종 `pushTransition()`·`popTransition()`·`predictivePopTransition()` — app이 `NavDisplay`의 세 spec 인자에 그대로 꽂는다. 목적지별 오버라이드(`entry(metadata = …)`)는 두지 않는다: 같은 back이 화면마다 다르게 보인다. 템포 250ms는 이 파일의 private 값이다(designsystem 토큰이 아니다). |
 
-- **키의 역할은 app이 넘긴 클래스 집합으로만 판단한다** — `Navigator`와 `NavigationState`는 키 타입을 import하지 않는다. 오버레이 집합의 키는 백스택 대신 `overlay`에 열리고, 탭 집합의 키는 클래스로 같은 탭을 찾고, 시작 전 집합의 키는 `removePreStartRoutes`가 걷어낸다. 어느 집합에도 없는 키는 값으로 같은 목적지를 찾는다.
+- **키의 역할은 app이 넘긴 클래스 집합으로만 판단한다** — `Navigator`와 `NavigationState`는 키 타입을 import하지 않는다(복원 백스택에서 걷어내는 `NoticeDetailRoute`만 예외). 오버레이 집합의 키는 백스택 대신 `overlay`에 열리고, 탭 집합의 키는 클래스로 같은 탭을 찾고, 시작 전 집합의 키는 `removePreStartRoutes`가 걷어낸다. 어느 집합에도 없는 키는 값으로 같은 목적지를 찾는다.
 - **`ChatRoute`는 백스택 목적지가 아니다** — app이 오버레이 집합으로 넘기고, 열리면 app이 ModalBottomSheet로 그린다. `itemId`는 쪼개기 대상이고 `splitIntro`는 쪼갤 대상 없이 설명용 할 일의 쪼개기 인사로 여는 플래그다(`itemId`와 함께 쓰지 않는다). `source`는 진입 경로 계측 값이며 챗 동작을 결정하지 않는다. 저장된 구버전 키에 경로가 없으면 `unknown`, `splitIntro`가 없으면 `false`로 복원한다.
 - **초기 목적지와 제품 루트는 다르다.** app이 넘기는 초기 목적지는 `SplashRoute`이고, 시작 전 화면을 걷어낸 뒤 스택이 비면 채우는 `startKey`는 `TodoRoute`다. 저장 상태가 있으면 백스택과 Chat을 그대로 복원하며, 초기 진입을 다시 판정하는 상태는 소유하지 않는다.
 - **시작 전 화면이 남아 있는 동안 일반 이동·외부 진입을 호출하지 않는다.** 시작 전 화면을 떠나는 콜백은 `replaceAll` 또는 `removePreStartRoutes`를 사용하고, 화면에서 백스택을 직접 수정하지 않는다.

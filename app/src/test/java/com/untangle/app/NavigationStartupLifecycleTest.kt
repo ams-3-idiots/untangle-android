@@ -9,9 +9,11 @@ import androidx.activity.compose.setContent
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -90,6 +92,21 @@ class NavigationStartupLifecycleTest {
 
         assertThat(navigator.state.backStack).containsExactly(SplashRoute)
         assertThat(navigator.state.overlay).isNull()
+        controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun planTab_staysSingleAndKeepsItsRequest_withAppTabKeys() {
+        val controller = startActivity()
+        val navigator = controller.get().navigator
+        val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
+        navigator.replaceAll(TodoRoute)
+        navigator.navigate(target)
+        navigator.navigate(SettingsRoute)
+
+        navigator.navigate(PlanRoute())
+
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute, target).inOrder()
         controller.pause().stop().destroy()
     }
 
