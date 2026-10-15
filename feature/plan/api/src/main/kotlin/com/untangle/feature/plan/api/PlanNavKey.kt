@@ -9,5 +9,4 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class PlanNavKey(override val request: PlanRequest? = null) : RequestKey
 
-/** [date]는 `YYYY-MM-DD`다. */
 fun Navigator.navigateToPlanDay(date: String) = navigate(PlanNavKey(PlanRequest.ShowDay(date, newRequestId())))
