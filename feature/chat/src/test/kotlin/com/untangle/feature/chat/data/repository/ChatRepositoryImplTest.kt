@@ -593,6 +593,39 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `sessionTasks adds the split target the caps left out`() = runTest {
+        stubToday(todayRows(3))
+        coEvery { dao.getActiveUndatedParents() } returns (1..20).map { taskEntity("todo$it") }
+        coEvery { dao.getTask("todo13") } returns taskEntity("todo13")
+
+        val listed = repo.sessionTasks(targetId = "todo13")
+
+        assertThat(listed.map { it.id })
+            .containsExactlyElementsIn(listOf("t1", "t2", "t3") + (1..13).map { "todo$it" }).inOrder()
+        assertThat(listed.last().plannedFor).isNull()
+    }
+
+    @Test
+    fun `sessionTasks drops the last listed task to fit the split target under the server limit`() = runTest {
+        stubToday(todayRows(20))
+        coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
+
+        assertThat(repo.sessionTasks(targetId = "todo1").map { it.id })
+            .containsExactlyElementsIn((1..19).map { "t$it" } + "todo1").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks never adds a split target that is a subtask, done or a sample`() = runTest {
+        stubToday(emptyList())
+        stubSchedule(emptyList())
+        coEvery { dao.getTask("sub") } returns taskEntity("sub", parentId = "p")
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
+        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
+
+        listOf("sub", "done", "sample").forEach { assertThat(repo.sessionTasks(targetId = it)).isEmpty() }
+    }
+
+    @Test
     fun `splitTargetTasks lists today's tasks then the undated ones, never the schedule`() = runTest {
         stubToday(
             listOf(

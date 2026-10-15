@@ -72,12 +72,18 @@ internal class ChatRepositoryImpl @Inject constructor(
             ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
             ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
-    override suspend fun sessionTasks(): List<Task> {
+    override suspend fun sessionTasks(targetId: String?): List<Task> {
         val today = logicalToday()
         val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
         val undated = loadUndated(limit = SCHEDULE_FILL_LIMIT - dated.size)
         val room = SCHEDULE_FILL_LIMIT - dated.size - undated.size
-        return if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
+        val listed = if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
+        if (targetId == null || listed.any { it.id == targetId }) return listed
+        // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다.
+        val target = dao.getTask(targetId)
+            ?.takeIf { it.parentId == null && it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
+            ?: return listed
+        return listed.take(SERVER_TASK_LIMIT - 1) + target.toSessionTask(plannedFor = target.plannedFor)
     }
 
     override suspend fun splitTargetTasks(): List<Task> =
