@@ -1,11 +1,11 @@
 package com.untangle.feature.plan.api
 
 import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.request.TabRequest
+import com.untangle.core.navigation.request.NavRequest
 import kotlinx.serialization.Serializable
 
 @Serializable
-sealed interface PlanRequest : TabRequest {
+sealed interface PlanRequest : NavRequest {
     /** null이면 진입 이벤트를 기록하지 않는다. */
     val source: Source?
 

@@ -10,7 +10,7 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/Navigator.kt`
 - `core/navigation/src/main/kotlin/com/untangle/core/navigation/NavigationState.kt`
 - 키 정의: 그 화면을 가진 feature의 api 모듈(`git grep -n -E ': (NavKey|RequestKey)' -- 'feature/*/api/*'`)
-- `core/navigation/src/main/kotlin/com/untangle/core/navigation/request/TabRequest.kt`
+- `core/navigation/src/main/kotlin/com/untangle/core/navigation/request/NavRequest.kt`
 - 소비 지점: `app/src/main/java/com/untangle/app/MainActivity.kt`의 `UntangleApp()`
 
 스캐폴딩(Route 파일·`EntryProviderScope` entry 헬퍼·MVI 배선 절차)은 `feature-module-scaffold` 스킬 소관이다. 모듈 의존 규칙(피처 간 이동은 목적지 api의 키로만)은 `module-dependency-contract`가 정본이다. 여기서는 **런타임 모델과 불변식**만 다룬다.

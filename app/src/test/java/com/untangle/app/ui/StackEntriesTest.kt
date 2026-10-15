@@ -16,6 +16,7 @@ import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.todo.api.TodoNavKey
+import com.untangle.core.navigation.rememberStackEntries
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -27,13 +28,13 @@ import org.robolectric.annotation.LooperMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class TabAwareEntriesTest {
+class StackEntriesTest {
     // 프레임을 테스트 시계로 돌린다. 샌드박스에 남은 Choreographer에 기대면 다른 Compose 테스트 뒤에서 재구성이 멈춘다.
     @get:Rule
     val compose = createEmptyComposeRule()
 
     @Test
-    fun planViewModel_survivesTabSwitchesAndRequestReplacement_andIsClearedWhenTabStacksEmpty() {
+    fun planViewModel_survivesTopLevelSwitchesAndRequestReplacement_andIsClearedWhenTopLevelStacksEmpty() {
         val controller = Robolectric.buildActivity(EntriesTestActivity::class.java)
             .create().start().resume().visible()
         val activity = controller.get()
@@ -81,7 +82,7 @@ class TabAwareEntriesTest {
                     }
                 }
                 NavDisplay(
-                    entries = rememberTabAwareEntries(navigator.state, provider),
+                    entries = rememberStackEntries(navigator.state, provider),
                     onBack = navigator::goBack,
                 )
             }

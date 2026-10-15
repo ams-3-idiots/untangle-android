@@ -14,7 +14,7 @@ class NavigationStateTest {
     private data object Key : NavKey
 
     private val saver = navigationStateSaver(
-        tabRoots = listOf(Home, Detail("root")),
+        topLevelRoots = listOf(Home, Detail("root")),
         overlayKeys = setOf(Overlay::class),
         preStartKeys = setOf(Splash::class),
     )
@@ -23,36 +23,36 @@ class NavigationStateTest {
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
             preStartStack = NavBackStack(),
-            tabStacks = listOf(NavBackStack(Key)),
-            currentTabState = mutableIntStateOf(0),
+            topLevelStacks = listOf(NavBackStack(Key)),
+            currentTopLevelState = mutableIntStateOf(0),
             overlayState = mutableStateOf(null),
-            tabRoots = listOf(Key),
+            topLevelRoots = listOf(Key),
             overlayKeys = setOf(Key::class),
             preStartKeys = emptySet(),
         )
     }
 
     @Test
-    fun savedState_restoresEveryStackTabAndOverlay() {
-        val restored = saver.restore(save(onSecondTab()))
+    fun savedState_restoresEveryStackTopLevelAndOverlay() {
+        val restored = saver.restore(save(onSecondTopLevel()))
 
         assertThat(restored?.stacks?.map { it.toList() }).isEqualTo(listOf(emptyList(), listOf(Home, Detail("a")), listOf(Detail("root"))))
-        assertThat(restored?.currentTab).isEqualTo(1)
+        assertThat(restored?.currentTopLevel).isEqualTo(1)
         assertThat(restored?.overlay).isEqualTo(Overlay)
     }
 
     @Test
     fun savedKeyWhoseClassIsGone_restoresNothing() {
-        val saved = save(onSecondTab()).replace(Detail::class.java.name, "com.untangle.removed.Detail")
+        val saved = save(onSecondTopLevel()).replace(Detail::class.java.name, "com.untangle.removed.Detail")
 
         assertThat(saver.restore(saved)).isNull()
     }
 
     @Test
-    fun savedWithAnotherTabCount_restoresNothing() {
+    fun savedWithAnotherTopLevelCount_restoresNothing() {
         val otherSaver = navigationStateSaver(listOf(Home), setOf(Overlay::class), setOf(Splash::class))
 
-        assertThat(otherSaver.restore(save(onSecondTab()))).isNull()
+        assertThat(otherSaver.restore(save(onSecondTopLevel()))).isNull()
     }
 
     @Test
@@ -62,12 +62,12 @@ class NavigationStateTest {
 
     private fun save(state: NavigationState): String = with(saver) { SaverScope { true }.save(state) } as String
 
-    private fun onSecondTab() = NavigationState(
+    private fun onSecondTopLevel() = NavigationState(
         preStartStack = NavBackStack(),
-        tabStacks = listOf(NavBackStack(Home, Detail("a")), NavBackStack(Detail("root"))),
-        currentTabState = mutableIntStateOf(1),
+        topLevelStacks = listOf(NavBackStack(Home, Detail("a")), NavBackStack(Detail("root"))),
+        currentTopLevelState = mutableIntStateOf(1),
         overlayState = mutableStateOf(Overlay),
-        tabRoots = listOf(Home, Detail("root")),
+        topLevelRoots = listOf(Home, Detail("root")),
         overlayKeys = setOf(Overlay::class),
         preStartKeys = setOf(Splash::class),
     )
