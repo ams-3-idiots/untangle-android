@@ -1,15 +1,13 @@
 package com.untangle.core.navigation.key
 
 import androidx.navigation3.runtime.NavKey
-import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.core.navigation.request.RequestKey
 import com.untangle.core.navigation.request.TabRequest
 import kotlinx.serialization.Serializable
 
-/** 하단 바 탭 키. [Navigator]는 클래스로 같은 목적지를 찾고, 탭 entry는 contentKey를 클래스 이름으로 고정한다. */
-sealed interface TabRoute : NavKey {
-    val request: TabRequest?
-}
+/** 하단 바 탭 키. 같은 탭은 클래스로 찾으므로 탭 entry는 contentKey를 클래스 이름으로 고정한다. */
+sealed interface TabRoute : RequestKey
 
 @Serializable
 data object SplashRoute : NavKey

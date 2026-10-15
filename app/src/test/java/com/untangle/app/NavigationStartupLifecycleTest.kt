@@ -12,7 +12,6 @@ import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.rememberNavigator
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -50,7 +49,7 @@ class NavigationStartupLifecycleTest {
         assertThat(controller.get()).isNotSameInstanceAs(original)
         assertThat(controller.get().navigator.state.backStack)
             .containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(controller.get().navigator.state.chatOverlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(controller.get().navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
         controller.pause().stop().destroy()
     }
 
@@ -65,7 +64,7 @@ class NavigationStartupLifecycleTest {
 
         assertThat(restored.get().navigator.state.backStack)
             .containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(restored.get().navigator.state.chatOverlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(restored.get().navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
         restored.pause().stop().destroy()
     }
 
@@ -90,7 +89,7 @@ class NavigationStartupLifecycleTest {
         navigator.replaceAll(SplashRoute)
 
         assertThat(navigator.state.backStack).containsExactly(SplashRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
+        assertThat(navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
     }
 
@@ -113,7 +112,7 @@ class NavigationStartupLifecycleTest {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                navigator = rememberNavigator()
+                navigator = rememberUntangleNavigator()
             }
         }
     }

@@ -68,7 +68,7 @@ import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TabRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.rememberNavigator
+import com.untangle.core.navigation.rememberNavigationState
 import com.untangle.core.navigation.util.popTransition
 import com.untangle.core.navigation.util.predictivePopTransition
 import com.untangle.core.navigation.util.pushTransition
@@ -189,7 +189,7 @@ private fun UntangleApp(
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
-    val navigator = rememberNavigator()
+    val navigator = rememberUntangleNavigator()
     val productBackStack = isProductBackStack(navigator.state.backStack)
 
     LaunchedEffect(isSessionMissing, productBackStack) {
@@ -227,7 +227,7 @@ private fun UntangleApp(
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.chatOverlay == null)
+    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.overlay == null)
 
     Scaffold(
         containerColor = Color.Transparent,
@@ -321,12 +321,12 @@ private fun UntangleApp(
         }
     }
 
-    navigator.state.chatOverlay?.let { chat ->
+    (navigator.state.overlay as? ChatRoute)?.let { chat ->
         val analytics = LocalAnalyticsHelper.current
         val chatSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val chatSheetScope = rememberCoroutineScope()
         UntangleBottomSheet(
-            onDismissRequest = navigator::dismissChat,
+            onDismissRequest = navigator::dismissOverlay,
             modifier = Modifier
                 .semantics { testTagsAsResourceId = true }
                 .testTag(CHAT_SHEET_TEST_TAG),
@@ -340,7 +340,7 @@ private fun UntangleApp(
                 splitIntro = chat.splitIntro,
                 onDismiss = {
                     chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion {
-                        if (!chatSheetState.isVisible) navigator.dismissChat()
+                        if (!chatSheetState.isVisible) navigator.dismissOverlay()
                     }
                 },
                 onOpened = {
@@ -355,6 +355,18 @@ private fun UntangleApp(
             )
         }
     }
+}
+
+@Composable
+internal fun rememberUntangleNavigator(): Navigator {
+    val state = rememberNavigationState(
+        initialKey = SplashRoute,
+        startKey = TodoRoute,
+        tabKeys = TOP_LEVEL_NAV_ITEMS.keys.mapTo(mutableSetOf()) { it::class },
+        overlayKeys = setOf(ChatRoute::class),
+        preStartKeys = setOf(SplashRoute::class, LoginNavKey::class),
+    )
+    return remember(state) { Navigator(state) }
 }
 
 internal fun isProductBackStack(backStack: Iterable<NavKey>): Boolean =
