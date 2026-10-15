@@ -324,6 +324,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `chat does not send a list whose task has more subtasks than the server accepts`() = runTest {
+        val subtasks = (1..16).map { Subtask(id = "s$it", title = "단계 $it") }
+
+        val outcome = repo.chat(
+            "sess-1",
+            "다시",
+            listOf(Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks)),
+        )
+
+        assertThat(outcome).isEqualTo(
+            ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = "보고서 쓰기"),
+        )
+        coVerify(exactly = 0) { remote.chat(any(), any(), any()) }
+    }
+
+    @Test
     fun `chat fails a 422 immediately without retrying`() = runTest {
         coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
