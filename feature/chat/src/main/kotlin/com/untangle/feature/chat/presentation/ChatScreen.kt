@@ -199,7 +199,8 @@ internal fun ChatScreen(
                             TrailingAction {
                                 ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                     dismissKeyboard()
-                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title)))
+                                    val targetId = state.splitTargets.firstOrNull { it.title == title }?.id
+                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId))
                                 }
                             }
                         }

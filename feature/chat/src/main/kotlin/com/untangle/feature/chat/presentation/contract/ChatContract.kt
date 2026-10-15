@@ -57,7 +57,8 @@ internal interface ChatContract {
 
         data object Enter : Intent
 
-        data class SendTurn(val text: String) : Intent
+        /** [targetId]는 쪼갤 할 일이다 — 전송 목록 상한 밖이어도 요청에 실린다. */
+        data class SendTurn(val text: String, val targetId: String? = null) : Intent
 
         data class ThumbsUp(val target: ReportTargetUiState) : Intent
 

@@ -72,14 +72,22 @@ internal class ChatRepositoryImpl @Inject constructor(
             ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
             ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
-    override suspend fun sessionTasks(): List<Task> {
+    override suspend fun sessionTasks(targetId: String?): List<Task> {
         val today = logicalToday()
         val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
-        val room = SCHEDULE_FILL_LIMIT - dated.size
-        return if (room > 0) dated + loadSchedule(today, room) else dated
+        val undated = loadUndated(limit = SCHEDULE_FILL_LIMIT - dated.size)
+        val room = SCHEDULE_FILL_LIMIT - dated.size - undated.size
+        val listed = if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
+        if (targetId == null || listed.any { it.id == targetId }) return listed
+        // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다.
+        val target = dao.getTask(targetId)
+            ?.takeIf { it.parentId == null && it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
+            ?: return listed
+        return listed.take(SERVER_TASK_LIMIT - 1) + target.toSessionTask(plannedFor = target.plannedFor)
     }
 
-    override suspend fun todayTasks(): List<Task> = loadToday(logicalToday(), limit = Int.MAX_VALUE)
+    override suspend fun splitTargetTasks(): List<Task> =
+        loadToday(logicalToday(), limit = Int.MAX_VALUE) + loadUndated(limit = Int.MAX_VALUE)
 
     // 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
     private suspend fun loadToday(today: LocalDate, limit: Int): List<Task> {
@@ -88,6 +96,14 @@ internal class ChatRepositoryImpl @Inject constructor(
             .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
             .take(limit)
             .map { it.toSessionTask(plannedFor = key) }
+    }
+
+    // 날짜 없는 행은 AI에 plannedFor null(투두리스트 항목)로 실린다.
+    private suspend fun loadUndated(limit: Int): List<Task> {
+        if (limit <= 0) return emptyList()
+        return dao.getActiveUndatedParents()
+            .take(limit)
+            .map { it.toSessionTask(plannedFor = null) }
     }
 
     // 가까운 날 먼저, 같은 거리면 미래가 먼저, 같은 날은 시각 오름차순(없으면 뒤)·정렬순이다.
@@ -182,8 +198,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                         memo = description?.ifBlank { null },
                         estimatedMinutes = planMinutes,
                         remindAt = plan?.remindAt,
-                        // 카드 저장은 날짜를 말하지 않은 새 큰 할 일을 날짜 없이 쓴다. 자동 반영과 하위 단계는 오늘이다.
-                        plannedFor = cardDate ?: today.takeUnless { isCardSave && plan != null },
+                        // 날짜를 말하지 않은 새 큰 할 일은 투두리스트 항목이다. 하위 단계의 새 행은 오늘이다.
+                        plannedFor = cardDate ?: today.takeIf { plan == null },
                         plannedTime = cardTime,
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
@@ -223,12 +239,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                         isCardSave -> planMinutes
                         else -> plan.estimatedMinutes
                     }
-                    // 날짜를 실어 보낸 행이 그사이 옮겨졌으면 사용자 값이 이긴다. 날짜 없는 기준선(저장된 옛 쪼개기 카드)은
-                    // 옮겨졌는지 가릴 근거가 없어 카드 값을 쓴다.
-                    val movedWhileWaiting = sentPlan != null && sentPlan.plannedFor != null &&
+                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 카드 저장의 날짜 없는 기준선은 일정 필드가
+                    // 없던 옛 쪼개기 카드일 수 있어 옮겨졌는지 가릴 근거가 없으므로 카드 값을 쓴다.
+                    val movedWhileWaiting = sentPlan != null &&
+                        (sentPlan.plannedFor != null || !isCardSave) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
-                    // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지우지 않는다. 카드 저장은 보낸 날짜를 뺐을 때만 지운다.
-                    val clearsDate = isCardSave && plan != null && cardDate == null && sentPlan?.plannedFor != null
+                    // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지움은 [Task.scheduleCleared]로만 온다.
+                    // 카드 저장은 보낸 날짜를 뺐을 때 지운다.
+                    val clearsDate = plan != null && cardDate == null &&
+                        (plan.scheduleCleared || isCardSave && sentPlan?.plannedFor != null)
                     val writesSchedule = cardDate != null || clearsDate
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt

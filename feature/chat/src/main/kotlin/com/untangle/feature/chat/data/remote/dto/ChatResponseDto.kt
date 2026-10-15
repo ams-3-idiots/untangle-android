@@ -30,6 +30,7 @@ internal data class TaskDto(
     val plannedTime: String? = null,
     val changeType: String? = null,
     val subtasks: List<SubtaskDto>? = null,
+    val scheduleCleared: Boolean? = null,
 )
 
 /**

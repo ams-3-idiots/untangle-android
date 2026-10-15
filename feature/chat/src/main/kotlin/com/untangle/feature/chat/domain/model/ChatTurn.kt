@@ -55,6 +55,8 @@ internal data class Task(
     val plannedFor: String? = null,
     val plannedTime: String? = null,
     val subtasks: List<Subtask> = emptyList(),
+    // 응답에서만 true다 — 기존 항목의 일정을 지워 투두리스트로 옮긴다(응답의 null 날짜는 "그대로"라 따로 받는다).
+    val scheduleCleared: Boolean = false,
 )
 
 internal data class Subtask(val id: String, val title: String)

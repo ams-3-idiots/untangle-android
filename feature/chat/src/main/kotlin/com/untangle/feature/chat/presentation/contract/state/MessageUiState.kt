@@ -163,8 +163,9 @@ internal fun splitCard(
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
         // 응답은 기존 부모의 날짜를 돌려주지 않는다 — 보낸 날짜·시각을 채워야 카드의 null이 "날짜 없음" 하나로 읽힌다.
+        // 일정을 지운 응답은 채우지 않아 저장이 보낸 날짜를 지운다.
         parent = parent.toUiState().let { card ->
-            if (card.plannedFor != null || sentParent == null) card
+            if (card.plannedFor != null || sentParent == null || parent.scheduleCleared) card
             else card.copy(plannedFor = sentParent.plannedFor, plannedTime = sentParent.plannedTime)
         },
         subtasks = parent.subtasks.map { it.toUiState() },
