@@ -3,7 +3,7 @@
 ## 역할
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 진입점 `ChatSheet(itemId, splitIntro, onDismiss, onOpened, onNavigate)`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet`의 content로만 렌더하므로 `EntryProviderScope` helper가 없고 `ChatRoute`는 백스택에 add되지 않는다.
+- 진입점 `ChatSheet`는 **백스택 목적지가 아니라 네비게이션 leaf**다 — app 소유 `ModalBottomSheet` 안에서만 그리므로 entry helper가 없다. api는 오버레이 키 `ChatNavKey`와 `navigateToChat`을 둔다.
 - 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 대화에 덧붙인다.
 - **오픈당 1회 리셋은 VM 필드가 아니라 `ChatSheet`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다).
 
@@ -27,7 +27,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - `chat_pointer.kind`는 PK이고 chat이 읽고 쓰는 값은 `1` 하나다 — 다른 값의 행은 읽지도 지우지도 않는다.
 - **세션 소실(계정 삭제·강제 로그아웃)이 이 DB를 비우는 신호이고 판정은 이 피처가 한다.** `ChatHistoryWipe.start()`가 `TokenManager.authState`가 `Unauthenticated`이면 `clearAllTables()`한다(`Loading`은 거른다) — 판정은 전이가 아니라 **상태**다(근거는 그 클래스 KDoc). `tasks`는 강제 로그아웃에서 남는다.
 - **구독 중인 대화의 포인터가 사라지면 VM은 구독을 놓고 State를 새로 만든다**(`Event.ConversationCleared`) — wipe를 넘어 산 VM이 옛 `conversationId`를 쥐면 다음 진입이 대화를 다시 열지 않고 발화가 포인터 없는 행에 쌓여 화면에 뜨지 않는다.
-- 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 필요로 하는 순간 `core:database`로 올린다. 스키마는 `feature/chat/schemas/`로 export하고 `core:database`와 같은 마이그레이션 정책을 따른다.
+- 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 필요로 하는 순간 `core:database`로 올린다. 스키마는 `feature/chat/impl/schemas/`로 export하고 `core:database`와 같은 마이그레이션 정책을 따른다.
 
 ## 화면 규약
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거 판정은 `tailKey` 주석).

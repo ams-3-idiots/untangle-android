@@ -118,7 +118,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-10-06 -->
 ## 위젯 진입·구성 변경을 재현할 때
 
-- 딥 링크 진입은 위젯·알림을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 위 URI는 예시다. 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`이므로 코드가 바뀌었으면 거기서 다시 읽는다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 진입 뒤 이동의 기대 동작은 `core/navigation/CLAUDE.md`와 목적지 피처 `CLAUDE.md`가 정본이다.
+- 딥 링크 진입은 위젯·알림을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 위 URI는 예시다. 경로와 파라미터의 정본은 `feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`이므로 코드가 바뀌었으면 거기서 다시 읽는다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 진입 뒤 이동의 기대 동작은 `core/navigation/CLAUDE.md`와 목적지 피처 `CLAUDE.md`가 정본이다.
 - Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 선언되지 않은 동안 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
 - 이 둘로 `isChangingConfigurations` 분기의 두 갈래를 가른다: uimode 토글은 구성 변경이고, 딥 링크 재진입은 구성 변경이 아니다. 각 갈래에서 어떤 상태가 남고 정리돼야 하는지는 그 분기를 가진 화면의 코드와 테스트가 정본이다(`grep -rn isChangingConfigurations app core feature --include='*.kt'`).
 - 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다. 테이블·컬럼 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/model/*Entity.kt`다.

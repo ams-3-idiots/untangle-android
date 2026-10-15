@@ -11,12 +11,11 @@ import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavKey
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.key.TopLevelRoute
 import com.untangle.core.navigation.rememberNavigationState
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.login.api.LoginNavKey
+import com.untangle.feature.splash.api.SplashNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 
 @Stable
 internal class UntangleAppState(
@@ -31,19 +30,19 @@ internal class UntangleAppState(
 
     /** 시작 전 화면이면 null이다. 최상위 키는 탭 스택의 바닥에만 쌓이므로 백스택의 마지막 최상위 키가 지금 탭이다. */
     val currentTopLevel: NavKey?
-        get() = navigator.state.backStack.lastOrNull { it is TopLevelRoute }
+        get() = navigator.state.backStack.lastOrNull { key -> TOP_LEVEL_NAV_ITEMS.keys.any { it::class == key::class } }
 
     val showBottomBar: Boolean
-        get() = topKey.let { it is TopLevelRoute && !(it is TodoRoute && todoSelecting) }
+        get() = currentTopLevel.let { it != null && it == topKey && !(it is TodoNavKey && todoSelecting) }
 }
 
 @Composable
 internal fun rememberUntangleAppState(): UntangleAppState {
     val navigationState = rememberNavigationState(
-        initialKey = SplashRoute,
+        initialKey = SplashNavKey,
         topLevelRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
-        overlayKeys = setOf(ChatRoute::class),
-        preStartKeys = setOf(SplashRoute::class, LoginRoute::class),
+        overlayKeys = setOf(ChatNavKey::class),
+        preStartKeys = setOf(SplashNavKey::class, LoginNavKey::class),
     )
     val todoSelecting = rememberSaveable { mutableStateOf(false) }
     return remember(navigationState) { UntangleAppState(Navigator(navigationState), todoSelecting) }

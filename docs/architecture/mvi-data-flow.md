@@ -63,9 +63,9 @@ sequenceDiagram
     Note over R,VM: R이 uiState 구독 · sideEffect collect
     U->>S: "채팅 열기" 클릭
     S->>VM: handleIntent(OpenChatClicked)
-    VM->>VM: setSideEffect(Navigate(ChatRoute()))
+    VM->>VM: setSideEffect(Navigate(ChatNavKey()))
     VM-->>R: sideEffect 방출 (1회)
-    R->>Host: onNavigate(ChatRoute())
+    R->>Host: onNavigate(ChatNavKey())
 
     U->>S: 새로고침
     S->>VM: handleIntent(Refresh)
@@ -153,7 +153,7 @@ internal interface TodoContract {
         data object OpenChatClicked : Intent
     }
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class Navigate(val key: NavKey) : SideEffect   // core:navigation NavKey만
+        data class Navigate(val key: NavKey) : SideEffect   // 목적지 feature api의 NavKey만
     }
 }
 ```
@@ -166,23 +166,23 @@ internal class TodoViewModel @Inject constructor() :
 
     override fun handleIntent(intent: TodoContract.Intent) = when (intent) {
         TodoContract.Intent.Refresh         -> updateState { copy(isLoading = false) }
-        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.Navigate(ChatRoute()))
+        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.Navigate(ChatNavKey()))
     }
 }
 ```
 
 ---
 
-## 6. 네비게이션은 hoisting — 피처는 피처를 모른다
+## 6. 네비게이션은 hoisting — impl은 다른 impl을 모른다
 
-SideEffect는 **다른 피처 타입을 참조하지 않는다.** 목적지는 중립 `core:navigation`의 `NavKey`로만 실어 보내고,
+SideEffect는 **다른 feature의 impl 타입을 참조하지 않는다.** 목적지는 목적지 feature api의 `NavKey`로만 실어 보내고,
 실제 네비게이션은 host(app의 `NavDisplay`, 또는 chat의 경우 app이 소유한 `ModalBottomSheet`)가 결정한다.
 
 ```kotlin
 internal interface TodoContract {
     // State, Intent 생략 — 같은 파일에 nested
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class Navigate(val key: NavKey) : SideEffect   // core:navigation NavKey만
+        data class Navigate(val key: NavKey) : SideEffect   // 목적지 feature api의 NavKey만
     }
 }
 ```
@@ -190,7 +190,7 @@ internal interface TodoContract {
 - `feature/todo` → back stack push용 `Navigate(NavKey)` 방출 → app이 push.
 - `feature/chat` → 네비게이션 leaf. `Navigate` 없이 `Dismiss`만 방출 → app이 sheet 닫음.
 
-> vertical slice 불변: `feature ↛ feature`. 목적지 전달은 항상 `core:navigation` 경유. (계약: `module-dependency-contract`)
+> vertical slice 불변: feature impl ↛ 다른 feature impl. 목적지 전달은 항상 목적지 feature api의 NavKey 경유. (계약: `module-dependency-contract`)
 
 ---
 
@@ -223,7 +223,7 @@ flowchart LR
 - [ ] 일회성 동작(네비/토스트/dismiss)은 State가 아니라 **SideEffect**로.
 - [ ] `uiState`는 `collectAsStateWithLifecycle`, `sideEffect`는 `LaunchedEffect`로 구독.
 - [ ] Screen은 stateless — `state` + `onIntent`만 받고 `viewModel`/`ViewModel` 타입을 모른다.
-- [ ] SideEffect는 다른 피처 타입을 참조하지 않는다 (목적지는 `core:navigation` NavKey).
+- [ ] SideEffect는 다른 feature의 impl 타입을 참조하지 않는다 (목적지는 그 feature api의 NavKey).
 - [ ] 진입점(`Route`/`Sheet`)만 `public`, `presentation/` 나머지는 `internal`.
 
 ---

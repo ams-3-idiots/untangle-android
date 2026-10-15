@@ -120,7 +120,7 @@ class ShapeTokenHygieneTest {
         const val SHAPE_TOKEN_FILE =
             "core/designsystem/src/main/kotlin/com/untangle/core/designsystem/theme/UntangleShapes.kt"
         const val TIMER_RESET_GLYPH_FILE =
-            "feature/timer/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerControls.kt"
+            "feature/timer/impl/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerControls.kt"
         const val WIDGET_CONTENT_FILE =
             "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/WidgetContent.kt"
         const val WIDGET_SOURCE_ROOT = "feature/widget/src/main"

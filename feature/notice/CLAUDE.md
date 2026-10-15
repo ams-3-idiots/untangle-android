@@ -1,8 +1,8 @@
-# :feature:notice
+# :feature:notice:api · :impl
 
 ## 책임
 
-서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. app에는 `NoticeStorageWipe`와 목록 Route 진입점만 공개한다.
+서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 `NoticeStorageWipe`와 목록 Route 진입점만 공개한다. api는 키 `NoticeNavKey`(`data object : NavKey`)만 내놓는다.
 
 ## 의존성
 

@@ -1,4 +1,4 @@
-# :feature:settings — 설정·알림 설정·개인정보 처리 + 신고/계정 vertical slice
+# :feature:settings:api · :impl — 설정·알림 설정·개인정보 처리 + 신고/계정 vertical slice
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈 고유의 제약만 적는다.
 
@@ -9,7 +9,8 @@
 - 원격 신고/계정 슬라이스 소유: `ReportService`(`POST report`) · `AccountService`(`DELETE me`).
 
 ## 여기 두는 것
-- `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개 + entry helper 3개뿐**, 나머지는 전부 `internal`. 이동·back·스낵바는 app 호스트로 hoist.
+- api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)만 내놓는다.
+- impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개 + entry helper 3개뿐**, 나머지는 전부 `internal`. 이동·back·스낵바는 app 호스트로 hoist.
 - **시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
 - 상단 헤더는 세 화면 다 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.

@@ -97,17 +97,25 @@ baselineProfile {
 }
 
 dependencies {
-    implementation(projects.feature.splash)
-    implementation(projects.feature.login)
-    implementation(projects.feature.chat)
-    implementation(projects.feature.todo)
-    implementation(projects.feature.settings)
-    implementation(projects.feature.timer)
-    implementation(projects.feature.plan)
+    implementation(projects.feature.splash.api)
+    implementation(projects.feature.splash.impl)
+    implementation(projects.feature.login.api)
+    implementation(projects.feature.login.impl)
+    implementation(projects.feature.chat.api)
+    implementation(projects.feature.chat.impl)
+    implementation(projects.feature.todo.api)
+    implementation(projects.feature.todo.impl)
+    implementation(projects.feature.settings.api)
+    implementation(projects.feature.settings.impl)
+    implementation(projects.feature.timer.api)
+    implementation(projects.feature.timer.impl)
+    implementation(projects.feature.plan.api)
+    implementation(projects.feature.plan.impl)
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
-    implementation(projects.feature.notice)
+    implementation(projects.feature.notice.api)
+    implementation(projects.feature.notice.impl)
 
     // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
     implementation(projects.feature.widget)

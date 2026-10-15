@@ -16,17 +16,17 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
             app  →  :sync      →  core/*   (피처와 같은 높이, 피처가 아닌 별도 층)
 ```
 
-1. **`feature ↛ feature`** — 어떤 피처도 다른 피처를 의존하지 않는다. 피처 간 이동은 `core:navigation`의 NavKey로만.
+1. **feature impl ↛ 다른 feature impl** — 화면이 있는 피처는 `:feature:<x>:api`(NavKey·`Navigator` 이동 확장 함수·키 인자 타입)와 `:feature:<x>:impl`(화면·ViewModel·data)로 나뉜다. impl은 자기 api와 다른 feature의 api만 의존할 수 있고, api는 `core:navigation`과 키 인자에 필요한 core만 의존하며 다른 feature 모듈을 의존하지 않는다. 피처 간 이동은 목적지 api의 키로만 한다.
 2. **`core ↛ feature`, `core ↛ app`** — core는 상위 계층을 절대 모른다.
 3. **`feature ↛ app`** — 피처는 app을 모른다.
-4. **`app`만이 `feature/*`와 `:sync`를 의존한다.**
+4. **`app`만이 feature impl과 `:sync`를 의존한다.**
 5. **공통 도메인 버킷 금지(원칙) — 도메인은 피처 소유.** 전 피처가 공유하는 순수 도메인 타입 모듈(`core:model` 류)은 두지 않는다. 도메인/모델의 공통 사용을 지양한다 — `core`/`common`에 공통이 몰리면 결합도가 급격히 커지고 "쉬운 선택"을 유도한다. 각 피처는 자기 도메인 객체를 자기 `domain/` 패키지에 `internal`로 정의·사용한다(피처끼리 동일 모델을 강제 공유하지 않는다). 정말 여러 피처가 공유해야 하는 도메인(예: User)이라면 `core`/`common`이 아니라 `:feature:<name>:common:domain` 같은 **스코프된 서브모듈**로 두고 다른 피처가 **제한적으로** 접근한다(User처럼 singleton 관리가 아니라면 굳이 공통 제공할 필요도 없다). **예외 없음 — 값 enum도 피처 소유다.** 여러 피처가 같은 뜻의 enum(중요도·상태 같은 값)을 쓰더라도 각자 자기 `domain/model/`에 `internal`로 정의한다. "순수하고 안정적이니 leaf에 얹어도 된다"는 논리는 **그 leaf를 공통 도메인 버킷으로 만드는 첫 걸음**이고(전 모듈이 의존하므로 한 번 얹히면 어디서든 쉽게 집어 쓴다), 그러면 이 규칙이 애초에 막으려던 결합이 그대로 생긴다 — `core:ui`가 도메인 타입을 보게 되는 파생 결합까지 따라온다. **중복은 의도된 비용**이다. 두 피처가 맞춰야 하는 것은 enum 타입이 아니라 **저장 표현**(공유 테이블 컬럼의 정수 코드·문자열)이고, 그 왕복은 각 피처 `data/mapper/`의 explicit `when`이 소유한다 — 폴백이 갈리는 지점은 주석·테스트로 고정한다. 피처끼리 서로의 타입을 보지 않으므로 **변환 브리지는 존재할 수 없다**. compose 결합(도메인 enum → 색 토큰)도 core로 올리지 않는다 — `core:ui`는 도메인 타입을 볼 수 없으므로, 매핑은 그 enum을 소유한 피처 `presentation/component/`의 `internal` 확장이 갖고 `core:designsystem`은 도메인을 모르는 **순수 색 슬롯**만 노출한다.
 6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource를 **조합(compose)**한다: local=`core:database`의 DAO(주입), remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service(`data/remote/service`, `Response<FeatureDto>` 반환)를 호출해 `checkResponse`로 언랩; service·DTO는 `core:network`가 제공하는 구성된 `Retrofit`로 `data/remote/`에서 만든다), prefs=`core:datastore`의 DataStore(내부 패키지 구조는 §4·§4-D). 이 Repository 구현이 offline-first(Room=SSOT)·Entity/DTO↔domain ACL 매핑·예외→도메인 에러 번역을 담당하고, 피처 `domain/usecase`(UseCase)가 `domain/repository` 인터페이스에 의존한다.
    - **`core:network`는 전송 요소만 제공하고 서버와 직접 대화하지 않는다** — 구성된 `Retrofit`·인터셉터·언랩 헬퍼 `checkResponse`·에러 타입·인증 seam이다(목록과 각 제약의 정본은 `core/network/CLAUDE.md`). 공유 network datasource·공통 성공 래퍼(envelope)·공유 DTO·결과 래퍼/CallAdapter는 두지 않는다. 성공 본문은 피처 자신의 DTO이고, 실패는 비2xx면 `checkResponse`가 던지는 `HttpResponseException`, 오프라인·전송이면 어디서도 매핑하지 않고 전파되는 `IOException`으로 돌아와 피처 Repository의 `runCatching` 한 곳이 구분·번역한다. 에러 **본문 파싱은 피처 소유**다.
    - **인증 seam에는 기본 바인딩이 없다** — 실 바인딩은 `core:auth`만 제공한다.
    - **공유(core 레벨) Repository 계층은 없다**(`core:data` 없음, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core가 아닌 각 피처 `data/repository/`에 둔 형태다. 재도입은 §3의 재도입 신호로 판단한다.
    - **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 `build.gradle.kts`에 추가한다.
-7. **피처 `domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다 — Gradle이 막지 못하는 패키지 경계다.** `core:common` 유틸(논리적 하루·시각 스탬프 같은 계산)이 필요한 계산은 domain이 아니라 `data/repository/` 구현이 맡고, domain은 그 결과(도메인 타입·`Boolean` 등)만 받는다 — 이 값들은 저장 컬럼·prefs에 쓰거나 조회하려고 만드는 **저장 값**이기 때문이다. **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation이 소유한다. **검증**: `grep -rn "^import com.untangle.core.common" feature/*/src/main/kotlin/**/domain`(결과가 있으면 위반).
+7. **피처 `domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다 — Gradle이 막지 못하는 패키지 경계다.** `core:common` 유틸(논리적 하루·시각 스탬프 같은 계산)이 필요한 계산은 domain이 아니라 `data/repository/` 구현이 맡고, domain은 그 결과(도메인 타입·`Boolean` 등)만 받는다 — 이 값들은 저장 컬럼·prefs에 쓰거나 조회하려고 만드는 **저장 값**이기 때문이다. **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation이 소유한다. **검증**: `grep -rn "^import com.untangle.core.common" feature/*/impl/src/main/kotlin/**/domain`(결과가 있으면 위반).
 8. **`:sync`는 피처가 아닌 별도 층이다.** 서버 동기화는 최상위 `:sync`가 소유한다. `:sync`는 피처와 app을 의존하지 않고, 피처와 core는 `:sync`를 의존하지 않는다. `:sync`가 Room(SSOT)을 갱신하고 피처는 Room `Flow`만 관찰하며 sync를 모른다 — 피처와 공유하는 것은 Room 테이블뿐이다. 모듈 배치 기준: `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 둔다. 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다. 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다(알림·위젯 표면만 있는 모듈도 feature 아래다).
 
 ## 2. 엣지 판정 규칙
@@ -41,15 +41,15 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 **허용은 필수가 아니다.** 허용된 엣지라도 쓰는 코드가 생기기 전에는 선언하지 않는다(§1.6). 거꾸로, 쓰지 않게 돼 선언을 지운 엣지는 금지로 바뀌지 않는다 — 빌드 파일에 없다는 것은 "지금 쓰지 않음"이지 "금지"가 아니다. 금지는 이 절의 규칙과 모듈 `CLAUDE.md`의 금지 문장으로만 생긴다. 허용 판정이 나도 그 엣지를 그을지는 §3-B로 한 번 더 묻는다.
 
 **피처 → core**
-- 화면이 있는 피처는 `untangle.android.feature` plugin이 붙이는 core를 받는다. 그 목록의 정본은 `build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt`다.
+- 화면이 있는 피처의 impl은 `untangle.android.feature` plugin이 붙이는 core를 받고, api는 `untangle.android.feature.api` plugin이 붙이는 `core:navigation`을 받는다. 두 목록의 정본은 `build-logic/convention/src/main/kotlin/`의 `AndroidFeatureConventionPlugin.kt`·`AndroidFeatureApiConventionPlugin.kt`다.
 - 데이터 계층 core(`core:database`·`core:datastore`·`core:network`)는 §1.6의 Repository 조합 경로로만 쓴다.
 - `core:auth`는 인증 상태 관찰과 세션 수명 조작(교환 결과 커밋·세션 폐기)에 쓴다. 이 엣지로도 토큰 문자열은 얻을 수 없다 — 요청에 토큰을 붙이는 일은 `core:network` seam이 한다.
 - `core:deeplink`는 외부 진입 링크를 만드는 출처 피처와 그 링크를 해석하는 목적지 피처가 쓴다.
-- **앱 밖 표면(알림·위젯)에서 앱을 여는 출처 피처는 `core:navigation`을 의존하지 않는다.** 출처는 목적지의 탭 키·요청 타입을 모르고 `core:deeplink`로만 링크를 만든다 — 진입을 더하거나 링크 형식을 바꾸는 일이 목적지 피처 안에서 끝나게 하려는 것이다(불변식 정본 `navigation-conventions` §B).
-- **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 `untangle.android.feature` plugin을 쓰지 않고 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
+- **앱 밖 표면(알림·위젯)에서 앱을 여는 출처 피처는 `core:navigation`을 의존하지 않고 목적지 api도 의존하지 않는다.** 출처는 목적지의 키·요청 타입을 모르고 `core:deeplink`로만 링크를 만든다 — 진입을 더하거나 링크 형식을 바꾸는 일이 목적지 피처 안에서 끝나게 하려는 것이다(불변식 정본 `navigation-conventions` §B).
+- **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 api·impl로 나누지 않고 `untangle.android.feature` plugin도 쓰지 않으며 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
 
 **app → feature·`:sync`·core**
-- app은 `feature/*`와 `:sync`를 의존하는 유일한 모듈이다(§1.4). 피처에서는 진입점(Route·entry 헬퍼·시작 함수)만 부른다.
+- app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 헬퍼·시작 함수)만 부르고, 키와 이동 확장 함수는 api에서 받는다.
 - app은 조립에 쓰는 토대·UI·네비게이션·계측·링크 core(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`·`core:deeplink`)를 의존할 수 있다.
 - **app ↛ `core:database`·`core:network`.** app은 조립 전용이라 제품 데이터 계층을 직접 만지지 않는다. 화면 없는 백그라운드 일(알림 예약·위젯 갱신·동기화)을 app에 두지 않는 근거도 이것이다.
 - `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정 전용이다. 시작 화면의 세션 판정은 `feature:splash`가 맡고 app은 결과에 따른 백스택 변경만 배선한다.
@@ -101,7 +101,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **토큰 수명주기(메모리 캐시·갱신·강제 로그아웃)** → `core:auth`. 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다. 피처는 토큰 문자열을 얻을 수 없고(토큰 파일과 그 저장소 타입이 이 모듈 internal이다), 요청에 붙이는 일은 `core:network` seam이 한다.
 - **피처 전용 prefs** → 그 피처 `data/`(로컬 seam으로 조합). 피처 전용 저장은 피처 소유다(도메인과 같은 "피처 소유" 원칙).
 - **앱 초기화 시 계정 데이터 지우기** → §3-A.
-- **외부 진입 링크(알림·위젯 → 앱 안 목적지)의 만들기·해석 인터페이스** → `core:deeplink`, 구현은 목적지 피처. 출처가 탭 키를 만들려면 `core:navigation` 의존이 필요한데 금지다(§2). 진입을 더해도 목적지 피처만 고친다.
+- **외부 진입 링크(알림·위젯 → 앱 안 목적지)의 만들기·해석 인터페이스** → `core:deeplink`, 구현은 목적지 피처. 출처가 키를 만들려면 `core:navigation`과 목적지 api 의존이 필요한데 금지다(§2). 진입을 더해도 목적지 피처만 고친다.
 - **한 피처 전용 화면 로직·도메인 로직·입력 처리** → 그 피처의 `presentation`·`domain` 패키지.
 - **여러 피처가 쓰는 컴포넌트** → `core:ui`(공유 stateful)·`core:designsystem`(무상태 디자인 요소)(§4-C).
 - **Compose 계측 확장(스크린뷰 계측·`LocalAnalyticsHelper` 류)** → `core:ui`. 계측 **seam**은 `core:analytics`에 compose-free로 두고 **Compose 결합분만** `core:ui`가 소유한다. 그래서 `core:ui → core:analytics`가 `api`로 열려 있다(§2). ViewModel 주입 경로는 이 확장을 거치지 않고 seam을 직접 쓴다.
@@ -124,17 +124,17 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 - **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비).
 - **피처 `data/local/` 셀.** 그 피처만 읽고 쓰는 **로컬 데이터 자리**다 — 사용자의 정보가 저장되고 조회되는 곳이며, 영속(자기 Room DB)이든 프로세스 수명의 메모리 보관이든 여기 속한다. **이것이 있으면 소비자는 보관 클래스를 직접 주입받지 않고 `data/repository/`를 거쳐 도메인 타입으로 받는다** (`data/local` → `data/repository` → 도메인 타입 → presentation·service). presentation이 repository를 직접 부르는 것은 괜찮고 UseCase는 그 피처에 필요할 때만 둔다 — 지켜야 할 것은 계층 개수가 아니라 `data/`에서 나오는 그 방향이다. `core:database`의 DAO를 Repository가 감싸는 것과 같은 모양이라, 피처 밖 local이든 안 local이든 소비 경로가 같다.
-- **피처 전용 Room DB.** 그 피처만 읽고 쓰며 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`이 **자기 Room DB**로 소유한다(`untangle.android.room` 플러그인을 피처에 적용, 스키마는 그 모듈 `schemas/`에 export) — `core:database`에 두면 한 피처만 쓰는 테이블이 공유 SSOT에 섞인다. **다른 피처가 그 테이블을 필요로 하는 순간 `core:database`로 올린다**(`feature ↛ feature`라 피처 DB를 다른 피처가 읽을 길이 없다). 그래서 여러 피처의 저장소를 한 번에 비우는 경로(계정 삭제·강제 로그아웃)는 피처 DB를 직접 지울 수 없다 — 각 피처가 인증 상태를 관찰해 스스로 비우는 형상으로 푼다: 시작점은 app, 판정은 피처다. 하이드레이션 전 상태는 거르고, 상태 판정이라 프로세스가 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다. 실례는 피처 Room DB를 가진 모듈의 `CLAUDE.md`(`grep -l 'untangle.android.room' feature/*/build.gradle.kts`)에 있다. **피처 DB 수가 늘어도 `Clearable` 멀티바인딩 좌표는 두지 않는다** — 각 DB가 같은 인증 상태로 자기 수명을 닫을 수 있어 공용 좌표를 추가해도 소유권이나 실패 처리가 단순해지지 않는다(`justify-or-remove`).
+- **피처 전용 Room DB.** 그 피처만 읽고 쓰며 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`이 **자기 Room DB**로 소유한다(`untangle.android.room` 플러그인을 피처에 적용, 스키마는 그 모듈 `schemas/`에 export) — `core:database`에 두면 한 피처만 쓰는 테이블이 공유 SSOT에 섞인다. **다른 피처가 그 테이블을 필요로 하는 순간 `core:database`로 올린다**(다른 feature의 impl을 의존할 수 없어 피처 DB를 다른 피처가 읽을 길이 없다). 그래서 여러 피처의 저장소를 한 번에 비우는 경로(계정 삭제·강제 로그아웃)는 피처 DB를 직접 지울 수 없다 — 각 피처가 인증 상태를 관찰해 스스로 비우는 형상으로 푼다: 시작점은 app, 판정은 피처다. 하이드레이션 전 상태는 거르고, 상태 판정이라 프로세스가 죽어도 다음 실행의 하이드레이션 뒤 마저 비운다. 실례는 피처 Room DB를 가진 모듈의 `CLAUDE.md`(`grep -l 'untangle.android.room' feature/*/build.gradle.kts`)에 있다. **피처 DB 수가 늘어도 `Clearable` 멀티바인딩 좌표는 두지 않는다** — 각 DB가 같은 인증 상태로 자기 수명을 닫을 수 있어 공용 좌표를 추가해도 소유권이나 실패 처리가 단순해지지 않는다(`justify-or-remove`).
 - **`core:datastore`는 진짜 공유(계정·기기·설치 수명)만 최소한** 유지한다. 피처 전용 prefs(초안·화면 설정 등)는 각 피처 `data/`(로컬 seam으로 조합)가 소유한다 — `core:datastore`에 몰아넣지 않는다. 경계(한 피처만 쓰더라도 계정 수명을 공유하는 키)와 수명별 파일 구분은 `core/datastore/CLAUDE.md`가 정본이다. **세션 토큰은 계정 수명이어도 여기 두지 않는다** — `core:datastore`를 의존하는 모듈은 누구나 읽을 수 있어 "피처는 토큰 문자열을 얻을 수 없다"를 컴파일러가 지켜 주지 못한다. 토큰은 `core:auth`가 자기 파일에 두고 저장소 타입을 internal로 막는다.
-- **계정 초기화 seam은 `core:auth`를 지난다**: 앱 초기화는 계정 키를 먼저 지우고 세션 폐기를 마지막에 부른다. 세션 폐기가 토큰 파일과 인메모리 토큰을 함께 버리면 인증 상태 관찰자가 시작 흐름으로 복귀시킨다(초기화하는 피처는 로그인 피처를 의존하지 않는다, `feature ↛ feature` 유지). 세션이 마지막인 이유 — 세션이 먼저 사라진 직후 죽으면 이 경로를 다시 돌 기회가 없어 계정 키가 다음 계정에 남는다. refresh 거절로 세션이 사라지는 경로에서는 계정 키가 남는다. 순서와 지우는 목록의 정본은 `feature/settings/CLAUDE.md`와 그 테스트다.
+- **계정 초기화 seam은 `core:auth`를 지난다**: 앱 초기화는 계정 키를 먼저 지우고 세션 폐기를 마지막에 부른다. 세션 폐기가 토큰 파일과 인메모리 토큰을 함께 버리면 인증 상태 관찰자가 시작 흐름으로 복귀시킨다(초기화하는 피처는 로그인 impl을 의존하지 않는다). 세션이 마지막인 이유 — 세션이 먼저 사라진 직후 죽으면 이 경로를 다시 돌 기회가 없어 계정 키가 다음 계정에 남는다. refresh 거절로 세션이 사라지는 경로에서는 계정 키가 남는다. 순서와 지우는 목록의 정본은 `feature/settings/CLAUDE.md`와 그 테스트다.
 - **계정 초기화 좌표는 호출자가 하나인 동안 멀티바인딩(`Clearable` 류)으로 만들지 않는다.** 지울 저장소가 피처마다 생겨 앱 초기화가 모두를 알 수 없게 되는 순간(피처 전용 prefs가 실제로 생길 때) 이 판단을 다시 한다. 판정은 `justify-or-remove`로 하고, 없앨 수 없는 이유가 생기기 전에는 좌표를 만들지 않는다.
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-피처 내부는 **패키지**(모듈 아님)로 self-contained하며, `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점 `Route`는 피처 루트 패키지에 남아 유일한 `public`이고, 나머지는 전부 `internal`이다.
+화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·이동 확장 함수·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점 `Route`는 피처 루트 패키지에 남아 유일한 `public`이고, 나머지는 전부 `internal`이다.
 
 ```
-feature/<name>/
+feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
   <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). entry 헬퍼 + ViewModel 연결
   presentation/               # (불변) Contract·Screen·ViewModel — MVI. §4-A·§4-C
   data/                       # 데이터 레이어 — remote(원격 seam) + repository(구현) + di(Hilt @Module)
@@ -176,7 +176,7 @@ feature/<name>/
 - **`contract/state/`**: State가 싣는 `XxxUiState`와 그 매퍼(`toUiState()`). 파일은 타입마다 하나다.
 - **`contract/constants/`**: 리소스가 될 수 없는 코드 상수(직렬화 상태에 저장되는 문구, 서버로 보내는 문구). 분석 이벤트 키는 여기 두지 않고 `XxxAnalytics.kt`가 소유한다.
 - **UI 모델·매퍼·상수를 Screen·ViewModel 파일이나 presentation 루트의 별도 파일(`XxxMessage.kt` 류)에 두지 않는다** — 한 파일에 모델·매퍼·상수·문구가 함께 쌓인다.
-- 실례는 `find feature/*/src/main -type d -name contract`로 찾는다.
+- 실례는 `find feature/*/impl/src/main -type d -name contract`로 찾는다.
 
 **State 모양**
 - 필드는 Screen이나 ViewModel이 **읽을 때만** 둔다. 다른 값에서 계산되는 값은 필드가 아니라 `get()` 프로퍼티로 둔다 — 저장한 파생 값은 원본과 어긋난다.
@@ -219,16 +219,16 @@ feature/<name>/
 
 ```
 # 모듈별 프로젝트 의존 선언
-grep -n 'projects\.' app/build.gradle.kts sync/build.gradle.kts core/*/build.gradle.kts feature/*/build.gradle.kts
-# convention plugin이 주입하는 프로젝트 의존 (untangle.android.feature 등)
+grep -n 'projects\.' app/build.gradle.kts sync/build.gradle.kts core/*/build.gradle.kts feature/*/build.gradle.kts feature/*/*/build.gradle.kts
+# convention plugin이 주입하는 프로젝트 의존 (untangle.android.feature·feature.api 등)
 grep -rn 'project(":' build-logic/convention/src/main/kotlin
 # 모듈별 적용 plugin — 위 주입이 어느 모듈에 붙는지
-grep -n 'id("untangle\.' app/build.gradle.kts sync/build.gradle.kts core/*/build.gradle.kts feature/*/build.gradle.kts
+grep -n 'id("untangle\.' app/build.gradle.kts sync/build.gradle.kts core/*/build.gradle.kts feature/*/build.gradle.kts feature/*/*/build.gradle.kts
 # 해석된 컴파일 클래스패스 (Android 모듈은 전부 env flavor를 가진다)
-./gradlew :feature:todo:dependencies --configuration devDebugCompileClasspath
+./gradlew :feature:todo:impl:dependencies --configuration devDebugCompileClasspath
 ```
 
-"X를 누가 의존하는가"는 첫 명령의 `projects.core.x` 결과와, 두 번째 명령에 X가 있으면 세 번째 명령의 `untangle.android.feature` 적용 모듈을 합친 것이다. 빌드는 방향 위반을 잡지 못한다(통과해도 위반일 수 있다) — 대조는 리뷰가 한다.
+"X를 누가 의존하는가"는 첫 명령의 `projects.core.x` 결과와, 두 번째 명령에 X가 있으면 세 번째 명령의 `untangle.android.feature`·`untangle.android.feature.api` 적용 모듈을 합친 것이다. 빌드는 방향 위반을 잡지 못한다(통과해도 위반일 수 있다) — 대조는 리뷰가 한다.
 
 ## 6. 새 모듈 추가 시 절차
 

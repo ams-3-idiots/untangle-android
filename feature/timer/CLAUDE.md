@@ -1,4 +1,4 @@
-# :feature:timer — 집중 타이머
+# :feature:timer:api · :impl — 집중 타이머
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈에만 있는 제약을 적는다.
 
@@ -6,8 +6,8 @@
 할 일 하나를 골라 정한 시간 동안(포모) 또는 제한 없이(스톱워치) 시간을 재고, **앱을 나가거나 화면을 꺼도 계속 흐르게** 한다 — 그래서 화면이 닫혀도 사는 foreground service를 동반한다.
 
 - **`feature:todo`를 모른다.** 필요한 것은 제목·하위 작업·체크 여부뿐이고 전부 `tasks` 컬럼에 있다. `Todo`는 메모·알림 시각까지 들어 필요보다 넓고, 공유하면 todo의 편집 관심사가 타이머로 새어 들어온다.
-- **역방향 의존도 없다.** `feature:todo`의 '작업 시작'은 `core:navigation`의 `TimerRoute`로만 타이머를 연다.
-- 공개 표면은 `TimerRoute.kt`의 `TimerRoute`(ViewModel 주입 · 상태·SideEffect 수집 · back 가로채기)와 `timerEntry()`(Nav3 등록) 둘이고 나머지 심볼은 전부 `internal`. `TimerScreen`은 상태와 콜백만 받는다.
+- **역방향 의존도 없다.** `feature:todo:impl`의 '작업 시작'은 timer api의 키 `TimerNavKey(taskId)`로만 타이머를 연다. api는 이 키(`data class : NavKey`)만 내놓는다.
+- impl의 공개 표면은 `TimerRoute.kt`의 `TimerRoute`(ViewModel 주입 · 상태·SideEffect 수집 · back 가로채기)와 `timerEntry()`(Nav3 등록) 둘이고 나머지 심볼은 전부 `internal`. `TimerScreen`은 상태와 콜백만 받는다.
 
 ## 여기 두는 것
 
@@ -50,8 +50,8 @@
 
 ## 의존성
 - 화면이 있으므로 `feature:notification`과 달리 `untangle.android.feature`를 쓴다.
-- 명시 선언은 `core:database`와 `androidx.activity.compose`(`BackHandler`)뿐 — `core:common`·`designsystem`·`ui`·`navigation`·`analytics`는 convention plugin이 붙인다.
-- 금지: 모든 `feature:*`·`app`.
+- 명시 선언은 `projects.feature.timer.api`(자기 키)·`core:database`·`androidx.activity.compose`(`BackHandler`)뿐 — `core:common`·`designsystem`·`ui`·`navigation`·`analytics`는 convention plugin이 붙인다.
+- 금지: 자기 api 외의 `feature:*`·`app`.
 
 ## 관례
 - **세션은 프로세스 수명 동안 `SessionLocalDataSource`에만 산다 — 디스크에 남기지 않는다.** 서비스가 실제로 죽는 가장 흔한 경우는 사용자가 앱을 밀어 없앤 것이라 되살리면 껐는데 다시 켜지는 동작이 된다. 그래서 세션 계산은 단조 축이면 되고 벽시계 축과의 환산이 필요 없다.
@@ -68,7 +68,7 @@
 
 ## 관련 모듈
 - `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기·상태/누적 쓰기)·`FocusRecordDao`/`FocusRecordEntity`·`TransactionRunner`(두 쓰기를 묶는 seam)의 정의처.
-- `:core:navigation` — `TimerRoute(taskId)`의 정의처. `feature:todo`가 이 키로 타이머를 연다.
+- `:feature:timer:api` — `TimerNavKey(taskId)`의 정의처. `feature:todo:impl`이 이 키로 타이머를 연다.
 - `:app` — `entryProvider`에 `timerEntry()`를 얹는다.
 - `:feature:todo` — 같은 `tasks`를 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
 - `:feature:notification` — 같은 `tasks`를 읽는 다른 화면 없는 소비자. 채널과 알림은 서로 별개다.
