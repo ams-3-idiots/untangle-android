@@ -1,4 +1,4 @@
-# :feature:login — 인트로 3장 vertical slice
+# :feature:login:api · :impl — 인트로 3장 vertical slice
 
 > 의존성·경계 규칙의 단일 출처는 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈 고유의 제약만 적는다.
 
@@ -9,7 +9,7 @@
 - **dev flavor에만 보조 진입점 "개발 계정으로 시작하기"가 있다.** `POST auth/test-login`은 멱등이라 QA가 몇 번을 눌러도 계정이 쌓이지 않고, 주 CTA의 `auth/guest`는 누를 때마다 계정을 하나씩 만든다. **주 CTA를 이 버튼으로 바꾸지 말 것** — QA가 실 발급 경로를 한 번도 안 타면 그 경로의 회귀를 못 잡는다.
 - **게스트 시작하기는 발급 전에 설명용 할 일을 넣는다**(`LoginViewModel`이 `SeedSampleTasksUseCase` → `startGuestSession` 순서로 부른다). 세션 저장 성공 뒤 완료 콜백이 할 일 탭을 열므로 뒤에 넣으면 빈 홈이 먼저 보여 채팅이 자동으로 열린다. 시드 실패는 `CrashReporter`로만 보고하고 발급은 진행한다. dev 경로는 시드하지 않는다(서버에 할 일이 이미 있을 수 있다). 고정 id + `insertIfAbsent`라 발급 실패 뒤 재시도해도 행이 늘지 않고, 문구는 저장 시점의 리소스 값으로 고정된다.
 - **온보딩 완료 = 완료 대기가 켜진 뒤 사용자가 직접 만든 첫 상위 할 일**(`OnboardingCompletion`). 판정은 `TaskDao.observeOwnTaskCreatedAfter` 한 쿼리라 생성 경로(todo·chat·widget)를 보지 않는다. 대기가 없거나 전송 기록이 있으면 관찰하지 않는다.
-- **소비처는 `:app` 하나.** `loginEntry`가 `core:navigation`의 `LoginRoute` 키를 화면 진입점 `LoginRoute(onLoginCompleted)`에 연결한다. 화면은 성공만 콜백으로 알리고, app의 navigation 등록이 백스택 전체를 `TodoRoute` 하나로 바꾼다. app은 프로세스 시작 시 `OnboardingCompletion.start()`도 부른다.
+- **소비처는 `:app` 하나.** `loginEntry`가 login api의 `LoginRoute` 키를 화면 진입점 `LoginRoute(onLoginCompleted)`에 연결한다. 화면은 성공만 콜백으로 알리고, app의 navigation 등록이 백스택 전체를 `TodoRoute` 하나로 바꾼다. app은 프로세스 시작 시 `OnboardingCompletion.start()`도 부른다.
 - **로그아웃은 없다** — 게스트 전용에선 돌아갈 계정이 없어 순수 파괴적이다. 세션이 사라지는 경로 둘은 모두 이 피처 밖이다: `feature:settings`의 앱 초기화(`DELETE /me` → `forgetSession()`)와 갱신이 **서버에 거절**됐을 때(`core:auth`의 `forceLogout()`). 로그인 목적지가 열리면 사용자는 시작하기로 새 세션을 받는다.
 
 ## :core:auth 경계 — 토큰은 이 피처를 지나지 않는다
@@ -49,10 +49,11 @@
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 
 ## 의존성
-- 명시 선언: `projects.core.auth`(`TokenManager`·`AuthTokens`) · `projects.core.network`(`HttpResponseException`·`isCommonErrorHandling` + dev 경로의 `Retrofit`·`checkResponse`) · `projects.core.database`(`TaskDao`·`TransactionRunner`) · `projects.core.datastore`(`InstallPreferencesDataSource`) · `libs.kotlinx.serialization.json` · `libs.kotlinx.coroutines.android` · **`devImplementation(libs.retrofit.core)`**(Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다). `libs.lottie.compose`(인트로 목업). 나머지 core는 feature convention이 주입한다.
+- api는 키 `LoginRoute`(`data object : NavKey`)와 `Navigator.navigateToLogin()`(= `replaceAll(LoginRoute)`, 시작 전 화면이라 탭 스택과 오버레이를 모두 비운다)을 내놓는다.
+- impl 명시 선언: `projects.feature.login.api`(자기 키) · `projects.core.auth`(`TokenManager`·`AuthTokens`) · `projects.core.network`(`HttpResponseException`·`isCommonErrorHandling` + dev 경로의 `Retrofit`·`checkResponse`) · `projects.core.database`(`TaskDao`·`TransactionRunner`) · `projects.core.datastore`(`InstallPreferencesDataSource`) · `libs.kotlinx.serialization.json` · `libs.kotlinx.coroutines.android` · **`devImplementation(libs.retrofit.core)`**(Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다). `libs.lottie.compose`(인트로 목업). 나머지 core는 feature convention이 주입한다.
 - **`buildConfig`를 켠다** — `TEST_KEY`는 gitignore된 `local.properties`에서 읽어 **`productFlavors { getByName("dev") }`에만** `buildConfigField`로 넣는다. 소스에 하드코딩하지 않는다(서버가 refresh 토큰을 회전시켜 하드코딩한 토큰은 한 번 쓰면 죽는다). `prod`에 달면 스토어 빌드에 키가 실린다.
 
 ## 관례
 - 인트로 애니메이션은 `res/raw/login_intro_1..3.lottie`(dotLottie, `RawRes`가 zip을 풀어 읽는다)이다 — 모듈 리소스가 한 이름공간으로 합쳐지므로 `login_intro_` 접두를 지킨다. Lottie 로드가 실패하면 목업 영역만 비고 제목·설명·버튼은 그려진다.
-- `LoginRoute`·`loginEntry`·`OnboardingCompletion`만 public, 나머지 전부 `internal`.
+- impl은 `LoginRoute`(컴포저블)·`loginEntry`·`OnboardingCompletion`만 public, 나머지 전부 `internal`.
 - 세션 시작 성공은 저장이 끝난 뒤 `SideEffect.LoginCompleted`를 한 번 내고, Route가 완료 콜백으로 바꾼다. 진행 중 들어온 게스트·dev 시작 요청은 무시한다. 실패는 완료를 알리지 않고 `SideEffect.ShowMessage`로 스낵바를 띄운다.

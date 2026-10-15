@@ -1,8 +1,8 @@
-# :feature:notice
+# :feature:notice:api · :impl
 
 ## 책임
 
-서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. app에는 `NoticeStorageWipe`와 목록 Route 진입점만 공개한다.
+서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 `NoticeStorageWipe`와 목록 Route 진입점만 공개한다. api는 키 `NoticeRoute`(`data object : NavKey`)만 내놓는다.
 
 ## 의존성
 
@@ -11,7 +11,7 @@
 - `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
 - service·DTO가 직접 사용하는 Retrofit과 kotlinx.serialization을 선언한다. 테스트의 전송 계약 검증에 MockWebServer와 Retrofit converter를 사용한다.
 - 목록 화면은 feature convention의 Compose·Nav3·designsystem·UI 의존을 사용한다. 카드의 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
-- 다른 피처·app을 의존하지 않는다.
+- 자기 api 외의 feature 모듈과 app을 의존하지 않는다.
 - `untangle.android.feature`와 Room·serialization을 사용한다.
 
 ## 경계
