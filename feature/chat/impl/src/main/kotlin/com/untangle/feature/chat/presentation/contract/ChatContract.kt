@@ -131,15 +131,15 @@ internal interface ChatContract {
         data object RestartConfirmed : Event
     }
 
-    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [OpenPlanDay]·[OpenTodo]만 시트를 닫고 그 탭으로 간다. */
+    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class ReportDone(val message: UiText) : SideEffect
 
         data class ShowMessage(val message: UiText) : SideEffect
 
-        data class OpenPlanDay(val date: String) : SideEffect
+        data class NavigateToPlanDay(val date: String) : SideEffect
 
-        data object OpenTodo : SideEffect
+        data object NavigateToTodo : SideEffect
     }
 }

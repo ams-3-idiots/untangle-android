@@ -42,8 +42,8 @@ internal fun ChatSheet(
     splitIntro: Boolean,
     onDismiss: () -> Unit,
     onOpened: () -> Unit,
-    onOpenPlanDay: (date: String) -> Unit,
-    onOpenTodo: () -> Unit,
+    onNavigateToPlanDay: (date: String) -> Unit,
+    onNavigateToTodo: () -> Unit,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -84,8 +84,8 @@ internal fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.ShowMessage ->
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
-                is ChatContract.SideEffect.OpenPlanDay -> onOpenPlanDay(effect.date)
-                ChatContract.SideEffect.OpenTodo -> onOpenTodo()
+                is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
+                ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
             }
         }
     }

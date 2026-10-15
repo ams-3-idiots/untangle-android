@@ -139,9 +139,9 @@ internal interface PlanContract {
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
-        data object OpenNotice : Intent
+        data object NavigateToNotice : Intent
 
-        data object OpenSettings : Intent
+        data object NavigateToSettings : Intent
 
         data object OpenAdd : Intent
 
@@ -263,13 +263,13 @@ internal interface PlanContract {
     sealed interface SideEffect : BaseContract.SideEffect {
         data class ShowMessage(val message: UiText) : SideEffect
 
-        data object OpenNotice : SideEffect
+        data object NavigateToNotice : SideEffect
 
-        data object OpenSettings : SideEffect
+        data object NavigateToSettings : SideEffect
 
-        data class OpenChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
 
-        data class OpenTimer(val taskId: String) : SideEffect
+        data class NavigateToTimer(val taskId: String) : SideEffect
 
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect

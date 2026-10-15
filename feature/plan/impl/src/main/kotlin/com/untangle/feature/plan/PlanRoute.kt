@@ -26,10 +26,10 @@ import kotlin.math.abs
 
 @Composable
 fun PlanRoute(
-    onOpenNotice: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
-    onOpenTimer: (taskId: String) -> Unit,
+    onNavigateToNotice: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     request: PlanRequest?,
 ) {
@@ -55,10 +55,10 @@ fun PlanRoute(
                 when (effect) {
                     // 엔트리가 떠나도(타이머 push) 안내가 남게 한다 — 뒤따르는 이동도 스낵바에 밀리지 않는다.
                     is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
-                    PlanContract.SideEffect.OpenNotice -> onOpenNotice()
-                    PlanContract.SideEffect.OpenSettings -> onOpenSettings()
-                    is PlanContract.SideEffect.OpenChat -> onOpenChat(effect.source, effect.itemId, effect.splitIntro)
-                    is PlanContract.SideEffect.OpenTimer -> onOpenTimer(effect.taskId)
+                    PlanContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
+                    PlanContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
+                    is PlanContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                    is PlanContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
                     is PlanContract.SideEffect.DropFailed -> {

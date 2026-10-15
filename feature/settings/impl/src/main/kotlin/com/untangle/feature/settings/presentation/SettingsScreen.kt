@@ -90,7 +90,7 @@ internal fun SettingsScreen(
                             SettingsNavRow(
                                 title = stringResource(R.string.settings_row_notification),
                                 icon = UntangleIcons.Alarm,
-                                onClick = { onIntent(SettingsContract.Intent.OpenNotificationSettings) },
+                                onClick = { onIntent(SettingsContract.Intent.NavigateToNotificationSettings) },
                             )
                         },
                     ),
@@ -131,7 +131,7 @@ internal fun SettingsScreen(
                             SettingsNavRow(
                                 title = stringResource(R.string.settings_row_privacy),
                                 icon = UntangleIcons.Shield,
-                                onClick = { onIntent(SettingsContract.Intent.OpenPrivacy) },
+                                onClick = { onIntent(SettingsContract.Intent.NavigateToPrivacy) },
                             )
                         },
                     ),

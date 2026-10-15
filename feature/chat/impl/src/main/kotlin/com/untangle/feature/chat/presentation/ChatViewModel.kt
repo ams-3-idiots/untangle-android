@@ -177,7 +177,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
 
             is ChatContract.Intent.OpenPlacement -> setSideEffect(
-                intent.plannedFor?.let(ChatContract.SideEffect::OpenPlanDay) ?: ChatContract.SideEffect.OpenTodo,
+                intent.plannedFor?.let(ChatContract.SideEffect::NavigateToPlanDay) ?: ChatContract.SideEffect.NavigateToTodo,
             )
 
             ChatContract.Intent.LoadMore -> {

@@ -15,10 +15,10 @@ fun EntryProviderScope<NavKey>.planEntry(
 ) {
     entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) { key ->
         PlanRoute(
-            onOpenNotice = navigator::navigateToNotice,
-            onOpenSettings = navigator::navigateToSettings,
-            onOpenChat = navigator::navigateToChat,
-            onOpenTimer = navigator::navigateToTimer,
+            onNavigateToNotice = navigator::navigateToNotice,
+            onNavigateToSettings = navigator::navigateToSettings,
+            onNavigateToChat = navigator::navigateToChat,
+            onNavigateToTimer = navigator::navigateToTimer,
             onShowSnackbar = onShowSnackbar,
             request = key.request,
         )

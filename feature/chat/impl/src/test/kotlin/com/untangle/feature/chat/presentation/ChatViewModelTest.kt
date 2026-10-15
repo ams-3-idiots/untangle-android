@@ -379,7 +379,7 @@ class ChatViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.OpenPlacement(null))
         val todo = viewModel.sideEffect.first()
 
-        assertThat(plan).isEqualTo(ChatContract.SideEffect.OpenPlanDay("2026-10-16"))
-        assertThat(todo).isEqualTo(ChatContract.SideEffect.OpenTodo)
+        assertThat(plan).isEqualTo(ChatContract.SideEffect.NavigateToPlanDay("2026-10-16"))
+        assertThat(todo).isEqualTo(ChatContract.SideEffect.NavigateToTodo)
     }
 }

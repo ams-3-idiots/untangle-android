@@ -25,10 +25,10 @@ fun EntryProviderScope<NavKey>.todoEntry(
 ) {
     entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) {
         TodoRoute(
-            onOpenNotice = navigator::navigateToNotice,
-            onOpenSettings = navigator::navigateToSettings,
-            onOpenChat = navigator::navigateToChat,
-            onOpenTimer = navigator::navigateToTimer,
+            onNavigateToNotice = navigator::navigateToNotice,
+            onNavigateToSettings = navigator::navigateToSettings,
+            onNavigateToChat = navigator::navigateToChat,
+            onNavigateToTimer = navigator::navigateToTimer,
             onShowSnackbar = onShowSnackbar,
             homeUncovered = homeUncovered.value,
             onSelectionModeChange = onSelectionModeChange,

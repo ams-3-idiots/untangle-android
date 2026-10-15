@@ -20,9 +20,9 @@ internal interface SettingsContract {
 
         data class SubmitFeedback(val typeIndex: Int, val detailText: String?) : Intent
 
-        data object OpenNotificationSettings : Intent
+        data object NavigateToNotificationSettings : Intent
 
-        data object OpenPrivacy : Intent
+        data object NavigateToPrivacy : Intent
 
         data object ContactTapped : Intent
 
@@ -45,9 +45,9 @@ internal interface SettingsContract {
 
         data object NavigateBack : SideEffect
 
-        data object OpenNotificationSettings : SideEffect
+        data object NavigateToNotificationSettings : SideEffect
 
-        data object OpenPrivacy : SideEffect
+        data object NavigateToPrivacy : SideEffect
 
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect

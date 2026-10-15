@@ -33,10 +33,10 @@ import java.time.DayOfWeek
 
 @Composable
 fun TodoRoute(
-    onOpenNotice: () -> Unit,
-    onOpenSettings: () -> Unit,
-    onOpenChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
-    onOpenTimer: (taskId: String) -> Unit,
+    onNavigateToNotice: () -> Unit,
+    onNavigateToSettings: () -> Unit,
+    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     homeUncovered: Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
@@ -109,10 +109,10 @@ fun TodoRoute(
         var undoJob: Job? = null
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                TodoContract.SideEffect.OpenNotice -> onOpenNotice()
-                TodoContract.SideEffect.OpenSettings -> onOpenSettings()
-                is TodoContract.SideEffect.OpenChat -> onOpenChat(effect.source, effect.itemId, effect.splitIntro)
-                is TodoContract.SideEffect.OpenTimer -> onOpenTimer(effect.taskId)
+                TodoContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
+                TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.

@@ -1463,25 +1463,25 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `OpenSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
+    fun `NavigateToSettings는 설정 화면으로 이동하는 사이드 이펙트를 낸다`() = kotlinx.coroutines.test.runTest {
         val viewModel = viewModel(task("a"))
 
         viewModel.sideEffect.test {
-            viewModel.handleIntent(PlanContract.Intent.OpenSettings)
+            viewModel.handleIntent(PlanContract.Intent.NavigateToSettings)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.OpenSettings)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.NavigateToSettings)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
     @Test
-    fun `OpenNotice는 소식 목록으로 이동하는 사이드 이펙트를 낸다`() = runTest {
+    fun `NavigateToNotice는 소식 목록으로 이동하는 사이드 이펙트를 낸다`() = runTest {
         val viewModel = viewModel(task("a"))
 
         viewModel.sideEffect.test {
-            viewModel.handleIntent(PlanContract.Intent.OpenNotice)
+            viewModel.handleIntent(PlanContract.Intent.NavigateToNotice)
 
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.OpenNotice)
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.NavigateToNotice)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -3555,7 +3555,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.OpenChat(source = "detail_split_more", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
             )
             assertThat(viewModel.uiState.value.edit).isNull()
 
@@ -3564,7 +3564,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.OpenChat(source = "detail_split", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat(source = "detail_split", itemId = "p1"),
             )
         }
     }
@@ -3579,7 +3579,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
 
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.OpenChat(source = "detail_split", splitIntro = true),
+                PlanContract.SideEffect.NavigateToChat(source = "detail_split", splitIntro = true),
             )
         }
     }
@@ -3599,7 +3599,7 @@ class PlanViewModelTest {
 
             titleWritten.complete(Unit)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.OpenChat(source = "detail_split_more", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
             )
         }
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
@@ -3619,7 +3619,7 @@ class PlanViewModelTest {
             expectNoEvents()
 
             titleWritten.complete(Unit)
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.OpenTimer(taskId = "p1"))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.NavigateToTimer(taskId = "p1"))
         }
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
     }

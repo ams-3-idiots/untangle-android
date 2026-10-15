@@ -16,8 +16,8 @@ fun EntryProviderScope<NavKey>.settingsEntry(
     entry<SettingsNavKey> {
         SettingsRoute(
             onBack = navigator::goBack,
-            onOpenNotificationSettings = navigator::navigateToNotificationSettings,
-            onOpenPrivacy = navigator::navigateToPrivacy,
+            onNavigateToNotificationSettings = navigator::navigateToNotificationSettings,
+            onNavigateToPrivacy = navigator::navigateToPrivacy,
             onShowSnackbar = onShowSnackbar,
         )
     }

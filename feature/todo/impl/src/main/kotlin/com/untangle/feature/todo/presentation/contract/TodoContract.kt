@@ -69,9 +69,9 @@ internal interface TodoContract {
 
         data object ToggleDoneHidden : Intent
 
-        data object OpenNotice : Intent
+        data object NavigateToNotice : Intent
 
-        data object OpenSettings : Intent
+        data object NavigateToSettings : Intent
 
         data object ConsiderAutoOpenChat : Intent
 
@@ -226,13 +226,13 @@ internal interface TodoContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        data object OpenNotice : SideEffect
+        data object NavigateToNotice : SideEffect
 
-        data object OpenSettings : SideEffect
+        data object NavigateToSettings : SideEffect
 
-        data class OpenChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
 
-        data class OpenTimer(val taskId: String) : SideEffect
+        data class NavigateToTimer(val taskId: String) : SideEffect
 
         /** [message]는 해석 전 [UiText] — ViewModel은 리소스를 읽지 못한다. */
         data class ShowMessage(val message: UiText) : SideEffect

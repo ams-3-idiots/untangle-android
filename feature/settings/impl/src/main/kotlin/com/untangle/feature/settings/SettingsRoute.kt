@@ -15,8 +15,8 @@ import com.untangle.feature.settings.presentation.SettingsViewModel
 @Composable
 fun SettingsRoute(
     onBack: () -> Unit,
-    onOpenNotificationSettings: () -> Unit,
-    onOpenPrivacy: () -> Unit,
+    onNavigateToNotificationSettings: () -> Unit,
+    onNavigateToPrivacy: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -28,8 +28,8 @@ fun SettingsRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is SettingsContract.SideEffect.NavigateBack -> onBack()
-                SettingsContract.SideEffect.OpenNotificationSettings -> onOpenNotificationSettings()
-                SettingsContract.SideEffect.OpenPrivacy -> onOpenPrivacy()
+                SettingsContract.SideEffect.NavigateToNotificationSettings -> onNavigateToNotificationSettings()
+                SettingsContract.SideEffect.NavigateToPrivacy -> onNavigateToPrivacy()
                 is SettingsContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message.resolve(context), null)
             }

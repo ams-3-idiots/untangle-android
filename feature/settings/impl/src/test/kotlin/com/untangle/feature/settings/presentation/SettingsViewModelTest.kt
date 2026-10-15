@@ -51,9 +51,9 @@ class SettingsViewModelTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(SettingsContract.Intent.OpenPrivacy)
+        vm.handleIntent(SettingsContract.Intent.NavigateToPrivacy)
 
-        assertThat(effects).containsExactly(SettingsContract.SideEffect.OpenPrivacy)
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToPrivacy)
     }
 
     @Test

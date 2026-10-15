@@ -51,8 +51,8 @@ fun ChatOverlay(navigator: Navigator) {
                     mapOf("source" to chat.source, "onboarding" to false),
                 )
             },
-            onOpenPlanDay = { date -> hideThen { navigator.navigateToPlanDay(date) } },
-            onOpenTodo = { hideThen(navigator::navigateToTodo) },
+            onNavigateToPlanDay = { date -> hideThen { navigator.navigateToPlanDay(date) } },
+            onNavigateToTodo = { hideThen(navigator::navigateToTodo) },
         )
     }
 }

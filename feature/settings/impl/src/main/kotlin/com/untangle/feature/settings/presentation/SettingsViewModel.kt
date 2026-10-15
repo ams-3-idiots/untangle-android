@@ -62,11 +62,11 @@ internal class SettingsViewModel @Inject constructor(
                 }
             }
 
-            SettingsContract.Intent.OpenNotificationSettings ->
-                setSideEffect(SettingsContract.SideEffect.OpenNotificationSettings)
+            SettingsContract.Intent.NavigateToNotificationSettings ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToNotificationSettings)
 
-            SettingsContract.Intent.OpenPrivacy ->
-                setSideEffect(SettingsContract.SideEffect.OpenPrivacy)
+            SettingsContract.Intent.NavigateToPrivacy ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToPrivacy)
 
             SettingsContract.Intent.ContactTapped ->
                 analytics.logEvent("settings_contact_tapped")

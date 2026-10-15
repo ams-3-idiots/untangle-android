@@ -105,8 +105,8 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
             is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
-            PlanContract.Intent.OpenNotice -> setSideEffect(PlanContract.SideEffect.OpenNotice)
-            PlanContract.Intent.OpenSettings -> setSideEffect(PlanContract.SideEffect.OpenSettings)
+            PlanContract.Intent.NavigateToNotice -> setSideEffect(PlanContract.SideEffect.NavigateToNotice)
+            PlanContract.Intent.NavigateToSettings -> setSideEffect(PlanContract.SideEffect.NavigateToSettings)
             PlanContract.Intent.OpenAdd -> openAdd()
             PlanContract.Intent.OpenToday -> openToday()
             PlanContract.Intent.OpenAddToday -> {
@@ -176,15 +176,15 @@ internal class PlanViewModel @Inject constructor(
                 // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
                 val chat = if (edit.origin.isSample) {
-                    PlanContract.SideEffect.OpenChat(source = source, splitIntro = true)
+                    PlanContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
                 } else {
-                    PlanContract.SideEffect.OpenChat(source = source, itemId = edit.origin.id)
+                    PlanContract.SideEffect.NavigateToChat(source = source, itemId = edit.origin.id)
                 }
                 setSideEffect(chat)
             }
 
             PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
-                setSideEffect(PlanContract.SideEffect.OpenTimer(taskId = edit.origin.id))
+                setSideEffect(PlanContract.SideEffect.NavigateToTimer(taskId = edit.origin.id))
             }
 
             PlanContract.Intent.DeleteFromEdit -> {

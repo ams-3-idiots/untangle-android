@@ -182,14 +182,14 @@ internal class TodoViewModel @Inject constructor(
                 toggleDoneHidden()
             }
 
-            TodoContract.Intent.OpenNotice -> {
+            TodoContract.Intent.NavigateToNotice -> {
                 dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.OpenNotice)
+                setSideEffect(TodoContract.SideEffect.NavigateToNotice)
             }
 
-            TodoContract.Intent.OpenSettings -> {
+            TodoContract.Intent.NavigateToSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)
-                setSideEffect(TodoContract.SideEffect.OpenSettings)
+                setSideEffect(TodoContract.SideEffect.NavigateToSettings)
             }
 
             TodoContract.Intent.ConsiderAutoOpenChat -> {
@@ -199,7 +199,7 @@ internal class TodoViewModel @Inject constructor(
                     // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                     // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
                     if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
-                        setSideEffect(TodoContract.SideEffect.OpenChat(source = "auto_empty"))
+                        setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
                     }
                 }
             }
@@ -296,9 +296,9 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let {
                     val chat = if (isSample) {
-                        TodoContract.SideEffect.OpenChat(source = source, splitIntro = true)
+                        TodoContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
                     } else {
-                        TodoContract.SideEffect.OpenChat(source = source, itemId = it)
+                        TodoContract.SideEffect.NavigateToChat(source = source, itemId = it)
                     }
                     setSideEffect(chat)
                 }
@@ -306,7 +306,7 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.StartFocusTimer -> {
                 val id = commitEditAndClose()
-                id?.let { setSideEffect(TodoContract.SideEffect.OpenTimer(taskId = it)) }
+                id?.let { setSideEffect(TodoContract.SideEffect.NavigateToTimer(taskId = it)) }
             }
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
