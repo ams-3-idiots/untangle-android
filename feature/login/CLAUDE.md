@@ -49,7 +49,7 @@
 - `setUserId`·user property는 이 피처가 하지 않는다 — `:app`이 `TokenManager.userId` 한 스트림을 관찰해 배선한다.
 
 ## 의존성
-- 명시 선언: `projects.core.auth`(`TokenManager`·`AuthTokens`) · `projects.core.network`(`HttpResponseException`·`isCommonErrorHandling` + dev 경로의 `Retrofit`·`checkResponse`) · `projects.core.database`(`TaskDao`·`TransactionRunner`) · `projects.core.datastore`(`InstallPreferencesDataSource`) · `libs.kotlinx.serialization.json` · `libs.kotlinx.coroutines.android` · **`devImplementation(libs.retrofit.core)`**(Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다). `libs.lottie.compose`(인트로 목업). 나머지 core는 feature convention이 주입한다.
+- **`devImplementation(libs.retrofit.core)`** — Retrofit service가 dev 진입점 하나뿐이라 prod 컴파일 클래스패스에 올리지 않는다.
 - **`buildConfig`를 켠다** — `TEST_KEY`는 gitignore된 `local.properties`에서 읽어 **`productFlavors { getByName("dev") }`에만** `buildConfigField`로 넣는다. 소스에 하드코딩하지 않는다(서버가 refresh 토큰을 회전시켜 하드코딩한 토큰은 한 번 쓰면 죽는다). `prod`에 달면 스토어 빌드에 키가 실린다.
 
 ## 관례

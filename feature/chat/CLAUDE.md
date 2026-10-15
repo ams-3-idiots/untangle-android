@@ -46,7 +46,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - `chat_closed`는 시트의 실제 dispose에서 한 번 기록한다. `turns`는 그 열림에서 수락한 전송(저장 후 자동 발화 포함), `cards_saved`는 그 열림에서 시작해 닫히기 전 성공한 저장 수다.
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `CardField`에는 날짜·시작 시각이 없어(iOS·GA4 공유 어휘라 넓히지 않는다) 그것만 바꾼 확정은 이벤트 없이 저장만 된다(따라 옮겨진 알림은 `reminder`로 남는다). `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 `applyTurn`·`applySplit`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome이 updated이거나 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
-- `task_created`·`chat_ai_thumbs_up`은 `feature:todo`·iOS와 **이름·파라미터를 공유하는 계약**이다.
+- `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`은 iOS와 **이름·파라미터를 공유하는 계약**이다.
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
 ## 여기 두는 것
@@ -61,11 +61,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - 시트 개폐 결정(오버레이 라우팅) — app 라우터.
 - 알림 예약 — `feature:notification`이 `TaskDao.observeRemindable()`을 구독해 `remind_at` 변경에 스스로 재동기화한다.
 
-## 의존성
-- convention 주입(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`) 외 명시 선언: `core:database`(`TaskDao` 직접 소비) · `core:network`(+`retrofit-core`·`kotlinx-serialization-json`) · `core:auth`(`ChatHistoryWipe`의 `authState` 관찰).
-
 ## 관례
 - 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onNavigate`(저장 안내 칩)뿐이고, 내려가는 애니메이션은 app이 맡는다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
-- **날짜 축**: AI는 `plannedFor` null을 **투두리스트 항목**(할 일 탭), 날짜 있음(오늘 포함)을 **일정**(계획 탭)으로 읽는다. 날짜 없는 새 큰 할 일은 `planned_for` NULL이고 하위 단계의 새 행은 오늘이며, `plannedTime`은 카드에 날짜가 있을 때만 쓴다. 기존 ACTIVE 큰 할 일은 날짜 있는 카드면 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null). 날짜는 자동 반영이면 응답의 `scheduleCleared`로만 지우고(응답의 날짜 없음은 "그대로"다), 카드 저장(`applySplit`·`applyDump`)이면 보낸 날짜가 있던 행을 날짜 없는 카드로 저장할 때 지운다. 지울 때 알림도 함께 지운다. 보낸 행의 날짜·시각이 대기 중 바뀌었으면 쌍도, 그것을 따라간 응답의 알림도 쓰지 않는다 — 카드 저장의 날짜 없는 기준선은 일정 필드가 없던 옛 카드일 수 있어 이 판정에서 뺀다. 날짜가 있고 소요 시간이 없는 카드는 새 행과 카드 저장에서만 60분이다. `sessionTasks`는 오늘 active 행 → 투두리스트 항목 → 앞뒤 다른 날 일정(가까운 날 먼저) 순이고, 쪼갤 대상(`SendTurn.targetId`)은 상한 밖이어도 끝에 싣는다.
-- 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.
+- **날짜 축**: AI는 `plannedFor` null을 **투두리스트 항목**(할 일 탭), 날짜 있음(오늘 포함)을 **일정**(계획 탭)으로 읽는다. 날짜 없는 새 큰 할 일은 `planned_for` NULL이고 하위 단계의 새 행은 오늘이며, `plannedTime`은 카드에 날짜가 있을 때만 쓴다. 기존 ACTIVE 큰 할 일은 날짜 있는 카드면 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null). 날짜는 자동 반영이면 응답의 `scheduleCleared`로만 지우고(응답의 날짜 없음은 "그대로"다), 카드 저장(`applySplit`·`applyDump`)이면 보낸 날짜가 있던 행을 날짜 없는 카드로 저장할 때 지운다. 지울 때 알림도 함께 지운다. 보낸 행의 날짜·시각이 대기 중 바뀌었으면 쌍도, 그것을 따라간 응답의 알림도 쓰지 않는다 — 카드 저장의 날짜 없는 기준선은 일정 필드가 없던 옛 카드일 수 있어 이 판정에서 뺀다. 날짜가 있고 소요 시간이 없는 카드는 새 행과 카드 저장에서만 60분이다.
