@@ -96,7 +96,7 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
-    fun planTab_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
+    fun planRoute_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
         val controller = startActivity()
         val navigator = controller.get().navigator
         val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
