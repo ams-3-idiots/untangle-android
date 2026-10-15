@@ -52,7 +52,9 @@ import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.ChatSheet
 import com.untangle.feature.chat.api.ChatRoute
+import com.untangle.feature.chat.api.navigateToChat
 import com.untangle.feature.login.api.LoginRoute
+import com.untangle.feature.login.api.navigateToLogin
 import com.untangle.feature.login.presentation.login.loginEntry
 import com.untangle.feature.notice.api.NoticeRoute
 import com.untangle.feature.notice.noticeEntry
@@ -88,7 +90,7 @@ internal fun UntangleApp(
 
     LaunchedEffect(isSessionMissing, isProductScreen) {
         if (isSessionMissing && isProductScreen) {
-            navigator.replaceAll(LoginRoute)
+            navigator.navigateToLogin()
         }
     }
     LaunchedEffect(pendingDeepLink, isProductScreen) {
@@ -122,7 +124,7 @@ internal fun UntangleApp(
     val entryProvider = entryProvider {
         splashEntry(
             onNavigateToApp = navigator::removePreStartRoutes,
-            onNavigateToLogin = { navigator.replaceAll(LoginRoute) },
+            onNavigateToLogin = navigator::navigateToLogin,
         )
         loginEntry(
             onLoginCompleted = { navigator.replaceAll(TodoRoute) },
@@ -164,7 +166,7 @@ internal fun UntangleApp(
                     }
                     UntangleBottomBarTangleItem(
                         label = stringResource(R.string.app_bottom_bar_label_chat),
-                        onClick = { navigator.navigate(ChatRoute(source = "fab")) },
+                        onClick = { navigator.navigateToChat(source = "fab") },
                         modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
                     )
                 }
