@@ -128,7 +128,6 @@ dependencies {
 
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
     // Meta 앱 설치 광고 어트리뷰션(#214). 초기화는 SDK 의 FacebookInitProvider 가 하고 구성은
     // 매니페스트 meta-data 로 준다 — 우리 코드에 com.facebook 참조는 0건이다.
@@ -146,6 +145,7 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.hilt.android.testing)
     testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.lifecycle.viewmodel.compose)
     kspTest(libs.hilt.compiler)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

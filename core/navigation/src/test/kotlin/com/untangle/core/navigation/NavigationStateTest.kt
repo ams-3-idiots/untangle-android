@@ -14,10 +14,10 @@ class NavigationStateTest {
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
             preStartStack = NavBackStack(),
-            tabStacks = listOf(NavBackStack(Key)),
-            currentTabState = mutableIntStateOf(0),
+            topLevelStacks = listOf(NavBackStack(Key)),
+            currentTopLevelState = mutableIntStateOf(0),
             overlayState = mutableStateOf(null),
-            tabRoots = listOf(Key),
+            topLevelRoots = listOf(Key),
             overlayKeys = setOf(Key::class),
             preStartKeys = emptySet(),
         )

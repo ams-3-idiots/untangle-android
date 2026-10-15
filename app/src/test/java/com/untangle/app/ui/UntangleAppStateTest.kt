@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
@@ -37,7 +36,7 @@ class UntangleAppStateTest {
         val appState = controller.get().appState
 
         assertThat(appState.navigator.state.backStack).containsExactly(SplashRoute)
-        assertThat(appState.currentTab).isNull()
+        assertThat(appState.currentTopLevel).isNull()
         assertThat(appState.showBottomBar).isFalse()
         controller.pause().stop().destroy()
     }
@@ -59,7 +58,7 @@ class UntangleAppStateTest {
         assertThat(controller.get()).isNotSameInstanceAs(original)
         assertThat(appState.navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
         assertThat(appState.navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
-        assertThat(appState.currentTab).isEqualTo(TodoRoute)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
         assertThat(appState.todoSelecting).isTrue()
         controller.pause().stop().destroy()
     }
@@ -105,7 +104,7 @@ class UntangleAppStateTest {
     }
 
     @Test
-    fun sessionLoss_replacesBothTabStacksWithLoginAndHidesBottomBar() {
+    fun sessionLoss_replacesBothTopLevelStacksWithLoginAndHidesBottomBar() {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
@@ -115,14 +114,17 @@ class UntangleAppStateTest {
         navigator.replaceAll(LoginRoute)
 
         assertThat(navigator.state.backStack).containsExactly(LoginRoute)
-        assertThat(navigator.state.stacks.drop(1).flatten()).isEmpty()
-        assertThat(appState.currentTab).isNull()
+        assertThat(appState.currentTopLevel).isNull()
         assertThat(appState.showBottomBar).isFalse()
+        navigator.removePreStartRoutes()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        navigator.navigate(PlanRoute())
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
         controller.pause().stop().destroy()
     }
 
     @Test
-    fun planTab_staysSingleAndKeepsItsRequest_withAppTabKeys() {
+    fun planRoute_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
         val controller = startActivity()
         val navigator = controller.get().appState.navigator
         val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
@@ -137,7 +139,7 @@ class UntangleAppStateTest {
     }
 
     @Test
-    fun restoredState_keepsBothTabStacksCurrentTabChatAndTodoSelection() {
+    fun restoredState_keepsBothTopLevelStacksCurrentTopLevelChatAndTodoSelection() {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
@@ -155,32 +157,29 @@ class UntangleAppStateTest {
         val restoredState = restored.get().appState
 
         val state = restoredState.navigator.state
-        assertThat(state.stacks.map { it.toList() }).containsExactly(
-            emptyList<NavKey>(),
-            listOf(TodoRoute, SettingsRoute),
-            listOf(plan, TimerRoute(taskId = "task")),
-        ).inOrder()
         assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute, plan, TimerRoute(taskId = "task")).inOrder()
         assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
-        assertThat(restoredState.currentTab).isEqualTo(plan)
+        assertThat(restoredState.currentTopLevel).isEqualTo(plan)
         assertThat(restoredState.todoSelecting).isTrue()
+        restoredState.navigator.navigate(TodoRoute)
+        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
         restored.pause().stop().destroy()
     }
 
     @Test
-    fun bottomBar_showsOnTabRootsOnly_andHidesWhileTodoTabSelects() {
+    fun bottomBar_showsOnTopLevelRootsOnly_andHidesWhileTodoSelects() {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
         navigator.replaceAll(TodoRoute)
         assertThat(appState.showBottomBar).isTrue()
-        assertThat(appState.currentTab).isEqualTo(TodoRoute)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
 
         appState.todoSelecting = true
         assertThat(appState.showBottomBar).isFalse()
 
         navigator.navigate(PlanRoute())
-        assertThat(appState.currentTab).isEqualTo(PlanRoute())
+        assertThat(appState.currentTopLevel).isEqualTo(PlanRoute())
         assertThat(appState.showBottomBar).isTrue()
 
         navigator.navigate(TimerRoute(taskId = "task"))
@@ -189,7 +188,7 @@ class UntangleAppStateTest {
         navigator.goBack()
         navigator.goBack()
         appState.todoSelecting = false
-        assertThat(appState.currentTab).isEqualTo(TodoRoute)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
         assertThat(appState.showBottomBar).isTrue()
 
         navigator.navigate(SettingsRoute)

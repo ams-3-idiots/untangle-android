@@ -14,8 +14,8 @@ import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TabRoute
 import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.key.TopLevelRoute
 import com.untangle.core.navigation.rememberNavigationState
 
 @Stable
@@ -29,19 +29,19 @@ internal class UntangleAppState(
 
     val topKey: NavKey? get() = navigator.state.backStack.lastOrNull()
 
-    /** 시작 전 화면이면 null이다. 그리는 마지막 스택이 지금 탭 스택이고 그 바닥이 탭 루트다. */
-    val currentTab: NavKey?
-        get() = with(navigator.state) { if (isPreStart) null else stacks[stacksInUse.last()].firstOrNull() }
+    /** 시작 전 화면이면 null이다. 최상위 키는 탭 스택의 바닥에만 쌓이므로 백스택의 마지막 최상위 키가 지금 탭이다. */
+    val currentTopLevel: NavKey?
+        get() = navigator.state.backStack.lastOrNull { it is TopLevelRoute }
 
     val showBottomBar: Boolean
-        get() = topKey.let { it is TabRoute && !(it is TodoRoute && todoSelecting) }
+        get() = topKey.let { it is TopLevelRoute && !(it is TodoRoute && todoSelecting) }
 }
 
 @Composable
 internal fun rememberUntangleAppState(): UntangleAppState {
     val navigationState = rememberNavigationState(
         initialKey = SplashRoute,
-        tabRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
+        topLevelRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
         overlayKeys = setOf(ChatRoute::class),
         preStartKeys = setOf(SplashRoute::class, LoginRoute::class),
     )
