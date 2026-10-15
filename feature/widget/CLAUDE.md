@@ -4,7 +4,7 @@
 
 ## 역할
 - 홈 화면 위젯에 **오늘 남은 상위 할 일**을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
-- `tasks` 변경 관찰자가 일반 갱신을 소유하고, Glance 동작 콜백은 콜드 프로세스에서도 결과를 보이도록 자기 쓰기 직후 대상 위젯을 직접 갱신한다.
+- 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
 - **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
@@ -35,15 +35,15 @@
 ## 색과 자산
 - 색의 정본은 `core:designsystem`이고 이 모듈은 Glance 색 공급자로 감싸기만 한다. 값을 다시 적지 않는다. 기기 배경에서 뽑은 동적 색을 쓰지 않는다.
 - 테마를 컴포지션에서 읽지 않는다 — Glance는 `UntangleTheme`의 CompositionLocal 밖에서 그려진다.
-- 글자 스타일은 이 모듈의 `WidgetTypography`가 소유한다. 크기는 12·14·16sp이고, 스타일 밖 값은 가장 가까운 크기로 맞추되 가운데 값은 올린다. Glance 1.2.0은 굵기 400·500·700만 제공하므로 넓은 배치의 빈 상태 제목은 SemiBold 600이 아닌 Medium 500이다. 글자 크기를 바꾸면 `WidgetMetrics`의 글자 높이도 `RemoteViews` 실측으로 맞춘다.
+- 글자 스타일은 이 모듈의 `WidgetTypography`가 소유한다. 스타일 밖 값은 가장 가까운 크기로 맞추되 가운데 값은 올린다. Glance 1.2.0은 굵기 400·500·700만 제공하므로 넓은 배치의 빈 상태 제목은 SemiBold 600이 아닌 Medium 500이다. 글자 크기를 바꾸면 `WidgetMetrics`의 글자 높이도 `RemoteViews` 실측으로 맞춘다.
 - `core:designsystem`에 **드로어블로 있는 자산만** 가져다 쓴다. Compose 컴포넌트로만 있는 것(체크박스·탱글 얼굴)은 이 모듈의 벡터 드로어블로 다시 만든다.
 - 단색 글리프는 색을 드로어블에 박지 않고 틴트로 밖에서 입힌다. **그라데이션은 틴트가 닿지 않아 예외**이며, 그 값은 `TangleFace`와 같아야 하므로 한쪽을 고치면 다른 쪽도 고친다.
 - 위젯 정보 XML에 `previewImage`·`previewLayout`을 두지 않는다. Android 12 이상의 런처는 위젯 자체를 그려 미리보기를 만들고, 정적 사본은 화면이 바뀔 때 낡는다.
 
 ## 갱신
 - 갱신을 부르는 자리는 이 모듈 안에만 있다. 다른 모듈은 위젯 갱신을 부르지 않는다(widget은 api가 없고 이 모듈을 의존하는 모듈은 app뿐이라 부를 수도 없다).
-- 체크하면 Room 전이를 즉시 시작하고, Glance 세션은 원래 행의 스냅샷을 200ms 동안 유지하며 체크 글리프 크기 5프레임을 그린다. 앱의 `UntangleCheckbox`가 색과 글리프 크기를 애니메이트하는 동작을 `RemoteViews` 제약 안에서 재현한 것이다. 동시에 누른 행은 각각 움직이고 같은 행의 중복 탭은 무시한다.
-- 체크 동작은 세션 안의 람다로 실행한다. `updateAppWidgetState` 뒤 `update()`를 호출하는 콜백은 프레임을 제때 런처로 보낼 수 없어 쓰지 않는다. Room 관찰로 행이 먼저 빠져도 애니메이션 상태가 스냅샷을 원래 자리에 합치고, 마지막 프레임 뒤에 제거한다.
+- 체크하면 Room 전이를 즉시 시작하고, Glance 세션은 원래 행의 스냅샷을 200ms 동안 유지하며 체크 글리프 5프레임을 그린다(앱의 `UntangleCheckbox` 동작을 `RemoteViews` 제약 안에서 재현). 동시에 누른 행은 각각 움직이고 같은 행의 중복 탭은 무시한다.
+- 체크 동작은 세션 안의 람다로 실행한다. `updateAppWidgetState` 뒤 `update()`를 호출하는 콜백은 프레임을 제때 런처로 보낼 수 없어 쓰지 않는다.
 - 관찰은 붙어 있는 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다.
 - **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 위젯 정보 XML의 주기 갱신이 받는다.
 
@@ -64,21 +64,10 @@
 
 ## 계측
 - 이 모듈 이벤트의 이름·파라미터 키·wire 값은 `WidgetAnalytics` **한 곳**에 둔다. 호출부에 문자열을 직접 적으면 한쪽만 바뀌어도 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
-- `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다.
-- 위젯 경로의 상태 변경 이벤트는 성공한 전이의 직전 행에서 `size_at_creation`을 보존하고, 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id는 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
-- 보유 수는 **증감 누적이 아니라 그때그때 읽은 실제 개수**이며 `0` · `1` · `2+` 세 값으로 접는다. 추가·삭제·갱신에서 읽은 값은 수신 순서대로 반영해 늦게 끝난 이전 작업이 최신 값을 덮지 못하게 한다.
+- `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다. 하위 작업 값을 비워 보내는 이유(`WidgetAnalytics`)와 보유 수를 누적하지 않고 읽어 덮는 이유(`WidgetPresence`)는 각 KDoc에 있다.
 - 진입 이벤트(`widget_opened`·`widget_add_opened`)는 이 모듈이 아니라 `feature:plan` 이 기록한다. 이 모듈은 값만 링크에 실어 보내고 `feature:plan` 이 링크를 요청으로 옮긴다. 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다).
 - 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다.
 - **위젯 갱신과 노출은 계측하지 않는다.** 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.
 
-## 함정
-- **Glance 화면에서 `androidx.compose.ui`·Material3 컴포넌트를 부르지 않는다.** 결과물이 `RemoteViews` 라 컴파일은 통과하고 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다. 이 모듈이 `core:ui` 를 의존하지 않는 이유다.
-- **Glance 가 위젯 인스턴스를 직접 만든다** — 생성자 주입이 성립하지 않아 의존은 `widgetEntryPoint()` 로 꺼낸다.
-
 ## 관련 모듈
-- `:core:database` — `TaskDao.observeActiveParents()`·`transitionStatusOfPlannedParent()`와 `TaskEntity`의 정의처.
-- `:core:common` — `logicalTodayKey`(논리적 오늘) · `toWallClockTime`(시각 표시 변환)의 정의처.
-- `:core:designsystem` — 색 토큰과 `+` 글리프의 정의처. 위젯은 소비만 한다.
-- `:core:analytics` — 위젯 이벤트와 보유 수 사용자 속성을 보내는 전송 인터페이스의 정의처.
-- `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 위젯은 링크 만들기만 쓴다.
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.

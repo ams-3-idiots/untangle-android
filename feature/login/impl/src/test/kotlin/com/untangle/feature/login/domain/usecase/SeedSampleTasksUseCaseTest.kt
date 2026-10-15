@@ -37,7 +37,7 @@ class SeedSampleTasksUseCaseTest {
     }
 
     @Test
-    fun `고정 id 6개를 정해진 순서와 부모·소요 시간·문구 키로 넘긴다`() = runTest {
+    fun `고정 id 4개를 정해진 순서와 소요 시간·문구 키로 넘긴다`() = runTest {
         val captured = slot<List<SampleTask>>()
         coEvery { repository.insertSampleTasks(capture(captured)) } returns Unit
 
@@ -45,27 +45,15 @@ class SeedSampleTasksUseCaseTest {
 
         val inserted = captured.captured
 
-        assertThat(inserted.map { it.id }).containsExactly(
-            "sample-split",
-            "sample-split-1",
-            "sample-split-2",
-            "sample-split-3",
-            "sample-reminder",
-            "sample-widget",
-        ).inOrder()
-        assertThat(inserted.map { it.parentId })
-            .containsExactly(null, "sample-split", "sample-split", "sample-split", null, null).inOrder()
-        assertThat(inserted.map { it.estimatedMinutes })
-            .containsExactly(5, null, null, null, 25, 1).inOrder()
-        assertThat(inserted.filter { it.memo != null }.map { it.id }).containsExactly("sample-widget")
+        assertThat(inserted.map { it.id })
+            .containsExactly("sample-split", "sample-swipe", "sample-widget", "sample-bulk-delete").inOrder()
+        assertThat(inserted.map { it.estimatedMinutes }).containsExactly(10, 5, 15, 5).inOrder()
         assertThat(inserted.map { it.title }).containsExactly(
             SampleTaskText.SPLIT_TITLE,
-            SampleTaskText.SPLIT_STEP_1,
-            SampleTaskText.SPLIT_STEP_2,
-            SampleTaskText.SPLIT_STEP_3,
-            SampleTaskText.REMINDER_TITLE,
+            SampleTaskText.SWIPE_TITLE,
             SampleTaskText.WIDGET_TITLE,
+            SampleTaskText.BULK_DELETE_TITLE,
         ).inOrder()
-        assertThat(inserted.last().memo).isEqualTo(SampleTaskText.WIDGET_MEMO)
+        assertThat(inserted.map { it.memo }).containsExactly(null, null, SampleTaskText.WIDGET_MEMO, null).inOrder()
     }
 }

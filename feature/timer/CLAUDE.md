@@ -12,8 +12,8 @@
 ## 여기 두는 것
 
 ### domain/
-- `TimerSession` — 기준점을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 들고 흐른 시간을 기준점에서 역산한다. **기준점 하나가 두 모드를 담는다** — 끝이 정해진 세션(포모·휴식)은 끝나는 시각, 스톱워치는 시작한 시각이라 재개가 기준점을 정지분만큼 뒤로 미는 계산이 두 모드에서 똑같이 옳다. **스톱워치는 `plannedMillis`가 `null`**이고 그 값 하나가 완료 전이의 유무(`phase`)와 표시 방향(`displaySeconds`)을 함께 가른다. 기록에 들어갈 값은 `FocusSegment`가 갖고, `isSample`도 구간 시작 시점 값을 든다 — 이벤트 시점에 DB를 다시 읽으면 삭제된 행에서 조용히 false가 된다.
-- `FocusSegment` — 흐르고 있는 집중 구간. 세션에 `segment: FocusSegment?`로 얹히고 **`null`이 "남길 구간이 없다"는 뜻**이라 "휴식은 기록하지 않는다"가 런타임 분기가 아니라 타입으로 표현된다.
+- `TimerSession` — 기준점을 **단조 축**(`SystemClock.elapsedRealtime()`)으로 들고 흐른 시간을 기준점에서 역산한다. 기준점 하나가 두 모드를 담고(끝나는 시각 또는 시작한 시각) **스톱워치는 `plannedMillis`가 `null`**이며, 그 값 하나가 완료 전이의 유무(`phase`)와 표시 방향(`displaySeconds`)을 함께 가른다.
+- `FocusSegment` — 흐르고 있는 집중 구간이자 기록에 들어갈 값(`isSample` 포함)의 소유자. 세션에 `segment: FocusSegment?`로 얹히고 **`null`이 "남길 구간이 없다"는 뜻**이라 "휴식은 기록하지 않는다"가 런타임 분기가 아니라 타입으로 표현된다.
 - 구간을 기록으로 조립하는 `TimerSession.segmentRecord`·`segmentConfirmedAt`은 서비스가 아니라 도메인에 둔다 — 이 판정이 유닛 테스트로 잡혀야 한다(`TimerSessionTest`).
 - `TimerPhase`·`phase(nowElapsed)` — 다섯 상태를 세션 값에서 파생한다. 화면과 알림이 이 한 함수를 함께 본다.
 - `Task`·`Subtask` — `TaskEntity`에서 타이머가 읽는 만큼만 옮긴 모델. `Task.estimatedMinutes`는 계측이 시작 시 예상값을 찍으려고만 읽는다 — 타이머 목표 시간과 작업 예상 시간은 별개다. `Task.isSample`은 계측 전용이다.
@@ -36,10 +36,10 @@
 - **`service/`와 `notification/`은 `presentation/`·`data/`·`domain/`의 형제다** — 어느 계층에도 맞지 않는 플랫폼 표면이다. 알림은 서비스의 부품이 아니라 서비스와 나란한 출력 표면이라 `service/` 안에 두지 않는다(화면도 `formatClock`을 같이 쓴다).
 - `TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 1초 틱이 알림 숫자를 갱신하며 `SessionRepository.nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 갈래를 기다려야 해 세션을 남긴 채 알림 문구만 바꾼다. 스스로 정리하는 것은 휴식뿐이다.
 - `TimerCommands`(화면·알림이 서비스로 들어가는 주입 가능한 통로) · `TimerServiceCommands.kt`(액션 상수·인텐트 헬퍼 — 알림도 같은 인텐트를 만든다). `Context`를 여기 가둬 ViewModel이 들지 않게 한다 — 들면 유닛 테스트에서 그 경로를 부를 수 없다.
-- `TimerNotifier` — 채널 `timer_session`(`IMPORTANCE_LOW`)을 생성 시 함께 만든다. 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
+- `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
 ### 그 밖
-- `res/values/strings.xml` — `timer_` 접두(접근성 라벨 `timer_cd_`). 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 집중 시간을 어떻게 적는지가 피처의 표시 정책이라 환산까지 모듈이 갖는다.
+- 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 집중 시간을 어떻게 적는지가 피처의 표시 정책이라 환산까지 모듈이 갖는다.
 - `presentation/component/FocusLabel.kt`의 `focusLabel()` — 누적 집중 초를 배지 문구로. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
 
 ## 여기 두지 않는 것
@@ -49,8 +49,8 @@
 - **집중 기록의 조회·통계** → 아직 없다. `focus_records`에 **쓰기만** 한다(`FocusRecordDao.getByTask`는 소비처 없음).
 
 ## 의존성
-- plugins: `untangle.android.feature`. 화면이 있으므로 `feature:notification`과 달리 feature 플러그인을 쓴다.
-- 명시 선언은 `projects.feature.timer.api`(자기 키)와 `core:database` — `core:common`·`designsystem`·`ui`·`navigation`·`analytics`는 convention plugin이 붙인다.
+- 화면이 있으므로 `feature:notification`과 달리 `untangle.android.feature`를 쓴다.
+- 명시 선언은 `projects.feature.timer.api`(자기 키)·`core:database`·`androidx.activity.compose`(`BackHandler`)뿐 — `core:common`·`designsystem`·`ui`·`navigation`·`analytics`는 convention plugin이 붙인다.
 - 금지: 자기 api 외의 `feature:*`·`app`.
 
 ## 관례

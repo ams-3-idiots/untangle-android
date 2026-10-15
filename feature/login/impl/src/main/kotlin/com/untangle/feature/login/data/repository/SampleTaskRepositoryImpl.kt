@@ -42,7 +42,6 @@ internal class SampleTaskRepositoryImpl internal constructor(
 
     override suspend fun insertSampleTasks(tasks: List<SampleTask>) {
         val now = Instant.now(clock).toUtcIsoMillis()
-        val today = logicalTodayKey(clock)
         transactionRunner.run {
             tasks.forEach { task ->
                 taskDao.insertIfAbsent(
@@ -52,10 +51,9 @@ internal class SampleTaskRepositoryImpl internal constructor(
                         memo = task.memo?.let { context.getString(it.res) },
                         importance = IMPORTANCE_LOW,
                         estimatedMinutes = task.estimatedMinutes,
-                        // 할 일 탭은 planned_for 가 없는 상위 행을 읽고, 하위 행은 날짜를 보지 않고 부모 id로 묶는다.
-                        plannedFor = if (task.parentId == null) null else today,
-                        parentId = task.parentId,
-                        sortOrder = taskDao.nextSortOrder(task.parentId),
+                        // 할 일 탭은 planned_for 가 없는 상위 행을 읽는다.
+                        plannedFor = null,
+                        sortOrder = taskDao.nextSortOrder(null),
                         createdAt = now,
                         updatedAt = now,
                         isSample = true,
@@ -70,10 +68,8 @@ internal class SampleTaskRepositoryImpl internal constructor(
 private val SampleTaskText.res: Int
     get() = when (this) {
         SampleTaskText.SPLIT_TITLE -> R.string.login_sample_split_title
-        SampleTaskText.SPLIT_STEP_1 -> R.string.login_sample_split_step_1
-        SampleTaskText.SPLIT_STEP_2 -> R.string.login_sample_split_step_2
-        SampleTaskText.SPLIT_STEP_3 -> R.string.login_sample_split_step_3
-        SampleTaskText.REMINDER_TITLE -> R.string.login_sample_reminder_title
+        SampleTaskText.SWIPE_TITLE -> R.string.login_sample_swipe_title
         SampleTaskText.WIDGET_TITLE -> R.string.login_sample_widget_title
         SampleTaskText.WIDGET_MEMO -> R.string.login_sample_widget_memo
+        SampleTaskText.BULK_DELETE_TITLE -> R.string.login_sample_bulk_delete_title
     }

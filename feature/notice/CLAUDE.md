@@ -6,13 +6,9 @@
 
 ## 의존성
 
-- `core:network`의 구성된 `Retrofit`, `checkResponse`, 전송 예외 계약을 사용한다.
 - `core:auth`의 인증 상태만 관찰한다. 토큰 문자열은 읽지 않으며 `Unauthenticated`에서 자기 DB를 비운다.
 - `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
-- service·DTO가 직접 사용하는 Retrofit과 kotlinx.serialization을 선언한다. 테스트의 전송 계약 검증에 MockWebServer와 Retrofit converter를 사용한다.
-- 목록 화면은 feature convention의 Compose·Nav3·designsystem·UI 의존을 사용한다. 카드의 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
-- 자기 api 외의 feature 모듈과 app을 의존하지 않는다.
-- `untangle.android.feature`와 Room·serialization을 사용한다.
+- 카드의 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
 
 ## 경계
 
@@ -20,7 +16,7 @@ DTO와 매퍼는 `data/remote/dto`가, 전송 예외의 도메인 실패 번역�
 
 Room이 화면 목록의 정본이다. 수신 이력은 저장하지 않으며, 요청 상태는 화면의 메모리에만 둔다. 성공적으로 해석한 응답만 저장 목록 전체를 교체한다. 인증 상태가 `Authenticated`가 아니면 응답을 저장하지 않는다.
 
-`NoticeLocalStore`의 쓰기 mutex가 목록 교체·읽음 저장·인증 해제 비우기를 직렬화한다. 응답 저장 직전에 인증 상태를 확인하고 `Authenticated`가 아니면 저장하지 않는다. `Loading`과 `Authenticated`는 비우지 않고, 상태 판정이라 앱 시작 시 이미 `Unauthenticated`여도 비운다. 별도 세션 식별자나 행별 소유자 가드는 두지 않으므로 삭제 실패와 재인증 뒤 도착한 이전 요청까지 차단하는 계약은 아니다.
+`NoticeLocalStore`의 쓰기 mutex가 목록 교체·읽음 저장·인증 해제 비우기를 직렬화하고, 인증 상태 확인은 그 mutex 안에서 저장 직전에 한다. `Loading`과 `Authenticated`는 비우지 않고, 상태 판정이라 앱 시작 시 이미 `Unauthenticated`여도 비운다. 별도 세션 식별자나 행별 소유자 가드는 두지 않으므로 삭제 실패와 재인증 뒤 도착한 이전 요청까지 차단하는 계약은 아니다.
 
 유효한 빈 목록과 해석 불가능한 응답은 서로 다른 결과다. 응답 필터링·기본값·저장 교체·읽음 보존 계약은 data 층 테스트가 고정한다.
 
