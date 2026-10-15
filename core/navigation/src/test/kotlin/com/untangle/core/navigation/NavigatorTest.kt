@@ -9,7 +9,7 @@ import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.navigation.request.RequestKey
-import com.untangle.core.navigation.request.TopLevelRequest
+import com.untangle.core.navigation.request.NavRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
@@ -17,8 +17,8 @@ import org.junit.Test
 class NavigatorTest {
 
     private data object Home : NavKey
-    private data class TopLevel(override val request: TopLevelRequest? = null) : RequestKey
-    private data class Request(override val id: String) : TopLevelRequest
+    private data class TopLevel(override val request: NavRequest? = null) : RequestKey
+    private data class Request(override val id: String) : NavRequest
     private data object Screen : NavKey
     private data class Overlay(val id: String = "") : NavKey
     private data object Splash : NavKey
