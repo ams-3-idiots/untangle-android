@@ -17,5 +17,4 @@ data class ChatRoute(
     val splitIntro: Boolean = false,
 ) : NavKey
 
-fun Navigator.navigateToChat(itemId: String? = null, source: String = "unknown", splitIntro: Boolean = false) =
-    navigate(ChatRoute(itemId = itemId, source = source, splitIntro = splitIntro))
+fun Navigator.navigateToChat(source: String) = navigate(ChatRoute(source = source))
