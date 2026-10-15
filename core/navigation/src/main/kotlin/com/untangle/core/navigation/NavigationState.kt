@@ -1,11 +1,15 @@
 package com.untangle.core.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -14,23 +18,37 @@ import kotlinx.serialization.json.Json
 import kotlin.reflect.KClass
 
 /**
- * 키의 역할은 app이 넘긴 클래스 집합으로만 안다. 백스택과 [overlay]는 밖에 읽기 전용으로 내놓고
+ * 키의 역할은 app이 넘긴 탭 루트와 클래스 집합으로만 안다. 스택과 [overlay]는 밖에 읽기 전용으로 내놓고
  * 바꾸는 일은 [Navigator]만 한다.
  */
 class NavigationState internal constructor(
-    internal val mutableBackStack: NavBackStack<NavKey>,
+    internal val preStartStack: NavBackStack<NavKey>,
+    internal val tabStacks: List<NavBackStack<NavKey>>,
+    currentTabState: MutableIntState,
     private val overlayState: MutableState<NavKey?>,
-    internal val startKey: NavKey,
-    internal val tabKeys: Set<KClass<out NavKey>>,
+    internal val tabRoots: List<NavKey>,
     internal val overlayKeys: Set<KClass<out NavKey>>,
     internal val preStartKeys: Set<KClass<out NavKey>>,
 ) {
+    internal val tabKeys: List<KClass<out NavKey>> = tabRoots.map { it::class }
+
     init {
-        val roles = tabKeys.toList() + overlayKeys + preStartKeys
+        val roles = tabKeys + overlayKeys + preStartKeys
         require(roles.size == roles.toSet().size) { "A key class belongs to more than one role: $roles" }
     }
 
-    val backStack: List<NavKey> get() = mutableBackStack
+    internal var currentTab: Int by currentTabState
+
+    /** 0번은 시작 전 스택, 그 뒤는 탭 루트 순서의 탭 스택이다. */
+    val stacks: List<List<NavKey>> get() = listOf(preStartStack) + tabStacks
+
+    /** 그릴 [stacks]의 번호. 시작 전 화면이 있으면 그것만, 없으면 시작 탭 스택 뒤에 지금 탭 스택을 잇는다. */
+    val stacksInUse: List<Int> get() = if (isPreStart) listOf(0) else listOf(1, 1 + currentTab).distinct()
+
+    /** 그려지는 키를 그리는 순서대로 이은 것. */
+    val backStack: List<NavKey> get() = stacksInUse.flatMap { stacks[it] }
+
+    val isPreStart: Boolean get() = preStartStack.isNotEmpty()
 
     var overlay: NavKey?
         get() = overlayState.value
@@ -39,22 +57,26 @@ class NavigationState internal constructor(
         }
 }
 
+/** [initialKey]는 시작 전 목적지다. 탭 스택은 시작 전 화면을 떠날 때 루트로 채운다. 첫 탭 루트가 시작 탭이다. */
 @Composable
 fun rememberNavigationState(
     initialKey: NavKey,
-    startKey: NavKey,
-    tabKeys: Set<KClass<out NavKey>>,
+    tabRoots: List<NavKey>,
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState {
-    val backStack = rememberNavBackStack(initialKey)
+    val preStartStack = rememberNavBackStack(initialKey)
+    // 탭 수가 고정이라 반복 안에서 불러도 저장 위치가 바뀌지 않는다.
+    val tabStacks = tabRoots.map { rememberNavBackStack() }
+    val currentTab = rememberSaveable { mutableIntStateOf(0) }
     val overlay = rememberSaveable(saver = OverlaySaver) { mutableStateOf<NavKey?>(null) }
-    return remember(backStack) {
+    return remember(preStartStack) {
         NavigationState(
-            mutableBackStack = backStack,
+            preStartStack = preStartStack,
+            tabStacks = tabStacks,
+            currentTabState = currentTab,
             overlayState = overlay,
-            startKey = startKey,
-            tabKeys = tabKeys,
+            tabRoots = tabRoots,
             overlayKeys = overlayKeys,
             preStartKeys = preStartKeys,
         )
