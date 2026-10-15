@@ -26,7 +26,8 @@ import kotlin.math.abs
 private val DURATION_COLUMN_WIDTH = 104.dp
 
 /**
- * 시간(0..[maxHours])·분([minuteStep]분 단위) 두 열의 길이 앵커 팝업. 합계가 0이면 [zeroAsNull]이 `null`과 0을 가른다.
+ * 시간(0..[maxHours])·분([minuteStep]분 단위) 두 열의 길이 앵커 팝업. 0시간에서는 [minMinutes]보다 짧은 분을 목록에서 빼고,
+ * 시간 열을 0으로 돌려 합계가 그보다 작아지면 [minMinutes]로 올린다.
  *
  * `DropdownMenu` 안에서 고정 크기로 감싼다 — 메뉴 `Column`의 intrinsic 측정을 `LazyColumn`이
  * 지원하지 않고, 무제한 높이 측정이 휠의 `BoxWithConstraints`를 폴백시킨다.
@@ -37,23 +38,23 @@ private val DURATION_COLUMN_WIDTH = 104.dp
 fun DurationWheelPopup(
     minutes: Int?,
     maxHours: Int,
-    zeroAsNull: Boolean,
-    onSelect: (Int?) -> Unit,
+    minMinutes: Int,
+    onSelect: (Int) -> Unit,
     onDismissRequest: () -> Unit,
     minuteStep: Int = 5,
     horizontalPadding: Dp = UntangleTheme.dimens.space4,
 ) {
     require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
     val hourOptions = remember(maxHours) { (0..maxHours).toList() }
-    val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
     val total = minutes ?: 0
     val selectedHour = (total / 60).coerceIn(0, maxHours)
+    val isZeroHour = selectedHour == 0
+    val minuteOptions = remember(minuteStep, minMinutes, isZeroHour) {
+        (0 until 60 step minuteStep).filter { !isZeroHour || it >= minMinutes }
+    }
     val selectedMinute = minuteOptions.minBy { abs(it - total % 60) }
 
-    fun emit(hour: Int, minute: Int) {
-        val sum = hour * 60 + minute
-        onSelect(if (sum == 0 && zeroAsNull) null else sum)
-    }
+    fun emit(hour: Int, minute: Int) = onSelect(maxOf(hour * 60 + minute, minMinutes))
 
     DropdownMenu(
         expanded = true,

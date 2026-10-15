@@ -83,8 +83,11 @@ fun <T> UntangleWheelPicker(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val currentItems by rememberUpdatedState(items)
 
-    LaunchedEffect(Unit) {
-        listState.scrollToItem(items.indexOf(selected).coerceAtLeast(0))
+    // 호출부가 고친 값이나 바꾼 목록도 따라간다 — 항목에 key가 없어 목록이 바뀌면 같은 칸 번호에 머문다.
+    // 멈춘 자리를 알린 값이면 이미 그 자리라 움직이지 않는다.
+    LaunchedEffect(selected, items) {
+        val index = items.indexOf(selected).coerceAtLeast(0)
+        if (index != centeredIndex) listState.scrollToItem(index)
     }
 
     // 통보는 스크롤이 멎을 때 한 번뿐이다. 스냅이 걸려 있어 멎은 자리는 언제나 띠 안이므로
