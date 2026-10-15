@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고(채팅 항목이 연다), 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
+- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat(오버레이)·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
@@ -24,15 +24,7 @@
 - 할 일 탭이 화면에서 빠진 동안의 launcher 결과는 같은 프로세스의 탭 복귀 때 지연 계측을 허용하며, 복귀 없이 앱을 종료하면 결과 계측이 소실될 수 있다.
 
 ### 패키지
-| 패키지 | 내용 |
-| --- | --- |
-| `TodoAnalytics.kt`(루트) | 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처. enum `.name`을 싣지 않고 `when`으로 명시 변환 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게 |
-| `presentation/` | `TodoScreen`·`TodoViewModel` · `contract/TodoContract`(State/Intent/SideEffect 통합, 전이는 `Event`+`reduce`) · `contract/state/` · `component/`(화면 전용 `internal` 컴포저블) · `ChatAutoOpenGate`(프로세스 수명) |
-| `domain/` | `model/`(서브패키지 없이 평탄) · `usecase/` · `repository/`(인터페이스 `TodoRepository`·`FeedbackRepository`) |
-| `data/repository/` | 구현 `TodoRepositoryImpl`·`FeedbackRepositoryImpl` |
-| `data/mapper/` | `TaskMapper.kt` — `TaskEntity` ↔ 도메인 ACL |
-| `data/remote/` | 피드백 전송 한 경로 |
-
+- 구조는 피처 표준 패키지(`.claude/rules/module-dependencies.md`)를 따른다. 이 모듈만의 점: `TodoAnalytics.kt`(패키지 루트)가 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처이고 enum `.name`을 싣지 않고 `when`으로 명시 변환한다 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `domain/model/`은 서브패키지 없이 평탄하고, `data/mapper/TaskMapper.kt`가 `TaskEntity` ↔ 도메인 ACL을, `data/remote/`가 피드백 전송 한 경로를 맡는다.
 - **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`와 `core:ui` `EditSheet`가 같은 표기를 따로 갖는다. 표기를 바꾸면 셋을 함께 고친다).
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
@@ -53,7 +45,7 @@
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
-- `ChatAutoOpenGate`는 Nav3 엔트리 폐기를 견디는 `@Singleton`이다. 영구 저장하지 않아 프로세스가 새로 시작되면 다시 판정한다. `OpenAddSheet`·`DismissSheets`는 먼저 소비한다. 메인 스레드의 인텐트만 접근한다.
+- `OpenAddSheet`·`DismissSheets`는 `ChatAutoOpenGate`를 먼저 소비한다.
 - **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다.
 - 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 저장 의미를 바꾸면 사본도 함께 고친다. 시트는 `core:ui`의 `EditSheet`이고 계획 탭·채팅과 같은 일정 줄을 그린다. 일정 규칙은 `core:ui`의 `ScheduleDraft`이고 `presentation/util/EditSchedule.kt`가 `Todo`와 그 값을 오간다. 날짜가 없으면 새 알림을 걸지 못하고 저장된 알림은 끄기만 된다. 날짜·시작 시각·알림은 셋 중 하나라도 바뀌면 `setSchedules` 한 번으로 쓴다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).

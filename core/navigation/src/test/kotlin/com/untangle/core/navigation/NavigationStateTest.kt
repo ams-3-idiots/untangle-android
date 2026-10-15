@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.navigation3.runtime.NavBackStack
@@ -23,8 +22,8 @@ class NavigationStateTest {
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
             preStartStack = NavBackStack(),
-            topLevelStacks = listOf(NavBackStack(Key)),
-            currentTopLevelState = mutableIntStateOf(0),
+            topLevelStack = NavBackStack(),
+            subStacks = mapOf(Key::class to NavBackStack(Key)),
             overlayState = mutableStateOf(null),
             topLevelRoots = listOf(Key),
             overlayKeys = setOf(Key::class),
@@ -36,8 +35,10 @@ class NavigationStateTest {
     fun savedState_restoresEveryStackTopLevelAndOverlay() {
         val restored = saver.restore(save(onSecondTopLevel()))
 
-        assertThat(restored?.stacks?.map { it.toList() }).isEqualTo(listOf(emptyList(), listOf(Home, Detail("a")), listOf(Detail("root"))))
-        assertThat(restored?.currentTopLevel).isEqualTo(1)
+        assertThat(restored?.backStack).containsExactly(Home, Detail("a"), Detail("root")).inOrder()
+        assertThat(restored?.topLevelStack).containsExactly(Home, Detail("root")).inOrder()
+        assertThat(restored?.subStacks?.mapValues { it.value.toList() })
+            .isEqualTo(mapOf(Home::class to listOf(Home, Detail("a")), Detail::class to listOf(Detail("root"))))
         assertThat(restored?.overlay).isEqualTo(Overlay)
     }
 
@@ -56,6 +57,13 @@ class NavigationStateTest {
     }
 
     @Test
+    fun savedWithAnotherTopLevelRoot_restoresNothing() {
+        val otherSaver = navigationStateSaver(listOf(Home, Overlay), emptySet(), setOf(Splash::class))
+
+        assertThat(otherSaver.restore(save(onSecondTopLevel()))).isNull()
+    }
+
+    @Test
     fun savedValueOfAnotherShape_restoresNothing() {
         assertThat(saver.restore(listOf("not", "a", "navigation state"))).isNull()
     }
@@ -64,8 +72,8 @@ class NavigationStateTest {
 
     private fun onSecondTopLevel() = NavigationState(
         preStartStack = NavBackStack(),
-        topLevelStacks = listOf(NavBackStack(Home, Detail("a")), NavBackStack(Detail("root"))),
-        currentTopLevelState = mutableIntStateOf(1),
+        topLevelStack = NavBackStack(Home, Detail("root")),
+        subStacks = mapOf(Home::class to NavBackStack(Home, Detail("a")), Detail::class to NavBackStack(Detail("root"))),
         overlayState = mutableStateOf(Overlay),
         topLevelRoots = listOf(Home, Detail("root")),
         overlayKeys = setOf(Overlay::class),

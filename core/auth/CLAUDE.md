@@ -35,8 +35,10 @@
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(현재 제품 백스택의 세션 소실 이동 판정) |
 | `:feature:chat` | `authState` — `Unauthenticated`면 채팅 기록을 비우고 `Loading`은 거른다 |
+| `:feature:notice` | `authState` — `Unauthenticated`면 소식 DB를 비우고 `Authenticated`가 아닐 때는 저장을 건너뛴다 |
+| `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화)·`userId` — 계정 전환 감지 |
 | `:feature:splash` | `authState` — 시작 전 세션 판정의 읽기 전용 신호 |
-| `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 |
+| `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
 | `:feature:settings` | 계정 삭제(`DELETE me`) 뒤 `forgetSession()` |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |
 | `:core:datastore` | `UserPreferencesDataSource.legacySession()`·`clearLegacySession()` — `LegacyTokenMigration`이 옛 계정 파일(`untangle_user`)의 토큰을 `untangle_auth`로 옮길 때만 쓴다. 두 API와 이 의존은 마이그레이션과 함께 사라진다 |
