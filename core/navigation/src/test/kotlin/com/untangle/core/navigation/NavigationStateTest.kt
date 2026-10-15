@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -14,8 +13,8 @@ class NavigationStateTest {
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
             preStartStack = NavBackStack(),
-            topLevelStacks = listOf(NavBackStack(Key)),
-            currentTopLevelState = mutableIntStateOf(0),
+            topLevelStack = NavBackStack(),
+            subStacks = mapOf(Key::class to NavBackStack(Key)),
             overlayState = mutableStateOf(null),
             topLevelRoots = listOf(Key),
             overlayKeys = setOf(Key::class),

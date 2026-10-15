@@ -1,15 +1,11 @@
 package com.untangle.core.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
@@ -27,30 +23,25 @@ import kotlin.reflect.KClass
  */
 class NavigationState internal constructor(
     internal val preStartStack: NavBackStack<NavKey>,
-    internal val topLevelStacks: List<NavBackStack<NavKey>>,
-    currentTopLevelState: MutableIntState,
+    /** 그리는 최상위 루트. 시작 탭 루트 하나이거나 그 뒤에 지금 탭 루트가 온다. 요청은 그 탭 스택에만 두고 여기에는 루트만 넣는다. */
+    internal val topLevelStack: NavBackStack<NavKey>,
+    internal val subStacks: Map<KClass<out NavKey>, NavBackStack<NavKey>>,
     private val overlayState: MutableState<NavKey?>,
     internal val topLevelRoots: List<NavKey>,
     internal val overlayKeys: Set<KClass<out NavKey>>,
     internal val preStartKeys: Set<KClass<out NavKey>>,
 ) {
-    internal val topLevelKeys: List<KClass<out NavKey>> = topLevelRoots.map { it::class }
-
     init {
-        val roles = topLevelKeys + overlayKeys + preStartKeys
+        val roles = topLevelRoots.map { it::class } + overlayKeys + preStartKeys
         require(roles.size == roles.toSet().size) { "A key class belongs to more than one role: $roles" }
     }
 
-    internal var currentTopLevel: Int by currentTopLevelState
-
-    /** 0번은 시작 전 스택, 그 뒤는 최상위 루트 순서의 스택이다. */
-    internal val stacks: List<List<NavKey>> get() = listOf(preStartStack) + topLevelStacks
-
-    /** 그릴 [stacks]의 번호. 시작 전 화면이 있으면 그것만, 없으면 시작 탭 스택 뒤에 지금 탭 스택을 잇는다. */
-    internal val stacksInUse: List<Int> get() = if (isPreStart) listOf(0) else listOf(1, 1 + currentTopLevel).distinct()
+    /** 그릴 스택을 그리는 순서대로 고른다. 시작 전 화면이 있으면 그것만, 없으면 [topLevelStack]의 루트 순서대로 탭 스택을. */
+    internal fun <T> inUse(preStart: T, subStack: (KClass<out NavKey>) -> T): List<T> =
+        if (isPreStart) listOf(preStart) else topLevelStack.map { subStack(it::class) }
 
     /** 그려지는 키를 그리는 순서대로 이은 것. */
-    val backStack: List<NavKey> get() = stacksInUse.flatMap { stacks[it] }
+    val backStack: List<NavKey> get() = inUse(preStartStack) { subStacks.getValue(it) }.flatten()
 
     val isPreStart: Boolean get() = preStartStack.isNotEmpty()
 
@@ -70,15 +61,15 @@ fun rememberNavigationState(
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState {
     val preStartStack = rememberNavBackStack(initialKey)
+    val topLevelStack = rememberNavBackStack()
     // 탭 수가 고정이라 반복 안에서 불러도 저장 위치가 바뀌지 않는다.
-    val topLevelStacks = topLevelRoots.map { rememberNavBackStack() }
-    val currentTopLevel = rememberSaveable { mutableIntStateOf(0) }
+    val subStacks = topLevelRoots.associate { it::class to rememberNavBackStack() }
     val overlay = rememberSaveable(saver = OverlaySaver) { mutableStateOf<NavKey?>(null) }
     return remember(preStartStack) {
         NavigationState(
             preStartStack = preStartStack,
-            topLevelStacks = topLevelStacks,
-            currentTopLevelState = currentTopLevel,
+            topLevelStack = topLevelStack,
+            subStacks = subStacks,
             overlayState = overlay,
             topLevelRoots = topLevelRoots,
             overlayKeys = overlayKeys,
@@ -96,18 +87,23 @@ fun rememberStackEntries(
     state: NavigationState,
     entryProvider: (NavKey) -> NavEntry<NavKey>,
 ): List<NavEntry<NavKey>> {
-    val entriesByStack = state.stacks.map { stack ->
-        rememberDecoratedNavEntries(
-            backStack = stack,
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-                rememberViewModelStoreNavEntryDecorator<NavKey>(),
-            ),
-            entryProvider = entryProvider,
-        )
-    }
-    return state.stacksInUse.flatMap { entriesByStack[it] }
+    val preStartEntries = rememberEntries(state.preStartStack, entryProvider)
+    val subStackEntries = state.subStacks.mapValues { (_, stack) -> rememberEntries(stack, entryProvider) }
+    return state.inUse(preStartEntries) { subStackEntries.getValue(it) }.flatten()
 }
+
+@Composable
+private fun rememberEntries(
+    stack: NavBackStack<NavKey>,
+    entryProvider: (NavKey) -> NavEntry<NavKey>,
+): List<NavEntry<NavKey>> = rememberDecoratedNavEntries(
+    backStack = stack,
+    entryDecorators = listOf(
+        rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
+        rememberViewModelStoreNavEntryDecorator<NavKey>(),
+    ),
+    entryProvider = entryProvider,
+)
 
 /**
  * NavKey는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라

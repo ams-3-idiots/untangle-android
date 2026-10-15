@@ -34,7 +34,7 @@ class StackEntriesTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun planViewModel_survivesTopLevelSwitchesAndRequestReplacement_andIsClearedWhenTopLevelStacksEmpty() {
+    fun planViewModel_survivesTopLevelSwitchesAndRequestReplacement_andIsClearedWhenSubStacksEmpty() {
         val controller = Robolectric.buildActivity(EntriesTestActivity::class.java)
             .create().start().resume().visible()
         val activity = controller.get()

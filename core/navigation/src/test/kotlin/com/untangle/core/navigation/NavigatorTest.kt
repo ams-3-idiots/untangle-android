@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -14,6 +13,7 @@ import com.untangle.core.navigation.request.NavRequest
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import org.junit.Test
+import kotlin.reflect.KClass
 
 class NavigatorTest {
 
@@ -101,8 +101,8 @@ class NavigatorTest {
 
         navigator.navigate(Screen)
 
-        assertThat(navigator.state.stacks[1]).containsExactly(Home)
-        assertThat(navigator.state.stacks[2]).containsExactly(TopLevel(), Screen).inOrder()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Screen).inOrder()
         assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
     }
 
@@ -114,7 +114,7 @@ class NavigatorTest {
         navigator.goBack()
 
         assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
-        assertThat(navigator.state.stacks[2]).containsExactly(TopLevel())
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
     }
 
     @Test
@@ -145,7 +145,7 @@ class NavigatorTest {
 
         navigator.navigate(TopLevel())
 
-        assertThat(navigator.state.stacks[2]).containsExactly(target, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target, Screen).inOrder()
     }
 
     @Test
@@ -155,9 +155,10 @@ class NavigatorTest {
 
         navigator.navigate(target)
 
-        assertThat(navigator.state.stacks[2]).containsExactly(target)
-        assertThat(navigator.state.stacks[1]).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target)
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
         assertThat(navigator.state.backStack).containsExactly(Home, Screen, target).inOrder()
+        assertThat(navigator.state.topLevelStack).containsExactly(Home, TopLevel()).inOrder()
     }
 
     @Test
@@ -167,8 +168,8 @@ class NavigatorTest {
 
         navigator.navigate(Timer)
 
-        assertThat(navigator.state.stacks[1]).containsExactly(Home)
-        assertThat(navigator.state.stacks[2]).containsExactly(TopLevel(), Timer).inOrder()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Timer).inOrder()
         assertThat(navigator.state.backStack).containsNoDuplicates()
     }
 
@@ -211,7 +212,9 @@ class NavigatorTest {
 
         assertThat(navigator.state.isPreStart).isFalse()
         assertThat(navigator.state.overlay).isNull()
-        assertThat(navigator.state.stacks.map { it.toList() }).containsExactly(emptyList<NavKey>(), listOf(Home), listOf(TopLevel())).inOrder()
+        assertThat(navigator.state.preStartStack).isEmpty()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
         assertThat(navigator.state.backStack).containsExactly(Home)
     }
 
@@ -223,7 +226,10 @@ class NavigatorTest {
 
         navigator.replaceAll(Login)
 
-        assertThat(navigator.state.stacks.map { it.toList() }).containsExactly(listOf(Login), emptyList<NavKey>(), emptyList<NavKey>()).inOrder()
+        assertThat(navigator.state.preStartStack).containsExactly(Login)
+        assertThat(navigator.subStack(Home::class)).isEmpty()
+        assertThat(navigator.subStack(TopLevel::class)).isEmpty()
+        assertThat(navigator.state.topLevelStack).isEmpty()
         assertThat(navigator.state.overlay).isNull()
         navigator.removePreStartRoutes()
         assertThat(navigator.state.backStack).containsExactly(Home)
@@ -236,8 +242,8 @@ class NavigatorTest {
         navigator.replaceAll(Screen)
 
         assertThat(navigator.state.isPreStart).isFalse()
-        assertThat(navigator.state.stacks[1]).containsExactly(Home, Screen).inOrder()
-        assertThat(navigator.state.stacks[2]).containsExactly(TopLevel())
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
     }
 
     private fun navigator(
@@ -247,8 +253,11 @@ class NavigatorTest {
     ) = Navigator(
         NavigationState(
             preStartStack = NavBackStack(*preStart.toTypedArray()),
-            topLevelStacks = listOf(NavBackStack(*home.toTypedArray()), NavBackStack(*topLevel.toTypedArray())),
-            currentTopLevelState = mutableIntStateOf(0),
+            topLevelStack = if (preStart.isEmpty()) NavBackStack(Home) else NavBackStack(),
+            subStacks = mapOf(
+                Home::class to NavBackStack(*home.toTypedArray()),
+                TopLevel::class to NavBackStack(*topLevel.toTypedArray()),
+            ),
             overlayState = mutableStateOf(null),
             topLevelRoots = listOf(Home, TopLevel()),
             overlayKeys = setOf(Overlay::class),
@@ -257,4 +266,6 @@ class NavigatorTest {
     )
 
     private fun navigatorOnTopLevel() = navigator().also { it.navigate(TopLevel()) }
+
+    private fun Navigator.subStack(key: KClass<out NavKey>) = state.subStacks.getValue(key)
 }
