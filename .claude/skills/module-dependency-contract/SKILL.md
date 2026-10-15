@@ -131,7 +131,7 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·이동 확장 함수·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점 `Route`는 피처 루트 패키지에 남아 유일한 `public`이고, 나머지는 전부 `internal`이다.
+화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·이동 확장 함수·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
 
 ```
 feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
@@ -159,8 +159,8 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 - **presentation/·data/·domain/ = 패키지**(모듈 아님)로 self-contained. `data/`는 `data/remote/`·`di/`·`data/repository/`를 묶는다. (피처 내부 `presentation/`은 공유 UI 모듈 `core:ui`와 별개.)
 - **local datasource는 피처 패키지가 아니다** — `core:database`의 DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(피처는 `data/remote/`만 소유; local은 core 소유 seam).
 - **Hilt `@Module`은 `data/di/`**. `ServiceModule`(공유 `Retrofit` → 피처 service `@Provides`) + `RepositoryModule`(domain Repository 인터페이스 ← `data/repository/` 구현 `@Binds`). `data/repository/`·`data/remote/{dto,service,datasource}`는 구현·매퍼·seam만, `@Module`은 `data/di/`에.
-- **진입점 Route만 `public`.** ViewModel·UseCase·Repository(인터페이스·구현)·RemoteDataSource·service·DTO·매퍼·`XxxContract`·Screen은 전부 `internal`.
-- 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 Route만 알면 된다.
+- **진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)만 `public`.** ViewModel·UseCase·Repository(인터페이스·구현)·RemoteDataSource·service·DTO·매퍼·`XxxContract`·Screen은 전부 `internal`.
+- 이유: 피처의 내부 구현을 외부(app 포함)에 노출하지 않아야 변경이 모듈 안에 갇힌다. app은 entry 함수만 알면 된다.
 
 
 ### 4-A. presentation — Contract·UiState 배치, State 모양, 네이밍
@@ -208,9 +208,9 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 - **local datasource는 `data/remote/`가 아니다** — `core:database` DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(core 소유).
 
 ### 4-C. 화면 전용 컴포저블은 `presentation/component/` 서브패키지에 `internal` sibling 파일
-- 한 화면에서만 쓰는(비공유) 컴포저블은 그 화면의 `presentation/component/` 서브패키지에 **논리 그룹별 sibling 파일**(카드·섹션·시트·피커처럼 묶음마다 한 파일)로 두고 전부 **`internal`**로 선언한다(진입점 Route만 `public`). `XxxScreen.kt`에는 화면 조립(진입 composable)만 남긴다.
+- 한 화면에서만 쓰는(비공유) 컴포저블은 그 화면의 `presentation/component/` 서브패키지에 **논리 그룹별 sibling 파일**(카드·섹션·시트·피커처럼 묶음마다 한 파일)로 두고 전부 **`internal`**로 선언한다(`public`은 진입점인 Route·entry 함수뿐이다). `XxxScreen.kt`에는 화면 조립(진입 composable)만 남긴다.
 - 파일이 작을 땐 `XxxScreen.kt` 내부에 두어도 되지만, **파일이 커지면 분리**한다. 별도 모듈이 아니라 같은 피처 내부 패키지다(모듈 경계 불변).
-- **경계 불변:** 이 컴포저블들은 presentation 계층이라 **피처 domain 타입 참조는 정상**(presentation→domain 단방향)이되, **Entity/DTO 누설은 금지**한다(ACL은 `data/`에 갇힌다, §4-D). 새 `public` 심볼 0 — Route만 `public`.
+- **경계 불변:** 이 컴포저블들은 presentation 계층이라 **피처 domain 타입 참조는 정상**(presentation→domain 단방향)이되, **Entity/DTO 누설은 금지**한다(ACL은 `data/`에 갇힌다, §4-D). 새 `public` 심볼 0 — Route·entry 함수만 `public`.
 - **여러 화면/피처가 공유하는 컴포넌트만** `core:designsystem`(무상태 디자인 요소)·`core:ui`(공유 stateful 컴포넌트)로 승격한다.
 - 근거: 단일 Screen 파일이 1000줄+로 비대해지면 탐색·리뷰가 어렵다 — 논리 그룹 sibling 파일이 가시성(전부 `internal`)과 vertical slice 경계를 유지하면서 가독성을 회복한다.
 

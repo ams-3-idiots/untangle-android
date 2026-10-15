@@ -410,7 +410,7 @@ internal abstract class <FeatureUpper>RepositoryModule {
 체크리스트:
 - [ ] 최초 `@Serializable` 도입 피처에 `alias(libs.plugins.kotlin.serialization)` + `libs.kotlinx.serialization.json` 추가됐는가 (§2 — convention이 안 준다)
 - [ ] `libs.retrofit.core`를 피처가 직접 선언했는가 (core:network에서 전이 안 됨 — `Response<T>` 타입도 여기서 온다)
-- [ ] Route 외 전부 `internal`인가 (DTO·service·RemoteDataSource·Repository·매퍼·ErrorType enum·@Module 포함)
+- [ ] 진입점(Route·entry 함수) 외 전부 `internal`인가 (DTO·service·RemoteDataSource·Repository·매퍼·ErrorType enum·@Module 포함)
 - [ ] `data/remote/`·`data/repository/` 밖(presentation/domain)에서 `Dto`/`retrofit2`/`checkResponse`/`HttpResponseException` import가 없는가 — `grep -rn "Dto\|retrofit2\|checkResponse\|HttpResponseException" feature/<featureLower>/impl/src --include="*.kt"`로 `data/remote/`·`data/repository/` 외 히트 0 확인
 - [ ] 모든 service 호출이 `checkResponse`를 통과하는가 (생 `body()` 접근 0)
 - [ ] 예외→도메인 에러 번역(when-분기)이 Repository 한 곳뿐인가

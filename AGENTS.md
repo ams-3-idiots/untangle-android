@@ -61,7 +61,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 피처 내부 구조와 가시성
 
 - 피처 내부는 `presentation/` + `data/`(`remote/{dto,service,datasource}` · `di/` · `repository/` 구현) + `domain/`(`model` · `usecase` · `repository` 인터페이스)이다. `di/`는 `data/`의 직계 자식이다.
-- 피처 밖으로 나가는 `public` 심볼은 진입점 Route뿐이다. 새로 생긴 `public`은 `internal`이어야 하지 않은지 묻는다.
+- 피처 밖으로 나가는 `public` 심볼은 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)뿐이다. 새로 생긴 `public`은 `internal`이어야 하지 않은지 묻는다.
 - `domain/`은 `core:common`을 의존하지 않는다. `core:common` 유틸이 필요한 저장 값 계산은 `data/repository/`가, 화면 입력·표시용 시각 변환(피커 벽시계 시각 ↔ `Instant`)은 `presentation`이 맡는다.
 
 ### Kotlin 작성 규칙

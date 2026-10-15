@@ -15,7 +15,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 |---|---|
 | 여러 피처가 쓰는 **stateless 디자인 아톰** | `core/designsystem/component/` (도메인·상태를 모름) |
 | 여러 피처가 쓰는 **stateful 컴포넌트**(도메인-free) | `core:ui` (`core/ui/.../component/`) |
-| **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C). 별도 모듈 아님·Route만 public |
+| **한 화면 전용** | 그 피처 `presentation/component/` 서브패키지의 **`internal` sibling 파일**(작으면 Screen 파일 내부) — 파일이 커지면 논리 그룹으로 분리(계약 §4-C). 별도 모듈 아님·Route·entry 함수만 public |
 
 - 정본 규칙(module-dependency-contract §3): **2개 이상 피처가 쓰면 core, 한 피처만 쓰면 그 피처.** 예단 승격 금지 — 두 번째 소비자가 나타날 때 designsystem/core:ui로 올린다.
 - **core:designsystem·core:ui 둘 다 도메인 타입을 import하지 않는다**(designsystem은 의존 0, core:ui는 feature를 의존할 수 없고 공유 도메인 버킷도 없다 — 계약 §1.5). 도메인 결합이 필요하면 core엔 **순수 색 슬롯 같은 원시값만** 두고, 도메인 enum→슬롯(색·문구) 매핑은 **그 enum을 소유한 피처**의 `presentation/component/`가 `internal` 확장 + **명시 `when`** 으로 소유한다(ordinal 인덱싱 금지 — enum 선언 순서가 바뀌면 조용히 틀린 색이 된다). 피처마다 자기 enum의 매핑을 한 벌씩 갖는 것이 정상이다.
@@ -70,7 +70,7 @@ description: "Untangle에 Composable 1개를 추가·수정하는 규약의 정�
 - 색을 "임시로" 하드코딩 — 임시는 없다. 토큰이 없으면 토큰 추가가 선행이다.
 - designsystem 아톰에 `feature.*`/도메인 import — 즉시 위반. 토큰 enum으로 분리하라(§1).
 - Material ripple 복원(`clickable` 기본 indication) — Untangle 모션은 press-shrink다. `core/designsystem/.../component/PressScale.kt`의 `pressScaleClickable`을 써라.
-- 한 화면 전용 컴포저블을 `core`로 승격하거나 별도 **모듈**로 분리 — 같은 피처 `presentation/component/`의 `internal` sibling 파일이 기본(계약 §4-C). `public` 노출 금지(Route만 public).
+- 한 화면 전용 컴포저블을 `core`로 승격하거나 별도 **모듈**로 분리 — 같은 피처 `presentation/component/`의 `internal` sibling 파일이 기본(계약 §4-C). `public` 노출 금지(진입점인 Route·entry 함수만 public).
 - 기존 아톰 시그니처 변경(파라미터 순서/기본값) — 전 피처가 소비하므로 호환성 유지, 변경 필요 시 사용자 확인.
 <!-- learn-eval 2026-10-06 -->
 - `DropdownMenu`의 `offset.y`를 위로 뒤집힌 메뉴에도 아래 방향 간격으로 쓰기 — M3 1.4.0은 앵커 아래(topToAnchorBottom)와 앵커 위(bottomToAnchorTop) 후보에 같은 y를 **더한다**. 위로 뜬 메뉴에 양수 간격을 주면 앵커와 겹치고, 앵커 기준 후보가 창 위아래 여백 48dp 안에 들지 않으면 창 가장자리 후보로 넘어가 오프셋이 무시된다("간격을 바꿔도 메뉴가 안 움직인다"). 위로 띄우는 표면은 호출부가 y 부호를 뒤집는다(`core/ui` `ScheduleRows.kt`의 `ScheduleRowSpec.isMenuAbove`). 근거: M3 소스 `internal/MenuPosition.kt`의 `DropdownMenuPositionProvider.calculatePosition`.

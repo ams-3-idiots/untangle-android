@@ -72,7 +72,7 @@ Kotlin 코드를 관용적이고 안전하고 유지보수 가능하게 유지�
 - **data 타입이 상위 레이어로 유출** — DTO/Entity가 presentation까지 올라오면 위반(도메인 모델로 매핑돼야 함)
 - **ViewModel에 비즈니스 로직** — 복잡한 로직은 UseCase 소관
 - **NavKey를 더했는데 app `entryProvider`에 entry가 없음** — `entryProvider`는 빌더 등록이라 누락을 컴파일이 못 잡고 그 목적지로 이동할 때 런타임에 크래시한다. 새 NavKey마다 등록 자리를 확인한다(`navigation-conventions` 스킬 추가 절차 3)
-- **피처의 `Route` 말고 `public`인 선언** — Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO는 `internal`이다(`.claude/rules/kotlin/coding-style.md` 가시성)
+- **피처의 진입점(`Route`·entry 함수·오버레이 컴포저블) 말고 `public`인 선언** — Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO는 `internal`이다(`.claude/rules/kotlin/coding-style.md` 가시성)
 
 ### 코루틴과 Flow (HIGH)
 - **`GlobalScope` 사용** — `viewModelScope`/구조화된 스코프를 써야 한다

@@ -1,6 +1,6 @@
 ---
 name: feature-module-scaffold
-description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조, internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조, internal 가시성(Route·entry 함수만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — Vertical Slice 피처 구조 절차
@@ -12,7 +12,7 @@ description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐�
 
 ## Vertical Slice 불변 규칙
 - 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (impl 안에서 모듈로 더 쪼개지 않음). 화면이 있는 피처는 `:feature:{name}:api`와 `:feature:{name}:impl` 두 모듈이고, 화면이 없는 피처(알림·위젯)는 나누지 않는다. 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
-- 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route만 `public`, 나머지 전부 `internal`).
+- 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route·entry 함수만 `public`, 나머지 전부 `internal`).
 - **impl은 다른 feature의 impl을 import하지 않는다.** 이동은 entry 함수가 목적지 api의 `Navigator` 확장 함수를 부르는 것뿐이다(확장 함수는 첫 호출자와 같은 작업에서 api에 더한다). 화면 Composable·ViewModel은 NavKey와 `Navigator`를 모른다(`navigation-conventions`).
 - 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D).
   - Service 네이밍은 `.claude/rules/kotlin/coding-style.md`를 따른다. Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
@@ -121,5 +121,5 @@ app이 피처를 조립하는 유일한 지점이다(정본: `app/CLAUDE.md`). �
 
 ## 함정
 - 우회 캐스팅으로 계약 불일치를 덮지 말 것. core가 제공하는 DAO·NavKey·공유 컴포넌트의 시그니처가 다르면 고치지 말고 메인에 보고한다.
-- internal을 빠뜨려 구현이 새지 않도록 — Route 외 전부 internal 확인.
-- 피처에서 `import com.untangle.feature.other...`가 보이면 즉시 위반.
+- internal을 빠뜨려 구현이 새지 않도록 — Route·entry 함수 외 전부 internal 확인.
+- impl에서 다른 feature의 impl 패키지(`com.untangle.feature.other.` 아래 `.api.`가 아닌 것)를 import하면 즉시 위반이다. 다른 feature의 api(`com.untangle.feature.other.api.`) import는 허용된 의존이다.
