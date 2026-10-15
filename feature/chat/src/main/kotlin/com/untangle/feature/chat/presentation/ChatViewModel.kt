@@ -141,7 +141,7 @@ internal class ChatViewModel @Inject constructor(
         when (intent) {
             ChatContract.Intent.Enter -> onEnter()
 
-            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text)
+            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
@@ -308,7 +308,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             entryRestoreJob?.join()
             val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
-            onSendTurn(splitRequestText(title))
+            onSendTurn(splitRequestText(title), targetId = itemId)
         }
     }
 
@@ -361,7 +361,7 @@ internal class ChatViewModel @Inject constructor(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title))
+        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id)
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -438,7 +438,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(chatRepository.todayTasks().map { it.toUiState() }))
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.splitTargetTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {
@@ -491,7 +491,7 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime) {
+    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime, targetId: String? = null) {
         val state = currentState
         if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
@@ -516,7 +516,7 @@ internal class ChatViewModel @Inject constructor(
                 }
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = chatRepository.sessionTasks()
+            val sent = chatRepository.sessionTasks(targetId)
             when (val outcome = chatRepository.chat(sessionId, text, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value

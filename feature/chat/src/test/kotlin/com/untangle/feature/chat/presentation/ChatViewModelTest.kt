@@ -65,8 +65,8 @@ class ChatViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { chatRepository.sessionTasks() } returns emptyList()
-        coEvery { chatRepository.todayTasks() } returns emptyList()
+        coEvery { chatRepository.sessionTasks(any()) } returns emptyList()
+        coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
@@ -105,13 +105,13 @@ class ChatViewModelTest {
     fun `쪼개기 후보는 오늘 할 일에서만 읽고 일정은 전송 목록에만 싣는다`() {
         val today = Task(id = "t1", title = "청소", plannedFor = "2026-10-12")
         val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
-        coEvery { chatRepository.todayTasks() } returns listOf(today)
+        coEvery { chatRepository.splitTargetTasks() } returns listOf(today)
         coEvery { chatRepository.sessionTasks() } returns listOf(today, scheduled)
 
         val viewModel = enteredViewModel()
 
         assertThat(viewModel.uiState.value.splitTargets).containsExactly(today.toUiState())
-        coVerify(exactly = 1) { chatRepository.todayTasks() }
+        coVerify(exactly = 1) { chatRepository.splitTargetTasks() }
         coVerify(exactly = 0) { chatRepository.sessionTasks() }
     }
 
@@ -123,6 +123,21 @@ class ChatViewModelTest {
         enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("옮겨줘"))
 
         coVerify(exactly = 1) { chatRepository.chat("server-1", "옮겨줘", listOf(scheduled)) }
+    }
+
+    @Test
+    fun `쪼개기 요청은 대상 id를 전송 목록에 넘긴다`() {
+        coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
+
+        enteredViewModel(serverSessionId = "server-1").apply {
+            handleIntent(ChatContract.Intent.SendTurn("청소 쪼개줘", targetId = "todo1"))
+            handleIntent(ChatContract.Intent.EnterSplitTarget("todo13"))
+            handleIntent(ChatContract.Intent.SplitMore(card.id))
+        }
+
+        coVerify(exactly = 1) { chatRepository.sessionTasks("todo1") }
+        coVerify(exactly = 1) { chatRepository.sessionTasks("todo13") }
+        coVerify(exactly = 1) { chatRepository.sessionTasks("p1") }
     }
 
     @Test
@@ -256,6 +271,21 @@ class ChatViewModelTest {
 
         val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
         assertThat(parent.plannedFor to parent.plannedTime).isEqualTo("2026-10-22" to null)
+    }
+
+    @Test
+    fun `일정을 지우는 쪼개기 응답 카드는 보낸 날짜를 채우지 않는다`() {
+        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-15", plannedTime = "15:00")
+        val answered = Task(id = "p1", title = "청소", subtasks = listOf(Subtask("n1", "책상")), scheduleCleared = true)
+        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(splitTurn(answered, "n1"))
+        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
+        val appended = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개고 일정에서 빼줘"))
+
+        val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
+        assertThat(parent.plannedFor to parent.plannedTime).isEqualTo(null to null)
     }
 
     @Test

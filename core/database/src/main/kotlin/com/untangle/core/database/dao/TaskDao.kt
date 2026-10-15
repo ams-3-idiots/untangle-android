@@ -133,6 +133,20 @@ interface TaskDao {
     )
     suspend fun getActiveParentsPlannedBetween(from: String, to: String): List<TaskEntity>
 
+    /**
+     * 날짜 없는(할 일 탭) active 상위 할 일. 샘플은 사용자 일이 아니라 뺀다.
+     * 순서는 [observeHome]의 active 블록과 같다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active' AND is_sample = 0
+          AND planned_for IS NULL AND deleted_at IS NULL
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    suspend fun getActiveUndatedParents(): List<TaskEntity>
+
     @Upsert
     suspend fun upsert(task: TaskEntity)
 

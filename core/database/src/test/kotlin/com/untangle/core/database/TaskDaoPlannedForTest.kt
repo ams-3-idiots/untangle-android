@@ -108,4 +108,32 @@ internal class TaskDaoPlannedForTest : TaskDaoTestBase() {
 
         assertThat(ids).containsExactly("live")
     }
+
+    @Test
+    fun getActiveUndatedParents_returnsOnlyActiveUndatedTopLevelRows() = runTest {
+        seed(
+            task(id = "live", plannedFor = null),
+            task(id = "dated", plannedFor = TODAY),
+            task(id = "done", plannedFor = null, status = "done", completedAt = T1),
+            task(id = "archived", plannedFor = null, status = "archived"),
+            task(id = "deleted", plannedFor = null, deletedAt = T1),
+            task(id = "sample", plannedFor = null).copy(isSample = true),
+            task(id = "child", parentId = "live", plannedFor = null),
+        )
+
+        assertThat(dao.getActiveUndatedParents().map { it.id }).containsExactly("live")
+    }
+
+    @Test
+    fun getActiveUndatedParents_ordersByImportanceNullLastThenSortOrder() = runTest {
+        seed(
+            task(id = "iNull", plannedFor = null, importance = null, sortOrder = 1024),
+            task(id = "i2b", plannedFor = null, importance = 2, sortOrder = 2048),
+            task(id = "i2a", plannedFor = null, importance = 2, sortOrder = 1024),
+            task(id = "i1", plannedFor = null, importance = 1, sortOrder = 1024),
+        )
+
+        assertThat(dao.getActiveUndatedParents().map { it.id })
+            .containsExactly("i1", "i2a", "i2b", "iNull").inOrder()
+    }
 }

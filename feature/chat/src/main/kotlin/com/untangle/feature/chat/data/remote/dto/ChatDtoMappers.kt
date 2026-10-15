@@ -60,6 +60,7 @@ private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
         plannedFor = plannedFor?.takeIf { it.toPlannedDateOrNull() != null },
         plannedTime = plannedTime?.takeIf { it.toPlannedTimeOrNull() != null },
         subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask(changes) },
+        scheduleCleared = scheduleCleared == true,
     )
 }
 

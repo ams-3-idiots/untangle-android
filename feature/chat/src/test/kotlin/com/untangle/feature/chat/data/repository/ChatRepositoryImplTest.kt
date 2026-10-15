@@ -82,6 +82,7 @@ class ChatRepositoryImplTest {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
         coEvery { dao.nextSortOrder(any()) } returns 1024L
         coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } returns emptyList()
+        coEvery { dao.getActiveUndatedParents() } returns emptyList()
     }
 
     // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
@@ -543,7 +544,7 @@ class ChatRepositoryImplTest {
         stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
 
         assertThat(repo.sessionTasks().map { it.id }).containsExactlyElementsIn((1..20).map { "t$it" }).inOrder()
-        assertThat(repo.todayTasks().map { it.id }).containsExactlyElementsIn((1..25).map { "t$it" }).inOrder()
+        assertThat(repo.splitTargetTasks().map { it.id }).containsExactlyElementsIn((1..25).map { "t$it" }).inOrder()
         coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
     }
 
@@ -564,7 +565,68 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `todayTasks lists only today's active non-sample tasks and never reads the schedule`() = runTest {
+    fun `sessionTasks lists the undated todo items after today and before other days, with no date`() = runTest {
+        stubToday(todayRows(2))
+        coEvery { dao.getActiveUndatedParents() } returns listOf(taskEntity("todo1"), taskEntity("todo2"))
+        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+
+        val listed = repo.sessionTasks()
+
+        assertThat(listed.map { it.id }).containsExactly("t1", "t2", "todo1", "todo2", "f1").inOrder()
+        assertThat(listed.single { it.id == "todo1" }.plannedFor).isNull()
+        assertThat(listed.single { it.id == "todo1" }.plannedTime).isNull()
+    }
+
+    @Test
+    fun `sessionTasks fills todo items and then the schedule only up to 15 in total`() = runTest {
+        stubToday(todayRows(10))
+        coEvery { dao.getActiveUndatedParents() } returns (1..3).map { taskEntity("todo$it") }
+        stubSchedule((1..10).map { taskEntity("f$it", plannedFor = dayKey(it.toLong())) })
+
+        assertThat(repo.sessionTasks().drop(10).map { it.id })
+            .containsExactly("todo1", "todo2", "todo3", "f1", "f2").inOrder()
+
+        coEvery { dao.getActiveUndatedParents() } returns (1..8).map { taskEntity("todo$it") }
+
+        assertThat(repo.sessionTasks().drop(10).map { it.id })
+            .containsExactly("todo1", "todo2", "todo3", "todo4", "todo5").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks adds the split target the caps left out`() = runTest {
+        stubToday(todayRows(3))
+        coEvery { dao.getActiveUndatedParents() } returns (1..20).map { taskEntity("todo$it") }
+        coEvery { dao.getTask("todo13") } returns taskEntity("todo13")
+
+        val listed = repo.sessionTasks(targetId = "todo13")
+
+        assertThat(listed.map { it.id })
+            .containsExactlyElementsIn(listOf("t1", "t2", "t3") + (1..13).map { "todo$it" }).inOrder()
+        assertThat(listed.last().plannedFor).isNull()
+    }
+
+    @Test
+    fun `sessionTasks drops the last listed task to fit the split target under the server limit`() = runTest {
+        stubToday(todayRows(20))
+        coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
+
+        assertThat(repo.sessionTasks(targetId = "todo1").map { it.id })
+            .containsExactlyElementsIn((1..19).map { "t$it" } + "todo1").inOrder()
+    }
+
+    @Test
+    fun `sessionTasks never adds a split target that is a subtask, done or a sample`() = runTest {
+        stubToday(emptyList())
+        stubSchedule(emptyList())
+        coEvery { dao.getTask("sub") } returns taskEntity("sub", parentId = "p")
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
+        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
+
+        listOf("sub", "done", "sample").forEach { assertThat(repo.sessionTasks(targetId = it)).isEmpty() }
+    }
+
+    @Test
+    fun `splitTargetTasks lists today's tasks then the undated ones, never the schedule`() = runTest {
         stubToday(
             listOf(
                 taskEntity("t1", plannedTime = "09:00"),
@@ -574,12 +636,14 @@ class ChatRepositoryImplTest {
             ),
         )
         stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
+        coEvery { dao.getActiveUndatedParents() } returns listOf(taskEntity("todo"))
 
-        val tasks = repo.todayTasks()
+        val tasks = repo.splitTargetTasks()
 
-        assertThat(tasks.map { it.id }).containsExactly("t1")
-        assertThat(tasks.single().plannedFor).isEqualTo(logicalTodayKey())
-        assertThat(tasks.single().plannedTime).isEqualTo("09:00")
+        assertThat(tasks.map { it.id }).containsExactly("t1", "todo").inOrder()
+        assertThat(tasks.first().plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(tasks.first().plannedTime).isEqualTo("09:00")
+        assertThat(tasks.last().plannedFor).isNull()
         coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
     }
 
@@ -604,7 +668,7 @@ class ChatRepositoryImplTest {
     // ---- 스냅샷 반영 — applyTurn · applySplit ------------------------------------------------
 
     @Test
-    fun `applyTurn inserts an unseen task with today's planned_for, the session origin and the next sort order`() =
+    fun `applyTurn inserts an undated unseen task as a todo item with the session origin and the next sort order`() =
         runTest {
             val captured = mutableListOf<TaskEntity>()
             coEvery { dao.getTask(any()) } returns null
@@ -620,7 +684,7 @@ class ChatRepositoryImplTest {
             assertThat(captured.map { it.id }).containsExactly("n1", "n2").inOrder()
             assertThat(captured.map { it.sortOrder }).containsExactly(1024L, 2048L).inOrder()
             coVerify(exactly = 2) { dao.nextSortOrder(null) }
-            assertThat(captured.map { it.plannedFor }).containsExactly(logicalTodayKey(), logicalTodayKey())
+            assertThat(captured.map { it.plannedFor }).containsExactly(null, null)
             assertThat(captured.map { it.sourceSessionId }).containsExactly("s1", "s1")
             assertThat(captured.map { it.memo }).containsExactly(null, "설명").inOrder()
         }
@@ -671,10 +735,10 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `applyTurn files a new task with a time but no date under today without the time`() = runTest {
+    fun `applyTurn files a new task with a time but no date as a todo item without the time`() = runTest {
         val row = insertPlanned(plannedFor = null, plannedTime = "09:30")
 
-        assertThat(row.plannedFor).isEqualTo(logicalTodayKey())
+        assertThat(row.plannedFor).isNull()
         assertThat(row.plannedTime).isNull()
     }
 
@@ -833,6 +897,119 @@ class ChatRepositoryImplTest {
 
         coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyTurn dates an undated todo item the AI scheduled`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1", remindAt = remindSent)
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1", remindAt = remindSent)),
+            received = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindSent, plannedFor = dayKey(1), plannedTime = "15:00"),
+            ),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", dayKey(1), "15:00", any()) }
+        verifyNothingWritten("t1")
+    }
+
+    @Test
+    fun `applyTurn keeps the date the user gave a sent todo item while waiting`() = runTest {
+        val remind = "2026-10-08T00:50:00Z"
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = dayKey(5), plannedTime = "08:00", remindAt = remind)
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1", remindAt = remind)),
+            received = listOf(
+                Task(
+                    id = "t1", title = "task-t1", plannedFor = dayKey(1), plannedTime = "15:00",
+                    remindAt = "2026-10-10T00:50:00Z",
+                ),
+            ),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        verifyNothingWritten("t1")
+    }
+
+    @Test
+    fun `applyTurn moves a scheduled task back to the todo list when the AI clears its schedule`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = dayKey(1), plannedTime = "15:00", remindAt = remindSent)
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindSent, plannedFor = dayKey(1), plannedTime = "15:00"),
+            ),
+            // 시작 시각에 묶인 알림은 AI가 함께 지워 보낸다.
+            received = listOf(Task(id = "t1", title = "task-t1", remindAt = null, scheduleCleared = true)),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", null, null, any()) }
+        verifyPlanWritten("t1", estimatedMinutes = null, remindAt = null)
+    }
+
+    @Test
+    fun `applyTurn keeps the schedule and reminder the user moved while the AI cleared it`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = dayKey(2), plannedTime = "15:00", remindAt = remindSent)
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindSent, plannedFor = dayKey(1), plannedTime = "15:00"),
+            ),
+            received = listOf(Task(id = "t1", title = "task-t1", remindAt = null, scheduleCleared = true)),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        verifyNothingWritten("t1")
+    }
+
+    @Test
+    fun `applyTurn clears the reminder the user changed while the AI cleared the schedule`() = runTest {
+        coEvery { dao.getTask("t1") } returns
+            taskEntity("t1", plannedFor = dayKey(1), plannedTime = "15:00", remindAt = "2026-09-11T00:30:00.000Z")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(
+                Task(id = "t1", title = "task-t1", remindAt = remindSent, plannedFor = dayKey(1), plannedTime = "15:00"),
+            ),
+            received = listOf(Task(id = "t1", title = "task-t1", remindAt = null, scheduleCleared = true)),
+        )
+
+        coVerify(exactly = 1) { dao.setPlannedDateTime("t1", null, null, any()) }
+        verifyPlanWritten("t1", estimatedMinutes = null, remindAt = null)
+    }
+
+    @Test
+    fun `applyTurn writes nothing when the AI clears the schedule of an already undated task`() = runTest {
+        coEvery { dao.getTask("t1") } returns taskEntity("t1")
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+
+        repo.applyTurn(
+            sessionId = "s1",
+            sent = listOf(Task(id = "t1", title = "task-t1")),
+            received = listOf(Task(id = "t1", title = "task-t1", scheduleCleared = true)),
+        )
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+        verifyNothingWritten("t1")
     }
 
     @Test
