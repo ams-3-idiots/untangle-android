@@ -8,7 +8,6 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
-import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
@@ -42,9 +41,6 @@ import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
 import com.untangle.feature.chat.presentation.contract.state.turnIndex
-import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.plan.api.PlanRoute
-import com.untangle.feature.todo.api.TodoRoute
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -181,9 +177,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
 
             is ChatContract.Intent.OpenPlacement -> setSideEffect(
-                ChatContract.SideEffect.Navigate(
-                    intent.plannedFor?.let { PlanRoute(PlanRequest.ShowDay(it, newRequestId())) } ?: TodoRoute,
-                ),
+                intent.plannedFor?.let(ChatContract.SideEffect::OpenPlanDay) ?: ChatContract.SideEffect.OpenTodo,
             )
 
             ChatContract.Intent.LoadMore -> {

@@ -1,7 +1,6 @@
 package com.untangle.feature.chat.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
@@ -132,13 +131,15 @@ internal interface ChatContract {
         data object RestartConfirmed : Event
     }
 
-    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [Navigate]만 시트를 닫고 그 목적지로 간다. */
+    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [OpenPlanDay]·[OpenTodo]만 시트를 닫고 그 탭으로 간다. */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class ReportDone(val message: UiText) : SideEffect
 
         data class ShowMessage(val message: UiText) : SideEffect
 
-        data class Navigate(val key: NavKey) : SideEffect
+        data class OpenPlanDay(val date: String) : SideEffect
+
+        data object OpenTodo : SideEffect
     }
 }

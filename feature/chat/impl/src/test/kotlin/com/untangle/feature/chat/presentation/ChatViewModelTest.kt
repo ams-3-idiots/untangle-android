@@ -22,9 +22,6 @@ import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toUiState
-import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.plan.api.PlanRoute
-import com.untangle.feature.todo.api.TodoRoute
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -378,11 +375,11 @@ class ChatViewModelTest {
         val viewModel = enteredViewModel()
 
         viewModel.handleIntent(ChatContract.Intent.OpenPlacement("2026-10-16"))
-        val plan = (viewModel.sideEffect.first() as ChatContract.SideEffect.Navigate).key as PlanRoute
+        val plan = viewModel.sideEffect.first()
         viewModel.handleIntent(ChatContract.Intent.OpenPlacement(null))
-        val todo = (viewModel.sideEffect.first() as ChatContract.SideEffect.Navigate).key
+        val todo = viewModel.sideEffect.first()
 
-        assertThat((plan.request as PlanRequest.ShowDay).date).isEqualTo("2026-10-16")
-        assertThat(todo).isEqualTo(TodoRoute)
+        assertThat(plan).isEqualTo(ChatContract.SideEffect.OpenPlanDay("2026-10-16"))
+        assertThat(todo).isEqualTo(ChatContract.SideEffect.OpenTodo)
     }
 }
