@@ -1,7 +1,6 @@
 package com.untangle.core.navigation
 
 import androidx.navigation3.runtime.NavKey
-import com.untangle.core.navigation.key.NoticeDetailRoute
 import com.untangle.core.navigation.request.RequestKey
 
 /**
@@ -11,10 +10,6 @@ import com.untangle.core.navigation.request.RequestKey
 class Navigator(val state: NavigationState) {
 
     private val backStack = state.mutableBackStack
-
-    init {
-        backStack.removeAll { it is NoticeDetailRoute }
-    }
 
     /** 오버레이가 아닌 화면은 언제나 오버레이 없이 보이므로, 오버레이 키 말고는 열린 오버레이를 먼저 닫는다. */
     fun navigate(key: NavKey) {
