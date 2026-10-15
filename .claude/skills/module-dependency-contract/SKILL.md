@@ -49,7 +49,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 api·impl로 나누지 않고 `untangle.android.feature` plugin도 쓰지 않으며 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
 
 **app → feature·`:sync`·core**
-- app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 헬퍼·시작 함수)만 부르고, 키와 이동 확장 함수는 api에서 받는다.
+- app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 함수·오버레이 컴포저블·시작 함수)만 부르고, 키와 이동 확장 함수는 api에서 받는다.
 - app은 조립에 쓰는 토대·UI·네비게이션·계측·링크 core(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`·`core:deeplink`)를 의존할 수 있다.
 - **app ↛ `core:database`·`core:network`.** app은 조립 전용이라 제품 데이터 계층을 직접 만지지 않는다. 화면 없는 백그라운드 일(알림 예약·위젯 갱신·동기화)을 app에 두지 않는 근거도 이것이다.
 - `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 로그인 이동 판정 전용이다. 시작 화면의 세션 판정은 `feature:splash`가 맡고 app은 결과에 따른 백스택 변경만 배선한다.
@@ -135,7 +135,8 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 ```
 feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
-  <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). entry 헬퍼 + ViewModel 연결
+  <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). ViewModel 연결
+  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 목적지 api 확장 함수에 잇는다
   presentation/               # (불변) Contract·Screen·ViewModel — MVI. §4-A·§4-C
   data/                       # 데이터 레이어 — remote(원격 seam) + repository(구현) + di(Hilt @Module)
     remote/
