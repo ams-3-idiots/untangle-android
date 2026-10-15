@@ -37,9 +37,8 @@ class SampleTaskRepositoryImplTest {
     private var insertedInTransaction = true
 
     private val tasks = listOf(
-        SampleTask("sample-split", SampleTaskText.SPLIT_TITLE, estimatedMinutes = 5),
-        SampleTask("sample-split-1", SampleTaskText.SPLIT_STEP_1, parentId = "sample-split"),
-        SampleTask("sample-widget", SampleTaskText.WIDGET_TITLE, estimatedMinutes = 1, memo = SampleTaskText.WIDGET_MEMO),
+        SampleTask("sample-split", SampleTaskText.SPLIT_TITLE, estimatedMinutes = 10),
+        SampleTask("sample-widget", SampleTaskText.WIDGET_TITLE, estimatedMinutes = 15, memo = SampleTaskText.WIDGET_MEMO),
     )
 
     @Before
@@ -57,7 +56,6 @@ class SampleTaskRepositoryImplTest {
             1L
         }
         coEvery { taskDao.nextSortOrder(null) } returnsMany listOf(1024L, 2048L)
-        coEvery { taskDao.nextSortOrder("sample-split") } returns 1L
     }
 
     @Test
@@ -68,19 +66,18 @@ class SampleTaskRepositoryImplTest {
     }
 
     @Test
-    fun `넘긴 목록을 설명용 표식과 저장 시각으로 넣고 상위 행은 날짜 없이 하위 행은 오늘로 심는다`() = runTest {
+    fun `넘긴 목록을 설명용 표식과 저장 시각으로 날짜 없는 상위 행에 심는다`() = runTest {
         repository.insertSampleTasks(tasks)
 
-        assertThat(inserted.map { it.id }).containsExactly("sample-split", "sample-split-1", "sample-widget").inOrder()
+        assertThat(inserted.map { it.id }).containsExactly("sample-split", "sample-widget").inOrder()
         assertThat(inserted.all { it.isSample }).isTrue()
         assertThat(inserted.all { it.remindAt == null && it.reminderMinutesBefore == null }).isTrue()
-        assertThat(inserted.map { it.plannedFor }).containsExactly(null, TODAY, null).inOrder()
+        assertThat(inserted.all { it.plannedFor == null && it.parentId == null }).isTrue()
         assertThat(inserted.map { it.createdAt }.toSet()).containsExactly(NOW)
         assertThat(inserted.map { it.updatedAt }.toSet()).containsExactly(NOW)
-        assertThat(inserted.map { it.parentId }).containsExactly(null, "sample-split", null).inOrder()
-        assertThat(inserted.map { it.estimatedMinutes }).containsExactly(5, null, 1).inOrder()
+        assertThat(inserted.map { it.estimatedMinutes }).containsExactly(10, 15).inOrder()
         assertThat(inserted.filter { it.memo != null }.map { it.id }).containsExactly("sample-widget")
-        assertThat(inserted.map { it.sortOrder }).containsExactly(1024L, 1L, 2048L).inOrder()
+        assertThat(inserted.map { it.sortOrder }).containsExactly(1024L, 2048L).inOrder()
     }
 
     @Test
@@ -88,7 +85,7 @@ class SampleTaskRepositoryImplTest {
         repository.insertSampleTasks(tasks)
 
         coVerify(exactly = 0) { taskDao.upsert(any()) }
-        coVerify(exactly = 3) { taskDao.insertIfAbsent(any()) }
+        coVerify(exactly = 2) { taskDao.insertIfAbsent(any()) }
     }
 
     @Test
