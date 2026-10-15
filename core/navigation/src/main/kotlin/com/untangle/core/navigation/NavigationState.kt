@@ -6,14 +6,16 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.serialization.NavKeySerializer
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.TripleSerializer
+import kotlinx.serialization.builtins.nullable
+import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 import kotlin.reflect.KClass
 
@@ -57,37 +59,56 @@ class NavigationState internal constructor(
         }
 }
 
-/** [initialKey]는 시작 전 목적지다. 탭 스택은 시작 전 화면을 떠날 때 루트로 채운다. 첫 탭 루트가 시작 탭이다. */
+/**
+ * [initialKey]는 시작 전 목적지다. 탭 스택은 시작 전 화면을 떠날 때 루트로 채운다. 첫 탭 루트가 시작 탭이다.
+ * 저장된 상태를 하나라도 읽지 못하면 전부 버리고 [initialKey]부터 시작한다.
+ */
 @Composable
 fun rememberNavigationState(
     initialKey: NavKey,
     tabRoots: List<NavKey>,
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
-): NavigationState {
-    val preStartStack = rememberNavBackStack(initialKey)
-    // 탭 수가 고정이라 반복 안에서 불러도 저장 위치가 바뀌지 않는다.
-    val tabStacks = tabRoots.map { rememberNavBackStack() }
-    val currentTab = rememberSaveable { mutableIntStateOf(0) }
-    val overlay = rememberSaveable(saver = OverlaySaver) { mutableStateOf<NavKey?>(null) }
-    return remember(preStartStack) {
-        NavigationState(
-            preStartStack = preStartStack,
-            tabStacks = tabStacks,
-            currentTabState = currentTab,
-            overlayState = overlay,
-            tabRoots = tabRoots,
-            overlayKeys = overlayKeys,
-            preStartKeys = preStartKeys,
-        )
-    }
+): NavigationState = rememberSaveable(saver = navigationStateSaver(tabRoots, overlayKeys, preStartKeys)) {
+    NavigationState(
+        preStartStack = NavBackStack(initialKey),
+        tabStacks = tabRoots.map { NavBackStack() },
+        currentTabState = mutableIntStateOf(0),
+        overlayState = mutableStateOf(null),
+        tabRoots = tabRoots,
+        overlayKeys = overlayKeys,
+        preStartKeys = preStartKeys,
+    )
 }
 
-/**
- * NavKey는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니라
- * 기본 autoSaver가 Bundle에 담지 못한다 — 백스택과 같은 형식의 JSON 문자열로 저장해 프로세스 데스를 넘긴다.
- */
-private val OverlaySaver: Saver<MutableState<NavKey?>, String> = Saver(
-    save = { state -> state.value?.let { Json.encodeToString(NavKeySerializer(), it) } },
-    restore = { encoded -> mutableStateOf<NavKey?>(Json.decodeFromString(NavKeySerializer(), encoded)) },
+// 스택마다 따로 저장하면 하나만 읽지 못했을 때 나머지와 어긋난 상태가 남는다.
+private val SavedSerializer = TripleSerializer(
+    ListSerializer(ListSerializer(NavKeySerializer<NavKey>())),
+    Int.serializer(),
+    NavKeySerializer<NavKey>().nullable,
+)
+
+internal fun navigationStateSaver(
+    tabRoots: List<NavKey>,
+    overlayKeys: Set<KClass<out NavKey>>,
+    preStartKeys: Set<KClass<out NavKey>>,
+): Saver<NavigationState, Any> = Saver(
+    save = { state -> Json.encodeToString(SavedSerializer, Triple(state.stacks, state.currentTab, state.overlay)) },
+    restore = { saved ->
+        try {
+            val (stacks, currentTab, overlay) = Json.decodeFromString(SavedSerializer, saved as String)
+            require(stacks.size == 1 + tabRoots.size && currentTab in tabRoots.indices)
+            NavigationState(
+                preStartStack = NavBackStack(*stacks[0].toTypedArray()),
+                tabStacks = stacks.drop(1).map { NavBackStack(*it.toTypedArray()) },
+                currentTabState = mutableIntStateOf(currentTab),
+                overlayState = mutableStateOf(overlay),
+                tabRoots = tabRoots,
+                overlayKeys = overlayKeys,
+                preStartKeys = preStartKeys,
+            )
+        } catch (e: Exception) {
+            null
+        }
+    },
 )

@@ -4,15 +4,10 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.serialization.NavBackStackSerializer
-import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
 import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.NoticeDetailRoute
-import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.request.PlanRequest
 import com.untangle.core.navigation.request.RequestKey
 import com.untangle.core.navigation.request.TabRequest
@@ -30,29 +25,6 @@ class NavigatorTest {
     private data class Overlay(val id: String = "") : NavKey
     private data object Splash : NavKey
     private data object Login : NavKey
-
-    @Test
-    fun restoredNoticeDetail_isRemovedFromEveryStack_andBackReturnsToTheList() {
-        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
-        val restored = Json.decodeFromString(
-            serializer,
-            """[
-                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"notice-1"}}
-            ]""",
-        )
-
-        val navigator = navigator(
-            home = restored,
-            tab = listOf(PlanRoute(), NoticeRoute, NoticeDetailRoute(noticeId = "removed")),
-        )
-
-        assertThat(navigator.state.stacks[1]).containsExactly(TodoRoute, NoticeRoute).inOrder()
-        assertThat(navigator.state.stacks[2]).containsExactly(PlanRoute(), NoticeRoute).inOrder()
-        navigator.goBack()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-    }
 
     @Test
     fun chatEntrySource_survivesSerialization() {
