@@ -15,10 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.feature.login.api.LoginRoute as LoginNavKey
 import com.untangle.core.ui.component.resolve
 import kotlinx.coroutines.launch
 
@@ -63,13 +60,5 @@ fun LoginRoute(
             onPrivacyClick = { viewModel.handleIntent(LoginContract.Intent.PrivacyTapped) },
             modifier = Modifier.padding(padding),
         )
-    }
-}
-
-fun EntryProviderScope<NavKey>.loginEntry(
-    onLoginCompleted: () -> Unit,
-) {
-    entry<LoginNavKey> {
-        LoginRoute(onLoginCompleted = onLoginCompleted)
     }
 }

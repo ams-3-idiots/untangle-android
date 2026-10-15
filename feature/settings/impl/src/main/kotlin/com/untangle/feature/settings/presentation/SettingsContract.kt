@@ -1,6 +1,5 @@
 package com.untangle.feature.settings.presentation
 
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 
@@ -46,7 +45,9 @@ internal interface SettingsContract {
 
         data object NavigateBack : SideEffect
 
-        data class Navigate(val key: NavKey) : SideEffect
+        data object OpenNotificationSettings : SideEffect
+
+        data object OpenPrivacy : SideEffect
 
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect

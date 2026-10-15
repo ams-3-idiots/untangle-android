@@ -13,12 +13,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsContract
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsScreen
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsViewModel
-import com.untangle.feature.settings.api.NotificationSettingsRoute as NotificationSettingsNavKey
 
 @Composable
 fun NotificationSettingsRoute(
@@ -55,14 +52,6 @@ fun NotificationSettingsRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
-}
-
-fun EntryProviderScope<NavKey>.notificationSettingsEntry(
-    onBack: () -> Unit,
-) {
-    entry<NotificationSettingsNavKey> {
-        NotificationSettingsRoute(onBack = onBack)
-    }
 }
 
 /** Android 12 이하에는 런타임 알림 권한이 없어 늘 허용이다(minSdk 28). */

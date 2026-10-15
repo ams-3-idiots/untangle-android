@@ -5,12 +5,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.navigation3.runtime.EntryProviderScope
-import androidx.navigation3.runtime.NavKey
 import com.untangle.feature.notice.presentation.list.NoticeListContract
 import com.untangle.feature.notice.presentation.list.NoticeListScreen
 import com.untangle.feature.notice.presentation.list.NoticeListViewModel
-import com.untangle.feature.notice.api.NoticeRoute as NoticeNavKey
 
 @Composable
 fun NoticeRoute(
@@ -31,12 +28,4 @@ fun NoticeRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
-}
-
-fun EntryProviderScope<NavKey>.noticeEntry(
-    onBack: () -> Unit,
-) {
-    entry<NoticeNavKey> {
-        NoticeRoute(onBack = onBack)
-    }
 }
