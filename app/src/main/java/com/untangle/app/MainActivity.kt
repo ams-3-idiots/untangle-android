@@ -41,13 +41,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.metrics.performance.JankStats
-import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberDecoratedNavEntries
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
@@ -59,7 +55,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
 import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
-import com.untangle.core.navigation.NavigationState
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
 import com.untangle.core.navigation.key.NotificationSettingsRoute
@@ -72,6 +67,7 @@ import com.untangle.core.navigation.key.TopLevelRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.rememberNavigationState
+import com.untangle.core.navigation.rememberStackEntries
 import com.untangle.core.navigation.util.popTransition
 import com.untangle.core.navigation.util.predictivePopTransition
 import com.untangle.core.navigation.util.pushTransition
@@ -365,28 +361,6 @@ internal fun rememberUntangleNavigator(): Navigator {
         preStartKeys = setOf(SplashRoute::class, LoginNavKey::class),
     )
     return remember(state) { Navigator(state) }
-}
-
-/**
- * 그려지지 않는 스택도 매번 꾸며야 그 스택의 entry가 빠진 것으로 보이지 않아 ViewModel과 저장 상태가 남는다.
- * 데코레이터는 스택마다 따로 둔다.
- */
-@Composable
-internal fun rememberStackEntries(
-    state: NavigationState,
-    entryProvider: (NavKey) -> NavEntry<NavKey>,
-): List<NavEntry<NavKey>> {
-    val entriesByStack = state.stacks.map { stack ->
-        rememberDecoratedNavEntries(
-            backStack = stack,
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-                rememberViewModelStoreNavEntryDecorator<NavKey>(),
-            ),
-            entryProvider = entryProvider,
-        )
-    }
-    return state.stacksInUse.flatMap { entriesByStack[it] }
 }
 
 internal fun openPendingDeepLinkIfReady(

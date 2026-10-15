@@ -6,7 +6,6 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
@@ -127,14 +126,12 @@ class NavigationStartupLifecycleTest {
 
         val restored = startActivity(savedState)
 
-        val state = restored.get().navigator.state
-        assertThat(state.stacks.map { it.toList() }).containsExactly(
-            emptyList<NavKey>(),
-            listOf(TodoRoute, SettingsRoute),
-            listOf(plan, TimerRoute(taskId = "task")),
-        ).inOrder()
+        val restoredNavigator = restored.get().navigator
+        val state = restoredNavigator.state
         assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute, plan, TimerRoute(taskId = "task")).inOrder()
         assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        restoredNavigator.navigate(TodoRoute)
+        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
         restored.pause().stop().destroy()
     }
 

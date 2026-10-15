@@ -15,6 +15,7 @@ import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.rememberStackEntries
 import com.untangle.core.navigation.request.PlanRequest
 import org.junit.Rule
 import org.junit.Test
