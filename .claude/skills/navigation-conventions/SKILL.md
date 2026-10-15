@@ -21,14 +21,14 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 다중 top-level 스택이 아니라 단일 백스택 + Chat 오버레이다. 지킬 규칙:
 
 - **단일 백스택**: `NavigationState.backStack`이 유일한 스택이다. fresh 상태는 시작 전 목적지 하나로 만들고, 제품 이동의 루트(`startKey`)는 홈으로 유지한다. 백스택 자체는 saveable(`rememberNavBackStack`). 시작 전 단계를 떠난 뒤에는 홈이 제품 스택의 뿌리이며, 홈이 아닌 탭은 그 위에 push되고 탭별 스택은 없다.
-- **오버레이 정확히 1개**: `chatOverlay: ChatRoute?` 단일 nullable 값이다. 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
+- **오버레이 정확히 1개**: `chatOverlay: ChatNavKey?` 단일 nullable 값이다. 백스택 목적지가 아니라 app이 `ModalBottomSheet`로 렌더한다.
 - **외부 진입 요청**: 알림·위젯이 탭 안의 상세·오늘 같은 상태를 여는 요청은 `NavigationState`의 별도 값이 아니라 탭 키의 직렬화 가능한 인자다(불변식 9).
 - NavKey는 전부 kotlinx `@Serializable`이다. 탭 키는 `Navigator`가 클래스로 같은 목적지를 판정한다.
 
 ### Navigator = 유일한 변이 지점
 화면·피처·app 셸 어디서도 `backStack`을 직접 조작하지 않는다. 변이는 전부 `Navigator`를 경유한다. 정책의 정본은 `Navigator.kt`와 `NavigatorTest`이고, 어기면 깨지는 정책은 다음과 같다:
 
-- **Chat은 오버레이로 가로챈다** — `ChatRoute`는 백스택에 push하지 않고 백스택도 건드리지 않는다.
+- **Chat은 오버레이로 가로챈다** — `ChatNavKey`는 백스택에 push하지 않고 백스택도 건드리지 않는다.
 - **Chat이 아닌 이동은 오버레이를 먼저 닫는다.** Chat이 아닌 화면은 언제나 Chat 없이 보이므로, 이동하는 쪽이 Chat 닫기를 따로 알 필요가 없다.
 - **같은 목적지는 백스택에 한 번만 존재한다**(아래 "중복 키/백스택 주의"). 홈으로 가면 루트 위를 전부 pop(clear-to-root)하고, 홈이 중복 entry로 쌓이지 않는다.
 - **요청 없는 탭 키(하단 바 이동)로 이미 쌓인 탭에 가면 쌓인 키를 그대로 둔다** — 새 키로 갈아 끼우면 아직 처리하지 않은 요청이 사라진다.
@@ -39,16 +39,16 @@ Navigation 3에는 NavController가 없다 — 백스택·오버레이·딥링�
 
 ### 불변식 (위반 = 회귀)
 
-1. **오버레이 상태는 `chatOverlay: ChatRoute?` 단일 값이다. Boolean+id 분리 금지.** 가시성 Boolean과 인자 id를 따로 두면 "닫혔는데 id 잔존"이라는 illegal state가 표현 가능해진다 — 단일 nullable은 그 상태를 표현 불가능하게 만든다. 되돌리면 회귀. null의 두 층위를 혼동하지 말 것: 바깥 null(`chatOverlay == null`) = 닫힘, 안쪽 null(`itemId` 없음) = **빈 대화로 열림**.
+1. **오버레이 상태는 `chatOverlay: ChatNavKey?` 단일 값이다. Boolean+id 분리 금지.** 가시성 Boolean과 인자 id를 따로 두면 "닫혔는데 id 잔존"이라는 illegal state가 표현 가능해진다 — 단일 nullable은 그 상태를 표현 불가능하게 만든다. 되돌리면 회귀. null의 두 층위를 혼동하지 말 것: 바깥 null(`chatOverlay == null`) = 닫힘, 안쪽 null(`itemId` 없음) = **빈 대화로 열림**.
 2. **개폐 판정은 `chatOverlay`의 null 여부로 직접 한다.** Boolean 저장 필드를 따로 두지 않는다(단일 값과 어긋나는 순간 1번이 무너진다).
 3. **프로세스 데스 생존 — Saver 함정.** NavKey는 kotlinx `@Serializable`이지 `Parcelable`/`java.io.Serializable`이 아니므로 **`rememberSaveable`의 기본 autoSaver가 Bundle에 저장하지 못한다**. 그래서 `NavigationState`는 시작 전 스택·탭 스택들·지금 탭·오버레이를 JSON 문자열 **하나**로 저장·복원한다(`NavigationState.kt`의 `navigationStateSaver`). 쪼개 따로 저장하지 않는다 — 하나만 읽지 못했을 때 나머지와 어긋난 상태가 남는다. **하나라도 읽지 못하면**(키를 옮기거나 이름을 바꿔 클래스 이름을 찾지 못함, 탭 수가 다름 등) 저장 상태를 전부 버리고 처음 키부터 시작한다. 그래서 키에 `@SerialName`을 고정하거나 복원 호환용 키를 남기지 않는다. **새 보존 상태는 이 저장값에 넣는다** — `@Serializable` 타입을 `rememberSaveable`에 따로 넣으면 같은 함정에 걸린다.
 4. **Route는 피처의 public 진입점, NavKey 정의는 그 화면을 가진 feature의 api 모듈, 피처 간 이동은 목적지 api의 키로만.** 다른 feature의 api 키는 참조해도 되지만, 다른 feature의 impl을 import하면 즉시 위반(`module-dependency-contract` §1.1). 새 NavKey는 반드시 `@Serializable`로 선언(3번 및 백스택 저장 전제).
-5. **app은 렌더만.** `UntangleApp()`은 `navigator.state`를 **읽어서 그리기만** 한다 — 백스택은 `NavDisplay`로, 오버레이는 열려 있을 때만 `ModalBottomSheet`로. "ChatRoute는 오버레이다" 같은 분기·정책 판단은 전부 Navigator 소관. app에 `if (…) backStack.add(…)` 류 분기가 생기면 위반.
+5. **app은 렌더만.** `UntangleApp()`은 `navigator.state`를 **읽어서 그리기만** 한다 — 백스택은 `NavDisplay`로, 오버레이는 열려 있을 때만 `ModalBottomSheet`로. "ChatNavKey는 오버레이다" 같은 분기·정책 판단은 전부 Navigator 소관. app에 `if (…) backStack.add(…)` 류 분기가 생기면 위반.
 6. **시스템 back도 Navigator를 지난다 — `NavDisplay`에 `onBack = navigator::goBack`.** `NavDisplay`의 기본 `onBack`은 백스택을 직접 pop해 규칙 5의 "변이는 전부 Navigator 경유"를 우회한다. 스택이 1이면 `goBack`은 no-op이고 `NavDisplay`도 그때 핸들러를 끄므로 루트 동작은 같다.
 7. **엔트리 스코프 ViewModel — `entryDecorators`에는 `rememberSaveableStateHolderNavEntryDecorator`(navigation3-runtime)와 `rememberViewModelStoreNavEntryDecorator`(lifecycle-viewmodel-navigation3)를 함께 넘긴다.** 후자가 없으면 엔트리 안의 `hiltViewModel()`이 **Activity 스코프**로 해석돼 목적지를 떠나도 그 화면의 상태(열린 시트 플래그 등)가 살아남는다. 전자를 전제하므로 둘을 함께 넘겨야 하고, 명시하는 순간 기본값(전자 하나)이 사라진다. 홈은 start destination이라 pop되지 않아 홈 ViewModel은 앱 수명 내내 산다 — **엔트리 스코프는 "떠나면 정리"를 보장할 뿐 "홈 상태가 리셋된다"를 뜻하지 않는다**(홈 화면 상태의 수명은 그 피처가 따로 책임진다).
 8. **화면 전환은 `NavDisplay` 한 곳에서 정한다.** `transitionSpec`·`popTransitionSpec`·`predictivePopTransitionSpec` 세 개를 **모두** 넘긴다(`core:navigation`의 `util/ScreenTransitions.kt`가 세 전환을 내놓고 app은 꽂기만 한다). 지정하지 않으면 Nav3 기본값이 push·pop과 스와이프 back을 서로 다른 모양으로 그려 **같은 뒤로가기가 버튼과 제스처에서 다르게** 보인다. predictive는 스와이프 edge를 받더라도 쓰지 않고 pop과 같은 결과를 내야 한다. `entry<X>(metadata = NavDisplay.transitionSpec { … })` 목적지별 오버라이드는 **쓰지 않는다** — 열면 화면마다 다시 갈라진다.
 9. **외부 진입 요청은 탭 키의 직렬화 가능한 인자(`RequestKey.request`)로 싣고, 받는 ViewModel이 요청 `id`로 한 번만 처리한다.** 요청은 원시 값과 진입마다 `newRequestId()`로 새로 만든 `id`만 갖는다. 키는 처리 뒤에도 백스택에 남으므로 받는 ViewModel이 처리한 마지막 `id`를 `SavedStateHandle`에 기록해 같은 `id`를 거른다(재구성·회전·프로세스 종료 뒤 복원). `Navigator`는 요청의 종류를 모르고 `request == null` 여부만 읽는다. 상세 전용 NavKey는 두지 않는다 — 상세는 화면이 아니라 탭 안의 시트라 탭의 시트 상태와 이중 관리가 된다.
-10. **초기 목적지와 제품 홈을 혼동하지 않는다.** 저장 상태 없는 시작은 스플래시이며, 명시적 초기화는 `replaceAll(SplashRoute)`로 기존 백스택과 Chat을 비우고 직접 보낸다. 화면 회전·프로세스 복원은 저장된 백스택과 Chat을 그대로 복원하되, 저장 상태를 읽지 못하면 전부 버리고 스플래시부터 시작한다(불변식 3). 복원 자체로 스플래시를 앞세우거나 Chat을 닫지 않으며, 이를 구분하는 ViewModel·플래그·식별 토큰을 두지 않는다. 시작 전 화면이 있는 동안 일반 이동·외부 진입을 쓰지 않는다 — 전체 목적지를 바꿀 때는 `replaceAll`, 보던 제품 화면을 이어갈 때는 `removePreStartRoutes`를 사용해 시작 전 화면으로 뒤로 갈 수 없게 한다. 두 이동은 Chat을 남기거나 스택을 빈 채로 두지 않아야 한다. 초기화·복원의 정본은 `NavigationState.kt`·`NavigationStateTest`·app의 `UntangleAppStateTest`, 이동 정책은 `Navigator.kt`와 `NavigatorTest`다.
+10. **초기 목적지와 제품 홈을 혼동하지 않는다.** 저장 상태 없는 시작은 스플래시이며, 명시적 초기화는 `replaceAll(SplashNavKey)`로 기존 백스택과 Chat을 비우고 직접 보낸다. 화면 회전·프로세스 복원은 저장된 백스택과 Chat을 그대로 복원하되, 저장 상태를 읽지 못하면 전부 버리고 스플래시부터 시작한다(불변식 3). 복원 자체로 스플래시를 앞세우거나 Chat을 닫지 않으며, 이를 구분하는 ViewModel·플래그·식별 토큰을 두지 않는다. 시작 전 화면이 있는 동안 일반 이동·외부 진입을 쓰지 않는다 — 전체 목적지를 바꿀 때는 `replaceAll`, 보던 제품 화면을 이어갈 때는 `removePreStartRoutes`를 사용해 시작 전 화면으로 뒤로 갈 수 없게 한다. 두 이동은 Chat을 남기거나 스택을 빈 채로 두지 않아야 한다. 초기화·복원의 정본은 `NavigationState.kt`·`NavigationStateTest`·app의 `UntangleAppStateTest`, 이동 정책은 `Navigator.kt`와 `NavigatorTest`다.
 
 ### 새 화면 추가 — shape 2가지
 
@@ -104,9 +104,9 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 위 §B.1의 알림·위젯 링크는 기존 제품 백스택에 탭 키를 일반 이동하는 `navigate`로 끝난다. 아래는 부모 체인이 있는 목적지나 https 딥링크를 도입할 때 따를 설계이며 **아직 구현되지 않았다.** 링크 → 탭 키 해석은 도입 시에도 §B.1의 `EntryLinkHandler`로 한다.
 
 **콜드 스타트 — synthetic backstack**
-- `intent.data`를 매칭 → **부모 체인을 포함한 전체 스택을 단일 소스 함수에서 구성**(예: 상세 딥링크 → `[TodoRoute, DetailRoute(id)]`). 미매칭·null → `[TodoRoute]` fallback. 스택 구성 로직이 두 군데 이상 생기면 위반.
+- `intent.data`를 매칭 → **부모 체인을 포함한 전체 스택을 단일 소스 함수에서 구성**(예: 상세 딥링크 → `[TodoNavKey, DetailNavKey(id)]`). 미매칭·null → `[TodoNavKey]` fallback. 스택 구성 로직이 두 군데 이상 생기면 위반.
 - 콜드 스타트도 fresh 시작 전 목적지를 우회하지 않는다. synthetic 스택의 적용 시점과 API는 도입할 때 별도로 정하되, 초기 백스택을 홈으로 바꿔 세션 판정을 건너뛰면 안 된다.
-- **Untangle 특유의 번안**: Chat 딥링크는 synthetic backstack에 넣지 않는다 — 결과는 스택 `[TodoRoute]` + `chatOverlay = ChatRoute(itemId)`다(불변식: ChatRoute는 백스택에 절대 없음). 즉 매칭 결과는 "초기 스택 + 초기 오버레이" 쌍으로 모델링하라.
+- **Untangle 특유의 번안**: Chat 딥링크는 synthetic backstack에 넣지 않는다 — 결과는 스택 `[TodoNavKey]` + `chatOverlay = ChatNavKey(itemId)`다(불변식: ChatNavKey는 백스택에 절대 없음). 즉 매칭 결과는 "초기 스택 + 초기 오버레이" 쌍으로 모델링하라.
 
 **웜 스타트 — singleTop + onNewIntent**
 - `MainActivity`의 `singleTop`·`onNewIntent`가 외부 진입의 콜드·웜 단일 접점이다(정본: `app/CLAUDE.md`). 부모 체인을 포함한 재구성은 미구현이다.
