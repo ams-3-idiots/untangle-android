@@ -7,12 +7,16 @@ import org.junit.Test
 class MainActivityRootContractTest {
 
     @Test
-    fun `MainActivity는 루트 게이트 없이 Navigation host 하나만 그린다`() {
+    fun `MainActivity는 루트 게이트 없이 앱 셸을 부르기만 한다`() {
         val source = File(repoRoot(), MAIN_ACTIVITY_FILE).readText()
 
         assertThat(source).doesNotContain("MainActivityUiState")
         assertThat(source).doesNotContain("AnimatedContent(")
         assertThat(source).doesNotContain("com.untangle.app.ui.SplashScreen")
+        assertThat(source).doesNotContain("NavDisplay")
+        assertThat(source).doesNotContain("entryProvider")
+        assertThat(source).doesNotContain("UntangleBottomBar")
+        assertThat(source).contains("import com.untangle.app.ui.UntangleApp\n")
         assertThat(source).contains("UntangleApp(")
     }
 

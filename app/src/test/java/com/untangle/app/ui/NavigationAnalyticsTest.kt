@@ -1,13 +1,15 @@
-package com.untangle.app
+package com.untangle.app.ui
 
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.key.LoginRoute
+import com.untangle.core.navigation.key.NoticeRoute
 import com.untangle.core.navigation.key.SplashRoute
 import com.untangle.core.navigation.key.TodoRoute
 import org.junit.Test
 
-class MainActivityAnalyticsTest {
+class NavigationAnalyticsTest {
+
     @Test
     fun splashRoute_hasSplashScreenName() {
         assertThat(SplashRoute.analyticsScreenName()).isEqualTo("splash")
@@ -21,6 +23,11 @@ class MainActivityAnalyticsTest {
     @Test
     fun todoRoute_keepsHomeScreenName() {
         assertThat(TodoRoute.analyticsScreenName()).isEqualTo("home")
+    }
+
+    @Test
+    fun `notice route uses a stable screen name`() {
+        assertThat(NoticeRoute.analyticsScreenName()).isEqualTo("notice")
     }
 
     @Test

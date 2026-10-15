@@ -1,4 +1,4 @@
-package com.untangle.app
+package com.untangle.app.ui
 
 import android.app.Application
 import android.content.res.Configuration
@@ -9,6 +9,7 @@ import androidx.activity.compose.setContent
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.key.ChatRoute
+import com.untangle.core.navigation.key.LoginRoute
 import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
@@ -27,21 +28,25 @@ import org.robolectric.annotation.LooperMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class NavigationStartupLifecycleTest {
+class UntangleAppStateTest {
 
     @Test
     fun freshActivity_startsWithSplashOnly() {
         val controller = startActivity()
+        val appState = controller.get().appState
 
-        assertThat(controller.get().navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(appState.navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(appState.currentTopLevel).isNull()
+        assertThat(appState.showBottomBar).isFalse()
         controller.pause().stop().destroy()
     }
 
     @Test
-    fun configurationChange_keepsRestoredStackAndChat() {
+    fun configurationChange_keepsRestoredStackChatAndTodoSelection() {
         val controller = startActivity()
         val original = controller.get()
-        openProductScreen(original.navigator)
+        openProductScreen(original.appState.navigator)
+        original.appState.todoSelecting = true
         val configuration = Configuration(original.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_LANDSCAPE
         }
@@ -49,25 +54,27 @@ class NavigationStartupLifecycleTest {
         controller.configurationChange(configuration).visible()
         shadowOf(Looper.getMainLooper()).idle()
 
+        val appState = controller.get().appState
         assertThat(controller.get()).isNotSameInstanceAs(original)
-        assertThat(controller.get().navigator.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(controller.get().navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(appState.navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        assertThat(appState.navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+        assertThat(appState.todoSelecting).isTrue()
         controller.pause().stop().destroy()
     }
 
     @Test
     fun restoredState_withNewActivityOwner_keepsBackStackAndChat() {
         val controller = startActivity()
-        openProductScreen(controller.get().navigator)
+        openProductScreen(controller.get().appState.navigator)
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
 
         val restored = startActivity(savedState)
 
-        assertThat(restored.get().navigator.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(restored.get().navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        val state = restored.get().appState.navigator.state
+        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
         restored.pause().stop().destroy()
     }
 
@@ -79,14 +86,14 @@ class NavigationStartupLifecycleTest {
 
         val restored = startActivity(savedState)
 
-        assertThat(restored.get().navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(restored.get().appState.navigator.state.backStack).containsExactly(SplashRoute)
         restored.pause().stop().destroy()
     }
 
     @Test
     fun explicitReset_inSameActivity_replacesStackWithSplashAndClosesChat() {
         val controller = startActivity()
-        val navigator = controller.get().navigator
+        val navigator = controller.get().appState.navigator
         openProductScreen(navigator)
 
         navigator.replaceAll(SplashRoute)
@@ -97,9 +104,29 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
+    fun sessionLoss_replacesBothTopLevelStacksWithLoginAndHidesBottomBar() {
+        val controller = startActivity()
+        val appState = controller.get().appState
+        val navigator = appState.navigator
+        openProductScreen(navigator)
+        navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "r")))
+
+        navigator.replaceAll(LoginRoute)
+
+        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
+        assertThat(appState.currentTopLevel).isNull()
+        assertThat(appState.showBottomBar).isFalse()
+        navigator.removePreStartRoutes()
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        navigator.navigate(PlanRoute())
+        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+        controller.pause().stop().destroy()
+    }
+
+    @Test
     fun planRoute_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
         val controller = startActivity()
-        val navigator = controller.get().navigator
+        val navigator = controller.get().appState.navigator
         val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
         navigator.replaceAll(TodoRoute)
         navigator.navigate(target)
@@ -112,31 +139,65 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
-    fun restoredState_keepsBothTopLevelStacksCurrentTopLevelAndChat() {
+    fun restoredState_keepsBothTopLevelStacksCurrentTopLevelChatAndTodoSelection() {
         val controller = startActivity()
-        val navigator = controller.get().navigator
+        val appState = controller.get().appState
+        val navigator = appState.navigator
         val plan = PlanRoute(PlanRequest.ShowToday(id = "r"))
         navigator.replaceAll(TodoRoute)
         navigator.navigate(SettingsRoute)
         navigator.navigate(plan)
         navigator.navigate(TimerRoute(taskId = "task"))
         navigator.navigate(ChatRoute(itemId = "task"))
+        appState.todoSelecting = true
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
 
         val restored = startActivity(savedState)
+        val restoredState = restored.get().appState
 
-        val restoredNavigator = restored.get().navigator
-        val state = restoredNavigator.state
+        val state = restoredState.navigator.state
         assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute, plan, TimerRoute(taskId = "task")).inOrder()
         assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
-        restoredNavigator.navigate(TodoRoute)
+        assertThat(restoredState.currentTopLevel).isEqualTo(plan)
+        assertThat(restoredState.todoSelecting).isTrue()
+        restoredState.navigator.navigate(TodoRoute)
         assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
         restored.pause().stop().destroy()
     }
 
-    private fun startActivity(savedState: Bundle? = null): ActivityController<NavigationTestActivity> {
-        val controller = Robolectric.buildActivity(NavigationTestActivity::class.java)
+    @Test
+    fun bottomBar_showsOnTopLevelRootsOnly_andHidesWhileTodoSelects() {
+        val controller = startActivity()
+        val appState = controller.get().appState
+        val navigator = appState.navigator
+        navigator.replaceAll(TodoRoute)
+        assertThat(appState.showBottomBar).isTrue()
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+
+        appState.todoSelecting = true
+        assertThat(appState.showBottomBar).isFalse()
+
+        navigator.navigate(PlanRoute())
+        assertThat(appState.currentTopLevel).isEqualTo(PlanRoute())
+        assertThat(appState.showBottomBar).isTrue()
+
+        navigator.navigate(TimerRoute(taskId = "task"))
+        assertThat(appState.showBottomBar).isFalse()
+
+        navigator.goBack()
+        navigator.goBack()
+        appState.todoSelecting = false
+        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+        assertThat(appState.showBottomBar).isTrue()
+
+        navigator.navigate(SettingsRoute)
+        assertThat(appState.showBottomBar).isFalse()
+        controller.pause().stop().destroy()
+    }
+
+    private fun startActivity(savedState: Bundle? = null): ActivityController<AppStateTestActivity> {
+        val controller = Robolectric.buildActivity(AppStateTestActivity::class.java)
             .create(savedState).start().resume().visible()
         shadowOf(Looper.getMainLooper()).idle()
         return controller
@@ -148,13 +209,13 @@ class NavigationStartupLifecycleTest {
         navigator.navigate(ChatRoute(itemId = "task"))
     }
 
-    class NavigationTestActivity : ComponentActivity() {
-        lateinit var navigator: Navigator
+    class AppStateTestActivity : ComponentActivity() {
+        internal lateinit var appState: UntangleAppState
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                navigator = rememberUntangleNavigator()
+                appState = rememberUntangleAppState()
             }
         }
     }
