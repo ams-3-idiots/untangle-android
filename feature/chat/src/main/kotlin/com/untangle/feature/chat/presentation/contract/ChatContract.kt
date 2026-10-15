@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
+import androidx.navigation3.runtime.NavKey
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
@@ -56,7 +57,8 @@ internal interface ChatContract {
 
         data object Enter : Intent
 
-        data class SendTurn(val text: String) : Intent
+        /** [targetId]는 쪼갤 할 일이다 — 전송 목록 상한 밖이어도 요청에 실린다. */
+        data class SendTurn(val text: String, val targetId: String? = null) : Intent
 
         data class ThumbsUp(val target: ReportTargetUiState) : Intent
 
@@ -90,6 +92,9 @@ internal interface ChatContract {
         ) : Intent
 
         data class SaveSplitCard(val cardId: String) : Intent
+
+        /** 저장 안내 칩 — [plannedFor]가 null이면 할 일 탭, 있으면 그 날짜의 계획 탭이다. */
+        data class OpenPlacement(val plannedFor: String?) : Intent
 
         data object LoadMore : Intent
 
@@ -127,14 +132,13 @@ internal interface ChatContract {
         data object RestartConfirmed : Event
     }
 
-    /**
-     * Chat은 dismiss를 발화하지 않는다(저장=대화 지속, 닫기=host 시트의 스와이프/스크림) — 두
-     * 스낵바 효과는 시트를 유지한다.
-     */
+    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [Navigate]만 시트를 닫고 그 목적지로 간다. */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class ReportDone(val message: UiText) : SideEffect
 
         data class ShowMessage(val message: UiText) : SideEffect
+
+        data class Navigate(val key: NavKey) : SideEffect
     }
 }

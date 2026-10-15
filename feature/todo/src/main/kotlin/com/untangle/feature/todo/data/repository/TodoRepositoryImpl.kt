@@ -114,12 +114,6 @@ internal class TodoRepositoryImpl internal constructor(
         dao.updateTitle(id = id, title = title, editedAt = now, updatedAt = now)
     }
 
-    override suspend fun setRemindAt(id: String, remindAt: Instant?): Boolean {
-        if (remindAt != null && remindAt.isBefore(clock.instant())) return false
-        dao.setRemindAt(id, remindAt?.toUtcIsoMillis(), utcNowIsoMillis())
-        return true
-    }
-
     override suspend fun setSchedules(
         day: LocalDate?,
         startTime: LocalTime?,

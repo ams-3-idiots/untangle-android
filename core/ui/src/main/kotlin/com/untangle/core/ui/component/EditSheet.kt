@@ -1,21 +1,26 @@
-package com.untangle.feature.chat.presentation.component
+package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,6 +33,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -39,6 +45,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -50,20 +57,21 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.time.logicalToday
-import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxShape
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -74,41 +82,59 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.DateSheet
-import com.untangle.core.ui.component.DurationWheelPopup
-import com.untangle.core.ui.component.EditSheetRowSpec
-import com.untangle.core.ui.component.ReminderRow
-import com.untangle.core.ui.component.ScheduleRow
-import com.untangle.core.ui.component.ScheduleTrailingGlyph
-import com.untangle.core.ui.component.StartTimeRow
-import com.untangle.core.ui.component.estimateLabel
-import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
-import com.untangle.feature.chat.presentation.contract.state.TaskUiState
-import com.untangle.feature.chat.presentation.util.ChatEditDraft
-import com.untangle.feature.chat.presentation.util.applyTo
-import com.untangle.feature.chat.presentation.util.plannedDateLabel
-import com.untangle.feature.chat.presentation.util.reminderInterval
-import com.untangle.feature.chat.presentation.util.toEditDraft
-import com.untangle.feature.chat.presentation.util.unpinDefaultDay
-import com.untangle.feature.chat.presentation.util.withReminderBefore
-import com.untangle.feature.chat.presentation.util.withSchedule
-import com.untangle.feature.chat.presentation.util.withStartTime
+import com.untangle.core.ui.R
 import java.time.LocalDate
 import java.time.LocalTime
-import java.util.UUID
 import kotlinx.coroutines.launch
 
-/** 정본 799:14410 기준 시트 높이 / 화면 높이. */
+@Immutable
+data class EditSheetSubtask(
+    val id: String,
+    val title: String,
+    val isDone: Boolean,
+    val focusedSeconds: Int = 0,
+    val canDelete: Boolean = true,
+)
+
+/**
+ * 날짜·시작 시각·알림 줄. [day]는 날짜 시트가 처음 고른 날(null이면 날짜 없이 연다)이고, 줄에 보일 글은 [dayLabel]이다.
+ * [onClear]는 날짜 시트의 "없음"이다(`DateSheet` 참고).
+ */
+class EditSheetSchedule(
+    val day: LocalDate?,
+    val dayLabel: String,
+    val today: LocalDate,
+    val startTime: LocalTime?,
+    val remindBeforeMinutes: Int?,
+    val remindAt: LocalTime?,
+    val onChange: (day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) -> Unit,
+    val onStartTimeChange: (LocalTime?) -> Unit,
+    val onReminderChange: (Int?) -> Unit,
+    val onClear: (() -> Unit)? = null,
+)
+
+/** 정본 733:12338 기준 시트 높이 / 화면 높이. */
 private const val SHEET_HEIGHT_RATIO = 0.95f
+
+private val CardPaddingH: Dp
+    @Composable get() = UntangleTheme.dimens.space5
 
 private val CircleButtonSize = 44.dp
 
 private val SubtaskCheckSize = 22.dp
 
-private const val ESTIMATE_MAX_HOURS = 12
+private val StartTimerButtonHeight = 44.dp
 
-/** 스크롤 영역이 쓰지 못한 잔여 delta·fling을 삼켜 시트가 오르내리지 않게 한다. 스와이프로 닫는 경로는 헤더 드래그에 남는다. */
+private const val ESTIMATE_MAX_HOURS = 12
+private const val ESTIMATE_MIN_MINUTES = 5
+
+private val FloatingButtonClearance = 136.dp
+
+/**
+ * `verticalScroll`은 소비하지 못한 잔여 delta를 부모(`ModalBottomSheet`)로 넘기는 게 기본이라, 콘텐츠
+ * 끝에 닿은 채로 더 끌면 시트가 그 delta를 먹고 오르내린다 — 스크롤 영역에서 올라온 잔여는 여기서
+ * 삼키고, 스와이프로 닫는 경로는 헤더 드래그에 남긴다.
+ */
 private val ScrollResidueGuard = object : NestedScrollConnection {
 
     override fun onPostScroll(
@@ -121,47 +147,50 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
 }
 
 /**
- * 「할 일 수정」 시트(Figma `798:14393`) — 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에
- * 닿지 않으므로 값은 전부 로컬이고 ✓(확정)만이 [onConfirm]으로 되돌려 준다.
+ * 할 일·계획·채팅의 「할 일 수정」 시트(Figma `733:12338`). 초안은 호출부가 쥐고, 이 시트는 그리기와 닫힘 순서만 맡는다.
+ * 완료 체크·쪼개기·삭제·작업 시작은 콜백이 null이면, 일정 줄은 [schedule]이 null이면 그리지 않는다.
  *
- * 셸이 `UntangleBottomSheet`이 아닌 이유: 회색 바닥 + 드래그 핸들 없는 84dp 헤더라 그 아톰의
- * 스펙(흰 바닥·핸들)과 겹치는 부분이 없다. 셸(높이 동결·폐기 확인)과 하위 작업 행 메뉴는
- * `feature:plan`의 `EditTaskSheet` 사본이라 한쪽을 고치면 다른 쪽도 맞춘다(`feature ↛ feature`).
+ * [onRequestClose]·[onSave]·[onDiscard]·[onDelete]는 시트가 내려간 뒤에 부르고, [onSplit]·[onStartTimer]는 바로 부른다. 단, 고친 값이 있는 채 닫기를 누르거나
+ * 스와이프로 내렸을 때의 [onRequestClose]는 바로 부른다 — 호출부가 [isDiscardDialogVisible]을 세우면 시트가 다시 올라온다.
  *
- * @param sentDay 이 턴에 보낸 부모의 날짜. 응답은 기존 부모의 날짜를 돌려주지 않으므로(null = 그대로) 날짜 없는
- * 카드는 이 날을, 없으면 논리적 오늘을 기본 날로 쓴다 — 다른 날 일정에 시각만 정해도 오늘로 옮겨지지 않게.
- * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
- * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
- * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
+ * 셸이 `UntangleBottomSheet`이 아닌 이유: 이 시트는 회색 바닥 + 드래그 핸들 없는 84dp 헤더라
+ * 그 아톰의 스펙(흰 바닥·핸들·좌우 22dp 패딩)과 겹치는 부분이 없다.
+ *
+ * @param subtasks 그릴 순서 그대로 받는다.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-internal fun ChatTaskEditSheet(
-    parent: TaskUiState,
-    subtasks: List<SubtaskUiState>,
-    sentDay: LocalDate?,
-    canDeleteExistingSubtasks: Boolean,
-    onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
-    onDismiss: () -> Unit,
+fun EditSheet(
+    title: String,
+    onTitleChange: (String) -> Unit,
+    estimatedMinutes: Int?,
+    onEstimateChange: (Int?) -> Unit,
+    subtasks: List<EditSheetSubtask>,
+    onAddSubtask: (String) -> Unit,
+    onRenameSubtask: (id: String, title: String) -> Unit,
+    onToggleSubtask: (id: String) -> Unit,
+    onDeleteSubtask: (id: String) -> Unit,
+    memo: String,
+    onMemoChange: (String) -> Unit,
+    isDirty: Boolean,
+    isDiscardDialogVisible: Boolean,
+    onRequestClose: () -> Unit,
+    onSave: () -> Unit,
+    onDiscard: () -> Unit,
+    isDone: Boolean = false,
+    onToggleDone: (() -> Unit)? = null,
+    schedule: EditSheetSchedule? = null,
+    focusedSeconds: Int = 0,
+    onSplit: (() -> Unit)? = null,
+    onDelete: (() -> Unit)? = null,
+    onStartTimer: (() -> Unit)? = null,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
 
-    val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
-    var draft by remember(parent.id) { mutableStateOf(origin) }
-    val today = remember { logicalToday() }
-    val defaultDay = sentDay ?: today
-    val settled = draft.unpinDefaultDay(origin, defaultDay)
-    val isDirty = settled != origin
-    var discardVisible by remember { mutableStateOf(false) }
-    var dateSheetOpen by remember { mutableStateOf(false) }
-    val undeletableIds = remember(origin, canDeleteExistingSubtasks) {
-        if (canDeleteExistingSubtasks) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
-    }
-
-    // 인텐트를 먼저 보내면 카드가 갱신되며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —
+    // 먼저 알리면 초안이 사라지며 컴포저블이 걷어져 시트가 애니메이션 없이 없어진다 —
     // 내려가는 애니메이션이 끝난 뒤에 알린다.
     fun slideOutThen(notify: () -> Unit) {
         scope.launch {
@@ -170,21 +199,14 @@ internal fun ChatTaskEditSheet(
         }
     }
 
-    fun confirm() {
-        // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
-        if (!isDirty) return slideOutThen(onDismiss)
-        val confirmed = settled.copy(title = settled.title.trim().ifEmpty { origin.title })
-        slideOutThen { onConfirm(confirmed.applyTo(parent), confirmed.subtasks) }
-    }
-
     // 스와이프 dismiss는 시트를 끝까지 내린 뒤에야 onDismissRequest를 부른다 — 되돌릴 값이 있어
     // 닫히지 않고 확인만 뜨는 경로에서 시트를 다시 올린다.
-    LaunchedEffect(discardVisible) {
-        if (discardVisible) sheetState.show()
+    LaunchedEffect(isDiscardDialogVisible) {
+        if (isDiscardDialogVisible) sheetState.show()
     }
 
     ModalBottomSheet(
-        onDismissRequest = { if (isDirty) discardVisible = true else onDismiss() },
+        onDismissRequest = onRequestClose,
         sheetState = sheetState,
         shape = UntangleTheme.shapes.sheet,
         containerColor = colors.background.gray,
@@ -201,11 +223,14 @@ internal fun ChatTaskEditSheet(
             keyboardController?.hide()
             focusManager.clearFocus(force = true)
         }
+        var confirmDelete by rememberSaveable { mutableStateOf(false) }
+        var dateSheetOpen by rememberSaveable { mutableStateOf(false) }
+        val hasFloatingButtons = onDelete != null || onStartTimer != null
 
-        // 높이는 열릴 때 잰 가용 높이로 얼린다 — 비율 높이는 키보드 애니메이션 매 프레임 재측정돼 시트
-        // 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로 수렴시키되, 갱신은
-        // effect로 미룬다(`BoxWithConstraints`는 측정 중 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고
-        // 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
+        // 높이는 열릴 때 잰 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션 매
+        // 프레임 재측정돼 시트 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로
+        // 수렴시키되, 갱신은 effect로 미룬다(`BoxWithConstraints`는 `SubcomposeLayout`이라 측정 중에는
+        // 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             var availableHeight by remember { mutableStateOf(maxHeight) }
             LaunchedEffect(maxHeight) { availableHeight = maxOf(availableHeight, maxHeight) }
@@ -218,8 +243,8 @@ internal fun ChatTaskEditSheet(
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     EditSheetHeader(
-                        onClose = { if (isDirty) discardVisible = true else slideOutThen(onDismiss) },
-                        onConfirm = ::confirm,
+                        onClose = { if (isDirty) onRequestClose() else slideOutThen(onRequestClose) },
+                        onSave = { slideOutThen(onSave) },
                     )
                     Column(
                         modifier = Modifier
@@ -234,20 +259,25 @@ internal fun ChatTaskEditSheet(
                             verticalArrangement = Arrangement.spacedBy(dimens.space3),
                             modifier = Modifier
                                 .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } }
-                                .padding(start = dimens.space4, end = dimens.space4, top = dimens.space2),
+                                .padding(
+                                    start = dimens.space4,
+                                    end = dimens.space4,
+                                    top = dimens.space2,
+                                    bottom = if (hasFloatingButtons) FloatingButtonClearance else 0.dp,
+                                ),
                         ) {
                             TitleCard(
-                                title = draft.title,
-                                onChange = { draft = draft.copy(title = it) },
+                                title = title,
+                                isDone = isDone,
+                                onToggleDone = onToggleDone,
+                                onChange = onTitleChange,
                                 onDone = dismissKeyboard,
                             )
                             AttributesCard(
-                                draft = draft,
-                                defaultDay = defaultDay,
-                                today = today,
-                                onStartTimeChange = { draft = draft.withStartTime(it, defaultDay) },
-                                onReminderChange = { draft = draft.withReminderBefore(it) },
-                                onMinutesChange = { draft = draft.copy(minutes = it) },
+                                schedule = schedule,
+                                estimatedMinutes = estimatedMinutes,
+                                onEstimateChange = onEstimateChange,
+                                focusedSeconds = focusedSeconds,
                                 onDateClick = {
                                     dismissKeyboard()
                                     dateSheetOpen = true
@@ -255,40 +285,85 @@ internal fun ChatTaskEditSheet(
                                 onBeforeOpen = dismissKeyboard,
                             )
                             SubtaskCard(
-                                steps = draft.subtasks,
-                                undeletableIds = undeletableIds,
-                                onChange = { draft = draft.copy(subtasks = it) },
+                                subtasks = subtasks,
+                                onSplit = onSplit,
+                                onAdd = onAddSubtask,
+                                onRename = onRenameSubtask,
+                                onToggle = onToggleSubtask,
+                                onDelete = onDeleteSubtask,
                                 onBeforeMenuOpen = dismissKeyboard,
                             )
-                            MemoCard(memo = draft.memo, onChange = { draft = draft.copy(memo = it) })
+                            MemoCard(memo = memo, onChange = onMemoChange)
                         }
                     }
                 }
 
-                if (dateSheetOpen) {
+                // 키보드가 올라오면 숨긴다 — 시트 바닥에 고정된 버튼이라 IME가 콘텐츠를 밀어 올리면
+                // 하위 행 위에 겹쳐 뜬다. 편집 중에 필요한 버튼도 아니다.
+                if (!WindowInsets.isImeVisible) {
+                    if (onDelete != null) {
+                        DeleteButton(
+                            onClick = {
+                                dismissKeyboard()
+                                confirmDelete = true
+                            },
+                            modifier = Modifier.align(Alignment.BottomStart),
+                        )
+                    }
+                    if (onStartTimer != null) {
+                        StartTimerButton(
+                            onClick = onStartTimer,
+                            modifier = Modifier.align(Alignment.BottomEnd),
+                        )
+                    }
+                }
+
+                if (dateSheetOpen && schedule != null) {
                     DateSheet(
-                        day = draft.plannedFor ?: defaultDay,
-                        startTime = draft.startTime,
-                        remindBeforeMinutes = draft.reminderInterval(),
-                        today = today,
+                        day = schedule.day,
+                        startTime = schedule.startTime,
+                        remindBeforeMinutes = schedule.remindBeforeMinutes,
+                        today = schedule.today,
                         onConfirm = { day, time, remindBeforeMinutes ->
-                            draft = draft.withSchedule(day, time, remindBeforeMinutes)
+                            schedule.onChange(day, time, remindBeforeMinutes)
                             dateSheetOpen = false
                         },
                         onDismiss = { dateSheetOpen = false },
+                        onClear = schedule.onClear?.let { clear ->
+                            {
+                                clear()
+                                dateSheetOpen = false
+                            }
+                        },
                     )
                 }
 
-                // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
-                if (discardVisible) {
+                // 스낵바는 시트 window에 가려지고 Dialog는 자체 window라 시트 위에 그려진다 —
+                // 삭제·취소 확인이 실행취소 대신 다이얼로그를 쓰는 이유.
+                if (confirmDelete && onDelete != null) {
                     UntangleDialog(
-                        title = stringResource(R.string.chat_edit_save_prompt_title),
-                        text = stringResource(R.string.chat_edit_save_prompt_body),
-                        confirmLabel = stringResource(R.string.chat_edit_cd_confirm),
-                        dismissLabel = stringResource(R.string.chat_edit_discard),
+                        title = stringResource(R.string.ui_edit_sheet_delete_dialog_title),
+                        text = stringResource(R.string.ui_edit_sheet_delete_dialog_body),
+                        confirmLabel = stringResource(R.string.ui_edit_sheet_delete),
+                        dismissLabel = stringResource(R.string.ui_cancel),
+                        destructive = true,
+                        onConfirm = {
+                            confirmDelete = false
+                            slideOutThen(onDelete)
+                        },
+                        onDismissRequest = { confirmDelete = false },
+                    )
+                }
+                // 두 버튼이 서로 다른 결과를 남기므로 바깥 탭으로는 닫지 않는다.
+                if (isDiscardDialogVisible) {
+                    UntangleDialog(
+                        title = stringResource(R.string.ui_edit_sheet_save_prompt_title),
+                        text = stringResource(R.string.ui_edit_sheet_save_prompt_body),
+                        confirmLabel = stringResource(R.string.ui_edit_sheet_cd_save),
+                        dismissLabel = stringResource(R.string.ui_edit_sheet_discard),
                         dismissOnOutside = false,
-                        onConfirm = ::confirm,
-                        onDismissRequest = { slideOutThen(onDismiss) },
+                        onConfirm = { slideOutThen(onSave) },
+                        onDismissRequest = { slideOutThen(onDiscard) },
                     )
                 }
             }
@@ -296,12 +371,10 @@ internal fun ChatTaskEditSheet(
     }
 }
 
-/* ===== 헤더 ===== */
-
 @Composable
 private fun EditSheetHeader(
     onClose: () -> Unit,
-    onConfirm: () -> Unit,
+    onSave: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
     Row(
@@ -309,21 +382,21 @@ private fun EditSheetHeader(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = UntangleTheme.dimens.space5,
-                end = UntangleTheme.dimens.space5,
+                start = CardPaddingH,
+                end = CardPaddingH,
                 top = UntangleTheme.dimens.space6,
                 bottom = UntangleTheme.dimens.space4,
             ),
     ) {
         HeaderCircleButton(
             icon = UntangleIcons.X,
-            contentDescription = stringResource(R.string.chat_edit_cd_close),
+            contentDescription = stringResource(R.string.ui_cd_close),
             background = colors.background.basic,
             tint = colors.label.strong,
             onClick = onClose,
         )
         Text(
-            text = stringResource(R.string.chat_edit_sheet_title),
+            text = stringResource(R.string.ui_edit_sheet_title),
             style = UntangleTheme.typography.title3,
             color = colors.label.strong,
             textAlign = TextAlign.Center,
@@ -331,10 +404,10 @@ private fun EditSheetHeader(
         )
         HeaderCircleButton(
             icon = UntangleIcons.Check,
-            contentDescription = stringResource(R.string.chat_edit_cd_confirm),
+            contentDescription = stringResource(R.string.ui_edit_sheet_cd_save),
             background = colors.primary.normal,
             tint = colors.staticWhite,
-            onClick = onConfirm,
+            onClick = onSave,
         )
     }
 }
@@ -362,11 +435,11 @@ private fun HeaderCircleButton(
     }
 }
 
-/* ===== 카드 ===== */
-
 @Composable
 private fun TitleCard(
     title: String,
+    isDone: Boolean,
+    onToggleDone: (() -> Unit)?,
     onChange: (String) -> Unit,
     onDone: () -> Unit,
 ) {
@@ -375,12 +448,20 @@ private fun TitleCard(
     var field by remember { mutableStateOf(TextFieldValue(title)) }
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
-            .padding(UntangleTheme.dimens.space5),
+            .padding(CardPaddingH),
     ) {
+        if (onToggleDone != null) {
+            UntangleCheckbox(
+                checked = isDone,
+                onToggle = onToggleDone,
+                size = UntangleCheckboxSize.medium,
+            )
+        }
         UntangleTextField(
             value = field,
             // 물리 키보드 Enter·여러 줄 붙여넣기는 IME Done 경로를 지나지 않아 여기서 개행을 접는다.
@@ -405,61 +486,69 @@ private fun TitleCard(
 /** Figma M-2~M-5 `1745:43652`. */
 @Composable
 private fun AttributesCard(
-    draft: ChatEditDraft,
-    defaultDay: LocalDate,
-    today: LocalDate,
-    onStartTimeChange: (LocalTime?) -> Unit,
-    onReminderChange: (Int?) -> Unit,
-    onMinutesChange: (Int?) -> Unit,
+    schedule: EditSheetSchedule?,
+    estimatedMinutes: Int?,
+    onEstimateChange: (Int?) -> Unit,
+    focusedSeconds: Int,
     onDateClick: () -> Unit,
     onBeforeOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
-    val context = LocalContext.current
+    val dimens = UntangleTheme.dimens
     Column(
         modifier = Modifier
             .fillMaxWidth()
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic),
     ) {
-        Column(modifier = Modifier.padding(vertical = UntangleTheme.dimens.space1)) {
-            // 날짜가 없는 부모도 줄에는 기본 날을 보인다 — 초안의 날짜는 사용자가 정하기 전까지 null이다.
-            ScheduleRow(
-                label = stringResource(R.string.chat_edit_date_label),
-                value = context.plannedDateLabel(draft.plannedFor ?: defaultDay, today),
-                labelColor = colors.label.strong,
-                spec = EditSheetRowSpec,
-                modifier = Modifier.pressScaleClickable(
-                    onClick = onDateClick,
-                    pressedScale = UntangleDimens.PRESS_SCALE_CARD,
-                ),
-            ) {
-                ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight)
+        if (schedule != null) {
+            Column(modifier = Modifier.padding(vertical = dimens.space1)) {
+                ScheduleRow(
+                    label = stringResource(R.string.ui_date),
+                    value = schedule.dayLabel,
+                    labelColor = colors.label.strong,
+                    spec = EditSheetRowSpec,
+                    modifier = Modifier.pressScaleClickable(
+                        onClick = onDateClick,
+                        pressedScale = UntangleDimens.PRESS_SCALE_CARD,
+                    ),
+                ) {
+                    ScheduleTrailingGlyph(icon = UntangleIcons.ArrowRight)
+                }
+                StartTimeRow(
+                    startTime = schedule.startTime,
+                    spec = EditSheetRowSpec,
+                    onBeforeOpen = onBeforeOpen,
+                    enabled = schedule.day != null,
+                    onChange = schedule.onStartTimeChange,
+                )
+                ReminderRow(
+                    startTime = schedule.startTime,
+                    minutesBefore = schedule.remindBeforeMinutes,
+                    actualTime = schedule.remindAt,
+                    onChange = schedule.onReminderChange,
+                    spec = EditSheetRowSpec,
+                    onBeforeOpen = onBeforeOpen,
+                )
             }
-            StartTimeRow(
-                startTime = draft.startTime,
-                spec = EditSheetRowSpec,
-                onBeforeOpen = onBeforeOpen,
-                onChange = onStartTimeChange,
-            )
-            ReminderRow(
-                startTime = draft.startTime,
-                minutesBefore = draft.reminderInterval(),
-                actualTime = draft.remindAt?.toWallClockTime(),
-                onChange = onReminderChange,
-                spec = EditSheetRowSpec,
-                onBeforeOpen = onBeforeOpen,
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(dimens.hairline)
+                    .background(colors.line.light),
             )
         }
 
-        FieldDivider()
-
-        AttributeRow(label = stringResource(R.string.chat_edit_estimate_label)) {
+        val focused = focusLabel(focusedSeconds)
+        AttributeRow(
+            label = stringResource(R.string.ui_edit_sheet_estimate_label),
+            bottomPadding = if (focused != null) dimens.space1 else dimens.space3,
+        ) {
             Box {
                 var wheelOpen by remember { mutableStateOf(false) }
-                AttributePill(
-                    icon = UntangleIcons.Time,
-                    label = draft.minutes?.let { estimateLabel(it) },
+                EstimatePill(
+                    minutes = estimatedMinutes,
                     onClick = {
                         onBeforeOpen()
                         wheelOpen = !wheelOpen
@@ -469,13 +558,20 @@ private fun AttributesCard(
                     // 스크롤이 멎을 때마다 닫으면 값을 고르는 도중에 사라진다 — 확정은 값 반영뿐이고,
                     // 닫는 것은 바깥 탭이나 뒤로가기다.
                     DurationWheelPopup(
-                        minutes = draft.minutes,
+                        minutes = estimatedMinutes,
                         maxHours = ESTIMATE_MAX_HOURS,
-                        zeroAsNull = true,
-                        onSelect = onMinutesChange,
+                        minMinutes = ESTIMATE_MIN_MINUTES,
+                        onSelect = onEstimateChange,
                         onDismissRequest = { wheelOpen = false },
                     )
                 }
+            }
+        }
+
+        // 누적이 없으면 행을 그리지 않는다 — 값 없는 행은 읽는 사람에게 아무것도 알려주지 않는다.
+        focused?.let {
+            AttributeRow(label = stringResource(R.string.ui_edit_sheet_focused_label), topPadding = 0.dp) {
+                FocusedTimePill(text = focused)
             }
         }
     }
@@ -484,6 +580,8 @@ private fun AttributesCard(
 @Composable
 private fun AttributeRow(
     label: String,
+    topPadding: Dp = UntangleTheme.dimens.space3,
+    bottomPadding: Dp = UntangleTheme.dimens.space3,
     trailing: @Composable () -> Unit,
 ) {
     Row(
@@ -491,10 +589,10 @@ private fun AttributeRow(
         modifier = Modifier
             .fillMaxWidth()
             .padding(
-                start = UntangleTheme.dimens.space5,
+                start = CardPaddingH,
                 end = UntangleTheme.dimens.space4,
-                top = UntangleTheme.dimens.space3,
-                bottom = UntangleTheme.dimens.space3,
+                top = topPadding,
+                bottom = bottomPadding,
             ),
     ) {
         Text(
@@ -507,7 +605,35 @@ private fun AttributeRow(
     }
 }
 
-/** 값이 없으면 글리프만 남는다 — "미설정" 문구는 이 모듈에 없고 새 키를 만들지 않는다. */
+/** 값이 없으면 시계 글리프만 남는다 — "미설정" 문구를 두지 않는다. */
+@Composable
+private fun EstimatePill(
+    minutes: Int?,
+    onClick: () -> Unit,
+) {
+    AttributePill(
+        icon = UntangleIcons.Time,
+        label = minutes?.let { estimateLabel(it) },
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun FocusedTimePill(text: String) {
+    Text(
+        text = text,
+        style = UntangleTheme.typography.body3,
+        color = UntangleTheme.colors.primary.strong,
+        modifier = Modifier
+            .clip(UntangleTheme.shapes.pill)
+            .background(UntangleTheme.colors.background.lightViolet)
+            .padding(
+                horizontal = UntangleTheme.dimens.space3,
+                vertical = UntangleTheme.dimens.space2,
+            ),
+    )
+}
+
 @Composable
 private fun AttributePill(
     icon: ImageVector,
@@ -541,15 +667,18 @@ private fun AttributePill(
     }
 }
 
-/** 행 순서는 화면 파티션일 뿐 — 카드가 실어 나르는 배열 순서(=실행 순서)를 재정렬하지 않는다. */
 @Composable
 private fun SubtaskCard(
-    steps: List<SubtaskUiState>,
-    undeletableIds: Set<String>,
-    onChange: (List<SubtaskUiState>) -> Unit,
+    subtasks: List<EditSheetSubtask>,
+    onSplit: (() -> Unit)?,
+    onAdd: (String) -> Unit,
+    onRename: (id: String, title: String) -> Unit,
+    onToggle: (id: String) -> Unit,
+    onDelete: (id: String) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -557,27 +686,22 @@ private fun SubtaskCard(
             .background(colors.background.basic)
             .padding(vertical = UntangleTheme.dimens.space1),
     ) {
-        SubtaskHeaderRow(doneCount = steps.count { it.isDone }, totalCount = steps.size)
-        AddSubtaskRow(
-            onSubmit = { title ->
-                onChange(steps + SubtaskUiState(id = UUID.randomUUID().toString(), title = title))
-            },
+        SubtaskHeaderRow(
+            doneCount = subtasks.count { it.isDone },
+            totalCount = subtasks.size,
+            onSplit = onSplit,
         )
+        AddSubtaskRow(onSubmit = onAdd)
 
-        // key(id) 필수: 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가 없으면 체크박스
-        // 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
-        steps.forEach { step ->
-            key(step.id) {
-                SubtaskDraftRow(
-                    step = step,
-                    onToggle = {
-                        onChange(steps.map { if (it.id == step.id) it.copy(isDone = !it.isDone) else it })
-                    },
-                    onRename = { title ->
-                        onChange(steps.map { if (it.id == step.id) it.copy(title = title) else it })
-                    },
-                    canDelete = step.id !in undeletableIds,
-                    onDelete = { onChange(steps.filterNot { it.id == step.id }) },
+        // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
+        // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
+        subtasks.forEach { subtask ->
+            key(subtask.id) {
+                SubtaskRow(
+                    subtask = subtask,
+                    onRename = { onRename(subtask.id, it) },
+                    onToggle = { onToggle(subtask.id) },
+                    onDelete = { onDelete(subtask.id) },
                     onBeforeMenuOpen = onBeforeMenuOpen,
                 )
             }
@@ -589,19 +713,24 @@ private fun SubtaskCard(
 private fun SubtaskHeaderRow(
     doneCount: Int,
     totalCount: Int,
+    onSplit: (() -> Unit)?,
 ) {
     val colors = UntangleTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
+            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         Text(
-            text = stringResource(R.string.chat_edit_subtask_section),
+            text = stringResource(R.string.ui_edit_sheet_subtask_section),
             style = UntangleTheme.typography.subtitle1,
             color = colors.label.strong,
         )
+        if (onSplit != null) {
+            SplitButton(hasSubtasks = totalCount > 0, onClick = onSplit)
+        }
         Spacer(Modifier.weight(1f))
         if (totalCount > 0) {
             Text(
@@ -610,6 +739,40 @@ private fun SubtaskHeaderRow(
                 color = colors.label.alternative,
             )
         }
+    }
+}
+
+/** Figma `Btn/Split` `778:581`. */
+@Composable
+private fun SplitButton(
+    hasSubtasks: Boolean,
+    onClick: () -> Unit,
+) {
+    val colors = UntangleTheme.colors
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+        modifier = Modifier
+            .pressScaleClickable(onClick = onClick)
+            .clip(UntangleTheme.shapes.md)
+            .background(colors.primary.lighter)
+            .padding(horizontal = UntangleTheme.dimens.space2, vertical = UntangleTheme.dimens.space1),
+    ) {
+        Icon(
+            imageVector = UntangleIcons.Scissors,
+            contentDescription = null,
+            tint = colors.primary.strong,
+            modifier = Modifier.size(UntangleIconSize.small),
+        )
+        Text(
+            text = if (hasSubtasks) {
+                stringResource(R.string.ui_edit_sheet_split_more_cta)
+            } else {
+                stringResource(R.string.ui_edit_sheet_split_cta)
+            },
+            style = UntangleTheme.typography.caption1.copy(fontWeight = FontWeight.SemiBold),
+            color = colors.primary.strong,
+        )
     }
 }
 
@@ -632,7 +795,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
+            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         Icon(
             imageVector = UntangleIcons.Plus,
@@ -652,7 +815,7 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
             decorationBox = { inner ->
                 if (draft.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.chat_edit_subtask_add_placeholder),
+                        text = stringResource(R.string.ui_edit_sheet_subtask_add_placeholder),
                         color = colors.label.assistive,
                         style = typography.body4,
                     )
@@ -664,11 +827,10 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
 }
 
 @Composable
-private fun SubtaskDraftRow(
-    step: SubtaskUiState,
-    onToggle: () -> Unit,
+private fun SubtaskRow(
+    subtask: EditSheetSubtask,
     onRename: (String) -> Unit,
-    canDelete: Boolean,
+    onToggle: () -> Unit,
     onDelete: () -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
@@ -683,7 +845,14 @@ private fun SubtaskDraftRow(
     val focusRequester = remember { FocusRequester() }
 
     fun startEditing() {
-        editing = TextFieldValue(step.title, TextRange(step.title.length))
+        editing = TextFieldValue(subtask.title, selection = TextRange(subtask.title.length))
+    }
+
+    // 타이핑마다 초안에 실어 보낸다 — 포커스가 살아 있는 채로 저장(✓)을 눌러도 편집이 유실되지 않는다.
+    fun onEdit(value: TextFieldValue) {
+        editing = value
+        val trimmed = value.text.trim()
+        if (trimmed.isNotEmpty() && trimmed != subtask.title) onRename(trimmed)
     }
 
     val isEditing = editing != null
@@ -696,10 +865,10 @@ private fun SubtaskDraftRow(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = UntangleTheme.dimens.space5, vertical = UntangleTheme.dimens.space2),
+            .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         UntangleCheckbox(
-            checked = step.isDone,
+            checked = subtask.isDone,
             onToggle = onToggle,
             size = SubtaskCheckSize,
             shape = UntangleCheckboxShape.Box,
@@ -709,13 +878,7 @@ private fun SubtaskDraftRow(
         if (value != null) {
             BasicTextField(
                 value = value,
-                // 빈 값은 흘리지 않는다 — 이 자리는 오타를 고치는 곳이고, 이름 없는 단계는 나중에
-                // 홈에서 식별할 수 없다.
-                onValueChange = { next ->
-                    editing = next
-                    val trimmed = next.text.trim()
-                    if (trimmed.isNotEmpty() && trimmed != step.title) onRename(trimmed)
-                },
+                onValueChange = ::onEdit,
                 singleLine = true,
                 textStyle = typography.body3.copy(color = colors.label.normal),
                 cursorBrush = SolidColor(colors.primary.normal),
@@ -731,17 +894,21 @@ private fun SubtaskDraftRow(
             )
         } else {
             Text(
-                text = step.title,
+                text = subtask.title,
                 style = typography.body3,
-                color = if (step.isDone) colors.label.alternative else colors.label.normal,
+                color = if (subtask.isDone) colors.label.alternative else colors.label.normal,
                 modifier = Modifier
                     .weight(1f)
                     .pressScaleClickable(onClick = { startEditing() }),
             )
         }
 
+        if (subtask.isDone) {
+            focusLabel(subtask.focusedSeconds)?.let { UntangleBadge(text = it) }
+        }
+
         SubtaskRowMenu(
-            canDelete = canDelete,
+            canDelete = subtask.canDelete,
             onEdit = { startEditing() },
             onDelete = onDelete,
             onBeforeOpen = onBeforeMenuOpen,
@@ -749,6 +916,10 @@ private fun SubtaskDraftRow(
     }
 }
 
+/**
+ * 디자인에는 없지만 남긴다 — 이 행의 삭제 경로가 여기뿐이고 대체 어포던스(스와이프 등)를 두지
+ * 않았다. 제목 탭 인라인 편집이 안 보이는 사용자에게 "수정"도 같은 이유로 남는다.
+ */
 @Composable
 private fun SubtaskRowMenu(
     canDelete: Boolean,
@@ -766,7 +937,7 @@ private fun SubtaskRowMenu(
                 onBeforeOpen()
                 menuOpen = true
             },
-            contentDescription = stringResource(R.string.chat_edit_subtask_cd_options),
+            contentDescription = stringResource(R.string.ui_edit_sheet_subtask_cd_options),
             style = UntangleIconButtonStyle.Plain,
             size = UntangleTheme.dimens.space7,
         )
@@ -780,7 +951,7 @@ private fun SubtaskRowMenu(
             DropdownMenuItem(
                 text = {
                     Text(
-                        text = stringResource(R.string.chat_action_edit),
+                        text = stringResource(R.string.ui_edit_sheet_subtask_edit),
                         style = typography.body1,
                         color = colors.label.strong,
                     )
@@ -802,7 +973,7 @@ private fun SubtaskRowMenu(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = stringResource(R.string.chat_edit_delete),
+                            text = stringResource(R.string.ui_edit_sheet_delete),
                             style = typography.body1,
                             color = colors.priorityHigh.strong,
                         )
@@ -839,14 +1010,14 @@ private fun MemoCard(
             .clip(UntangleTheme.shapes.card)
             .background(colors.background.basic)
             .padding(
-                start = UntangleTheme.dimens.space5,
-                end = UntangleTheme.dimens.space5,
+                start = CardPaddingH,
+                end = CardPaddingH,
                 top = UntangleTheme.dimens.space4,
                 bottom = UntangleTheme.dimens.space16,
             ),
     ) {
         Text(
-            text = stringResource(R.string.chat_edit_memo_label),
+            text = stringResource(R.string.ui_memo_label),
             style = UntangleTheme.typography.caption1,
             color = colors.label.alternative,
         )
@@ -856,7 +1027,7 @@ private fun MemoCard(
                 field = it
                 onChange(it.text)
             },
-            placeholder = stringResource(R.string.chat_edit_memo_placeholder),
+            placeholder = stringResource(R.string.ui_edit_sheet_memo_placeholder),
             textStyle = UntangleTheme.typography.body4.copy(color = colors.label.normal),
             backgroundColor = Color.Transparent,
             contentPadding = PaddingValues(0.dp),
@@ -866,12 +1037,72 @@ private fun MemoCard(
     }
 }
 
+/** 스크롤과 무관하게 좌하단에 뜬다 — 스크롤 콘텐츠가 아니라 시트 Box의 형제다. */
 @Composable
-private fun FieldDivider() {
+private fun DeleteButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
     Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(UntangleTheme.dimens.hairline)
-            .background(UntangleTheme.colors.line.light),
-    )
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(start = dimens.space7, bottom = dimens.space5)
+            .pressScaleClickable(onClick = onClick)
+            .size(CircleButtonSize)
+            .shadow(dimens.cardElevation, CircleShape)
+            .background(colors.background.basic, CircleShape)
+            .border(dimens.hairline, colors.label.disable, CircleShape),
+    ) {
+        Icon(
+            imageVector = UntangleIcons.Trash,
+            contentDescription = stringResource(R.string.ui_edit_sheet_delete),
+            tint = colors.priorityHigh.strong,
+            modifier = Modifier.size(UntangleIconSize.medium),
+        )
+    }
+}
+
+/** 스크롤과 무관하게 우하단에 뜬다 — 삭제 버튼과 같은 높이·같은 시트 Box의 형제다. */
+@Composable
+private fun StartTimerButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val shape = UntangleTheme.shapes.pill
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .padding(end = dimens.space7, bottom = dimens.space5)
+            .pressScaleClickable(onClick = onClick)
+            .height(StartTimerButtonHeight)
+            .shadow(dimens.cardElevation, shape)
+            .background(colors.background.basic, shape)
+            .border(dimens.hairline, colors.label.disable, shape)
+            .padding(horizontal = dimens.space5),
+    ) {
+        Text(
+            text = stringResource(R.string.ui_edit_sheet_start_timer),
+            style = UntangleTheme.typography.button2,
+            color = colors.label.strong,
+        )
+    }
+}
+
+private const val SECONDS_PER_MINUTE = 60
+
+private const val MINUTES_PER_HOUR = 60
+
+@Composable
+private fun focusLabel(seconds: Int): String? {
+    // 나머지 초는 버린다 — 아직 채우지 않은 1분을 채웠다고 말하지 않기 위해서다.
+    val minutes = (seconds / SECONDS_PER_MINUTE).takeIf { it > 0 } ?: return null
+    return if (minutes < MINUTES_PER_HOUR) {
+        stringResource(R.string.ui_duration_minutes, minutes)
+    } else {
+        stringResource(R.string.ui_edit_sheet_focus_hours, minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+    }
 }

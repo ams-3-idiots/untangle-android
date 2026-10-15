@@ -110,7 +110,7 @@ internal fun DumpCardView(
 
 /**
  * splited 턴의 부모 카드(Figma T4~T6) — 저장 전까지 기기에 없다. 하위 단계 행은 보여 주기만 하고
- * 고치는 자리는 연필이 여는 [ChatTaskEditSheet]다(자체 window라 입력바와 커서가 경쟁하지 않는다).
+ * 고치는 자리는 연필이 여는 수정 시트(`EditSheet`)다(자체 window라 입력바와 커서가 경쟁하지 않는다).
  * 저장하면 카드가 잠긴다: 연필도 [다시 쪼개기]도 닫혀, 이미 반영된 하위 단계 위에 새 단계가 겹쳐
  * 쌓이거나 무엇을 저장했는지가 스크롤백에서 사라지는 경로를 막는다.
  */
@@ -145,7 +145,15 @@ internal fun SplitCardView(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                CardDateLine(card.parent)
+                if (card.parent.plannedFor != null) {
+                    CardDateLine(card.parent)
+                } else {
+                    Text(
+                        text = stringResource(R.string.chat_card_date_none),
+                        style = UntangleTheme.typography.caption1,
+                        color = colors.label.alternative,
+                    )
+                }
             }
             if (!card.saved && !card.superseded) RowEditButton(onEdit)
         }

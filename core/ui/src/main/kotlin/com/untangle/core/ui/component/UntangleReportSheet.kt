@@ -148,7 +148,7 @@ private fun ReportSheetContent(
 
         Row(horizontalArrangement = Arrangement.spacedBy(dimens.space2)) {
             UntangleButton(
-                text = stringResource(R.string.ui_report_sheet_cancel),
+                text = stringResource(R.string.ui_cancel),
                 onClick = onCancel,
                 modifier = Modifier.weight(1f),
                 style = UntangleButtonStyle.Solid,

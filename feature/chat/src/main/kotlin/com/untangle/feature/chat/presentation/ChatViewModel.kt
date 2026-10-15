@@ -8,6 +8,10 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.navigation.key.PlanRoute
+import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ChatOutcome
@@ -137,7 +141,7 @@ internal class ChatViewModel @Inject constructor(
         when (intent) {
             ChatContract.Intent.Enter -> onEnter()
 
-            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text)
+            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
@@ -175,6 +179,12 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.EditSplitCard -> onEditSplitCard(intent)
 
             is ChatContract.Intent.SaveSplitCard -> onSaveSplitCard(intent.cardId)
+
+            is ChatContract.Intent.OpenPlacement -> setSideEffect(
+                ChatContract.SideEffect.Navigate(
+                    intent.plannedFor?.let { PlanRoute(PlanRequest.ShowDay(it, newRequestId())) } ?: TodoRoute,
+                ),
+            )
 
             ChatContract.Intent.LoadMore -> {
                 val limit = windowLimit.value
@@ -298,7 +308,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             entryRestoreJob?.join()
             val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
-            onSendTurn(splitRequestText(title))
+            onSendTurn(splitRequestText(title), targetId = itemId)
         }
     }
 
@@ -330,7 +340,7 @@ internal class ChatViewModel @Inject constructor(
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            val created = chatRepository.applyTurn(sessionId, emptyList(), picked.map { it.toTask() })
+            val created = chatRepository.applyDump(sessionId, picked.map { it.toTask() })
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             updateStored(conversationId, card.copy(saved = true))
             if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
@@ -351,7 +361,7 @@ internal class ChatViewModel @Inject constructor(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title))
+        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id)
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -381,6 +391,15 @@ internal class ChatViewModel @Inject constructor(
                 taskId = parent.id,
                 subtaskCount = card.subtasks.size,
             )
+            // 저장한 뒤 다시 읽은 자리를 알린다 — 그사이 지워진 부모는 놓인 자리가 없다.
+            chatRepository.getPlacement(parent.id)?.let { placement ->
+                val notice = MessageUiState.SaveNotice(
+                    plannedFor = placement.plannedFor,
+                    plannedTime = placement.plannedTime,
+                    estimatedMinutes = placement.estimatedMinutes,
+                )
+                chatRepository.appendMessage(conversationId, notice.toStored())
+            }
 
             onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
         }
@@ -419,7 +438,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(chatRepository.todayTasks().map { it.toUiState() }))
+        dispatch(ChatContract.Event.EntryResolved(chatRepository.splitTargetTasks().map { it.toUiState() }))
     }
 
     private fun launchWrite(block: suspend () -> Unit) {
@@ -472,7 +491,7 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime) {
+    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime, targetId: String? = null) {
         val state = currentState
         if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
@@ -497,7 +516,7 @@ internal class ChatViewModel @Inject constructor(
                 }
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = chatRepository.sessionTasks()
+            val sent = chatRepository.sessionTasks(targetId)
             when (val outcome = chatRepository.chat(sessionId, text, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
@@ -580,7 +599,9 @@ internal class ChatViewModel @Inject constructor(
         HttpResponseStatus.ServiceUnavailable,
         HttpResponseStatus.GatewayTimeout,
         -> uiText(R.string.chat_error_server_busy)
-        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> oversizedTaskTitle
+            ?.let { uiText(R.string.chat_error_too_many_subtasks, it) }
+            ?: uiText(R.string.chat_error_bad_request)
         HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
         HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)

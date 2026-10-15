@@ -1,6 +1,9 @@
 package com.untangle.feature.settings.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -13,17 +16,18 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleToggle
-import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -67,12 +71,21 @@ private fun SettingsRow(
     trailing: (@Composable () -> Unit)? = { SettingsChevron() },
 ) {
     val dimens = UntangleTheme.dimens
+    // 행은 카드 배경을 공유해 press-shrink로는 내용만 움찔한다 — 행 전체에 눌림 배경을 깐다.
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
 
     Row(
         modifier = modifier
             .fillMaxWidth()
             .height(ROW_HEIGHT)
-            .pressScaleClickable(onClick = onClick)
+            .background(if (pressed) UntangleTheme.colors.background.darkgray else Color.Transparent)
+            .clickable(
+                interactionSource = interaction,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick,
+            )
             .padding(horizontal = dimens.space5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -135,16 +148,14 @@ internal fun ExternalLinkRow(
     )
 }
 
-/** [note]는 토글 상태를 풀어 쓰는 보조 문구라 본문([body])과 달리 회색 블록으로 갈라 둔다. */
 @Composable
 internal fun SettingsToggleRow(
     title: String,
-    body: String,
     icon: ImageVector,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    note: String? = null,
+    body: String? = null,
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
@@ -167,28 +178,17 @@ internal fun SettingsToggleRow(
                     style = UntangleTheme.typography.body1,
                     color = colors.label.strong,
                 )
-                Spacer(Modifier.height(dimens.space1))
-                Text(
-                    text = body,
-                    style = UntangleTheme.typography.caption1,
-                    color = colors.label.neutral,
-                )
+                if (body != null) {
+                    Spacer(Modifier.height(dimens.space1))
+                    Text(
+                        text = body,
+                        style = UntangleTheme.typography.caption1,
+                        color = colors.label.neutral,
+                    )
+                }
             }
             Spacer(Modifier.width(dimens.space3))
             UntangleToggle(checked = checked, onCheckedChange = onCheckedChange)
-        }
-        if (note != null) {
-            Spacer(Modifier.height(dimens.space3))
-            Text(
-                text = note,
-                style = UntangleTheme.typography.caption1,
-                color = colors.label.alternative,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(UntangleTheme.shapes.sm)
-                    .background(colors.background.gray)
-                    .padding(dimens.space3),
-            )
         }
     }
 }

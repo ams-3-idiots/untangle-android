@@ -14,7 +14,7 @@ internal data class PlanTaskDetail(
     val estimatedMinutes: Int?,
     val isDone: Boolean,
     val remindAt: Instant?,
-    val plannedFor: LocalDate,
+    val plannedFor: LocalDate?,
     val startTime: LocalTime?,
     val focusedSeconds: Int,
     val isSample: Boolean,

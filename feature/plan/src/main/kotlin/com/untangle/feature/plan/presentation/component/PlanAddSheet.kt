@@ -60,7 +60,7 @@ import kotlinx.coroutines.flow.first
 internal fun PlanAddSheet(
     add: PlanAddUiState,
     onMinutesChange: (Int?) -> Unit,
-    onScheduleConfirm: (LocalDate, LocalTime?, Int?) -> Unit,
+    onScheduleConfirm: (LocalDate?, LocalTime?, Int?) -> Unit,
     onSubmit: (title: String, memo: String?) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -144,6 +144,10 @@ internal fun PlanAddSheet(
                     closeDateSheet()
                 },
                 onDismiss = closeDateSheet,
+                onClear = {
+                    onScheduleConfirm(null, null, null)
+                    closeDateSheet()
+                },
             )
         }
     }
@@ -248,11 +252,14 @@ private fun PlanAddSheetContent(
 }
 
 @Composable
-internal fun dayLabel(day: LocalDate, today: LocalDate): String = when (relativeDay(day, today)) {
-    RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
-    RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
-    RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
-    null -> stringResource(R.string.plan_add_day_month_day, day.monthValue, day.dayOfMonth)
+internal fun dayLabel(day: LocalDate?, today: LocalDate): String {
+    if (day == null) return stringResource(R.string.plan_day_none)
+    return when (relativeDay(day, today)) {
+        RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
+        RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
+        RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
+        null -> stringResource(R.string.plan_add_day_month_day, day.monthValue, day.dayOfMonth)
+    }
 }
 
 @Composable

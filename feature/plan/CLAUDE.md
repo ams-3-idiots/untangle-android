@@ -9,11 +9,11 @@
 
 ## 여기 두는 것
 - **public은 `planEntry` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다. entry의 contentKey는 `todoEntry`처럼 클래스 이름으로 고정한다(`clazzContentKey`).
-- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다. 다른 피처 화면은 `core:navigation`의 NavKey로만 연다.
+- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
 - **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다.
 
 ## 데이터
-- ViewModel은 `domain/repository/PlanRepository` 인터페이스만 본다. 구현 `PlanRepositoryImpl`(`data/repository`)이 하루 목록은 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
+- `PlanRepositoryImpl`은 하루 목록을 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 고른 날이 속한 주의 앞뒤 한 주에서 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다. 하루 목록과 점 두 관찰은 `retryOnError`로 DB 읽기 실패를 기록하고 재구독해, 화면이 마지막 값을 유지한다.
 - 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다.
 - `placeBlocks`의 기본 칸 순서(`dropOrder`)는 `droppedAt ?: createdAt`, `id`다. 언제든지 줄은 `droppedAt`을 쓰지 않는다.
@@ -21,12 +21,12 @@
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 시작 시각이 움직인 만큼 옮기고(시작 시각이나 `remind_at`이 없으면 쓰지 않는다) 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. `Set`은 계산 없이 받은 값을 쓰고 지난 시각은 `ReminderMove.Set` KDoc의 규칙을 따른다(`setSchedule`과 같다) — 실행 취소가 그 사이 지난 알림을 되살리지 않고, 놓기가 건드리지 않은 지난 알림은 지우지 않는다.
-- 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않는다 — 끌고 있는 사이 동기화가 바꾼 값을 호출자가 들고 있던 옛 값이 덮지 않게 한다. `Set`은 트랜잭션 안에서 다시 읽은 행의 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이라 `edited_at`을 건드리지 않는다.
+- 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않는다 — 끌고 있는 사이 동기화가 바꾼 값을 호출자가 들고 있던 옛 값이 덮지 않게 한다. `Set`은 트랜잭션 안에서 다시 읽은 행의 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이라 `edited_at`을 건드리지 않고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이라 찍는다.
 
 ## 입력 시트
 - 입력 시트의 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`(별도 `ModalBottomSheet` 창)를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥔다. 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
 - 고른 알림 간격은 `State.add.remindBeforeMinutes`에 담기고 `submitAdd`가 `remindAt`으로 바꾼다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
 
 ## 언제든지 줄
@@ -35,19 +35,20 @@
 - 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`UserPreferencesDataSource`).
 
 ## 수정 시트
-- 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 눌렀다 움직이지 않고 떼면 시트 대신 선택된다.
-- `EditTaskSheet.kt`는 속성 카드를 뺀 나머지가 `feature:todo`의 `EditTodoSheet`의 의도된 사본이다(`feature ↛ feature`). 할 일 탭 시트(Figma `733:12338`)의 그 부분이 바뀌면 이 사본도 함께 고친다. `feature:chat`의 `ChatTaskEditSheet`(셸·하위 작업 행 메뉴)와 `ChatEditDraft.kt`(아래 `EditSchedule.kt` 규칙)도 이 시트의 사본이라 셸·행 메뉴·일정 규칙을 바꾸면 chat도 함께 고친다. 속성 카드는 Figma M-2~M-5(`1745:43652`)이다. 일정 세 줄은 `core:ui` 날짜 시트와 같은 컴포저블이라 줄 높이·알림 메뉴 위치만 `EditSheetRowSpec`이 가른다.
-- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일의 `planned_for`는 부모의 날짜다(할 일 탭은 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 알림 끄기뿐).
-- `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
-- 일정 초안 규칙은 `presentation/util/EditSchedule.kt`이고 `PlanViewModelTest`가 잠근다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트는 이 알림을 보여 주지 않아서, 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
+- 블록이나 언제든지 카드를 짧게 누르면 `Intent.OpenTask(id)`이다. 블록을 길게 누르면 시트 대신 선택된다(아래 블록 끌기).
+- 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. `PlanScreen`이 초안을 UI 모델과 콜백으로 옮겨 넘기며, 하위 할 일 순서(미완료 → 최근 완료)도 여기서 정한다.
+- `SavePlanEditUseCase`도 `SaveTodoEditUseCase`의 사본이다. 다른 점은 넷이다: 저장 직전 `getTaskDetail`로 다시 읽어 null이면 아무것도 쓰지 않고, 부모 완료는 방금 읽은 `plannedFor`로 `setDone`(상태 가드 전이)을 부르며, 새 하위 할 일은 `setSchedule` 뒤에 더해 옮긴 뒤의 부모 날짜를 받는다(없으면 논리적 오늘). 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 다시 읽지 않고 초안 값을 쓴다). 쓸 날짜가 null이면 다시 읽은 시작 시각·알림도 null로 쓴다 — `setPlannedDateTime`은 날짜 없는 시각을 거절한다.
+- `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·날짜 없음·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
+- 일정 초안 규칙은 `core:ui`의 `ScheduleDraft`이고 `ScheduleDraftTest`가 잠근다. `presentation/util/EditSchedule.kt`는 `PlanTaskDetail`과 그 값을 오가는 어댑터다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜·시작 시각을 바꾸면 알림이 같은 간격으로 따라가고(`withSchedule`), 시작 시각 없이 걸린 알림은 끄기만 된다(`withReminderBefore`). 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아서, 거기서 알림 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기가 끝난 뒤에 낸다(근거는 그 함수 KDoc).
 - `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보낸다(회전은 제외). 안 닫으면 Activity 범위 ViewModel의 `state.edit`이 남아 다시 열 때 낡은 시트가 뜬다.
-- 외부 진입(알림·위젯)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 화면 재진입·회전·프로세스 종료 뒤 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
-- `OpenToday`·`OpenAddToday`는 열린 시트를 초안 저장 없이 닫고 처리 순간의 오늘을 고른다. `OpenAddToday`는 시작 시각 없는 추가 시트도 연다. `OpenTask` 요청은 위 `getTaskDetail`이 null이면 아무것도 하지 않고 할 일 탭으로도 넘기지 않으며, 찾은 경우에만 입력 시트를 닫고 그 날짜로 옮겨 수정 시트를 연다.
+- 외부 진입(알림·위젯·채팅 저장 안내)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
+- `OpenToday`·`OpenAddToday`·`ShowDay`는 열린 시트를 초안 저장 없이 닫고 날짜(앞의 둘은 처리 순간의 오늘)를 고른다. `OpenAddToday`는 시작 시각 없는 추가 시트도 연다. `OpenTask`는 위 `getTaskDetail`이 null이면 아무것도 하지 않고 할 일 탭으로도 넘기지 않으며, 찾은 경우에만 입력 시트를 닫고 그 날짜로 옮겨 수정 시트를 연다.
 
 ## 블록 끌기
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥐는 화면 상태다. 놓을 때만 `Intent.DropTask`가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 길이 조절은 `Intent.ResizeTask`가 `placeTask(Set(분), Shift, Keep)`를 한 번 쓴다 — 끌어 놓은 시각을 찍지 않아 칸 순서가 그대로다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 끝이 24:00 안으로 들어와 길이가 몇 시간씩 줄어든다.
+- 블록은 길게 누름이 인정된 순간 선택되고, 손을 떼지 않고 끌면 그대로 옮겨진다. 끄는 동안 점은 `BlockDragOverlay`의 들린 블록에 그린다. 놓은 뒤에도 선택이 남고, 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨진다(`awaitDragOrLongPress`) — 그래서 선택된 블록 위에서는 세로로 끌어도 타임라인이 스크롤되지 않는다.
 - 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 되어(`isDraggable`) `blockSelectGesture`로 선택한다. `ResizeHandle`은 down을 소비해 빈 곳 탭(선택 해제)과 스크롤이 받지 않게 한다.
 - `State.pendingStarts: Map<String, LocalTime?>`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것). 파생값 `blocks`·`anytime`이 반영하고, 시각을 받은 항목은 칸 순서 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다(쓰기가 `droppedAt`을 가장 늦게 찍는다). 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같되 줄 높이가 바뀌지 않아 아래 보정 표시는 켜지 않는다).
 - `State.pendingResizes`는 `pendingStarts`와 따로 시작·길이를 덮고 칸 순서 비교자에는 넣지 않는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다(아래쪽 점은 시작이 그대로다).

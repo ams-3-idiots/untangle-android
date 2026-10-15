@@ -1,7 +1,7 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · plan · timer · settings · notification · widget · notice**(notification·widget·notice는 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **splash · login · chat · todo · plan · timer · settings · notification · widget · notice**(notification·widget은 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 37 / Java 17.
 
@@ -15,7 +15,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 **학습 기록:** 코드를 어떻게 쓰고 도구를 어떻게 다루는가(오류의 원인과 해법·우회·여러 모듈에 걸친 작성 관례)는 자동 메모리가 아니라 `learn-eval` 스킬로 `.claude/rules/`·`.claude/skills/`에 둔다. 자동 메모리에는 사용자·선호·피드백·진행 상태·외부 자원 위치만 쓴다.
 
-**iOS 병행 포트:** 동일 제품의 iOS 네이티브 포트를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`에서 병행 개발한다. **Android가 아키텍처 정본**이고 iOS가 미러다. **Android 구현을 마치고 PR을 올릴 때** `cross-repo-parity` 스킬로 iOS 반영을 판정하고, Android 특화가 아니면 iOS 저장소에 issue를 자동 생성한다(사용자 별도 지시 불요).
+**iOS 병행 포트:** 동일 제품의 iOS 네이티브 포트를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`에서 병행 개발한다. **Android가 아키텍처 정본**이고 iOS가 미러다. **Android PR이 머지된 뒤** `cross-repo-parity` 스킬로 iOS 반영을 판정하고, Android 특화가 아니면 iOS 저장소에 issue를 자동 생성한다(사용자 별도 지시 불요). PR을 올릴 때는 iOS issue를 만들지 않는다.
 
 **변경 이력:** `docs/decisions/changelog.md` — 구조·계약·제품 결정 이력 전량. 루트는 매 세션 로드되므로 이력은 여기 두지 않으며, 새 행도 그 파일에 쓴다. 현재 규칙은 이력이 아니라 정본 3층(테스트 · 모듈 `CLAUDE.md` · 그 자리 주석)에서 찾는다.
 

@@ -328,48 +328,71 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `알림 없이 연 할 일은 알림을 켜도 초안에 알림이 생기지 않고 저장해도 쓰지 않는다`() = runTest {
+    fun `수정 시트에서 날짜·시작 시각·알림을 정해 저장하면 한 번에 쓰고 새 알림을 남긴다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
 
-        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(true))
-
-        assertThat(vm.uiState.value.edit!!.hasSavedReminder).isFalse()
-        assertThat(vm.uiState.value.edit!!.draft.remindAt).isNull()
-
+        vm.handleIntent(TodoContract.Intent.DraftScheduleChanged(day, start, 10))
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
-        coVerify(exactly = 0) { todoRepository.setRemindAt(any(), any()) }
+        val remindAt = day.atWallClock(start).minus(Duration.ofMinutes(10))
+        coVerify(exactly = 1) { todoRepository.setSchedules(day, start, mapOf("p1" to remindAt)) }
+        assertThat(analytics.ofType("reminder_set")).hasSize(1)
     }
 
     @Test
-    fun `알림이 걸린 할 일은 알림을 끄고 저장하면 알림을 지운다`() = runTest {
-        val vm = viewModel(flowOf(listOf(parent.copy(remindAt = remindedAt))))
+    fun `날짜 없는 초안은 알림을 골라도 알림이 생기지 않고 저장해도 쓰지 않는다`() = runTest {
+        val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
 
-        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(false))
+        vm.handleIntent(TodoContract.Intent.DraftReminderBeforeChanged(10))
 
-        assertThat(vm.uiState.value.edit!!.draft.remindAt).isNull()
+        assertThat(vm.uiState.value.edit?.draft?.remindAt).isNull()
 
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { todoRepository.setRemindAt("p1", null) }
+        coVerify(exactly = 0) { todoRepository.setSchedules(any(), any(), any()) }
+    }
+
+    @Test
+    fun `날짜 없이 알림이 걸린 할 일은 알림을 끄고 저장하면 알림만 지운다`() = runTest {
+        val vm = viewModel(flowOf(listOf(parent.copy(remindAt = remindedAt))))
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+
+        vm.handleIntent(TodoContract.Intent.DraftReminderBeforeChanged(null))
+        vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+        coVerify(exactly = 1) { todoRepository.setSchedules(null, null, mapOf("p1" to null)) }
         assertThat(analytics.ofType("reminder_cancelled")).hasSize(1)
     }
 
     @Test
-    fun `알림을 껐다 다시 켜면 연 시점의 알림으로 돌아가고 저장해도 쓰지 않는다`() = runTest {
-        val vm = viewModel(flowOf(listOf(parent.copy(remindAt = remindedAt))))
+    fun `정한 날짜를 없음으로 비우면 연 시점 그대로라 저장해도 쓰지 않는다`() = runTest {
+        val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
 
-        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(false))
-        vm.handleIntent(TodoContract.Intent.DraftReminderToggled(true))
+        vm.handleIntent(TodoContract.Intent.DraftScheduleChanged(day, start, 10))
+        vm.handleIntent(TodoContract.Intent.DraftScheduleChanged(null, null, null))
 
-        assertThat(vm.uiState.value.edit!!.draft.remindAt).isEqualTo(remindedAt)
+        assertThat(vm.uiState.value.edit?.isDirty).isFalse()
 
         vm.handleIntent(TodoContract.Intent.SaveEdit)
 
-        coVerify(exactly = 0) { todoRepository.setRemindAt(any(), any()) }
+        coVerify(exactly = 0) { todoRepository.setSchedules(any(), any(), any()) }
+    }
+
+    @Test
+    fun `수정 시트의 알림이 거절되면 지난 알림 문구를 띄운다`() = runTest {
+        coEvery { todoRepository.setSchedules(any(), any(), any()) } returns setOf("p1")
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        vm.handleIntent(TodoContract.Intent.DraftScheduleChanged(day, start, 10))
+
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.SaveEdit)
+
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+        }
     }
 
     @Test
