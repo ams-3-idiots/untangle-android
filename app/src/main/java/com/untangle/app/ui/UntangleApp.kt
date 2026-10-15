@@ -28,12 +28,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
-import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.runtime.rememberDecoratedNavEntries
-import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.core.deeplink.EntryLinkHandler
@@ -43,7 +39,7 @@ import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.NavigationState
+import com.untangle.core.navigation.rememberStackEntries
 import com.untangle.core.navigation.util.popTransition
 import com.untangle.core.navigation.util.predictivePopTransition
 import com.untangle.core.navigation.util.pushTransition
@@ -158,7 +154,7 @@ internal fun UntangleApp(
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
                         UntangleBottomBarItem(
-                            selected = navKey::class == appState.currentTab?.let { it::class },
+                            selected = navKey::class == appState.currentTopLevel?.let { it::class },
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
@@ -201,7 +197,7 @@ internal fun UntangleApp(
         // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             NavDisplay(
-                entries = rememberTabAwareEntries(navigator.state, entryProvider),
+                entries = rememberStackEntries(navigator.state, entryProvider),
                 onBack = navigator::goBack,
                 transitionSpec = pushTransition(),
                 popTransitionSpec = popTransition(),
@@ -244,28 +240,6 @@ internal fun UntangleApp(
             )
         }
     }
-}
-
-/**
- * 그려지지 않는 스택도 매번 꾸며야 그 스택의 entry가 빠진 것으로 보이지 않아 ViewModel과 저장 상태가 남는다.
- * 데코레이터는 스택마다 따로 둔다.
- */
-@Composable
-internal fun rememberTabAwareEntries(
-    state: NavigationState,
-    entryProvider: (NavKey) -> NavEntry<NavKey>,
-): List<NavEntry<NavKey>> {
-    val entriesByStack = state.stacks.map { stack ->
-        rememberDecoratedNavEntries(
-            backStack = stack,
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator<NavKey>(),
-                rememberViewModelStoreNavEntryDecorator<NavKey>(),
-            ),
-            entryProvider = entryProvider,
-        )
-    }
-    return state.stacksInUse.flatMap { entriesByStack[it] }
 }
 
 internal fun openPendingDeepLinkIfReady(
