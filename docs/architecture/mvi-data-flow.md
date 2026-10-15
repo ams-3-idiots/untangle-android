@@ -15,8 +15,8 @@ base 계약은 DPlay-Android의 `BaseContract`/`BaseViewModel` 패턴을 이식�
 | 요소 | 계약 | 성격 | 스트림 | 예 |
 |------|------|------|--------|-----|
 | **State** | `BaseContract.State` | 화면을 그리는 **immutable 스냅샷** (보통 `data class`) | `StateFlow` — 항상 최신값 보유, 재구독 시 즉시 재방출 | `TodoContract.State(isLoading = false)` |
-| **Intent** | `BaseContract.Intent` | 사용자/시스템이 유발하는 **단발 입력** (보통 `sealed interface`) | (스트림 아님) `handleIntent`로 진입 | `TodoContract.Intent.OpenChatClicked` |
-| **SideEffect** | `BaseContract.SideEffect` | **정확히 한 번** 소비되는 일회성 효과 (보통 `sealed interface`) | `Channel` → `receiveAsFlow()` — 단일 수신자에게 1회 | `TodoContract.SideEffect.OpenChat(source)` |
+| **Intent** | `BaseContract.Intent` | 사용자/시스템이 유발하는 **단발 입력** (보통 `sealed interface`) | (스트림 아님) `handleIntent`로 진입 | `TodoContract.Intent.NavigateToChat` |
+| **SideEffect** | `BaseContract.SideEffect` | **정확히 한 번** 소비되는 일회성 효과 (보통 `sealed interface`) | `Channel` → `receiveAsFlow()` — 단일 수신자에게 1회 | `TodoContract.SideEffect.NavigateToChat(source)` |
 
 > **State vs SideEffect 판단 기준** — 화면을 다시 그리면 반영돼야 하는가? → **State**.
 > 네비게이션·토스트·햅틱·다이얼로그 dismiss처럼 *한 번만* 일어나고 재구성 시 재실행되면 안 되는가? → **SideEffect**.
@@ -41,7 +41,7 @@ flowchart LR
     Collect -->|state 재구성| Screen
 
     CH -->|"sideEffect : Flow (1회)"| LE["LaunchedEffect { collect }"]
-    LE -->|"콜백(onOpenChat 등)"| Entry["entry 함수<br/>(Navigator 확장 함수)"]
+    LE -->|"콜백(onNavigateToChat 등)"| Entry["entry 함수<br/>(Navigator 확장 함수)"]
 ```
 
 **핵심 루프:** `사용자 → Intent → handleIntent → (reduce)updateState → uiState → 재구성`.
@@ -62,10 +62,10 @@ sequenceDiagram
 
     Note over R,VM: R이 uiState 구독 · sideEffect collect
     U->>S: "채팅 열기" 클릭
-    S->>VM: handleIntent(OpenChatClicked)
-    VM->>VM: setSideEffect(OpenChat(source))
+    S->>VM: handleIntent(NavigateToChat)
+    VM->>VM: setSideEffect(NavigateToChat(source))
     VM-->>R: sideEffect 방출 (1회)
-    R->>E: onOpenChat(source, null, false)
+    R->>E: onNavigateToChat(source, null, false)
     E->>E: navigator.navigateToChat(source, null, false)
 
     U->>S: 새로고침
@@ -130,14 +130,14 @@ Route/Sheet (public, stateful)          Screen (internal, stateless)
 ```kotlin
 // TodoRoute.kt — stateful 진입점
 @Composable
-fun TodoRoute(onOpenChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit) {
+fun TodoRoute(onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is TodoContract.SideEffect.OpenChat -> onOpenChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
             }
         }
     }
@@ -148,7 +148,7 @@ fun TodoRoute(onOpenChat: (source: String, itemId: String?, splitIntro: Boolean)
 ```kotlin
 // TodoEntry.kt — Navigator는 feature impl의 entry까지만 내려온다
 fun EntryProviderScope<NavKey>.todoEntry(navigator: Navigator) {
-    entry<TodoNavKey> { TodoRoute(onOpenChat = navigator::navigateToChat) }
+    entry<TodoNavKey> { TodoRoute(onNavigateToChat = navigator::navigateToChat) }
 }
 ```
 
@@ -158,10 +158,10 @@ internal interface TodoContract {
     data class State(val isLoading: Boolean = false) : BaseContract.State
     sealed interface Intent : BaseContract.Intent {
         data object Refresh : Intent
-        data object OpenChatClicked : Intent
+        data object NavigateToChat : Intent
     }
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class OpenChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect   // 키가 아니라 의도
+        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect   // 키가 아니라 의도
     }
 }
 ```
@@ -174,7 +174,7 @@ internal class TodoViewModel @Inject constructor() :
 
     override fun handleIntent(intent: TodoContract.Intent) = when (intent) {
         TodoContract.Intent.Refresh         -> updateState { copy(isLoading = false) }
-        TodoContract.Intent.OpenChatClicked -> setSideEffect(TodoContract.SideEffect.OpenChat(source = "home"))
+        TodoContract.Intent.NavigateToChat -> setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "home"))
     }
 }
 ```
@@ -187,8 +187,8 @@ ViewModel과 화면 Composable은 NavKey와 `Navigator`를 import하지 않는�
 Route가 그것을 콜백으로 올린다. 콜백을 목적지 api의 `Navigator` 확장 함수에 잇는 일은 그 feature impl의 entry 함수(`<피처>Entry.kt`)가 한다.
 오버레이(Chat)는 chat impl의 `ChatOverlay(navigator)`가 시트를 그리고, 시트를 내린 뒤 닫기·이동을 부른다.
 
-- `feature/todo` → `OpenChat`·`OpenSettings` 같은 의도 방출 → `TodoRoute` 콜백 → `todoEntry`가 `navigateToChat`·`navigateToSettings`.
-- `feature/chat` → 저장 안내 칩이 `OpenPlanDay`·`OpenTodo` 방출 → `ChatOverlay`가 시트를 내린 뒤 `navigateToPlanDay`·`navigateToTodo`.
+- `feature/todo` → `NavigateToChat`·`NavigateToSettings` 같은 의도 방출 → `TodoRoute` 콜백 → `todoEntry`가 `navigateToChat`·`navigateToSettings`.
+- `feature/chat` → 저장 안내 칩이 `NavigateToPlanDay`·`NavigateToTodo` 방출 → `ChatOverlay`가 시트를 내린 뒤 `navigateToPlanDay`·`navigateToTodo`.
 
 > vertical slice 불변: feature impl ↛ 다른 feature impl. 다른 feature로 가는 이동은 entry 파일에서 목적지 api의 확장 함수로만 한다. (계약: `module-dependency-contract`, 규약: `navigation-conventions`)
 

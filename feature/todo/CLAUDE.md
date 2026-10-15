@@ -45,7 +45,7 @@
 - 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정
-- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 의도 효과(`OpenChat`·`OpenNotice`·`OpenSettings`·`OpenTimer`) → Route 콜백 → `todoEntry`의 `Navigator` 확장 함수다. ViewModel과 화면은 NavKey·`Navigator`를 모른다. 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
+- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 의도 효과(`NavigateToChat`·`NavigateToNotice`·`NavigateToSettings`·`NavigateToTimer`) → Route 콜백 → `todoEntry`의 `Navigator` 확장 함수다. ViewModel과 화면은 NavKey·`Navigator`를 모른다. 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
 - **날짜 없는 홈의 `Empty`만으로 챗을 열지 않는다** — 계획 탭에 오늘 할 일이 있을 수 있어 `TodoRepository.hasTodayTodos()`도 false여야 한다. `undoActionId != null`이면 열지 않는다. 조회 뒤 조건을 다시 확인하고 마지막에 `ChatAutoOpenGate`를 소비한다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
 - **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 `undoJob` 취소로 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄운다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.

@@ -65,7 +65,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - convention 주입(`core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`) 외 명시 선언: 자기 api · 이동 대상 `feature:plan:api`·`feature:todo:api` · `core:database`(`TaskDao` 직접 소비) · `core:network`(+`retrofit-core`·`kotlinx-serialization-json`) · `core:auth`(`ChatHistoryWipe`의 `authState` 관찰).
 
 ## 관례
-- 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onOpenPlanDay`·`onOpenTodo`(저장 안내 칩)뿐이고, `ChatOverlay`가 시트를 내린 뒤에 오버레이를 닫거나 그 탭으로 간다.
+- 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onNavigateToPlanDay`·`onNavigateToTodo`(저장 안내 칩)뿐이고, `ChatOverlay`가 시트를 내린 뒤에 오버레이를 닫거나 그 탭으로 간다.
 - `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
 - **날짜 축**: AI는 `plannedFor` null을 **투두리스트 항목**(할 일 탭), 날짜 있음(오늘 포함)을 **일정**(계획 탭)으로 읽는다. 날짜 없는 새 큰 할 일은 `planned_for` NULL이고 하위 단계의 새 행은 오늘이며, `plannedTime`은 카드에 날짜가 있을 때만 쓴다. 기존 ACTIVE 큰 할 일은 날짜 있는 카드면 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null). 날짜는 자동 반영이면 응답의 `scheduleCleared`로만 지우고(응답의 날짜 없음은 "그대로"다), 카드 저장(`applySplit`·`applyDump`)이면 보낸 날짜가 있던 행을 날짜 없는 카드로 저장할 때 지운다. 지울 때 알림도 함께 지운다. 보낸 행의 날짜·시각이 대기 중 바뀌었으면 쌍도, 그것을 따라간 응답의 알림도 쓰지 않는다 — 카드 저장의 날짜 없는 기준선은 일정 필드가 없던 옛 카드일 수 있어 이 판정에서 뺀다. 날짜가 있고 소요 시간이 없는 카드는 새 행과 카드 저장에서만 60분이다. `sessionTasks`는 오늘 active 행 → 투두리스트 항목 → 앞뒤 다른 날 일정(가까운 날 먼저) 순이고, 쪼갤 대상(`SendTurn.targetId`)은 상한 밖이어도 끝에 싣는다.
 - 화면 테스트는 시각 높이와 터치 영역처럼 코드 단언만으로 잠글 수 없는 레이아웃 불변식에만 둔다.
