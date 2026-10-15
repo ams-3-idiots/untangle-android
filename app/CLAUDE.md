@@ -61,7 +61,7 @@
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 
 ## 관례
-- impl끼리는 서로 모른다 — 피처 간 이동은 각 impl의 entry 함수가 목적지 api의 `Navigator` 확장 함수를 불러 성립한다. `entryProvider`는 entry 함수 호출만 갖고, 화면·ViewModel은 NavKey와 `Navigator`를 모른다.
+- impl끼리는 서로 모른다 — 피처 간 이동은 각 impl의 entry 함수가 목적지 api의 키로 `Navigator`를 불러 성립한다. `entryProvider`는 entry 함수 호출만 갖고, 화면·ViewModel은 NavKey와 `Navigator`를 모른다.
 - **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다. `SplashNavKey`도 `splash`로 매핑하고 피처에서 중복 기록하지 않는다.
 
 ## 관련 모듈
