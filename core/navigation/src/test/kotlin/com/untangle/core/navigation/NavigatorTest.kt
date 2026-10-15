@@ -231,7 +231,7 @@ class NavigatorTest {
             mutableBackStack = backStack,
             overlayState = mutableStateOf(null),
             startKey = Home,
-            tabKeys = setOf(Home::class, Tab::class),
+            topLevelKeys = setOf(Home::class, Tab::class),
             overlayKeys = setOf(Overlay::class),
             preStartKeys = setOf(Splash::class, Login::class),
         ),

@@ -362,7 +362,7 @@ internal fun rememberUntangleNavigator(): Navigator {
     val state = rememberNavigationState(
         initialKey = SplashRoute,
         startKey = TodoRoute,
-        tabKeys = TOP_LEVEL_NAV_ITEMS.keys.mapTo(mutableSetOf()) { it::class },
+        topLevelKeys = TOP_LEVEL_NAV_ITEMS.keys.mapTo(mutableSetOf()) { it::class },
         overlayKeys = setOf(ChatRoute::class),
         preStartKeys = setOf(SplashRoute::class, LoginNavKey::class),
     )

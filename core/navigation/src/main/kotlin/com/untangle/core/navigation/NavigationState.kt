@@ -21,12 +21,12 @@ class NavigationState internal constructor(
     internal val mutableBackStack: NavBackStack<NavKey>,
     private val overlayState: MutableState<NavKey?>,
     internal val startKey: NavKey,
-    internal val tabKeys: Set<KClass<out NavKey>>,
+    internal val topLevelKeys: Set<KClass<out NavKey>>,
     internal val overlayKeys: Set<KClass<out NavKey>>,
     internal val preStartKeys: Set<KClass<out NavKey>>,
 ) {
     init {
-        val roles = tabKeys.toList() + overlayKeys + preStartKeys
+        val roles = topLevelKeys.toList() + overlayKeys + preStartKeys
         require(roles.size == roles.toSet().size) { "A key class belongs to more than one role: $roles" }
     }
 
@@ -43,7 +43,7 @@ class NavigationState internal constructor(
 fun rememberNavigationState(
     initialKey: NavKey,
     startKey: NavKey,
-    tabKeys: Set<KClass<out NavKey>>,
+    topLevelKeys: Set<KClass<out NavKey>>,
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState {
@@ -54,7 +54,7 @@ fun rememberNavigationState(
             mutableBackStack = backStack,
             overlayState = overlay,
             startKey = startKey,
-            tabKeys = tabKeys,
+            topLevelKeys = topLevelKeys,
             overlayKeys = overlayKeys,
             preStartKeys = preStartKeys,
         )

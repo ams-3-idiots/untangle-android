@@ -15,7 +15,7 @@ class NavigationStateTest {
             mutableBackStack = NavBackStack(Key),
             overlayState = mutableStateOf(null),
             startKey = Key,
-            tabKeys = setOf(Key::class),
+            topLevelKeys = setOf(Key::class),
             overlayKeys = setOf(Key::class),
             preStartKeys = emptySet(),
         )

@@ -4,7 +4,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.request.RequestKey
 
 /**
- * [NavigationState]를 변이하는 **유일한** 지점. 키가 오버레이·탭·시작 전 화면인지는
+ * [NavigationState]를 변이하는 **유일한** 지점. 키가 오버레이·최상위 목적지·시작 전 화면인지는
  * [NavigationState]가 받은 클래스 집합으로 판단한다. 불변식 정본: navigation-conventions 스킬.
  */
 class Navigator(val state: NavigationState) {
@@ -59,5 +59,5 @@ class Navigator(val state: NavigationState) {
     }
 
     private fun NavKey.isSameDestination(other: NavKey): Boolean =
-        if (this::class in state.tabKeys) this::class == other::class else this == other
+        if (this::class in state.topLevelKeys) this::class == other::class else this == other
 }
