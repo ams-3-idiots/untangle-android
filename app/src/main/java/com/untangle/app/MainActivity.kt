@@ -68,7 +68,7 @@ import com.untangle.core.navigation.key.PlanRoute
 import com.untangle.core.navigation.key.PrivacyRoute
 import com.untangle.core.navigation.key.SettingsRoute
 import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TabRoute
+import com.untangle.core.navigation.key.TopLevelRoute
 import com.untangle.core.navigation.key.TimerRoute
 import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.rememberNavigationState
@@ -223,7 +223,7 @@ private fun UntangleApp(
     // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
     // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
     var todoSelecting by rememberSaveable { mutableStateOf(false) }
-    val showBottomBar = topKey is TabRoute && !(topKey is TodoRoute && todoSelecting)
+    val showBottomBar = topKey is TopLevelRoute && !(topKey is TodoRoute && todoSelecting)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -311,7 +311,7 @@ private fun UntangleApp(
         // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
         Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
             NavDisplay(
-                entries = rememberTabAwareEntries(navigator.state, entryProvider),
+                entries = rememberStackEntries(navigator.state, entryProvider),
                 onBack = navigator::goBack,
                 transitionSpec = pushTransition(),
                 popTransitionSpec = popTransition(),
@@ -360,7 +360,7 @@ private fun UntangleApp(
 internal fun rememberUntangleNavigator(): Navigator {
     val state = rememberNavigationState(
         initialKey = SplashRoute,
-        tabRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
+        topLevelRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
         overlayKeys = setOf(ChatRoute::class),
         preStartKeys = setOf(SplashRoute::class, LoginNavKey::class),
     )
@@ -372,7 +372,7 @@ internal fun rememberUntangleNavigator(): Navigator {
  * 데코레이터는 스택마다 따로 둔다.
  */
 @Composable
-internal fun rememberTabAwareEntries(
+internal fun rememberStackEntries(
     state: NavigationState,
     entryProvider: (NavKey) -> NavEntry<NavKey>,
 ): List<NavEntry<NavKey>> {

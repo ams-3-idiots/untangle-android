@@ -98,7 +98,7 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
-    fun planTab_staysSingleAndKeepsItsRequest_withAppTabKeys() {
+    fun planRoute_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
         val controller = startActivity()
         val navigator = controller.get().navigator
         val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
@@ -113,7 +113,7 @@ class NavigationStartupLifecycleTest {
     }
 
     @Test
-    fun restoredState_keepsBothTabStacksCurrentTabAndChat() {
+    fun restoredState_keepsBothTopLevelStacksCurrentTopLevelAndChat() {
         val controller = startActivity()
         val navigator = controller.get().navigator
         val plan = PlanRoute(PlanRequest.ShowToday(id = "r"))
