@@ -73,7 +73,7 @@ internal interface FeatureContract {
     data class State(val isLoading: Boolean = false) : BaseContract.State
     sealed interface Intent : BaseContract.Intent
     sealed interface Event : BaseContract.ReducerEvent
-    sealed interface SideEffect : BaseContract.SideEffect      // 예: data object OpenSettings : SideEffect (키가 아니라 의도)
+    sealed interface SideEffect : BaseContract.SideEffect      // 예: data object NavigateToSettings : SideEffect (키가 아니라 의도)
 }
 ```
 - 일회성 효과(네비게이션 요청 등)는 `BaseContract.SideEffect`로 방출 → Screen에서 수집.
@@ -86,10 +86,10 @@ internal interface FeatureContract {
 ```kotlin
 // FeatureRoute.kt (public) — NavKey·Navigator를 모른다. 이동은 의도 콜백으로 올린다.
 @Composable
-fun FeatureRoute(onOpenSettings: () -> Unit) {
+fun FeatureRoute(onNavigateToSettings: () -> Unit) {
     val viewModel: FeatureViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // SideEffect.OpenSettings를 수집해 onOpenSettings()를 부른다
+    // SideEffect.NavigateToSettings를 수집해 onNavigateToSettings()를 부른다
     FeatureScreen(state = state, onIntent = viewModel::handleIntent)
 }
 
@@ -100,7 +100,7 @@ import com.untangle.feature.settings.api.navigateToSettings
 // 수신 타입은 EntryProviderScope<NavKey>(EntryProviderBuilder 아님).
 // entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
 fun EntryProviderScope<NavKey>.featureEntry(navigator: Navigator) {
-    entry<FeatureNavKey> { FeatureRoute(onOpenSettings = navigator::navigateToSettings) }
+    entry<FeatureNavKey> { FeatureRoute(onNavigateToSettings = navigator::navigateToSettings) }
 }
 ```
 - ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 함수는 NavKey의 인자와 `Navigator` 이동을 Route에 넘기기만 한다. 실례는 `grep -rl 'api\.[A-Za-z]*NavKey$' feature --include='*Entry.kt'`로 찾는다.
