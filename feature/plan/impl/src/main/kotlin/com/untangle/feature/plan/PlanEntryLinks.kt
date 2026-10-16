@@ -1,4 +1,4 @@
-package com.untangle.feature.plan.entry
+package com.untangle.feature.plan
 
 import android.net.Uri
 import androidx.core.net.toUri
