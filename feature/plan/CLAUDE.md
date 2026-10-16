@@ -50,7 +50,7 @@
 - 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정해 타임라인 화면 위치를 지킨다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않는다. 되돌림도 보정하도록 `PlanRoute`가 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소(`UndoDrop` 전)에서 표시를 켠다.
 - 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(dropId, UndoMessage)`를 낸다(놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않는다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값은 넣지 않으며, 실패하거나 행이 없으면 `SideEffect.UndoFailed`를 낸다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
 
-## 외부 진입 링크 (`entry/`)
+## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`가 잠그고 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
 - `patterns`는 새 셋(`untangle://plan`·`untangle://plan/tasks/add`·`untangle://plan/tasks/{taskId}`)이 앞, 옛 넷(`untangle-widget`·`untangle-reminder` scheme)이 뒤다. 게시된 알림과 그려진 위젯이 들고 있어 받기만 하고 만들지 않는다.
 - `source`와 진입 값(`remaining`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다(빠진 링크가 맞지 않게 된다). 이 이름들은 서로, 그리고 패턴 변수와 겹치지 않게 짓는다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
@@ -67,5 +67,5 @@
 - 배치·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
-- 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api와 `core:database`·`core:datastore`·`core:deeplink`(외부 진입 링크, `entry/`)를 쓴다. api도 `Source` 때문에 `core:deeplink`를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity` — 스낵바를 entry보다 오래 띄우는 `lifecycleScope`)뿐이다.
+- 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api와 `core:database`·`core:datastore`·`core:deeplink`(외부 진입 링크, `PlanEntryLinks`)를 쓴다. api도 `Source` 때문에 `core:deeplink`를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity` — 스낵바를 entry보다 오래 띄우는 `lifecycleScope`)뿐이다.
 - 금지: 위 api 외 `feature:*`, `app`.

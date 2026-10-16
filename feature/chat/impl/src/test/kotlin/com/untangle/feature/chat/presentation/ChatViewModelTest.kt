@@ -2,6 +2,7 @@ package com.untangle.feature.chat.presentation
 
 import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.chat.CardField
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.feature.chat.domain.model.ChangeType

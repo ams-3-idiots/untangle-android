@@ -1,4 +1,4 @@
-package com.untangle.feature.login.presentation.login
+package com.untangle.feature.login
 
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
