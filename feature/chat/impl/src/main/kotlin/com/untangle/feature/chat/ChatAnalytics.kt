@@ -1,4 +1,4 @@
-package com.untangle.feature.chat.presentation
+package com.untangle.feature.chat
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.httpCodeOrNull
