@@ -1,4 +1,4 @@
-package com.untangle.feature.login.presentation.login
+package com.untangle.feature.login
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -17,6 +17,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.resolve
+import com.untangle.feature.login.presentation.login.LoginContract
+import com.untangle.feature.login.presentation.login.LoginScreen
+import com.untangle.feature.login.presentation.login.LoginViewModel
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)

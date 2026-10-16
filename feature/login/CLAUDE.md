@@ -20,7 +20,8 @@
 ## 여기 두는 것
 | 경로 | 제약 |
 |---|---|
-| `presentation/login/` | public `LoginRoute`·`loginEntry`(로그인 키 등록과 성공 콜백) · 자체 Scaffold·스낵바 로컬 호스팅 · `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
+| 루트 `LoginRoute`·`LoginEntry` | public `LoginRoute`·`loginEntry`(로그인 키 등록과 성공 콜백) · 자체 Scaffold·스낵바 로컬 호스팅 |
+| `presentation/login/` | `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
 | `presentation/component/IntroPage` | 인트로 한 장(`IntroPage`) · 페이지 점(`PageDots`) · 장 데이터(`IntroPage` 클래스, `INTRO_PAGES`). Pager와 하단 버튼은 `LoginScreen` 소유 |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
 | `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository`·`SampleTaskRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `LoginRepository`를 직접 부른다 |

@@ -39,7 +39,7 @@ import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.ChatOverlay
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
-import com.untangle.feature.login.presentation.login.loginEntry
+import com.untangle.feature.login.loginEntry
 import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.plan.api.PlanNavKey
