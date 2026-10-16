@@ -5,7 +5,7 @@
 - presentation만 둔다. 저장·원격 요청·도메인 조합이 없으므로 data/domain 계층을 만들지 않는다.
 
 ## 여기 두는 것
-- api: 키 `SplashNavKey`(`data object : NavKey`)만 내놓는다. 들어오는 이동이 없어 `Navigator` 확장 함수는 없다.
+- api: 키 `SplashNavKey`(`data object : NavKey`)만 내놓는다.
 - impl: 공개 진입점 `SplashRoute`(컴포저블)·`splashEntry`, 내부 화면·ViewModel·MVI 계약.
 - 화면 계측은 app의 목적지 매핑이 소유한다. Route와 화면 함수는 계측 provider를 요구하지 않는다.
 
@@ -15,4 +15,4 @@
 - impl은 자기 api와 로그인 이동에 쓰는 `feature:login:api`를 의존한다. `Navigator`는 `splashEntry`만 받고, 화면·ViewModel은 다음 화면 키를 모른다.
 
 ## 소비처
-- app이 `splashEntry(navigator)`를 등록한다. entry가 앱으로 가기를 `removePreStartRoutes`에, 로그인 이동을 login api의 `navigateToLogin()`에 잇는다.
+- app이 `splashEntry(navigator)`를 등록한다. entry가 앱으로 가기를 `removePreStartRoutes`에, 로그인 이동을 파일 아래의 `navigateToLogin()`(`replaceAll(LoginNavKey)`)에 잇는다.

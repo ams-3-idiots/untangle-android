@@ -3,7 +3,7 @@
 ## 역할
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 진입점 `ChatOverlay(navigator)`는 **백스택 목적지가 아니라 오버레이**다 — `navigator.state.overlay`가 `ChatNavKey`일 때만 시트를 그리고 그 content가 `ChatSheet`다. `EntryProviderScope` helper가 없다. api는 오버레이 키 `ChatNavKey`와 `navigateToChat`을 둔다.
+- 진입점 `ChatOverlay(navigator)`는 **백스택 목적지가 아니라 오버레이**다 — `navigator.state.overlay`가 `ChatNavKey`일 때만 시트를 그리고 그 content가 `ChatSheet`다. `EntryProviderScope` helper가 없다. api는 오버레이 키 `ChatNavKey`를 둔다.
 - 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 대화에 덧붙인다.
 - **오픈당 1회 리셋은 VM 필드가 아니라 `ChatSheet`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다).
 

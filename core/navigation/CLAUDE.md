@@ -5,7 +5,7 @@
 
 ## 역할
 - 백스택/오버레이 **상태와 조작**이 여기 산다(`NavigationState`/`Navigator`). app은 상태를 소비만 하고 조작은 `Navigator` 메서드로만 한다.
-- **NavKey는 여기 없다.** 각 키는 그 화면을 가진 feature의 `api` 모듈이 정의하고(`feature/<x>/CLAUDE.md`), 이 모듈은 키 타입(`NavKey`)과 요청 인터페이스만 안다. 이동 확장 함수(`Navigator.navigateTo…`)도 목적지의 api가 소유한다. **`Navigator`는 feature impl의 entry 함수까지만 내려간다** — 화면·ViewModel은 의도 콜백만 내고, entry가 목적지 api의 확장 함수로 이동하며, app은 entry 함수를 모아 조립한다. 계약 §1.1의 `impl ↛ 다른 impl`의 강제 지점이다.
+- **NavKey는 여기 없다.** 각 키는 그 화면을 가진 feature의 `api` 모듈이 정의하고(`feature/<x>/CLAUDE.md`), 이 모듈은 키 타입(`NavKey`)과 요청 인터페이스만 안다. 이동 함수(`Navigator.navigateTo…`)는 api에 두지 않고, 그 이동을 부르는 entry 파일 맨 아래에 `private`으로 둔다. **`Navigator`는 feature impl의 entry 함수까지만 내려간다** — 화면·ViewModel은 의도 콜백만 내고, entry가 목적지 api의 키로 이동하며, app은 entry 함수를 모아 조립한다. 계약 §1.1의 `impl ↛ 다른 impl`의 강제 지점이다.
 
 ## 여기 두는 것
 | 파일 | 내용 |
@@ -35,9 +35,9 @@
 
 ## 관례
 - feature api의 키 이름은 `<화면>NavKey`다 — impl의 진입점 컴포저블 `<화면>Route`와 겹치지 않게 한다. 인자 없으면 `data object`, 있으면 `data class`. 인자는 원시/직렬화 가능 타입만.
-- 화면 이동을 뜻하는 Intent·SideEffect·콜백은 목적지 api의 확장 함수와 같은 동사로 `NavigateTo<목적지>`·`onNavigateTo<목적지>`라 짓는다. `Open…`은 화면 안의 시트·메뉴를 여는 이름에만 쓴다.
+- 화면 이동을 뜻하는 Intent·SideEffect·콜백은 entry의 이동 함수(`navigateTo<목적지>`)와 같은 동사로 `NavigateTo<목적지>`·`onNavigateTo<목적지>`라 짓는다. `Open…`은 화면 안의 시트·메뉴를 여는 이름에만 쓴다.
 
 ## 관련 모듈
 - `:app` — feature api의 키를 NavEntry/오버레이로 조립하고 키 역할 집합을 넘기는 유일한 곳. 직접 선언한다.
-- `:feature:<x>:api` — 이 모듈을 `api`로 노출한다(`untangle.android.feature.api` convention plugin). 그래서 키·`Navigator` 확장 함수를 쓰는 모듈은 이 모듈을 따로 선언하지 않는다.
+- `:feature:<x>:api` — 이 모듈을 `api`로 노출한다(`untangle.android.feature.api` convention plugin). 그래서 키·`Navigator`를 쓰는 모듈은 이 모듈을 따로 선언하지 않는다.
 - `:feature:<x>:impl` — `untangle.android.feature` convention plugin이 `implementation`으로 건다.

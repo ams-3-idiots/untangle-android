@@ -11,7 +11,7 @@
 ### 진입점 — public은 홈 한 쌍뿐, 그 외 전부 `internal`
 | 심볼 | 형상 |
 | --- | --- |
-| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey`와 `navigateToTodo()`를 둔다 |
+| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey`를 둔다 |
 
 - `todoEntry`의 `homeUncovered`는 값 캡처가 굳지 않도록 `State<…>`로 받는다. contentKey는 `clazzContentKey`로 고정한다.
 - `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫고 챗 게이트를 소비한다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
@@ -29,7 +29,7 @@
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것
-- 다른 feature의 impl 금지 — 채팅·소식·타이머·설정으로는 `todoEntry`가 각 feature api의 `Navigator` 확장 함수로만 간다. 이동 방식(오버레이/백스택)은 `Navigator`가 정한다.
+- 다른 feature의 impl 금지 — 채팅·소식·타이머·설정으로는 `todoEntry`가 각 feature api의 키로만 간다. 이동 방식(오버레이/백스택)은 `Navigator`가 정한다.
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
@@ -71,6 +71,6 @@
 **예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
-`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · 각 feature api의 이동 확장 함수(`navigateToChat`·`navigateToNotice`·`navigateToTimer`·`navigateToSettings`) · `:app`(`todoEntry`를 start destination으로 조립).
+`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · 각 feature api의 키(`ChatNavKey`·`NoticeNavKey`·`TimerNavKey`·`SettingsNavKey`) · `:app`(`todoEntry`를 start destination으로 조립).
 
 알림 계측 지표의 계산 계약과 한계: `docs/analytics/planning-metrics.md`.

@@ -1,7 +1,6 @@
 package com.untangle.feature.chat.api
 
 import androidx.navigation3.runtime.NavKey
-import com.untangle.core.navigation.Navigator
 import kotlinx.serialization.Serializable
 
 /**
@@ -16,6 +15,3 @@ data class ChatNavKey(
     val source: String = "unknown",
     val splitIntro: Boolean = false,
 ) : NavKey
-
-fun Navigator.navigateToChat(source: String, itemId: String? = null, splitIntro: Boolean = false) =
-    navigate(ChatNavKey(itemId = itemId, source = source, splitIntro = splitIntro))
