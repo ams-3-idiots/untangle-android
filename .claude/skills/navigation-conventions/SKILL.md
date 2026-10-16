@@ -73,7 +73,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 ## B. 외부 진입 링크 — 알림·위젯 링크(구현됨)와 일반 딥링크(미구현)
 
 ### 1. 현재 구조 — 목적지 피처가 해석하고, app은 핸들러 집합만 쓴다
-- **계약은 `core:deeplink`, 구현은 목적지 피처다.** 출처(알림·위젯)는 링크 인터페이스에 출처와 진입 값을 넘겨 링크를 만들고, 목적지 피처가 `EntryLinkHandler`로 링크를 탭 키로 해석한다. 정본: `core/deeplink/CLAUDE.md`·`core/deeplink/src/main/kotlin/com/untangle/core/deeplink/EntryLinks.kt`, 계획 탭의 구현은 `feature/plan/CLAUDE.md`·`feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`.
+- **계약은 `core:deeplink`, 구현은 목적지 피처다.** 출처(알림·위젯)는 링크 인터페이스에 출처와 진입 값을 넘겨 링크를 만들고, 목적지 피처가 `EntryLinkHandler`로 링크를 탭 키로 해석한다. 정본: `core/deeplink/CLAUDE.md`·`core/deeplink/src/main/kotlin/com/untangle/core/deeplink/EntryLinks.kt`, 계획 탭의 구현은 `feature/plan/CLAUDE.md`·`feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/PlanEntryLinks.kt`.
 - **흐름**: 출처가 링크를 만들어 인텐트에 싣는다 → app이 핸들러 집합으로 판별해 보관한다 → 백스택에 홈이 있고 시작 전 화면이 모두 빠지면 핸들러가 탭 키로 해석하고 `Navigator.navigate`로 넘긴다. app은 링크 형식·출처 이름·요청 타입을 모른다(§B.2 불변식 1·2). app 쪽 단계의 정본은 `app/CLAUDE.md`.
 - **패턴은 Navigation 3 1.2.0 `UriDeepLinkMatcher`로 맞춘다.** 패턴 변수는 `@Serializable` 링크 타입이 받는다 — 경로 변수는 `{이름}`, 파라미터는 `이름={이름}`으로 쓰고 변수 이름은 링크 타입의 필드 이름과 같아야 한다. `DeepLinkUri`가 `android.net.Uri`라 해석 테스트는 Robolectric이다(`PlanEntryLinksTest`가 선례).
 - **목적지 피처에 진입을 더하는 절차**: 그 피처의 `EntryLinkHandler` 구현(계획 탭은 `PlanEntryLinks`)에 패턴·링크 타입·분기를 더한다. `core:navigation`과 app은 고치지 않는다. 출처가 새 링크를 만들어야 하면 목적지 피처의 링크 인터페이스(계획 탭은 `core:deeplink`의 `PlanLinks`)에 만드는 함수를 더한다.
