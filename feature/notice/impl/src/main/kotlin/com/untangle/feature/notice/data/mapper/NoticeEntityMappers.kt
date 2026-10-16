@@ -1,5 +1,6 @@
-package com.untangle.feature.notice.data.local
+package com.untangle.feature.notice.data.mapper
 
+import com.untangle.feature.notice.data.local.NoticeEntity
 import com.untangle.feature.notice.domain.model.Notice
 import java.time.Instant
 
