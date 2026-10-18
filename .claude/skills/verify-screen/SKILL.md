@@ -67,22 +67,23 @@ esac
 
 - 시작 화면·탭 구성·오버레이(시트) 구조는 코드가 바뀌면 달라진다. 정본은 `core/navigation/CLAUDE.md`(백스택 목적지·오버레이), `app/CLAUDE.md`(오버레이 조립), `navigation-conventions` 스킬이다. 실행 직후 화면을 먼저 캡처해 실제 구성을 확인한 뒤 조작한다.
 - long-press는 `input swipe x y x y 800`(같은 좌표로 800ms)로 시뮬레이션. 시트/오버레이 닫기는 `input keyevent 4`(back) 또는 시트 밖 탭.
-- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. `uiautomator dump`에 resource-id가 잡히는 노드는 `testTagsAsResourceId`가 켜진 루트 아래의 testTag뿐이다(켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`). 그 밖의 노드도 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
+- 좌표 찾기: **먼저 스크린샷을 찍어 §5의 축소본을 Read로 보고 좌표를 추정**하라. `uiautomator dump`에 resource-id가 잡히는 노드는 `testTagsAsResourceId`가 켜진 루트 아래의 testTag뿐이다(켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`). 그 밖의 노드도 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
 
 ## 5. 스크린샷 캡처 → 비교
 
 ```bash
 "$ADB" exec-out screencap -p > <스크래치패드>/screen_today.png
+sips -Z 1000 <스크래치패드>/screen_today.png --out <스크래치패드>/screen_today_small.png
 ```
 
-캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
+캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). **전체 화면은 축소본(`_small`)만 Read한다** — 원본 전체 캡처(1080x2400)를 읽은 세션에서만 2분 넘는 응답 정체가 몰렸다(2026-10-18 실측: 정체 32건 중 31건). 축소본에서 잡은 좌표는 원본 너비 ÷ 축소본 너비(1080x2400이면 2.4)를 곱해 `input tap`과 자르기에 쓴다. 원본은 아래 영역 자르기에만 쓴다. 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
 
 1. **구조** — 컴포넌트 유무/배치
 2. **색/타이포** — 배경·강조색·글꼴·글자 크기(토큰 정본: `core/designsystem/CLAUDE.md`)
 3. **간격/정렬** — 패딩, 모서리 반경, 리스트 간격
 4. **상태** — 체크·선택·시트 열림·입력 중 같은 변형
 
-2·3은 전체 화면 한 장으로 판정하지 않는다 — 글자 크기·1~2dp 간격·아이콘 정렬 차이가 묻힌다. 전체 캡처에서 영역 좌표를 잡고, 구현 캡처와 레퍼런스를 같은 영역으로 잘라 둘 다 Read한다. `sips`는 macOS 기본 도구이고 `--cropOffset`은 **y가 먼저**다.
+2·3은 전체 화면 한 장으로 판정하지 않는다 — 글자 크기·1~2dp 간격·아이콘 정렬 차이가 묻힌다. 축소본에서 영역 좌표를 잡고, 구현 캡처 원본과 레퍼런스를 같은 영역으로 잘라 둘 다 Read한다. `sips`는 macOS 기본 도구이고 `--cropOffset`은 **y가 먼저**다.
 
 ```bash
 sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today.png --out <스크래치패드>/screen_today_header.png
