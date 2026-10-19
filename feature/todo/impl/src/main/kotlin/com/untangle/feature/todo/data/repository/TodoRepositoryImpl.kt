@@ -10,7 +10,7 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import com.untangle.feature.todo.data.mapper.toCode
 import com.untangle.feature.todo.data.mapper.toDomain
 import com.untangle.feature.todo.data.mapper.toInstantOrNull
@@ -33,7 +33,7 @@ private const val IMPORTANCE_LOW = 3
 internal class TodoRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val transactionRunner: TransactionRunner,
-    private val userPreferences: UserPreferencesDataSource,
+    private val preferences: TodoPreferencesDataSource,
     private val crashReporter: CrashReporter,
     private val clock: Clock,
 ) : TodoRepository {
@@ -43,9 +43,9 @@ internal class TodoRepositoryImpl internal constructor(
     constructor(
         dao: TaskDao,
         transactionRunner: TransactionRunner,
-        userPreferences: UserPreferencesDataSource,
+        preferences: TodoPreferencesDataSource,
         crashReporter: CrashReporter,
-    ) : this(dao, transactionRunner, userPreferences, crashReporter, Clock.systemDefaultZone())
+    ) : this(dao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
     /**
      * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
@@ -171,7 +171,7 @@ internal class TodoRepositoryImpl internal constructor(
     override suspend fun hasTodayTodos(): Boolean =
         dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
 
-    override fun observeDoneHidden(): Flow<Boolean> = userPreferences.todoDoneHidden
+    override fun observeDoneHidden(): Flow<Boolean> = preferences.doneHidden
 
-    override suspend fun setDoneHidden(hidden: Boolean) = userPreferences.setTodoDoneHidden(hidden)
+    override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
 }

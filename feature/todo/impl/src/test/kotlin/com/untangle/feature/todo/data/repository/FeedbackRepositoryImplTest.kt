@@ -3,7 +3,7 @@ package com.untangle.feature.todo.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.todo.data.remote.dto.ReportRequest
 import io.mockk.Runs
@@ -24,7 +24,7 @@ import java.time.ZoneOffset
 class FeedbackRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
-    private val prefs: UserPreferencesDataSource = mockk(relaxUnitFun = true)
+    private val prefs: TodoPreferencesDataSource = mockk(relaxUnitFun = true)
     private val install: InstallPreferencesDataSource = mockk()
     private val remote: ReportRemoteDataSource = mockk()
     private val repository = FeedbackRepositoryImpl(

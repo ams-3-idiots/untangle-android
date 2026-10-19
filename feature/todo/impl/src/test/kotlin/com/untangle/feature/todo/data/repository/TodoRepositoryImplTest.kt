@@ -6,7 +6,7 @@ import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.taskEntity
 import io.mockk.coEvery
@@ -35,7 +35,7 @@ class TodoRepositoryImplTest {
 
     private val dao = mockk<TaskDao>(relaxUnitFun = true)
     private val transactions = mockk<TransactionRunner>()
-    private val userPreferences = mockk<UserPreferencesDataSource>(relaxUnitFun = true)
+    private val userPreferences = mockk<TodoPreferencesDataSource>(relaxUnitFun = true)
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
     private var inTransaction = false
     private val dayStart = LocalDateTime.of(2026, 9, 9, 0, 0)
