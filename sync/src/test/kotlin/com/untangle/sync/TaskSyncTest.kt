@@ -5,9 +5,9 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.TaskSyncStateDao
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.sync.data.SyncRunResult
 import com.untangle.sync.data.TaskSyncEngine
+import com.untangle.sync.data.local.SyncPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -25,7 +25,7 @@ class TaskSyncTest {
 
     private val engine = mockk<TaskSyncEngine>(relaxed = true)
     private val tokenManager = mockk<TokenManager>(relaxed = true)
-    private val prefs = mockk<UserPreferencesDataSource>(relaxed = true)
+    private val prefs = mockk<SyncPreferencesDataSource>(relaxed = true)
     private val syncStateDao = mockk<TaskSyncStateDao>(relaxed = true)
 
     @Test
