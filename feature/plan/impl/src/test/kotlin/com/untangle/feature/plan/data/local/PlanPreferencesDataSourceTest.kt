@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.After
@@ -82,7 +83,10 @@ class PlanPreferencesDataSourceTest {
     fun `clear는 쓰기가 실패해도 던지지 않는다`() = runTest {
         mockkStatic(Log::class)
         every { Log.w(any(), any<String>(), any()) } returns 0
-        val failing: DataStore<Preferences> = mockk { coEvery { updateData(any()) } throws IOException("disk") }
+        val failing: DataStore<Preferences> = mockk {
+            every { data } returns emptyFlow()
+            coEvery { updateData(any()) } throws IOException("disk")
+        }
 
         try {
             PlanPreferencesDataSource(failing).clear()
