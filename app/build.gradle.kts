@@ -124,7 +124,7 @@ dependencies {
     implementation(projects.sync)
 
     // 루트 전용 — 하이드레이션·계측 신원·제품 백스택의 세션 소실 이동 판정(core:auth)과
-    // 설치 유입 마커(core:datastore)만 읽는다. 시작 화면의 세션 판정은 feature:splash 몫이다.
+    // 설치 유입 마커 파일(untangle_entry_point)을 core:datastore 팩토리로 만든다. 시작 화면의 세션 판정은 feature:splash 몫이다.
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 

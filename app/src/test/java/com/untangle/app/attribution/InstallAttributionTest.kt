@@ -3,8 +3,6 @@ package com.untangle.app.attribution
 import com.untangle.core.analytics.attribution.InstallReferrer
 import com.untangle.core.analytics.attribution.InstallReferrerResult
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.datastore.install.EntryPointCapture
-import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -19,12 +17,12 @@ import java.io.IOException
 class InstallAttributionTest {
 
     private val referrer = mockk<InstallReferrer>()
-    private val prefs = mockk<InstallPreferencesDataSource>(relaxUnitFun = true)
+    private val prefs = mockk<EntryPointPreferencesDataSource>(relaxUnitFun = true)
     private val analytics = mockk<AnalyticsHelper>(relaxUnitFun = true)
     private val attribution = InstallAttribution(referrer, prefs, analytics)
 
     private fun stored(captured: Boolean = false, attempts: Int = 0) {
-        every { prefs.entryPointCapture } returns flowOf(EntryPointCapture(captured, attempts))
+        every { prefs.capture } returns flowOf(EntryPointCapture(captured, attempts))
     }
 
     @Test
@@ -37,9 +35,9 @@ class InstallAttributionTest {
         coVerifyOrder {
             analytics.setUserProperty("entry_medium", "referral")
             analytics.setUserProperty("entry_source", "threads")
-            prefs.markEntryPointCaptured()
+            prefs.markCaptured()
         }
-        coVerify(exactly = 0) { prefs.recordEntryPointAttempt() }
+        coVerify(exactly = 0) { prefs.recordAttempt() }
     }
 
     @Test
@@ -51,8 +49,8 @@ class InstallAttributionTest {
 
         verify { analytics.setUserProperty("entry_medium", "unknown") }
         verify { analytics.setUserProperty("entry_source", "unknown") }
-        coVerify(exactly = 1) { prefs.markEntryPointCaptured() }
-        coVerify(exactly = 0) { prefs.recordEntryPointAttempt() }
+        coVerify(exactly = 1) { prefs.markCaptured() }
+        coVerify(exactly = 0) { prefs.recordAttempt() }
     }
 
     @Test
@@ -62,8 +60,8 @@ class InstallAttributionTest {
 
         attribution.captureOnce()
 
-        coVerify(exactly = 1) { prefs.recordEntryPointAttempt() }
-        coVerify(exactly = 0) { prefs.markEntryPointCaptured() }
+        coVerify(exactly = 1) { prefs.recordAttempt() }
+        coVerify(exactly = 0) { prefs.markCaptured() }
         verify(exactly = 0) { analytics.setUserProperty(any(), any()) }
     }
 
@@ -75,11 +73,11 @@ class InstallAttributionTest {
 
         attribution.captureOnce()
 
-        coVerify(exactly = 1) { prefs.recordEntryPointAttempt() }
+        coVerify(exactly = 1) { prefs.recordAttempt() }
         coVerifyOrder {
             analytics.setUserProperty("entry_medium", "unknown")
             analytics.setUserProperty("entry_source", "unknown")
-            prefs.markEntryPointCaptured()
+            prefs.markCaptured()
         }
     }
 
@@ -91,7 +89,7 @@ class InstallAttributionTest {
 
         coVerify(exactly = 0) { referrer.fetch() }
         verify(exactly = 0) { analytics.setUserProperty(any(), any()) }
-        coVerify(exactly = 0) { prefs.markEntryPointCaptured() }
+        coVerify(exactly = 0) { prefs.markCaptured() }
     }
 
     /** 마커 쓰기 실패는 절차를 깨지 않는다 — 다음 콜드스타트가 같은 값을 다시 세팅할 뿐이다. */
@@ -99,7 +97,7 @@ class InstallAttributionTest {
     fun markerWriteFailure_isSwallowed_afterPropertiesAreSet() = runTest {
         stored()
         coEvery { referrer.fetch() } returns InstallReferrerResult.Available("utm_source=google-play&utm_medium=organic")
-        coEvery { prefs.markEntryPointCaptured() } throws IOException("disk")
+        coEvery { prefs.markCaptured() } throws IOException("disk")
 
         attribution.captureOnce()
 
