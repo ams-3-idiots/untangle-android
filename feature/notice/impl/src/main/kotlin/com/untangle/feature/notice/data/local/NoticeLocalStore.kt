@@ -5,10 +5,12 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.feature.notice.data.mapper.toDomain
 import com.untangle.feature.notice.data.mapper.toEntity
 import com.untangle.feature.notice.domain.model.Notice
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -34,6 +36,6 @@ internal class NoticeLocalStore @Inject constructor(
     }
 
     suspend fun clear() = writeMutex.withLock {
-        db.clearAllTables()
+        withContext(Dispatchers.IO) { db.clearAllTables() }
     }
 }
