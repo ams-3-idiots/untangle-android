@@ -15,7 +15,7 @@
 ## :core:auth 경계 — 토큰은 이 피처를 지나지 않는다
 - 메모리 캐시·prefs 영속·하이드레이션·401 갱신·강제 로그아웃은 전부 `:core:auth` 소유다. `POST auth/guest` 호출, "저장된 토큰이 있으면 호출하지 않는다", single-flight도 `TokenManager.ensureGuestSession(): Result<Boolean>`이 쥔다(`true`=새로 발급, `false`=기존 세션이 있어 호출 안 함).
 - 게스트 경로는 토큰 문자열을 한 번도 보지 않는다. **토큰을 만지는 유일한 줄은 dev 경로의 `TokenManager.persist()`**(`LoginRepositoryImpl.commit()`).
-- `authState`는 `feature:splash`가 세션 판정에 읽고 app이 결과를 목적지 이동에 잇는다 — 이 피처는 읽지 않는다. `core:datastore`는 `InstallPreferencesDataSource`의 온보딩 완료 마커만 쓴다(설치 수명이라 로그아웃·앱 초기화 뒤에도 완료가 두 번 나가지 않는다). 세션 키는 보지 않는다.
+- `authState`는 `feature:splash`가 세션 판정에 읽고 app이 결과를 목적지 이동에 잇는다 — 이 피처는 읽지 않는다. 온보딩 완료 마커는 이 피처의 `untangle_onboarding`(`data/local/OnboardingPreferencesDataSource`)에 두고, `core:datastore`에는 todo가 읽는 시드일(`InstallPreferencesDataSource.recordSampleSeededDay`)만 쓴다. 둘 다 설치 수명이라 로그아웃·앱 초기화 뒤에도 완료가 두 번 나가지 않는다. 세션 키는 보지 않는다.
 
 ## 여기 두는 것
 | 경로 | 제약 |
@@ -24,13 +24,13 @@
 | `presentation/login/` | `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
 | `presentation/component/IntroPage` | 인트로 한 장(`IntroPage`) · 페이지 점(`PageDots`) · 장 데이터(`IntroPage` 클래스, `INTRO_PAGES`). Pager와 하단 버튼은 `LoginScreen` 소유 |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
-| `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository`·`SampleTaskRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `LoginRepository`를 직접 부른다 |
+| `domain/` | `LoginFailure`/`LoginFailureReason` · `LoginRepository`·`SampleTaskRepository`·`OnboardingRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `LoginRepository`를 직접 부른다 |
 | `data/repository/LoginRepositoryImpl` | 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
 | `data/repository/SampleTaskRepositoryImpl` | 받은 목록을 한 트랜잭션에 `insertIfAbsent`(`is_sample = true`, 알림 꺼짐, `planned_for = null`인 상위 행이라야 할 일 탭에 보인다)하고 완료 대기를 기록한다. 무엇을 심는지는 정하지 않는다 |
-| `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등) |
+| `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등). 완료 대기 시각은 `OnboardingRepository`로 읽는다 |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
 | `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
-| `data/di/LoginRepositoryModule` | `@Binds LoginRepository`·`SampleTaskRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
+| `data/di/LoginRepositoryModule` | `@Binds LoginRepository`·`SampleTaskRepository`·`OnboardingRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
 
 여기 두지 않는 것: 인증 상태 타입(`AuthState`는 `:core:auth`) · 토큰 저장 · 로그아웃 진입점.
 

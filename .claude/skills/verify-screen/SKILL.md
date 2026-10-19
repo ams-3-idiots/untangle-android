@@ -109,7 +109,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-09-28 -->
 ## 날짜를 옮겨 재현할 때
 
-날짜 조건이 있는 기능은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("기능이 안 뜬다"는 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401이 되고 `core:auth`가 세션을 끊는다(동작 정본: `core/auth/CLAUDE.md`). 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공 등)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다. 파일 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/di/DatabaseModule.kt`와 `core/datastore/src/main/kotlin/com/untangle/core/datastore/di/DataStoreModule.kt`다.
+날짜 조건이 있는 기능은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("기능이 안 뜬다"는 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401이 되고 `core:auth`가 세션을 끊는다(동작 정본: `core/auth/CLAUDE.md`). 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공 등)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다. 파일 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/di/DatabaseModule.kt`, 공용 prefs는 `core/datastore/src/main/kotlin/com/untangle/core/datastore/di/DataStoreModule.kt`, 피처 prefs는 `core/datastore/CLAUDE.md`의 파일 표다(각 피처 `data/local/*PreferencesDataSource`).
 
 <!-- learn-eval 2026-09-28 -->
 ## 글자 크기를 비교할 때
