@@ -4,7 +4,7 @@ import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.install.InstallPreferencesDataSource
+import com.untangle.feature.login.domain.repository.OnboardingRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -26,8 +26,8 @@ import java.time.ZoneOffset
 class OnboardingCompletionTest {
 
     private val pendingSince = MutableStateFlow<String?>(null)
-    private val install: InstallPreferencesDataSource = mockk(relaxed = true) {
-        every { onboardingPendingSince } returns pendingSince
+    private val onboarding: OnboardingRepository = mockk(relaxed = true) {
+        every { observePendingSince() } returns pendingSince
     }
     private val taskDao: TaskDao = mockk {
         every { observeOwnTaskCreatedAfter(any()) } returns flowOf(false, true, true)
@@ -38,7 +38,7 @@ class OnboardingCompletionTest {
     private val clock = Clock.fixed(Instant.parse(SINCE).plusMillis(ELAPSED_MS), ZoneOffset.UTC)
 
     private fun TestScope.completion() = OnboardingCompletion(
-        install,
+        onboarding,
         taskDao,
         analytics,
         attributionTracker,
@@ -76,7 +76,7 @@ class OnboardingCompletionTest {
         runCurrent()
 
         coVerifyOrder {
-            install.markOnboardingCompleted()
+            onboarding.markCompleted()
             analytics.logEvent(EVENT, any())
         }
         verify(exactly = 1) { analytics.logEvent(EVENT, mapOf(PARAM_ELAPSED_MS to ELAPSED_MS)) }
@@ -91,19 +91,19 @@ class OnboardingCompletionTest {
 
         completion().start()
         runCurrent()
-        coVerify(exactly = 0) { install.markOnboardingCompleted() }
+        coVerify(exactly = 0) { onboarding.markCompleted() }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
 
         created.value = true
         runCurrent()
 
-        coVerify(exactly = 1) { install.markOnboardingCompleted() }
+        coVerify(exactly = 1) { onboarding.markCompleted() }
         verify(exactly = 1) { analytics.logEvent(EVENT, any()) }
     }
 
     @Test
     fun `전송 기록이 대기를 지워도 이벤트는 끝까지 나간다`() = runTest {
-        coEvery { install.markOnboardingCompleted() } coAnswers { pendingSince.value = null }
+        coEvery { onboarding.markCompleted() } coAnswers { pendingSince.value = null }
         pendingSince.value = SINCE
 
         completion().start()
@@ -129,7 +129,7 @@ class OnboardingCompletionTest {
     @Test
     fun `전송 기록이 실패하면 이벤트 없이 보고만 한다`() = runTest {
         val boom = IllegalStateException("datastore")
-        coEvery { install.markOnboardingCompleted() } throws boom
+        coEvery { onboarding.markCompleted() } throws boom
         pendingSince.value = SINCE
 
         completion().start()
