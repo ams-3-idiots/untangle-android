@@ -16,7 +16,7 @@ import java.io.IOException
  * 프로세스 동안 스토어를 잠가, 관찰자가 이후의 쓰기(앱 초기화의 마커 지우기 등)를 영영 보지 못한다
  * (아무 에러 없이 무음으로 실패한다).
  */
-internal fun DataStore<Preferences>.dataOrEmpty(): Flow<Preferences> = data
+fun DataStore<Preferences>.dataOrEmpty(): Flow<Preferences> = data
     .retryWhen { throwable, _ ->
         if (throwable is IOException) {
             emit(emptyPreferences())
