@@ -1,9 +1,11 @@
 package com.untangle.sync.data.local
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.datastore.KeyHandoff
 import com.untangle.core.datastore.PreferencesStoreFactory
 import com.untangle.core.datastore.SharedStore
@@ -14,12 +16,9 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * 앱 초기화가 지우지 않는다(`AccountScopedStore`가 아니다) — 초기화가 절반만 끝나 Room 행이 남았을 때
- * 계정 불일치를 알아볼 근거다.
- */
+/** 계정 수명 — 세션이 사라지면 `core:auth`가 [clear]로 파일을 비운다. */
 @Singleton
-internal class SyncPreferencesDataSource(private val dataStore: DataStore<Preferences>) {
+internal class SyncPreferencesDataSource(private val dataStore: DataStore<Preferences>) : CacheCleaner {
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(
@@ -41,6 +40,11 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
             // 마지막으로 동기화에 성공한 시각(UTC ISO-8601 밀리초). 기록만 하고 실행 여부를 가르지 않는다.
             prefs[LAST_SYNC_SUCCESS_AT] = at
         }
+    }
+
+    override suspend fun clear() {
+        runCatching { dataStore.edit { prefs -> prefs.clear() } }
+            .onFailure { Log.w("UntangleSync", "sync prefs wipe failed", it) }
     }
 
     private companion object {

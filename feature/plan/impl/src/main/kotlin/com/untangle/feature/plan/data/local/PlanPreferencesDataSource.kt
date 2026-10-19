@@ -1,10 +1,11 @@
 package com.untangle.feature.plan.data.local
 
+import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
-import com.untangle.core.datastore.AccountScopedStore
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.datastore.KeyHandoff
 import com.untangle.core.datastore.PreferencesStoreFactory
 import com.untangle.core.datastore.SharedStore
@@ -15,9 +16,9 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 계정 수명 — 앱 초기화가 [clear]로 파일을 비운다. */
+/** 계정 수명 — 세션이 사라지면 `core:auth`가 [clear]로 파일을 비운다. */
 @Singleton
-internal class PlanPreferencesDataSource(private val dataStore: DataStore<Preferences>) : AccountScopedStore {
+internal class PlanPreferencesDataSource(private val dataStore: DataStore<Preferences>) : CacheCleaner {
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(
@@ -33,7 +34,8 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
     }
 
     override suspend fun clear() {
-        dataStore.edit { prefs -> prefs.clear() }
+        runCatching { dataStore.edit { prefs -> prefs.clear() } }
+            .onFailure { Log.w("UntanglePlan", "plan prefs wipe failed", it) }
     }
 
     private companion object {

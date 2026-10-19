@@ -1,8 +1,8 @@
 package com.untangle.feature.plan.data.di
 
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.feature.plan.data.repository.PlanRepositoryImpl
 import com.untangle.feature.plan.domain.repository.PlanRepository
-import com.untangle.core.datastore.AccountScopedStore
 import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import dagger.Binds
 import dagger.Module
@@ -19,5 +19,5 @@ internal abstract class PlanRepositoryModule {
 
     @Binds
     @IntoSet
-    abstract fun bindAccountScopedStore(impl: PlanPreferencesDataSource): AccountScopedStore
+    abstract fun bindCacheCleaner(impl: PlanPreferencesDataSource): CacheCleaner
 }

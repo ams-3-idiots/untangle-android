@@ -3,28 +3,17 @@ package com.untangle.feature.settings.data.repository
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.database.dao.FocusRecordDao
-import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.AccountScopedStore
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -33,19 +22,14 @@ import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
- * 세션 clear를 관찰한 app이 Login으로 이동해 이 화면과 그 스코프를 걷어내므로 Room 데이터부터 지운다.
- * 실패 계열(HTTP/오프라인/기타)에선 서버 계정이 살아 있어, 기기만 비우면 복구 수단이 사라진다.
+ * 실패 계열(HTTP/오프라인/기타)에선 서버 계정이 살아 있어, 세션을 버리면 등록된 삭제가 기기만 비워 복구
+ * 수단이 사라진다.
  */
-@OptIn(ExperimentalCoroutinesApi::class)
 class AccountRepositoryImplTest {
 
     private val remote: AccountRemoteDataSource = mockk()
-    private val taskDao: TaskDao = mockk(relaxed = true)
-    private val focusRecordDao: FocusRecordDao = mockk(relaxed = true)
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val todoStore: AccountScopedStore = mockk(relaxed = true)
-    private val planStore: AccountScopedStore = mockk(relaxed = true)
-    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, setOf(todoStore, planStore))
+    private val repo = AccountRepositoryImpl(remote, tokenManager)
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
@@ -63,91 +47,48 @@ class AccountRepositoryImplTest {
     }
 
     @Test
-    fun `deleteAccount returns true and wipes tasks, every account prefs file, then the session, in that order`() = runTest {
+    fun `deleteAccount returns true and forgets the session after the server deletes the account`() = runTest {
         coEvery { remote.deleteAccount() } just Runs
 
         assertThat(repo.deleteAccount()).isTrue()
 
-        // prefs를 직접 비우면 인메모리 토큰이 남아 삭제된 계정의 Bearer가 계속 붙는다.
-        coVerifyOrder {
-            taskDao.deleteAll()
-            todoStore.clear()
-            planStore.clear()
-            tokenManager.forgetSession()
-        }
-    }
-
-    @Test
-    fun `a failing prefs file does not stop the other files or the session from being wiped`() = runTest {
-        coEvery { remote.deleteAccount() } just Runs
-        coEvery { todoStore.clear() } throws IOException("disk full")
-
-        assertThat(repo.deleteAccount()).isTrue()
-
-        coVerify(exactly = 1) { planStore.clear() }
         coVerify(exactly = 1) { tokenManager.forgetSession() }
     }
 
     @Test
-    fun `deleteAccount returns false and keeps local data when the server rejects with an HTTP error`() = runTest {
+    fun `deleteAccount still returns true when forgetting the session fails`() = runTest {
+        // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다 — 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
+        coEvery { remote.deleteAccount() } just Runs
+        coEvery { tokenManager.forgetSession() } throws IOException("disk full")
+
+        assertThat(repo.deleteAccount()).isTrue()
+    }
+
+    @Test
+    fun `deleteAccount returns false and keeps the session when the server rejects with an HTTP error`() = runTest {
         coEvery { remote.deleteAccount() } throws httpError(HttpResponseStatus.InternalServerError)
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        assertLocalDataUntouched()
+        coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 
     @Test
-    fun `deleteAccount returns false and keeps local data on an offline IOException`() = runTest {
+    fun `deleteAccount returns false and keeps the session on an offline IOException`() = runTest {
         coEvery { remote.deleteAccount() } throws IOException("offline")
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        assertLocalDataUntouched()
+        coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 
     @Test
-    fun `deleteAccount returns false and keeps local data on any other failure`() = runTest {
+    fun `deleteAccount returns false and keeps the session on any other failure`() = runTest {
         coEvery { remote.deleteAccount() } throws IllegalStateException("unexpected")
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        assertLocalDataUntouched()
-    }
-
-    @Test
-    fun `deleteAccount still clears the session and returns true when the local task wipe fails`() = runTest {
-        // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다: 한 단계가 실패해도 나머지 정리는 계속돼야
-        // 하고(특히 세션 clear 뒤 Login 이동), 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
-        coEvery { remote.deleteAccount() } just Runs
-        coEvery { taskDao.deleteAll() } throws IllegalStateException("db is gone")
-
-        assertThat(repo.deleteAccount()).isTrue()
-
-        coVerify(exactly = 1) { tokenManager.forgetSession() }
-    }
-
-    @Test
-    fun `the local wipe finishes both steps even when the scope is cancelled mid-way`() = runTest {
-        // 실제 순서를 모사한다: 세션 clear 뒤 app이 Login으로 이동하면 이 화면의 엔트리와
-        // 그 스코프가 사라져, 취소 가능한 자리면 남은 단계가 잘린다. 서버 계정은 이미 없다.
-        coEvery { remote.deleteAccount() } just Runs
-        val completed = mutableListOf<String>()
-        val job = Job()
-        coEvery { taskDao.deleteAll() } coAnswers {
-            job.cancel()
-            completed += "tasks"
-        }
-        // 취소를 관측하는 지점 — 실제 `DataStore.edit`도 취소된 스코프에서 곧바로 던진다.
-        coEvery { tokenManager.forgetSession() } coAnswers {
-            currentCoroutineContext().ensureActive()
-            completed += "session"
-        }
-
-        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
-            .launch { repo.deleteAccount() }
-
-        assertThat(completed).containsExactly("tasks", "session").inOrder()
+        coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 
     @Test
@@ -159,13 +100,6 @@ class AccountRepositoryImplTest {
         val thrown = runCatching { repo.deleteAccount() }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
-        assertLocalDataUntouched()
-    }
-
-    private fun assertLocalDataUntouched() {
-        coVerify(exactly = 0) { taskDao.deleteAll() }
-        coVerify(exactly = 0) { todoStore.clear() }
-        coVerify(exactly = 0) { planStore.clear() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 
