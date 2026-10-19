@@ -2,7 +2,7 @@ package com.untangle.feature.settings.presentation.privacy
 
 import android.util.Log
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
+import com.untangle.feature.settings.domain.repository.PrivacyRepository
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -28,15 +28,15 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class PrivacyViewModelTest {
 
-    private val settingsPreferences: SettingsPreferencesDataSource = mockk()
+    private val privacyRepository: PrivacyRepository = mockk()
 
     private val stored = MutableStateFlow(true)
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { settingsPreferences.sessionRecordingEnabled } returns stored
-        coEvery { settingsPreferences.setSessionRecordingEnabled(any()) } just Runs
+        every { privacyRepository.observeSessionRecordingEnabled() } returns stored
+        coEvery { privacyRepository.setSessionRecordingEnabled(any()) } just Runs
         // 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
         // isReturnDefaultValues를 켜지 않고 이 심볼만 잠재운다(다른 android API는 계속 시끄럽게).
         mockkStatic(Log::class)
@@ -49,7 +49,7 @@ class PrivacyViewModelTest {
         unmockkStatic(Log::class)
     }
 
-    private fun viewModel() = PrivacyViewModel(settingsPreferences = settingsPreferences)
+    private fun viewModel() = PrivacyViewModel(privacyRepository = privacyRepository)
 
     @Test
     fun `저장된 거부가 화면에 반영된다`() = runTest {
@@ -69,7 +69,7 @@ class PrivacyViewModelTest {
 
         vm.handleIntent(PrivacyContract.Intent.SetSessionRecording(enabled = false))
 
-        coVerify(exactly = 1) { settingsPreferences.setSessionRecordingEnabled(false) }
+        coVerify(exactly = 1) { privacyRepository.setSessionRecordingEnabled(false) }
         // 스토어가 아직 새 값을 방출하지 않았으므로 스위치는 켜진 채다 — 낙관적 반전은 쓰기가
         // 실패했을 때 "꺼져 보이는데 실제로는 수집 중"을 만든다.
         assertThat(vm.uiState.value.sessionRecordingEnabled).isTrue()
@@ -80,7 +80,7 @@ class PrivacyViewModelTest {
 
     @Test
     fun `기록 설정 쓰기가 실패해도 크래시하지 않는다`() = runTest {
-        coEvery { settingsPreferences.setSessionRecordingEnabled(any()) } throws IOException("prefs corrupt")
+        coEvery { privacyRepository.setSessionRecordingEnabled(any()) } throws IOException("prefs corrupt")
         val vm = viewModel()
 
         assertNothingEscapes {

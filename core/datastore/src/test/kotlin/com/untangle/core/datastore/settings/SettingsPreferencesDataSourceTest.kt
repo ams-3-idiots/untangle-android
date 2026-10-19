@@ -28,13 +28,12 @@ import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * 강등 방향이 **`true`(수집)** 인 것이 이 파일의 핵심이다 — 손상된 스토어는 "거부 기록이 없다"는
- * 점에서 신규 설치와 구분되지 않으므로 `false` 로 내려가면 알아채지 못하는 전면 수집 중단이 된다.
+ * 리마인더는 읽기 실패에서도 **`true`(켜짐)** 로 강등한다 — 켠 적 없는 토글 때문에 알림이 사라지면
+ * 사용자가 원인을 짐작할 수 없다. 저장 키는 wire 이름을 고정하려고 의도적으로 복제한다.
  */
 class SettingsPreferencesDataSourceTest {
 
     private companion object {
-        val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
     }
 
@@ -59,22 +58,6 @@ class SettingsPreferencesDataSourceTest {
         storeScope.cancel()
     }
 
-    /** 처리방침이 약속한 것은 사전 동의가 아니라 거부권이다. */
-    @Test
-    fun sessionRecordingEnabled_defaultsToTrue() = runTest {
-        assertThat(source.sessionRecordingEnabled.first()).isTrue()
-    }
-
-    @Test
-    fun setSessionRecordingEnabled_roundTripsBothWays() = runTest {
-        source.setSessionRecordingEnabled(false)
-        assertThat(source.sessionRecordingEnabled.first()).isFalse()
-        assertThat(dataStore.data.first()[SESSION_RECORDING_ENABLED]).isFalse()
-
-        source.setSessionRecordingEnabled(true)
-        assertThat(source.sessionRecordingEnabled.first()).isTrue()
-    }
-
     /** 켠 적 없는 토글 때문에 알림이 안 오면 사용자가 원인을 짐작할 수 없다. */
     @Test
     fun reminderEnabled_defaultsToTrue() = runTest {
@@ -91,12 +74,11 @@ class SettingsPreferencesDataSourceTest {
         assertThat(source.reminderEnabled.first()).isTrue()
     }
 
-    /** 다른 스토어들과 반대 방향인 것이 의도된 비대칭이다. */
     @Test
     fun readFailure_degradesToTrue() = runTest {
         val store = ScriptedDataStore(listOf(failingRead(), hangingRead()))
 
-        SettingsPreferencesDataSource(store).sessionRecordingEnabled.test(timeout = 5.seconds) {
+        SettingsPreferencesDataSource(store).reminderEnabled.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isTrue()
             cancelAndIgnoreRemainingEvents()
         }
@@ -108,13 +90,13 @@ class SettingsPreferencesDataSourceTest {
             listOf(
                 flow { throw IOException("read failed") },
                 flow {
-                    emit(preferencesOf(SESSION_RECORDING_ENABLED to false))
+                    emit(preferencesOf(REMINDER_ENABLED to false))
                     awaitCancellation()
                 },
             ),
         )
 
-        SettingsPreferencesDataSource(store).sessionRecordingEnabled.test(timeout = 5.seconds) {
+        SettingsPreferencesDataSource(store).reminderEnabled.test(timeout = 5.seconds) {
             assertThat(awaitItem()).isTrue() // 강등
             assertThat(awaitItem()).isFalse() // 사용자의 거부가 도착한다
             cancelAndIgnoreRemainingEvents()

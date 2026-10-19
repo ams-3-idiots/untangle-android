@@ -17,7 +17,7 @@
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회, 재시도·마커 정책 포함)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `MainActivityViewModel.init`의 `tokenManager.start()`**(멱등) — core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달리고 아무도 주입하지 않으면 돌지 않는다.
 - **알림 권한 자동 요청과 `notif_permission` 갱신은 `feature:todo`가 소유한다** — app은 `POST_NOTIFICATIONS` 매니페스트 선언만 둔다.
-- `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 이동 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 `untangle_install`)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
+- `app → core:auth`는 하이드레이션 시작·계측 신원 배선·현재 제품 백스택의 세션 소실 이동 판정 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 파일 `untangle_entry_point`를 팩토리로 만든다)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것
 - `UntangleApplication` — `@HiltAndroidApp`. `attributionTracker.start()`가 다른 `start()`보다 **먼저**(Airbridge SDK 계약). 그 외엔 **관찰의 시작 *시점*만** 정하는 자리: `TaskReminders.start()`(조건 판정·조회·예약은 `feature:notification`), `ChatHistoryWipe.start()`(세션 소실 판정과 DB 비우기는 `feature:chat`), `NoticeStorageWipe.start()`(인증 해제 판정과 소식 DB 비우기는 `feature:notice`), `TodayTasksWidgetUpdates.start()`(붙어 있는 위젯이 있는지와 갱신 관찰은 `feature:widget`), `OnboardingCompletion.start()`(첫 자기 할 일 판정과 온보딩 완료 전송은 `feature:login`). app은 Room을 읽지 않는다.

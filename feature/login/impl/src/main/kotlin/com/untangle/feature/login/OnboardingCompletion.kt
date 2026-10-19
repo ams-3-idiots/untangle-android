@@ -5,7 +5,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.install.InstallPreferencesDataSource
+import com.untangle.feature.login.domain.repository.OnboardingRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,7 +21,7 @@ import javax.inject.Singleton
 /** 생성 경로를 보지 않는다 — 어느 피처가 행을 쓰든 첫 자기 할 일로 센다. */
 @Singleton
 class OnboardingCompletion internal constructor(
-    private val install: InstallPreferencesDataSource,
+    private val onboarding: OnboardingRepository,
     private val taskDao: TaskDao,
     private val analytics: AnalyticsHelper,
     private val attributionTracker: AttributionTracker,
@@ -32,13 +32,13 @@ class OnboardingCompletion internal constructor(
 
     @Inject
     internal constructor(
-        install: InstallPreferencesDataSource,
+        onboarding: OnboardingRepository,
         taskDao: TaskDao,
         analytics: AnalyticsHelper,
         attributionTracker: AttributionTracker,
         crashReporter: CrashReporter,
     ) : this(
-        install = install,
+        onboarding = onboarding,
         taskDao = taskDao,
         analytics = analytics,
         attributionTracker = attributionTracker,
@@ -55,10 +55,10 @@ class OnboardingCompletion internal constructor(
             // 대기 시각은 한 번만 읽는다 — 전송 기록이 대기 값을 null로 바꾸므로 계속 수집하면 완료 처리가 자기 관찰을 끊는다.
             // 실패는 이 프로세스에서 다시 시도하지 않는다 — 판정이 상태라 다음 콜드 스타트가 이어받는다.
             runCatchingCancellable {
-                val since = install.onboardingPendingSince.filterNotNull().first()
+                val since = onboarding.observePendingSince().filterNotNull().first()
                 taskDao.observeOwnTaskCreatedAfter(since).first { it }
                 // 이벤트 전에 기록한다 — 사이에 죽으면 1회 누락이고, 반대 순서면 중복이다.
-                install.markOnboardingCompleted()
+                onboarding.markCompleted()
                 analytics.logEvent(
                     EVENT_ONBOARDING_COMPLETED,
                     mapOf(PARAM_ELAPSED_MS to clock.millis() - Instant.parse(since).toEpochMilli()),

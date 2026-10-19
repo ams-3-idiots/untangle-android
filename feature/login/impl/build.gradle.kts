@@ -39,7 +39,7 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.kotlinx.serialization.json)
 
-    // 설명용 할 일 시드와 온보딩 완료 관찰 — tasks 행과 설치 수명 마커(untangle_install).
+    // 설명용 할 일 시드와 온보딩 완료 관찰 — tasks 행, 자기 마커 파일(untangle_onboarding), todo가 읽는 시드일.
     implementation(projects.core.database)
     implementation(projects.core.datastore)
 

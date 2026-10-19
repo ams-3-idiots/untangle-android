@@ -6,10 +6,12 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
+import com.untangle.feature.login.data.local.OnboardingPreferencesDataSource
 import com.untangle.feature.login.domain.model.SampleTask
 import com.untangle.feature.login.domain.model.SampleTaskText
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -24,13 +26,14 @@ class SampleTaskRepositoryImplTest {
     private val taskDao: TaskDao = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
     private val install: InstallPreferencesDataSource = mockk(relaxed = true)
+    private val onboarding: OnboardingPreferencesDataSource = mockk(relaxed = true)
     private val context: Context = mockk {
         every { getString(any()) } returns "문구"
     }
 
     // 서울 19:00 — 논리적 하루 경계(자정)와 멀어 날짜가 흔들리지 않는다.
     private val clock = Clock.fixed(Instant.parse("2026-09-30T10:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private val repository = SampleTaskRepositoryImpl(taskDao, transactions, install, context, clock)
+    private val repository = SampleTaskRepositoryImpl(taskDao, transactions, install, onboarding, context, clock)
 
     private val inserted = mutableListOf<TaskEntity>()
     private var inTransaction = false
@@ -62,7 +65,10 @@ class SampleTaskRepositoryImplTest {
     fun `완료 대기를 저장 시점의 시각과 논리적 오늘로 기록한다`() = runTest {
         repository.armOnboardingCompletion()
 
-        coVerify(exactly = 1) { install.armOnboardingCompletion(NOW, TODAY) }
+        coVerifyOrder {
+            install.recordSampleSeededDay(TODAY)
+            onboarding.arm(NOW)
+        }
     }
 
     @Test

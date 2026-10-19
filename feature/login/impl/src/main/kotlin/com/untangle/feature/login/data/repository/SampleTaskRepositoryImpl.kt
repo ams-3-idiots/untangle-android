@@ -9,6 +9,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import com.untangle.feature.login.R
+import com.untangle.feature.login.data.local.OnboardingPreferencesDataSource
 import com.untangle.feature.login.domain.model.SampleTask
 import com.untangle.feature.login.domain.model.SampleTaskText
 import com.untangle.feature.login.domain.repository.SampleTaskRepository
@@ -24,6 +25,7 @@ internal class SampleTaskRepositoryImpl internal constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val install: InstallPreferencesDataSource,
+    private val onboarding: OnboardingPreferencesDataSource,
     private val context: Context,
     private val clock: Clock,
 ) : SampleTaskRepository {
@@ -33,11 +35,15 @@ internal class SampleTaskRepositoryImpl internal constructor(
         taskDao: TaskDao,
         transactionRunner: TransactionRunner,
         install: InstallPreferencesDataSource,
+        onboarding: OnboardingPreferencesDataSource,
         @ApplicationContext context: Context,
-    ) : this(taskDao, transactionRunner, install, context, Clock.systemDefaultZone())
+    ) : this(taskDao, transactionRunner, install, onboarding, context, Clock.systemDefaultZone())
 
     override suspend fun armOnboardingCompletion() {
-        install.armOnboardingCompletion(Instant.now(clock).toUtcIsoMillis(), logicalTodayKey(clock))
+        // 시드한 날을 먼저 쓴다 — 사이에 죽으면 다음 시도가 대기 시각을 마저 쓰지만, 반대 순서면 대기
+        // 시각이 이미 있어 시드한 날을 다시 쓸 기회가 없다.
+        install.recordSampleSeededDay(logicalTodayKey(clock))
+        onboarding.arm(Instant.now(clock).toUtcIsoMillis())
     }
 
     override suspend fun insertSampleTasks(tasks: List<SampleTask>) {

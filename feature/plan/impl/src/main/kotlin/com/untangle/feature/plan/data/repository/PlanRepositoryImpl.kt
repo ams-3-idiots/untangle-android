@@ -9,7 +9,7 @@ import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.data.mapper.toInstantOrNull
 import com.untangle.feature.plan.data.mapper.toLocalTimeOrNull
 import com.untangle.feature.plan.data.mapper.toPlanTaskDetail
@@ -22,6 +22,9 @@ import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -30,9 +33,6 @@ import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.map
 
 private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
@@ -42,7 +42,7 @@ private const val IMPORTANCE_LOW = 3
 internal class PlanRepositoryImpl internal constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
-    private val userPreferences: UserPreferencesDataSource,
+    private val preferences: PlanPreferencesDataSource,
     private val crashReporter: CrashReporter,
     private val clock: Clock,
 ) : PlanRepository {
@@ -51,9 +51,9 @@ internal class PlanRepositoryImpl internal constructor(
     constructor(
         taskDao: TaskDao,
         transactionRunner: TransactionRunner,
-        userPreferences: UserPreferencesDataSource,
+        preferences: PlanPreferencesDataSource,
         crashReporter: CrashReporter,
-    ) : this(taskDao, transactionRunner, userPreferences, crashReporter, Clock.systemDefaultZone())
+    ) : this(taskDao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
     override fun today(): LocalDate = logicalToday(clock)
 
@@ -181,10 +181,10 @@ internal class PlanRepositoryImpl internal constructor(
         return date.atWallClock(time, clock.zone)
     }
 
-    override fun observeAnytimeCollapsed(): Flow<Boolean> = userPreferences.planAnytimeCollapsed
+    override fun observeAnytimeCollapsed(): Flow<Boolean> = preferences.anytimeCollapsed
 
     override suspend fun setAnytimeCollapsed(collapsed: Boolean) =
-        userPreferences.setPlanAnytimeCollapsed(collapsed)
+        preferences.setAnytimeCollapsed(collapsed)
 
     override suspend fun getTaskDetail(id: String): PlanTaskDetail? {
         val row = taskDao.getTask(id) ?: return null

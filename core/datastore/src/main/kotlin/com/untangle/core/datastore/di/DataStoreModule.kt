@@ -18,12 +18,12 @@ import java.io.IOException
 import javax.inject.Qualifier
 import javax.inject.Singleton
 
-/** 계정 수명을 공유하는 키 파일. */
+/** 옛 세션 토큰 키 파일(`core:auth` 마이그레이션 전용). 피처 키는 [com.untangle.core.datastore.KeyHandoff]로 넘겨주기만 한다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class UserDataStore
 
-/** `untangle_user`와 파일을 나눈 이유: 이 키들은 **계정보다 오래 산다** — 아무도 지우지 않는다. */
+/** 계정보다 오래 사는 공유 설정 키 파일 — 아무도 지우지 않는다. */
 @Qualifier
 @Retention(AnnotationRetention.BINARY)
 internal annotation class SettingsDataStore
