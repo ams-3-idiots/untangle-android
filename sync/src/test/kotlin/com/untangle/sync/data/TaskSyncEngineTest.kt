@@ -1,6 +1,9 @@
 package com.untangle.sync.data
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.dao.FocusRecordDao
@@ -23,8 +26,10 @@ import com.untangle.sync.data.remote.dto.TaskUpsertRequest
 import io.mockk.Ordering
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import org.junit.Before
@@ -37,6 +42,19 @@ class TaskSyncEngineTest {
     private val focusRecordDao = mockk<FocusRecordDao>(relaxed = true)
     private val focusUploadStateDao = mockk<FocusRecordUploadStateDao>(relaxed = true)
     private val remote = mockk<TaskSyncRemoteDataSource>(relaxed = true)
+    private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
+    private val tokenManager = mockk<TokenManager> { every { authState } returns this@TaskSyncEngineTest.authState }
+    private var inTransaction = false
+    private val transactionRunner = object : TransactionRunner {
+        override suspend fun <T> run(block: suspend () -> T): T {
+            inTransaction = true
+            try {
+                return block()
+            } finally {
+                inTransaction = false
+            }
+        }
+    }
     private lateinit var engine: TaskSyncEngine
 
     @Before
@@ -48,6 +66,8 @@ class TaskSyncEngineTest {
             focusUploadStateDao,
             remote,
             Json { ignoreUnknownKeys = true },
+            transactionRunner,
+            tokenManager,
         )
         coEvery { remote.taskIds(any(), any()) } returns TaskIdsResponse(emptyList(), null)
         coEvery { taskDao.getAllIds() } returns emptyList()
@@ -71,6 +91,33 @@ class TaskSyncEngineTest {
         // 아직 올리지 못한 기기 변경이 조용히 사라지면, 오프라인에서 적은 할 일이 연결되는 순간
         // 지워지는 것과 같다.
         coVerify(exactly = 0) { taskDao.upsert(any()) }
+    }
+
+    @Test
+    fun serverRowsAreNotWrittenOnceTheSessionIsGone() = runTest {
+        serverHas(TaskIdDto(id = CHILD, revision = 1), TaskIdDto(id = ID, revision = 1))
+        coEvery { remote.batchRead(any()) } returns listOf(serverRow(CHILD, parentId = ID), serverRow(ID))
+        authState.value = AuthState.Unauthenticated
+
+        val result = engine.runOnce()
+
+        // 세션 폐기가 `tasks`를 지운 뒤 쓰면 이전 계정의 행이 되살아난다.
+        assertThat(result).isEqualTo(SyncRunResult.Unauthenticated)
+        coVerify(exactly = 0) { taskDao.upsert(any()) }
+        coVerify(exactly = 0) { syncStateDao.upsert(any()) }
+        coVerify(exactly = 0) { remote.createTask(any()) }
+    }
+
+    @Test
+    fun serverRowsAreWrittenInsideTheTransactionThatChecksTheSession() = runTest {
+        serverHas(TaskIdDto(id = ID, revision = 1))
+        coEvery { remote.batchRead(listOf(ID)) } returns listOf(serverRow(ID))
+        val upsertInTransaction = mutableListOf<Boolean>()
+        coEvery { taskDao.upsert(any()) } answers { upsertInTransaction += inTransaction }
+
+        engine.runOnce()
+
+        assertThat(upsertInTransaction).containsExactly(true)
     }
 
     @Test

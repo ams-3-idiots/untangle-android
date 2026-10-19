@@ -1,6 +1,9 @@
 package com.untangle.sync.data
 
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
@@ -43,6 +46,8 @@ internal class TaskSyncEngine @Inject constructor(
     private val focusUploadStateDao: FocusRecordUploadStateDao,
     private val remote: TaskSyncRemoteDataSource,
     private val json: Json,
+    private val transactionRunner: TransactionRunner,
+    private val tokenManager: TokenManager,
 ) {
 
     suspend fun runOnce(): SyncRunResult {
@@ -57,6 +62,8 @@ internal class TaskSyncEngine @Inject constructor(
 
         val applied = try {
             applyServerRows(serverIds)
+        } catch (e: SessionEndedException) {
+            return SyncRunResult.Unauthenticated
         } catch (t: Throwable) {
             return when (t.toSyncFailure(json)) {
                 SyncFailure.Unauthorized -> SyncRunResult.Unauthenticated
@@ -149,18 +156,25 @@ internal class TaskSyncEngine @Inject constructor(
         if (parentId != null && parentId !in localIds) return false
 
         val entity = dto.toEntityOrNull(taskDao.getTaskIncludingDeleted(id)) ?: return false
-        taskDao.upsert(entity)
-        syncStateDao.upsert(
-            TaskSyncStateEntity(
-                taskId = id,
-                // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
-                measurementStatus = states[id]?.measurementStatus
-                    ?: dto.measurementStatus
-                    ?: MeasurementStatus.INSUFFICIENT_DATA,
-                lastServerRevision = dto.revision,
-                syncedUpdatedAt = entity.updatedAt,
-            ),
-        )
+        // 인증 상태 확인과 쓰기가 한 트랜잭션이라 세션 폐기의 `tasks` 삭제와 끼어들지 않는다 — 따로 돌면
+        // 확인을 통과한 뒤 끝난 삭제 위에 이전 계정의 행을 다시 쓴다.
+        val written = transactionRunner.run {
+            if (tokenManager.authState.value != AuthState.Authenticated) return@run false
+            taskDao.upsert(entity)
+            syncStateDao.upsert(
+                TaskSyncStateEntity(
+                    taskId = id,
+                    // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
+                    measurementStatus = states[id]?.measurementStatus
+                        ?: dto.measurementStatus
+                        ?: MeasurementStatus.INSUFFICIENT_DATA,
+                    lastServerRevision = dto.revision,
+                    syncedUpdatedAt = entity.updatedAt,
+                ),
+            )
+            true
+        }
+        if (!written) throw SessionEndedException()
         localIds += id
         return true
     }
@@ -452,3 +466,5 @@ internal class TaskSyncEngine @Inject constructor(
         private const val MAX_ID_PAGES = 200
     }
 }
+
+private class SessionEndedException : Exception()
