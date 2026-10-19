@@ -38,9 +38,8 @@ interface FocusRecordDao {
     suspend fun getPendingUpload(limit: Int): List<FocusRecordEntity>
 
     /**
-     * 앱 초기화 전용. 초기화 화면이 "할 일, 이름, 대화 기록이 모두 사라진다"고 약속하는데 구간만
-     * 남으면, 초기화한 사용자가 새 계정에서 이전 계정의 계측을 만든다. 외래 키가 확인 표식도
-     * 함께 지운다.
+     * 세션 폐기의 삭제(`TaskDataCleaner`) 전용. 구간만 남으면 다음 계정이 이전 계정의 계측을 만든다.
+     * 외래 키가 확인 표식도 함께 지운다.
      */
     @Query("DELETE FROM focus_records")
     suspend fun deleteAll()

@@ -5,8 +5,10 @@ import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toPlannedTimeKey
+import com.untangle.core.database.TaskDataCleaner
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.FocusRecordDao
@@ -18,6 +20,7 @@ import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -52,6 +55,10 @@ internal object DatabaseModule {
             override suspend fun <T> run(block: suspend () -> T): T =
                 database.withTransaction(block)
         }
+
+    @Provides
+    @IntoSet
+    fun provideTaskDataCleaner(database: UntangleDatabase): CacheCleaner = TaskDataCleaner(database)
 
     private const val DATABASE_NAME = "untangle-database"
 }

@@ -19,8 +19,8 @@ interface TaskSyncStateDao {
     suspend fun upsert(state: TaskSyncStateEntity)
 
     /**
-     * 계정이 바뀐 실행이 처음부터 올리도록 비운다. 할 일 행은 지우지 않는다 — 지우는 결정은 초기화
-     * 화면의 것이고, 여기서 지우면 초기화가 절반만 끝나 남은 사용자 데이터를 동기화가 없앤다.
+     * 계정이 바뀐 실행이 처음부터 올리도록 비운다. 할 일 행은 지우지 않는다 — 지우는 것은 세션 폐기의
+     * 등록된 삭제(`TaskDataCleaner`)이고, 여기서 지우면 아직 올리지 못한 행을 동기화가 없앤다.
      */
     @Query("DELETE FROM task_sync_state")
     suspend fun deleteAll()
