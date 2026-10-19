@@ -1,15 +1,11 @@
 package com.untangle.feature.settings.data.repository
 
 import android.util.Log
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
-import androidx.datastore.preferences.core.edit
-import androidx.datastore.preferences.core.stringPreferencesKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.user.StoredSession
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.datastore.AccountScopedStore
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
@@ -23,23 +19,16 @@ import io.mockk.mockk
 import io.mockk.mockkStatic
 import io.mockk.unmockkStatic
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -54,13 +43,9 @@ class AccountRepositoryImplTest {
     private val taskDao: TaskDao = mockk(relaxed = true)
     private val focusRecordDao: FocusRecordDao = mockk(relaxed = true)
     private val tokenManager: TokenManager = mockk(relaxed = true)
-    private val userPreferences: UserPreferencesDataSource = mockk(relaxed = true)
-    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, userPreferences)
-
-    @get:Rule
-    val tempFolder = TemporaryFolder()
-
-    private var storeScope: CoroutineScope? = null
+    private val todoStore: AccountScopedStore = mockk(relaxed = true)
+    private val planStore: AccountScopedStore = mockk(relaxed = true)
+    private val repo = AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, setOf(todoStore, planStore))
 
     /**
      * 실패 분기는 `Log.w`를 부르는데 유닛 테스트 android.jar 스텁은 던진다 — 모듈 전체의
@@ -75,11 +60,10 @@ class AccountRepositoryImplTest {
     @After
     fun unstubAndroidLog() {
         unmockkStatic(Log::class)
-        storeScope?.cancel()
     }
 
     @Test
-    fun `deleteAccount returns true and wipes tasks, the feedback prompt, then the session, in that order`() = runTest {
+    fun `deleteAccount returns true and wipes tasks, every account prefs file, then the session, in that order`() = runTest {
         coEvery { remote.deleteAccount() } just Runs
 
         assertThat(repo.deleteAccount()).isTrue()
@@ -87,35 +71,21 @@ class AccountRepositoryImplTest {
         // prefs를 직접 비우면 인메모리 토큰이 남아 삭제된 계정의 Bearer가 계속 붙는다.
         coVerifyOrder {
             taskDao.deleteAll()
-            userPreferences.clearFeedbackPrompt()
-            userPreferences.clearPlanAnytimeCollapsed()
-            userPreferences.clearTodoDoneHidden()
+            todoStore.clear()
+            planStore.clear()
             tokenManager.forgetSession()
         }
     }
 
     @Test
-    fun `deleteAccount empties both feedback prompt keys while leaving the stored session to the token manager`() = runTest {
-        val scope = CoroutineScope(Dispatchers.IO + SupervisorJob()).also { storeScope = it }
-        val dataStore = PreferenceDataStoreFactory.create(scope = scope) { File(tempFolder.root, "user.preferences_pb") }
-        val store = UserPreferencesDataSource(dataStore)
-        dataStore.edit {
-            it[stringPreferencesKey("accessToken")] = "access-1"
-            it[stringPreferencesKey("refreshToken")] = "refresh-1"
-            it[stringPreferencesKey("userId")] = "user-1"
-        }
-        store.setFeedbackPromptDay("2026-10-05")
-        store.setFeedbackPromptClosed()
+    fun `a failing prefs file does not stop the other files or the session from being wiped`() = runTest {
         coEvery { remote.deleteAccount() } just Runs
+        coEvery { todoStore.clear() } throws IOException("disk full")
 
-        assertThat(
-            AccountRepositoryImpl(remote, taskDao, focusRecordDao, tokenManager, store).deleteAccount(),
-        ).isTrue()
+        assertThat(repo.deleteAccount()).isTrue()
 
-        assertThat(store.feedbackPromptDay.first()).isNull()
-        assertThat(store.feedbackPromptClosed.first()).isFalse()
-        assertThat(store.legacySession())
-            .isEqualTo(StoredSession(accessToken = "access-1", refreshToken = "refresh-1", userId = "user-1"))
+        coVerify(exactly = 1) { planStore.clear() }
+        coVerify(exactly = 1) { tokenManager.forgetSession() }
     }
 
     @Test
@@ -194,9 +164,8 @@ class AccountRepositoryImplTest {
 
     private fun assertLocalDataUntouched() {
         coVerify(exactly = 0) { taskDao.deleteAll() }
-        coVerify(exactly = 0) { userPreferences.clearFeedbackPrompt() }
-        coVerify(exactly = 0) { userPreferences.clearPlanAnytimeCollapsed() }
-        coVerify(exactly = 0) { userPreferences.clearTodoDoneHidden() }
+        coVerify(exactly = 0) { todoStore.clear() }
+        coVerify(exactly = 0) { planStore.clear() }
         coVerify(exactly = 0) { tokenManager.forgetSession() }
     }
 

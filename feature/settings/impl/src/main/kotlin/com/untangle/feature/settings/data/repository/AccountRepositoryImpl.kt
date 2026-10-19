@@ -5,7 +5,7 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.datastore.user.UserPreferencesDataSource
+import com.untangle.core.datastore.AccountScopedStore
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSource
 import com.untangle.feature.settings.domain.repository.AccountRepository
@@ -23,7 +23,7 @@ internal class AccountRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val focusRecordDao: FocusRecordDao,
     private val tokenManager: TokenManager,
-    private val userPreferences: UserPreferencesDataSource,
+    private val accountStores: Set<@JvmSuppressWildcards AccountScopedStore>,
 ) : AccountRepository {
 
     override suspend fun deleteAccount(): Boolean =
@@ -62,13 +62,11 @@ internal class AccountRepositoryImpl @Inject constructor(
         runCatching { focusRecordDao.deleteAll() }
             .onFailure { Log.w(TAG, "local focus record wipe failed — account is already deleted", it) }
         // 세션보다 먼저 — `forgetSession()`은 계정 키를 지우지 않고, 세션이 사라지면 이 경로를 다시 돌
-        // 기회가 없다.
-        runCatching { userPreferences.clearFeedbackPrompt() }
-            .onFailure { Log.w(TAG, "feedback prompt wipe failed — account is already deleted", it) }
-        runCatching { userPreferences.clearPlanAnytimeCollapsed() }
-            .onFailure { Log.w(TAG, "plan collapse wipe failed — account is already deleted", it) }
-        runCatching { userPreferences.clearTodoDoneHidden() }
-            .onFailure { Log.w(TAG, "todo done-hidden wipe failed — account is already deleted", it) }
+        // 기회가 없다. 한 파일이 실패해도 나머지 파일과 세션은 마저 지운다.
+        accountStores.forEach { store ->
+            runCatching { store.clear() }
+                .onFailure { Log.w(TAG, "account prefs wipe failed — account is already deleted", it) }
+        }
         // 폐기는 하지 않는다 — 서버 세션이 계정과 함께 이미 사라졌다.
         runCatching { tokenManager.forgetSession() }
             .onFailure { Log.w(TAG, "session forget failed — account is already deleted", it) }
