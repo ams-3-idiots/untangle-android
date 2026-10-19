@@ -1,5 +1,6 @@
 package com.untangle.feature.settings.data.di
 
+import com.untangle.core.analytics.replay.api.SessionRecordingPreference
 import com.untangle.feature.settings.data.repository.PrivacyRepositoryImpl
 import com.untangle.feature.settings.domain.repository.PrivacyRepository
 import dagger.Binds
@@ -13,4 +14,7 @@ internal abstract class PrivacyRepositoryModule {
 
     @Binds
     abstract fun bindPrivacyRepository(impl: PrivacyRepositoryImpl): PrivacyRepository
+
+    @Binds
+    abstract fun bindSessionRecordingPreference(impl: PrivacyRepositoryImpl): SessionRecordingPreference
 }

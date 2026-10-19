@@ -34,7 +34,7 @@
 
 ## 화면 이용 기록 스위치
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics까지 끄는 것으로 읽힌다.
-- **이 모듈은 Clarity를 알지 못한다** — `PrefsSessionRecordingPreference`가 `data/local/PrivacyPreferencesDataSource`를 `SessionRecordingPreference`로 감싸고 `SessionRecordingModule`이 `@Binds`한다. SDK는 core:analytics에 갇혀 있다.
+- **이 모듈은 Clarity를 알지 못한다** — `PrivacyRepositoryImpl`이 화면용 `PrivacyRepository`와 함께 `SessionRecordingPreference`도 구현하고 `PrivacyRepositoryModule`이 둘 다 `@Binds`한다. SDK는 core:analytics에 갇혀 있다.
 - ⚠️ **dev 빌드로는 옵트아웃의 효과를 관찰할 수 없다** — Clarity SDK가 `prodImplementation`이라 dev APK엔 `StubSessionRecorder`가 바인딩되고 그 구현은 preference를 주입받지도 않는다. 스위치는 값만 저장한다. 실제 동작 확인은 prodRelease에서만 성립.
 - 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 업로드된 세션은 그대로다.
 - 저장 위치는 이 피처가 소유하고 앱 초기화가 **건드리지 않는** `untangle_privacy`(`data/local/PrivacyPreferencesDataSource` — `AccountScopedStore`로 등록하지 않는다).
