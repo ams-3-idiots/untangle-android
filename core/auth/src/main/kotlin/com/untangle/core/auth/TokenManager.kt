@@ -5,12 +5,16 @@ import com.untangle.core.auth.local.AuthTokenStore
 import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
@@ -44,6 +48,7 @@ class TokenManager internal constructor(
     private val cache: TokenMemoryCache,
     private val store: AuthTokenStore,
     private val remote: AuthRemoteDataSource,
+    private val cleaners: Set<CacheCleaner>,
     /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
     scope: CoroutineScope,
 ) {
@@ -54,10 +59,12 @@ class TokenManager internal constructor(
         cache: TokenMemoryCache,
         store: AuthTokenStore,
         remote: AuthRemoteDataSource,
+        cleaners: Set<@JvmSuppressWildcards CacheCleaner>,
     ) : this(
         cache = cache,
         store = store,
         remote = remote,
+        cleaners = cleaners,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 
@@ -76,16 +83,30 @@ class TokenManager internal constructor(
      * 아무도 주입하지 않으면 아예 돌지 않는다.
      *
      * 두 번째 호출부터는 무시된다 — 중복 수집은 방출마다 캐시를 두 번 쓴다.
+     *
+     * 첫 방출이 세션 없음이면 등록된 저장소를 모두 비운 뒤에 `cache.set`한다 — 그동안 `Loading`이라
+     * 로그인 화면이 지우다 만 데이터를 보지 않는다(core/auth/CLAUDE.md).
      */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         // 첫 방출 = 콜드스타트 하이드레이션, 이후 방출 = persist·forgetSession의 쓰기.
         scope.launch {
+            var hydrated = false
             store.session
                 .retryWhen { cause, _ ->
                     (cause is IOException).also { if (it) delay(READ_RETRY_DELAY_MS) }
                 }
-                .collect { tokens -> cache.set(tokens) }
+                .collect { tokens ->
+                    if (!hydrated) {
+                        hydrated = true
+                        if (tokens?.refreshToken.isNullOrBlank()) {
+                            clearCaches()
+                            // 지우는 사이 커밋된 세션을 낡은 첫 방출(null)로 덮지 않는다.
+                            if (cache.refreshToken() != null) return@collect
+                        }
+                    }
+                    cache.set(tokens)
+                }
         }
     }
 
@@ -189,13 +210,23 @@ class TokenManager internal constructor(
      * 그 세션을 되살린다. 이 순서라면 실패가 인증 상태로 드러난다.
      *
      * clear가 인증 상태를 바꿔 호출자 스코프를 걷어낼 수 있으므로 [NonCancellable] 안에서 돈다 —
-     * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다.
+     * 취소 가능한 자리면 자기가 유발한 전환에 자신이 잘린다. 등록된 삭제도 그 안이다.
+     *
+     * **등록된 저장소는 인증 상태를 바꾼 뒤에 지우고, 다 지운 뒤에 돌아온다** — 앞에서 지우면 쓰기 직전에
+     * 인증 상태를 보는 저장소가 지우는 중임을 모르고 다시 쓴다. 다 지운 뒤에 돌아와야 [forceLogout]이
+     * 갱신 [mutex]를 쥔 채 지워, 같은 락의 게스트 발급이 이전 계정의 데이터가 사라진 뒤에 시작된다.
      */
     suspend fun forgetSession() = withContext(NonCancellable) {
         // 대기 중인 재시도가 비워진 파일에 옛 세션을 되살리지 못하도록 clear보다 먼저 무효화한다.
         pending.set(null)
         store.clear()
         cache.set(null)
+        clearCaches()
+    }
+
+    // 예외를 잡지 않는다 — 실패를 삼키는 것은 각 구현의 계약이다([CacheCleaner]).
+    private suspend fun clearCaches() {
+        coroutineScope { cleaners.map { cleaner -> async { cleaner.clear() } }.awaitAll() }
     }
 
     /**

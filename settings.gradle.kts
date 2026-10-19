@@ -43,6 +43,7 @@ include(":core:datastore")
 include(":core:database")
 include(":core:network")
 include(":core:auth")
+include(":core:cache")
 
 include(":feature:login:api")
 include(":feature:login:impl")
