@@ -5,6 +5,7 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.feature.notice.data.mapper.toDomain
 import com.untangle.feature.notice.data.mapper.toEntity
 import com.untangle.feature.notice.domain.model.Notice
+import dagger.Lazy
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -16,7 +17,8 @@ import javax.inject.Singleton
 
 @Singleton
 internal class NoticeLocalStore @Inject constructor(
-    private val tokenManager: TokenManager,
+    // Lazy: TokenManager가 등록된 삭제로 이 클래스를 주입받아 바로 받으면 순환이다.
+    private val tokenManager: Lazy<TokenManager>,
     private val db: NoticeDatabase,
     private val noticeDao: NoticeDao,
 ) {
@@ -26,7 +28,7 @@ internal class NoticeLocalStore @Inject constructor(
         noticeDao.observeNotices().map { notices -> notices.map(NoticeEntity::toDomain) }
 
     suspend fun replaceIfAuthenticated(notices: List<Notice>): Boolean = writeMutex.withLock {
-        if (tokenManager.authState.value != AuthState.Authenticated) return@withLock false
+        if (tokenManager.get().authState.value != AuthState.Authenticated) return@withLock false
         noticeDao.replaceNotices(notices.map(Notice::toEntity))
         true
     }

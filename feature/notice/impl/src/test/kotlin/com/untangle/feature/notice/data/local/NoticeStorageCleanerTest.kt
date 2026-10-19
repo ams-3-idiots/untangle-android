@@ -44,7 +44,7 @@ class NoticeStorageCleanerTest {
     fun `clear는 저장된 소식을 비운다`() = runTest {
         db.noticeDao().replaceNotices(listOf(noticeEntity()))
 
-        NoticeStorageCleaner(NoticeLocalStore(tokenManager, db, db.noticeDao())).clear()
+        NoticeStorageCleaner(NoticeLocalStore({ tokenManager }, db, db.noticeDao())).clear()
 
         assertThat(db.noticeDao().observeNotices().first()).isEmpty()
     }
@@ -53,7 +53,7 @@ class NoticeStorageCleanerTest {
     fun `삭제가 실패해도 던지지 않는다`() = runTest {
         val failing: NoticeDatabase = mockk { every { clearAllTables() } throws IllegalStateException("disk") }
 
-        NoticeStorageCleaner(NoticeLocalStore(tokenManager, failing, db.noticeDao())).clear()
+        NoticeStorageCleaner(NoticeLocalStore({ tokenManager }, failing, db.noticeDao())).clear()
     }
 
     private fun noticeEntity() = NoticeEntity(

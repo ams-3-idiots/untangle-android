@@ -48,7 +48,7 @@ class NoticeRepositoryStorageTest {
         noticeRemoteDataSource = mockk()
         noticeRepository = NoticeRepositoryImpl(
             noticeRemoteDataSource = noticeRemoteDataSource,
-            noticeLocalStore = NoticeLocalStore(tokenManager, db, db.noticeDao()),
+            noticeLocalStore = NoticeLocalStore({ tokenManager }, db, db.noticeDao()),
             crashReporter = mockk<CrashReporter>(relaxed = true),
         )
     }
