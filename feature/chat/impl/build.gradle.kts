@@ -32,6 +32,9 @@ dependencies {
 
     implementation(projects.core.auth)
 
+    implementation(projects.core.speech)
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)

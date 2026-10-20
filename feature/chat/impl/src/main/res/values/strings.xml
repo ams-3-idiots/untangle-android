@@ -68,4 +68,11 @@
     <string name="chat_input_placeholder_dump">해야 할 일을 아무렇게나 적어보세요</string>
     <string name="chat_input_placeholder_split_pick">쪼개고 싶은 일을 직접 적어도 돼요</string>
     <string name="chat_input_placeholder_default">무엇이든 편하게 적어보세요…</string>
+    <string name="chat_input_placeholder_listening">듣고 있어요</string>
+    <string name="chat_voice_permission_denied">음성으로 입력하려면 마이크 권한이 필요해요</string>
+    <string name="chat_voice_permission_action">설정</string>
+    <string name="chat_voice_error_no_speech">말씀을 듣지 못했어요. 다시 눌러 말해주세요</string>
+    <string name="chat_voice_error_network">연결이 불안정해요. 잠시 뒤 다시 시도하거나 키보드로 적어주세요</string>
+    <string name="chat_voice_error_busy">잠시 뒤 다시 시도해주세요</string>
+    <string name="chat_voice_error_other">지금은 음성 입력을 쓸 수 없어요. 키보드로 적어주세요</string>
 </resources>

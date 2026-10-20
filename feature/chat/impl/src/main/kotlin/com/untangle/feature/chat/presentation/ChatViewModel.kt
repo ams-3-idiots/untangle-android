@@ -9,6 +9,9 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.network.error.HttpResponseStatus
+import com.untangle.core.speech.VoiceFailure
+import com.untangle.core.speech.VoiceRecognizer
+import com.untangle.core.speech.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
 import com.untangle.feature.chat.R
@@ -34,6 +37,9 @@ import com.untangle.feature.chat.logChatTurnSent
 import com.untangle.feature.chat.logCreatedSubtaskCompleted
 import com.untangle.feature.chat.logTaskCreated
 import com.untangle.feature.chat.logTaskSplitSaved
+import com.untangle.feature.chat.logVoiceInputCompleted
+import com.untangle.feature.chat.logVoiceInputFailed
+import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
@@ -86,9 +92,12 @@ internal class ChatViewModel @Inject constructor(
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
+    private val voiceRecognizer: VoiceRecognizer,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
-    ChatContract.State(),
+    ChatContract.State(voiceAvailable = voiceRecognizer.isAvailable),
 ) {
+
+    private var listenJob: Job? = null
 
     private val windowLimit = MutableStateFlow<Int?>(null)
 
@@ -115,6 +124,7 @@ internal class ChatViewModel @Inject constructor(
     fun onSheetClosed() {
         val lifetime = sheetLifetime ?: return
         sheetLifetime = null
+        dispatch(ChatContract.Event.DraftChanged(""))
         analyticsHelper.logChatClosed(
             turns = lifetime.turns,
             cardsSaved = lifetime.cardsSaved,
@@ -210,6 +220,44 @@ internal class ChatViewModel @Inject constructor(
                 dispatch(ChatContract.Event.RestartRequested(visible = false))
 
             ChatContract.Intent.ConfirmRestart -> onConfirmRestart()
+
+            is ChatContract.Intent.ChangeDraft -> dispatch(ChatContract.Event.DraftChanged(intent.text))
+
+            is ChatContract.Intent.TapMic -> when {
+                currentState.listening -> voiceRecognizer.stop()
+                intent.permissionGranted -> startListening()
+                else -> setSideEffect(ChatContract.SideEffect.RequestMicPermission)
+            }
+
+            is ChatContract.Intent.MicPermissionResult ->
+                if (intent.granted) startListening() else setSideEffect(ChatContract.SideEffect.MicPermissionDenied)
+
+            ChatContract.Intent.CancelVoice -> {
+                listenJob?.cancel()
+                listenJob = null
+                dispatch(ChatContract.Event.ListeningChanged(false))
+            }
+        }
+    }
+
+    /** 음성 입력은 입력창을 채울 뿐 전송하지 않는다 — 전송은 사용자가 전송 버튼으로 한다. */
+    private fun startListening() {
+        if (listenJob?.isActive == true) return
+        analyticsHelper.logVoiceInputStarted()
+        dispatch(ChatContract.Event.ListeningChanged(true))
+        listenJob = viewModelScope.launch {
+            val result = voiceRecognizer.listen()
+            dispatch(ChatContract.Event.ListeningChanged(false))
+            when (result) {
+                is VoiceResult.Text -> {
+                    analyticsHelper.logVoiceInputCompleted(textLength = result.text.length)
+                    dispatch(ChatContract.Event.DraftChanged(appendTranscript(currentState.draft, result.text)))
+                }
+                is VoiceResult.Failed -> {
+                    analyticsHelper.logVoiceInputFailed(result.reason)
+                    setSideEffect(ChatContract.SideEffect.ShowMessage(result.reason.toUserMessage()))
+                }
+            }
         }
     }
 
@@ -217,7 +265,8 @@ internal class ChatViewModel @Inject constructor(
         when (event) {
             is ChatContract.Event.ConversationLoaded -> state.copy(sessionHistory = event.window.toUiState())
 
-            ChatContract.Event.ConversationCleared -> ChatContract.State()
+            ChatContract.Event.ConversationCleared ->
+                ChatContract.State(draft = state.draft, voiceAvailable = state.voiceAvailable, listening = state.listening)
 
             is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
@@ -259,6 +308,10 @@ internal class ChatViewModel @Inject constructor(
                     thumbsUpIds = emptySet(),
                     reportedIds = emptySet(),
                 )
+
+            is ChatContract.Event.DraftChanged -> state.copy(draft = event.text)
+
+            is ChatContract.Event.ListeningChanged -> state.copy(listening = event.listening)
         }
 
     private fun onEnter() {
@@ -617,6 +670,15 @@ internal class ChatViewModel @Inject constructor(
         else -> uiText(R.string.chat_error_unknown)
     }
 
+    private fun VoiceFailure.toUserMessage(): UiText = uiText(
+        when (this) {
+            VoiceFailure.NoSpeech -> R.string.chat_voice_error_no_speech
+            VoiceFailure.Network -> R.string.chat_voice_error_network
+            VoiceFailure.Busy -> R.string.chat_voice_error_busy
+            VoiceFailure.Other -> R.string.chat_voice_error_other
+        },
+    )
+
     private fun Set<String>.toggle(id: String): Set<String> =
         if (id in this) this - id else this + id
 }
@@ -628,6 +690,9 @@ internal class ChatViewModel @Inject constructor(
 internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
     if (state.loading) add(MessageUiState.Typing)
 }
+
+private fun appendTranscript(draft: String, text: String): String =
+    if (draft.isBlank()) text else "${draft.trimEnd()} $text"
 
 private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }

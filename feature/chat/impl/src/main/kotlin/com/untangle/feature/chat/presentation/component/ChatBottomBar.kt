@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -36,10 +39,19 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 internal fun ChatInputStrip(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
+    onMicClick: () -> Unit,
 ) {
     UntangleInputBar(
         onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
-        placeholder = placeholderFor(state),
+        value = state.draft,
+        onValueChange = { onIntent(ChatContract.Intent.ChangeDraft(it)) },
+        placeholder = if (state.listening) {
+            stringResource(R.string.chat_input_placeholder_listening)
+        } else {
+            placeholderFor(state)
+        },
+        leadingIcon = if (state.listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
+        onLeadingClick = onMicClick.takeIf { state.voiceAvailable },
         maxLines = 4,
         modifier = Modifier
             .fillMaxWidth()

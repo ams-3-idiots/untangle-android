@@ -1,8 +1,15 @@
 package com.untangle.feature.chat
 
+import android.Manifest
 import android.app.Activity
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -23,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
@@ -49,6 +59,9 @@ internal fun ChatSheet(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val context = LocalContext.current
+    val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
+    }
 
     // 챗은 NavDisplay entry가 아니라 오버레이 시트라 백스택 기반 화면 조회 계측이 닿지 않는다.
     TrackScreenViewEvent(SCREEN_CHAT)
@@ -58,6 +71,11 @@ internal fun ChatSheet(
         onDispose {
             if (context.activity()?.isChangingConfigurations != true) viewModel.onSheetClosed()
         }
+    }
+
+    // 듣기는 시트가 보이고 앱이 앞에 있는 동안만이다 — 회전도 정리를 건너뛰지 않는다.
+    LifecycleStartEffect(viewModel) {
+        onStopOrDispose { viewModel.handleIntent(ChatContract.Intent.CancelVoice) }
     }
 
     // "오픈당 1회 리셋"을 만드는 건 VM 필드가 아니라 이 가드다 — 오버레이 VM은 Activity 스코프라
@@ -86,6 +104,18 @@ internal fun ChatSheet(
                     snackbarHostState.showSnackbar(effect.message.resolve(context))
                 is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
                 ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
+                ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                ChatContract.SideEffect.MicPermissionDenied -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = context.getString(R.string.chat_voice_permission_denied),
+                        actionLabel = context.getString(R.string.chat_voice_permission_action),
+                    )
+                    if (result == SnackbarResult.ActionPerformed) {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                        )
+                    }
+                }
             }
         }
     }
@@ -96,6 +126,11 @@ internal fun ChatSheet(
             onIntent = viewModel::handleIntent,
             handle = { ChatHandle() },
             onClose = onDismiss,
+            onMicClick = {
+                val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+                viewModel.handleIntent(ChatContract.Intent.TapMic(granted))
+            },
         )
         SnackbarHost(
             hostState = snackbarHostState,
