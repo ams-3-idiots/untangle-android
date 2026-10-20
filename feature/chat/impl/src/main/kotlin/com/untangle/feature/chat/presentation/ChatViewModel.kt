@@ -237,7 +237,7 @@ internal class ChatViewModel @Inject constructor(
                 if (intent.permissionGranted) startListening() else setSideEffect(ChatContract.SideEffect.RequestMicPermission)
 
             is ChatContract.Intent.MicPermissionResult ->
-                if (intent.granted) startListening() else setSideEffect(ChatContract.SideEffect.MicPermissionDenied)
+                if (intent.granted) startListening() else setSideEffect(ChatContract.SideEffect.ShowMicPermissionSnackbar)
 
             ChatContract.Intent.SendVoice -> onSendVoice()
 

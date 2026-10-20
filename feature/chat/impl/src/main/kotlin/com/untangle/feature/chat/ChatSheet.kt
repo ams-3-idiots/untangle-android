@@ -116,7 +116,7 @@ internal fun ChatSheet(
                 is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
                 ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
                 ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                ChatContract.SideEffect.MicPermissionDenied -> {
+                ChatContract.SideEffect.ShowMicPermissionSnackbar -> {
                     showSnackbar {
                         val result = snackbarHostState.showSnackbar(
                             message = context.getString(R.string.chat_voice_permission_denied),

@@ -101,7 +101,7 @@ class ChatVoiceInputViewModelTest {
 
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = false))
-        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.MicPermissionDenied)
+        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.ShowMicPermissionSnackbar)
     }
 
     @Test

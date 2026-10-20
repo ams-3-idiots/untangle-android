@@ -164,7 +164,7 @@ internal interface ChatContract {
         data object RequestMicPermission : SideEffect
 
         /** "설정" 액션이 붙은 스낵바. 액션은 앱 정보 화면을 연다. */
-        data object MicPermissionDenied : SideEffect
+        data object ShowMicPermissionSnackbar : SideEffect
     }
 }
 
