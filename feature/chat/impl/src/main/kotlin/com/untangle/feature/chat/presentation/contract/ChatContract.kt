@@ -168,8 +168,12 @@ internal interface ChatContract {
     }
 }
 
-/** [levels]는 0~1 소리 크기를 오래된 것부터 담고, 막대 칸 수를 넘으면 앞에서 버린다. */
+/**
+ * [levels]는 0~1 소리 크기를 오래된 것부터 담고, 막대 칸 수를 넘으면 앞에서 버린다.
+ * [transcript]는 인식기가 먼저 끝나 보내기를 기다리는 글이다.
+ */
 internal data class VoiceBarUiState(
     val elapsedSeconds: Int = 0,
     val levels: List<Float> = emptyList(),
+    val transcript: String? = null,
 )

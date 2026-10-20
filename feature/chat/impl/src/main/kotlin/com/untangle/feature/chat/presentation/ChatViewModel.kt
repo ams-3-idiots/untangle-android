@@ -109,7 +109,6 @@ internal class ChatViewModel @Inject constructor(
 ) {
 
     private var listenJob: Job? = null
-    private var heldVoiceText: String? = null
     private var sendVoiceRequested = false
 
     private val windowLimit = MutableStateFlow<Int?>(null)
@@ -252,12 +251,11 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(12 이하는 말이 멈출 때) 글을
-     * [heldVoiceText]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
+     * [VoiceBarUiState.transcript]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
      */
     private fun startListening() {
         if (currentState.voiceBar != null) return
         analyticsHelper.logVoiceInputStarted()
-        heldVoiceText = null
         sendVoiceRequested = false
         dispatch(ChatContract.Event.VoiceBarChanged(VoiceBarUiState()))
         listenJob = viewModelScope.launch {
@@ -285,8 +283,9 @@ internal class ChatViewModel @Inject constructor(
             }
             val result = voiceRecognizer.listen { level = maxOf(level, it) }
             ticker.cancel()
-            if (!sendVoiceRequested && result is VoiceResult.Text) {
-                heldVoiceText = result.text
+            val bar = currentState.voiceBar
+            if (!sendVoiceRequested && result is VoiceResult.Text && bar != null) {
+                dispatch(ChatContract.Event.VoiceBarChanged(bar.copy(transcript = result.text)))
             } else {
                 finishVoice(result)
             }
@@ -294,11 +293,9 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun onSendVoice() {
-        if (currentState.voiceBar == null) return
-        val held = heldVoiceText
-        if (held != null) {
-            heldVoiceText = null
-            finishVoice(VoiceResult.Text(held))
+        val bar = currentState.voiceBar ?: return
+        if (bar.transcript != null) {
+            finishVoice(VoiceResult.Text(bar.transcript))
         } else {
             sendVoiceRequested = true
             voiceRecognizer.stop()
@@ -323,7 +320,6 @@ internal class ChatViewModel @Inject constructor(
     private fun cancelVoice() {
         listenJob?.cancel()
         listenJob = null
-        heldVoiceText = null
         dispatch(ChatContract.Event.VoiceBarChanged(null))
     }
 

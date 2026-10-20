@@ -107,7 +107,7 @@ class ChatVoiceInputViewModelTest {
         val viewModel = listeningViewModel()
 
         recognizer.finish(VoiceResult.Text("설거지"))
-        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        assertThat(viewModel.uiState.value.voiceBar?.transcript).isEqualTo("설거지")
         verifySent("설거지", times = 0)
 
         viewModel.handleIntent(ChatContract.Intent.SendVoice)
