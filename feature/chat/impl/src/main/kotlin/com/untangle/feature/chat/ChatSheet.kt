@@ -32,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -124,17 +123,9 @@ internal fun ChatSheet(
                             actionLabel = context.getString(R.string.chat_voice_permission_action),
                         )
                         if (result == SnackbarResult.ActionPerformed) {
-                            // 마이크 권한 화면으로 바로 가는 공개 인텐트가 없다. OS가 아직 권한 창을 다시 띄워 주면 그 창이 더 가깝다.
-                            val activity = context.activity()
-                            if (activity != null &&
-                                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
-                            ) {
-                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
-                            } else {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
-                                )
-                            }
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                            )
                         }
                     }
                 }
@@ -160,7 +151,6 @@ internal fun ChatSheet(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
                 .padding(horizontal = UntangleTheme.dimens.space4)
-                // 입력바(아래 여백 space5 + 높이 space14) 위 space4.
                 .padding(
                     bottom = UntangleTheme.dimens.space5 + UntangleTheme.dimens.space14 + UntangleTheme.dimens.space4,
                 ),
