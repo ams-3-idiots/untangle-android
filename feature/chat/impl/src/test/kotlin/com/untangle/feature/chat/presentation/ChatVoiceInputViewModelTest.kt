@@ -118,6 +118,22 @@ class ChatVoiceInputViewModelTest {
     }
 
     @Test
+    fun `듣는 동안 모은 글을 녹음 바에 보이고 보내기는 듣기를 끝낸 최종 글을 보낸다`() {
+        val viewModel = listeningViewModel()
+
+        recognizer.text("설거지")
+        assertThat(viewModel.uiState.value.voiceBar?.transcript).isEqualTo("설거지")
+
+        viewModel.handleIntent(ChatContract.Intent.SendVoice)
+        assertThat(recognizer.stops).isEqualTo(1)
+        verifySent("설거지", times = 0)
+
+        recognizer.finish(VoiceResult.Text("설거지 하기"))
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verifySent("설거지 하기")
+    }
+
+    @Test
     fun `인식한 글이 없거나 실패하면 보내지 않고 이유에 맞는 안내와 이벤트를 낸다`() = runTest {
         val viewModel = listeningViewModel()
 
@@ -192,10 +208,12 @@ private class FakeVoiceRecognizer : VoiceRecognizer {
     var cancelled = false
     private var pending: CompletableDeferred<VoiceResult>? = null
     private var onLevel: (Float) -> Unit = {}
+    private var onText: (String) -> Unit = {}
 
-    override suspend fun listen(onLevel: (Float) -> Unit): VoiceResult {
+    override suspend fun listen(onLevel: (Float) -> Unit, onText: (String) -> Unit): VoiceResult {
         listens += 1
         this.onLevel = onLevel
+        this.onText = onText
         return try {
             CompletableDeferred<VoiceResult>().also { pending = it }.await()
         } catch (e: CancellationException) {
@@ -209,6 +227,8 @@ private class FakeVoiceRecognizer : VoiceRecognizer {
     }
 
     fun level(value: Float) = onLevel(value)
+
+    fun text(value: String) = onText(value)
 
     fun finish(result: VoiceResult) {
         checkNotNull(pending).complete(result)

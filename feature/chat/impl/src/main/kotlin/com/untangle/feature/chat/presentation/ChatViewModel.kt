@@ -250,8 +250,8 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(12 이하는 말이 멈출 때) 글을
-     * [VoiceBarUiState.transcript]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
+     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 듣는 동안 모은 글을 [VoiceBarUiState.transcript]에
+     * 보이고, 인식기가 먼저 끝나면(12 이하는 말이 멈출 때) 최종 글을 거기 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
      */
     private fun startListening() {
         if (currentState.voiceBar != null) return
@@ -281,7 +281,12 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
             }
-            val result = voiceRecognizer.listen { level = maxOf(level, it) }
+            val result = voiceRecognizer.listen(
+                onLevel = { level = maxOf(level, it) },
+                onText = { text ->
+                    currentState.voiceBar?.let { dispatch(ChatContract.Event.VoiceBarChanged(it.copy(transcript = text))) }
+                },
+            )
             ticker.cancel()
             val bar = currentState.voiceBar
             if (!sendVoiceRequested && result is VoiceResult.Text && bar != null) {
@@ -294,7 +299,8 @@ internal class ChatViewModel @Inject constructor(
 
     private fun onSendVoice() {
         val bar = currentState.voiceBar ?: return
-        if (bar.transcript != null) {
+        // 듣기가 끝난 뒤의 transcript만 최종 글이다 — 듣는 중의 글은 stop() 뒤 최종 결과로 보낸다.
+        if (listenJob?.isActive != true && bar.transcript != null) {
             finishVoice(VoiceResult.Text(bar.transcript))
         } else {
             sendVoiceRequested = true
