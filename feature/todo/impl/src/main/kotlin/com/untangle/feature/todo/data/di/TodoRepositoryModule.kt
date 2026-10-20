@@ -1,10 +1,10 @@
 package com.untangle.feature.todo.data.di
 
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.feature.todo.data.repository.FeedbackRepositoryImpl
 import com.untangle.feature.todo.data.repository.TodoRepositoryImpl
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
-import com.untangle.core.datastore.AccountScopedStore
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import dagger.Binds
 import dagger.Module
@@ -24,5 +24,5 @@ internal abstract class TodoRepositoryModule {
 
     @Binds
     @IntoSet
-    abstract fun bindAccountScopedStore(impl: TodoPreferencesDataSource): AccountScopedStore
+    abstract fun bindCacheCleaner(impl: TodoPreferencesDataSource): CacheCleaner
 }

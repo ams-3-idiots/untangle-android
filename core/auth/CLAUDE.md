@@ -31,18 +31,17 @@
 - **토큰 파일의 읽기 `IOException`은 세션 없음이 아니다** — 세션 없음으로 판정되면 채팅 기록이 지워지고 게스트가 새로 발급된다. 읽기가 실패하는 동안 `authState`는 `Loading`에 머물고, 빈 값으로 바꾸는 것은 손상된 파일뿐이다.
 - **`forgetSession()`은 토큰 파일 → 인증 상태 → 등록된 삭제 순이고, 삭제가 모두 끝나야 돌아온다** — 지우는 동안 인증 상태가 `Authenticated`면 쓰기 직전에 인증 상태를 보는 저장소가 다시 쓴다. 다 지운 뒤 돌아와야 강제 로그아웃이 갱신 mutex를 쥔 채 지우고, 같은 mutex를 쓰는 게스트 발급이 이전 계정의 데이터가 사라진 뒤에 시작된다. 토큰 파일 비우기가 던지면 인증 상태도 저장소도 그대로다. 강제 로그아웃과 앱 초기화가 모두 이 함수를 지나므로 세션이 사라지는 새 경로도 여기를 지나야 한다.
 - **첫 하이드레이션이 세션 없음이면 등록된 삭제를 모두 끝낸 뒤에 인증 상태를 내보낸다** — 세션 폐기가 토큰 파일을 비운 뒤 죽으면 다시 부를 주체가 없어 다음 콜드스타트가 그 자리다. 그동안 `Loading`에 머물러 로그인 화면이 남은 데이터를 보지 않는다. 신규 설치에서도 한 번 돌고, 읽기 `IOException`(재시도 중)은 이 실행을 일으키지 않는다.
-- 아직 등록되지 않은 저장소(계정 키 등)는 refresh가 거절돼 세션이 사라지는 경로에서 남는다 — 등록은 그 저장소를 소유한 모듈 몫이다(`core/cache/CLAUDE.md`).
+- 등록하지 않은 저장소는 세션이 사라져도 남는다. 등록은 그 저장소를 소유한 모듈 몫이다(`core/cache/CLAUDE.md`).
 
 ## 소비처
 | 모듈 | 쓰는 것 |
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(현재 제품 백스택의 세션 소실 이동 판정) |
-| `:feature:chat` | `authState` — `Unauthenticated`면 채팅 기록을 비우고 `Loading`은 거른다 |
-| `:feature:notice` | `authState` — `Unauthenticated`면 소식 DB를 비우고 `Authenticated`가 아닐 때는 저장을 건너뛴다 |
-| `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화)·`userId` — 계정 전환 감지 |
+| `:feature:notice` | `authState` — `Authenticated`가 아닐 때는 저장을 건너뛴다 |
+| `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화, 서버 행을 쓰는 트랜잭션 안에서 다시 확인)·`userId` — 계정 전환 감지 |
 | `:feature:splash` | `authState` — 시작 전 세션 판정의 읽기 전용 신호 |
 | `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
-| `:feature:settings` | 계정 삭제(`DELETE me`) 뒤 `forgetSession()` |
+| `:feature:settings` | 계정 삭제(`DELETE me`)가 성공한 뒤 `forgetSession()` |
 | `:core:cache` | `CacheCleaner` — 세션 폐기와 세션 없는 콜드스타트에서 등록된 구현을 모두 실행한다 |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |
 | `:core:datastore` | `UserPreferencesDataSource.legacySession()`·`clearLegacySession()` — `LegacyTokenMigration`이 옛 계정 파일(`untangle_user`)의 토큰을 `untangle_auth`로 옮길 때만 쓴다. 두 API와 이 의존은 마이그레이션과 함께 사라진다 |

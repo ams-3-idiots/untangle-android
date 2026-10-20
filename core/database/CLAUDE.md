@@ -5,24 +5,25 @@
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
 - 테이블: `tasks`(홈 화면 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용).
-- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`settings`·`login`·`widget`·`plan`·`notice`와 `:sync`가 `implementation(projects.core.database)`로 직접 의존한다. `feature:notice`는 자기 DB를 소유하고 여기서는 `retryOnError`만 쓴다.
+- 소비자: `feature:todo`·`chat`·`notification`·`timer`·`login`·`widget`·`plan`·`notice`와 `:sync`가 `implementation(projects.core.database)`로 직접 의존한다. `feature:notice`는 자기 DB를 소유하고 여기서는 `retryOnError`만 쓴다.
 
 ## 여기 두는 것
 
 | 파일 | 가시성 | 메모 |
 |---|---|---|
 | `model/TaskEntity` | public | `tasks` 행. 컬럼 계약(이름·타입·nullability)은 **모바일 Android·iOS 공동 확정 DDL과 1:1** — 플랫폼별로 갈라지면 안 된다. 인덱스·FK는 플랫폼 로컬 추가. `is_sample`(설명용 샘플 행 표식)은 서버로 나가지 않는 로컬 전용 컬럼이다(공동 DDL에는 든다). `planned_time`(`planned_for` 위 시작 시각 `HH:mm`)도 iOS와 나누는 공동 DDL 칸이다. |
-| `model/FocusRecordEntity` | public | `focus_records` 행. **`tasks`에 FK를 걸지 않는다** — soft delete 체계라 참조 대상이 사라지지 않고, 유일한 하드 삭제인 계정 wipe(`TaskDao.deleteAll`)가 오히려 FK에 걸린다. soft delete 컬럼도 없다(구간은 정정 대상이 아니라 계측 기록). |
-| `model/TaskSyncStateEntity` | public | `task_sync_state` 행. `tasks`와 1:1이고 `task_id`에 **`ON DELETE CASCADE` FK** — 상태 행의 수명을 할 일 행에 묶어 계정 wipe가 revision까지 함께 지우게 한다. **`tasks` 컬럼으로 올리지 않는다**: `tasks`의 컬럼 계약은 iOS와 1:1인 공동 DDL인데 `measurement_status` 밖의 값은 모바일 내부 구현이라 두 플랫폼이 이름을 맞출 근거가 없다. 유효값 상수는 같은 파일의 `MeasurementStatus`. |
+| `model/FocusRecordEntity` | public | `focus_records` 행. **`tasks`에 FK를 걸지 않는다** — soft delete 체계라 참조 대상이 사라지지 않고, 유일한 하드 삭제인 세션 폐기의 삭제(`TaskDataCleaner`)가 오히려 FK에 걸린다. soft delete 컬럼도 없다(구간은 정정 대상이 아니라 계측 기록). |
+| `model/TaskSyncStateEntity` | public | `task_sync_state` 행. `tasks`와 1:1이고 `task_id`에 **`ON DELETE CASCADE` FK** — 상태 행의 수명을 할 일 행에 묶어 세션 폐기의 삭제가 revision까지 함께 지우게 한다. **`tasks` 컬럼으로 올리지 않는다**: `tasks`의 컬럼 계약은 iOS와 1:1인 공동 DDL인데 `measurement_status` 밖의 값은 모바일 내부 구현이라 두 플랫폼이 이름을 맞출 근거가 없다. 유효값 상수는 같은 파일의 `MeasurementStatus`. |
 | `dao/TaskDao`, `dao/FocusRecordDao` | public | Hilt 제공 대상이자 외부의 유일한 진입점(`UntangleDatabase` 직접 의존 금지). |
 | `TaskDao.setPlannedDateTime` | public | `planned_for`·`planned_time`을 바꾸는 유일한 길(`writePlannedDateTime` 한 문장). 시각은 이미 `HH:mm`인 문자열로 받고(변환은 `core:common`의 `toPlannedTimeKey`, DAO는 값을 만들지 않는다) 날짜 없는 시각은 `require`로 거절한다. 자체 트랜잭션이 아니라서 다른 쓰기와 묶으려면 호출자가 연다. 날짜를 바꾸는 쓰기는 시각을 함께 비워야 한다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다. |
 | `dao/TaskSyncStateDao` | public | 동기화 상태 읽기·쓰기. 미전송 행을 고르는 쿼리는 `tasks`가 주어라 `TaskDao.getPendingSync`가 갖고, 샘플 행(`is_sample = 1`, 하위 작업 포함, 생성·수정·삭제 모두)은 여기서 빠진다. |
-| `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 초기화가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖고, root 할 일이 샘플인 구간은 빠진다(`tasks` 행이 없는 구간은 대상이다). |
+| `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 세션 폐기의 삭제가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖고, root 할 일이 샘플인 구간은 빠진다(`tasks` 행이 없는 구간은 대상이다). |
 | `model/TaskDropStateEntity`, `model/PlanDayRow` | public | `task_drop_state` 행은 끌어 놓은 시각(`dropped_at`, `created_at`과 같은 UTC ISO 밀리초)을 담는 **기기 전용** 값이라 서버로 보내지 않고, 공동 DDL인 `tasks`에는 칸을 더하지 않는다. `task_id`에 `ON DELETE CASCADE` FK라 `deleteAll`이 비우고, 행이 없으면 끌어 놓은 적이 없다. `setDroppedAt`·`clearDroppedAt` 쓰기는 `tasks.updated_at`을 올리지 않는다. **`tasks` 행을 지웠다 다시 넣으면 CASCADE로 이 값이 지워지므로** `tasks` 쓰기는 upsert·UPDATE여야 한다. `PlanDayRow`는 `observePlanDay`의 행이다. |
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). 지연·재시도 범위는 `FlowRetryTest`가 잠근다. |
 | `UntangleDatabase` | internal | `@Database(version = 13, exportSchema = true)`. DI만 생성. |
-| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`12→13`). |
+| `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`를 한 트랜잭션으로 비우는 `CacheCleaner`. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`12→13`). |
 
 컬럼별 의미·포맷은 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 그 자리에서 말한다. 동작 불변식은 `TaskDao*Test`(쿼리 가족별 파일, 공통 픽스처 `TaskDaoTestBase`)·`FocusRecordDaoTest`·`DatabaseMigrationPolicyTest`가 잠근다 — 여기 산문으로 옮겨 적지 말 것.
 
@@ -35,11 +36,11 @@
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.room`, `untangle.android.hilt`.
-- 의존 가능: `core:common` · `kotlinx.coroutines.android`(Flow 반환 DAO). 금지: 다른 core(datastore/network) · app · feature.
+- 의존 가능: `core:common` · `core:cache`(`TaskDataCleaner` 등록) · `kotlinx.coroutines.android`(Flow 반환 DAO). 금지: 다른 core(datastore/network/auth) · app · feature.
 
 ## 관례 (새 쿼리·새 테이블을 추가할 때)
 - **읽기=`Flow`, 쓰기=`suspend`.** 정적 스냅샷이라 반응형일 이유가 없는 읽기만 suspend 1회성이다(`getTask`·`getTasksPlannedFor`·`getActiveParentsPlannedBetween`·`getCreatedAtStamps`·`FocusRecordDao.getByTask`). 끝없이 수집하는 소비자는 DB 쿼리를 하는 마지막 연산 바로 뒤에 `retryOnError`를 붙인다.
-- **`tasks`는 soft delete 테이블 — 모든 읽기에 `deleted_at IS NULL` 가드.** 예외는 일곱 개다: `nextSortOrder()`(비워진 슬롯을 재발급하지 않으려고 지워진 행까지 `MAX`에 넣는다) · `parentIdOf()`(`completeParentIfSubtasksDone()`의 서브쿼리와 같은 행을 골라야 한다) · `observeRemindable()`(삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다) · `getCreatedAtStamps()`("그날 앱을 썼다"는 사실은 나중에 지워도 남는다) · `getPendingSync()`(지워진 행이야말로 서버에 삭제를 알려야 한다) · `getAllIds()`(빠지면 동기화가 그 id를 내려받아 지운 행을 되살린다) · `getTaskIncludingDeleted()`(지워진 행에도 서버 값을 반영해야 한다). `tasks`·`focus_records` 행의 하드 DELETE는 `TaskDao.deleteAll()`과 `FocusRecordDao.deleteAll()` 둘뿐이고 **둘 다 앱 초기화 전용**이다(한쪽만 부르는 경로를 만들지 않는다 — 남은 쪽이 다음 계정의 데이터가 된다. `clearDroppedAt`은 기기 전용 `task_drop_state` 행을 지운다), 행 단위 삭제는 `softDeleteWithSubtasks()`가 부모와 자식을 한 문장으로 지운다(서버는 자식 행에서 삭제를 읽는다). `deleted_at`을 NULL로 쓰는 유일한 길은 `restoreSoftDeleted`다.
+- **`tasks`는 soft delete 테이블 — 모든 읽기에 `deleted_at IS NULL` 가드.** 예외는 일곱 개다: `nextSortOrder()`(비워진 슬롯을 재발급하지 않으려고 지워진 행까지 `MAX`에 넣는다) · `parentIdOf()`(`completeParentIfSubtasksDone()`의 서브쿼리와 같은 행을 골라야 한다) · `observeRemindable()`(삭제된 행의 알람을 취소하려면 그 행이 결과에 실려 와야 한다) · `getCreatedAtStamps()`("그날 앱을 썼다"는 사실은 나중에 지워도 남는다) · `getPendingSync()`(지워진 행이야말로 서버에 삭제를 알려야 한다) · `getAllIds()`(빠지면 동기화가 그 id를 내려받아 지운 행을 되살린다) · `getTaskIncludingDeleted()`(지워진 행에도 서버 값을 반영해야 한다). `tasks`·`focus_records` 행의 하드 DELETE는 `TaskDao.deleteAll()`과 `FocusRecordDao.deleteAll()` 둘뿐이고 **둘 다 `TaskDataCleaner` 전용**이다(한쪽만 부르는 경로를 만들지 않는다 — 남은 쪽이 다음 계정의 데이터가 된다. `clearDroppedAt`은 기기 전용 `task_drop_state` 행을 지운다), 행 단위 삭제는 `softDeleteWithSubtasks()`가 부모와 자식을 한 문장으로 지운다(서버는 자식 행에서 삭제를 읽는다). `deleted_at`을 NULL로 쓰는 유일한 길은 `restoreSoftDeleted`다.
 - **미전송 판정의 기준은 하나다** — `task_sync_state` 행이 없거나 `synced_updated_at`이 지금 `tasks.updated_at`과 다르면 미전송이다. 그래서 `tasks`의 한 행에 **한 밀리초 안에 두 번 쓰지 않는다**(같은 스탬프를 재사용하면 두 번째 변경이 서버에 가지 않는다. 한 트랜잭션에서 서로 다른 여러 행에 같은 스탬프를 쓰는 것은 문제가 없고, 한 트랜잭션 안의 연속 쓰기는 같은 행에도 같은 스탬프를 재사용해도 된다). `last_server_revision`과 `synced_updated_at`은 **서버 응답으로만** 바꾼다.
 - **홈(할 일 탭)은 `observeHome(doneSince)`, 계획 탭의 하루 목록은 `observePlanDay(day)`(`PlanDayRow`) 한 스트림으로만 읽는다** — 부모 active/done과 자식, 할 일과 끌어 놓은 시각을 따로 관찰해 합치면 중간 상태가 방출된다. 홈의 부모는 `planned_for IS NULL`인 상위 할 일만이라 날짜가 있으면 오늘이어도 빠지고, `done`은 `completed_at >= doneSince`만 읽되 상한은 두지 않는다. 하위 할 일은 부모 경유로 status·날짜와 관계없이 읽는다. 계획 탭 날짜 줄의 점은 행을 싣지 않는 `observeDaysWithParents(from, to)`(상위 active/done이 있는 `planned_for` 문자열만, 오름차순)가 따로 읽고, `observeHome`을 그 용도로 쓰지 않는다.
 - **`status = 'archived'`는 앱이 쓰지 않아도 읽는 값이다** — 서버와 다른 기기가 계속 보내므로 `TaskEntity` 값과 조회 필터(`status IN ('active','done')`·`status != 'archived'`)는 남는다. 필터를 풀면 동기화로 내려온 행이 홈·계획·챗에 섞인다.

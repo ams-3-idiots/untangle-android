@@ -12,7 +12,7 @@ import javax.inject.Singleton
 
 /**
  * `untangle_user`의 옛 세션 토큰 세 키. 계정 수명 피처 키는 각 피처가 자기 파일에 두고
- * [com.untangle.core.datastore.AccountScopedStore]로 등록한다.
+ * `core:cache`의 `CacheCleaner`로 등록한다.
  */
 // TODO(#548): 옛 토큰 API·키는 core:auth 마이그레이션 전용 — 마이그레이션과 함께 지운다.
 @Singleton

@@ -460,8 +460,8 @@ interface TaskDao {
     suspend fun restoreSoftDeleted(id: String, deletedAt: String, updatedAt: String)
 
     /**
-     * 계정 삭제 wipe 전용 — soft delete의 유일한 문서화 예외다. 서버 계정이 사라지면 tombstone을
-     * 대조할 대상이 없고, 지워달라고 한 제목을 기기에 남기지 않는다. 행 단위 삭제는 [softDeleteWithSubtasks].
+     * 세션 폐기의 삭제(`TaskDataCleaner`) 전용 — soft delete의 유일한 문서화 예외다. 세션이 사라지면
+     * tombstone을 대조할 계정이 없고, 다음 계정에 이전 계정의 제목을 남기지 않는다. 행 단위 삭제는 [softDeleteWithSubtasks].
      */
     @Query("DELETE FROM tasks")
     suspend fun deleteAll()

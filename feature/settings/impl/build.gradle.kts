@@ -17,7 +17,6 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(projects.core.datastore)
-    implementation(projects.core.database)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -19,6 +19,8 @@ dependencies {
     implementation(projects.core.database)
 
     implementation(projects.core.datastore)
+    // 계정 수명 prefs 파일을 세션 폐기의 삭제에 등록한다.
+    implementation(projects.core.cache)
 
     implementation(projects.core.network)
     implementation(libs.retrofit.core)

@@ -134,7 +134,7 @@ class TaskSync internal constructor(
         val accountId = tokenManager.userId.value ?: return
 
         // 이전 계정의 revision 을 새 계정에 보내면 그 행은 영영 올라가지 못한다. 할 일 행은
-        // 지우지 않는다 — 지우는 결정은 초기화 화면의 것이다.
+        // 지우지 않는다 — 지우는 것은 세션 폐기의 등록된 삭제다.
         val lastAccount = prefs.lastSyncedAccountId.first()
         if (lastAccount != null && lastAccount != accountId) syncStateDao.deleteAll()
 

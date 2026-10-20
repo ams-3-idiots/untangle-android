@@ -14,14 +14,14 @@
 | `untangle_user` | 여기(`@UserDataStore`) | 계정 | 옛 세션 토큰 세 키 | `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
 | `untangle_settings` | 여기(`@SettingsDataStore`) | 기기 | 리마인더 토글 | **없음** |
 | `untangle_install` | 여기(`@InstallDataStore`) | 설치 | 설명용 할 일 시드일 | **없음** |
-| `untangle_todo` | `feature:todo` | 계정 | 피드백 요청 마커·완료한 할 일 숨김 | 앱 초기화(`AccountScopedStore`) |
-| `untangle_plan` | `feature:plan` | 계정 | 언제든지 줄 접힘 | 앱 초기화(`AccountScopedStore`) |
+| `untangle_todo` | `feature:todo` | 계정 | 피드백 요청 마커·완료한 할 일 숨김 | 세션 폐기(`CacheCleaner`) |
+| `untangle_plan` | `feature:plan` | 계정 | 언제든지 줄 접힘 | 세션 폐기(`CacheCleaner`) |
 | `untangle_onboarding` | `feature:login` | 설치 | 온보딩 완료 판정 마커 | **없음** |
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
-| `untangle_sync` | `:sync` | 계정 | 동기화 기록 | **없음** — 초기화가 절반만 끝나 Room 행이 남은 때 계정 불일치를 알아볼 근거다 |
+| `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
-- 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `AccountScopedStore`를 구현해 `@IntoSet`으로 등록하고, 앱 초기화(`feature:settings`)가 등록된 파일을 모두 비운다 — 초기화하는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
+- 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
 - 새 스토어는 팩토리로 만든다 — 팩토리를 거치지 않으면 손상 핸들러(`replaceCorruptedStore()`)가 빠져 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던진다. 맨 `ReplaceFileCorruptionHandler { emptyPreferences() }`는 쓰지 않는다: 파싱 도중의 I/O 에러도 손상으로 와서 멀쩡한 파일을 비운다.
 - 키를 옮겨도 wire 이름은 그대로 둔다 — 넘겨주기가 같은 키로 옮긴다.
 - 각 키의 기본값·강등 규칙·그 근거는 해당 DataSource의 KDoc에 있다(값을 바꾸기 전에 읽을 것).
@@ -33,7 +33,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
-| 팩토리·`AccountScopedStore` | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`:sync`·`:app`이 자기 파일을 만든다 | `feature:settings`(앱 초기화가 `Set<AccountScopedStore>`를 비운다) |
+| 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 
 ## 여기 두지 않는 것
 - 엔티티/목록 데이터 → `core:database`.
@@ -46,6 +46,6 @@
 
 ## 관례
 - 읽기=`Flow`, 쓰기=`suspend`. 피처 파일을 포함한 모든 읽기는 `PreferencesFlow.dataOrEmpty()`를 지난다 — `Flow.catch`는 금지(이유는 그 파일 KDoc). 안전 기본값은 각 flow의 `map`이 정한다. 유일한 예외 `legacySession()`은 읽기 `IOException`을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정해 새 계정이 발급되고, 다음 실행이 옛 토큰을 버려 계정을 잃는다.
-- DI 모듈·qualifier는 `internal`, 노출 API(공용 DataSource·팩토리·`KeyHandoff`·`AccountScopedStore`·`dataOrEmpty`)만 `public`.
+- DI 모듈·qualifier는 `internal`, 노출 API(공용 DataSource·팩토리·`KeyHandoff`·`dataOrEmpty`)만 `public`.
 - 저장 키 문자열은 테스트에 **의도적으로 복제**한다 — 키 이름이 바뀌면 기존 설치의 값이 조용히 사라지므로 wire 이름 자체가 계약이다.
 - 테스트는 임시 디렉터리의 **실 파일 `DataStore`**로 왕복을 고정하고, 읽기 실패만 `ScriptedDataStore`(수집 시도별 스크립트)로 주입한다.
