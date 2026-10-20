@@ -204,6 +204,20 @@ class SettingsViewModelTest {
         coVerify(exactly = 0) { reportRepository.submitFeedback(any(), any()) }
     }
 
+    @Test
+    fun `삭제 실패는 진행 상태를 풀고 재시도를 허용한다`() = runTest {
+        coEvery { accountRepository.deleteAccount() } returns false
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.DeleteAccount)
+        assertThat(vm.uiState.value.isDeletingAccount).isFalse()
+        assertThat(effects.single()).isInstanceOf(SettingsContract.SideEffect.ShowMessage::class.java)
+        vm.handleIntent(SettingsContract.Intent.DeleteAccount)
+
+        coVerify(exactly = 2) { accountRepository.deleteAccount() }
+    }
+
     private fun TestScope.collectSideEffects(vm: SettingsViewModel): List<SettingsContract.SideEffect> {
         val effects = mutableListOf<SettingsContract.SideEffect>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {

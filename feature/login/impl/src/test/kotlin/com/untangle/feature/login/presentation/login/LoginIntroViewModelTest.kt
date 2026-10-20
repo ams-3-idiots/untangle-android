@@ -133,6 +133,7 @@ class LoginIntroViewModelTest {
         assertThat(viewModel.sideEffect.first())
             .isInstanceOf(LoginContract.SideEffect.ShowMessage::class.java)
         assertNoSideEffect()
+        coVerify(exactly = 0) { seedSampleTasks() }
     }
 
     @Test
@@ -179,14 +180,14 @@ class LoginIntroViewModelTest {
     }
 
     @Test
-    fun `게스트 시작은 설명용 할 일을 발급 전에 넣는다`() {
+    fun `게스트 시작은 세션을 확보한 뒤 설명용 할 일을 넣는다`() {
         coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
 
         coVerifyOrder {
-            seedSampleTasks()
             loginRepository.startGuestSession()
+            seedSampleTasks()
         }
     }
 

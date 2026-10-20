@@ -56,9 +56,10 @@ internal class LoginViewModel @Inject constructor(
                 if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    // 세션 저장 성공 뒤 완료를 알리므로 설명용 할 일은 발급 전에 심는다. 실패해도 발급은 진행한다.
-                    runCatchingCancellable { seedSampleTasks() }.onFailure(crashReporter::recordException)
                     loginRepository.startGuestSession()
+                        .onSuccess {
+                            runCatchingCancellable { seedSampleTasks() }.onFailure(crashReporter::recordException)
+                        }
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
                         .onFailure { reportFailure(it) }

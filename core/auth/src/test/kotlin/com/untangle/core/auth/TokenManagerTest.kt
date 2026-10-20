@@ -43,11 +43,6 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * 두 사본(인메모리 스냅샷 + 영속 파일)이 함께 움직이므로 [cache]는 실체를 쓰고 store는 [persisted]
- * StateFlow를 감싼 mock으로 둔다 — `write`/`clear`가 그 흐름에 되먹임되어 프로덕션의
- * DataStore 왕복(쓰면 collect로 되돌아옴)이 그대로 재현된다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TokenManagerTest {
 
@@ -72,15 +67,6 @@ class TokenManagerTest {
         coEvery { store.clear() } answers { persisted.value = null }
     }
 
-    /**
-     * unconfined라 하이드레이션 수집이 호출 스레드에서 즉시 돈다 — 생성자가 돌아온 시점에
-     * 콜드스타트가 끝나 있고, 이후 [persisted] 세팅도 그 자리에서 반영된다. `backgroundScope`의
-     * 기본 디스패처는 전경이 대기할 때만 돌아 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다
-     * (Job은 그대로 써서 테스트 종료 시 수집이 취소되게 둔다).
-     *
-     * 하이드레이션은 생성이 아니라 [TokenManager.start]가 건다 — 컴포지션 루트가 부르는 그 지점을
-     * 여기서도 그대로 지난다.
-     */
     private fun TestScope.tokenManager(
         cleaners: Set<CacheCleaner> = emptySet(),
     ): TokenManager = TokenManager(
@@ -439,12 +425,11 @@ class TokenManagerTest {
 
     @Test
     fun `start는 두 번 불러도 수집을 한 번만 건다`() = runTest {
+        persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
         manager.start()
-        persisted.value = storedSession(userId = USER_ID)
 
-        // 중복 수집이면 같은 방출을 두 번 처리한다 — 캐시 쓰기가 두 번 나간다.
         assertThat(manager.userId.value).isEqualTo(USER_ID)
         verify(exactly = 1) { store.session }
     }
@@ -462,16 +447,17 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `파일 방출이 null이면 스냅샷과 계측 신원을 함께 비운다`() = runTest {
+    fun `하이드레이션 뒤 늦은 파일 방출은 메모리 세션을 덮지 않는다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
+        diskFull = true
+        manager.persist(AuthTokens("new-access", "new-refresh", USER_ID))
 
         persisted.value = null
+        persisted.value = storedSession()
 
-        assertThat(cache.token()).isNull()
-        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        // 남으면 로그아웃한 기기의 이후 이벤트가 이전 사용자 세그먼트에 계속 잡힌다.
-        assertThat(manager.userId.value).isNull()
+        assertThat(cache.token()).isEqualTo("new-access")
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
     }
 
     @Test
@@ -730,7 +716,7 @@ class TokenManagerTest {
 
         val result = runCatching { manager.forgetSession() }
 
-        assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(generateSequence(result.exceptionOrNull()) { it.cause }.any { it is IOException }).isTrue()
         assertThat(cleaner.calls.get()).isEqualTo(0)
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
     }
@@ -837,18 +823,19 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `start - 첫 하이드레이션 삭제 중에 커밋된 세션을 세션 없음으로 덮지 않는다`() = runTest {
+    fun `start - 첫 하이드레이션 삭제 중 들어온 커밋은 재시도해야 한다`() = runTest {
         val gate = CompletableDeferred<Unit>()
         val cleaner = RecordingCleaner { gate.await() }
-        // 커밋의 되먹임 방출을 막아 덮인 상태가 남게 한다 — 실제로는 다음 방출이 되돌리기 전까지
-        // Unauthenticated가 끼어 세션 소실 이동과 남은 관찰자가 반응한다.
-        every { store.session } returns flow { emit(null); awaitCancellation() }
         val manager = tokenManager(setOf(cleaner))
 
-        manager.persist(storedSession())
-        gate.complete(Unit)
+        val save = async { runCatching { manager.persist(storedSession()) } }
         runCurrent()
+        val committedEarly = cache.authState.value == AuthState.Authenticated
+        gate.complete(Unit)
 
+        assertThat(save.await().isFailure).isTrue()
+        assertThat(committedEarly).isFalse()
+        manager.persist(storedSession())
         assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
     }
 
@@ -875,6 +862,240 @@ class TokenManagerTest {
 
         assertThat(cleaner.calls.get()).isEqualTo(0)
         assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
+    }
+
+    @Test
+    fun `cleanup failure blocks guest and persist until a successful retry`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.guest(any()) } returns tokens()
+
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        assertThat(runCatching { manager.persist(storedSession()) }.isFailure).isTrue()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+        coVerify(exactly = 0) { remote.guest(any()) }
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        fail = false
+        assertThat(manager.ensureGuestSession().getOrThrow()).isTrue()
+        coVerify(exactly = 1) { remote.guest(any()) }
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `forget waits for every cleaner even when another fails`() = runTest {
+        persisted.value = storedSession()
+        val release = CompletableDeferred<Unit>()
+        var finished = false
+        val failing = RecordingCleaner { throw IOException("wipe") }
+        val slow = RecordingCleaner { release.await(); finished = true }
+        val manager = tokenManager(setOf(failing, slow))
+
+        val result = async { runCatching { manager.forgetSession() } }
+        runCurrent()
+        val completedEarly = result.isCompleted
+        release.complete(Unit)
+        val failure = result.await()
+
+        assertThat(completedEarly).isFalse()
+        assertThat(finished).isTrue()
+        assertThat(failure.isFailure).isTrue()
+    }
+
+    @Test
+    fun `direct forget serializes guest issuance with cleanup`() = runTest {
+        persisted.value = storedSession()
+        val release = CompletableDeferred<Unit>()
+        val manager = tokenManager(setOf(RecordingCleaner { release.await() }))
+        coEvery { remote.guest(any()) } returns tokens()
+        val forget = async { manager.forgetSession() }
+        runCurrent()
+        val guest = async { manager.ensureGuestSession() }
+        runCurrent()
+        val issuedEarly = guest.isCompleted
+        release.complete(Unit)
+        forget.await()
+
+        assertThat(issuedEarly).isFalse()
+        assertThat(guest.await().getOrThrow()).isTrue()
+    }
+
+    @Test
+    fun `forget invalidates an already admitted delayed token write`() = runTest {
+        val manager = tokenManager()
+        val release = CompletableDeferred<Unit>()
+        coEvery { store.write(any(), any()) } coAnswers {
+            release.await()
+            if (secondArg<() -> Boolean>()()) persisted.value = firstArg()
+        }
+        val save = async { manager.persist(storedSession()) }
+        runCurrent()
+        manager.forgetSession()
+        release.complete(Unit)
+        save.await()
+
+        assertThat(persisted.value).isNull()
+        assertThat(cache.token()).isNull()
+    }
+
+    @Test
+    fun `cold cleanup failure leaves loading and retries before issuing`() = runTest {
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        coVerify(exactly = 0) { remote.guest(any()) }
+
+        fail = false
+        coEvery { remote.guest(any()) } returns tokens()
+        assertThat(manager.ensureGuestSession().getOrThrow()).isTrue()
+        assertThat(cleaner.calls.get()).isEqualTo(3)
+    }
+
+    @Test
+    fun `fresh persist recovers cleanup failure but queued persist is rejected`() = runTest {
+        persisted.value = storedSession()
+        val gate = CompletableDeferred<Unit>()
+        var fail = true
+        val manager = tokenManager(setOf(RecordingCleaner {
+            gate.await()
+            if (fail) throw IOException("wipe")
+        }))
+        val forget = async { runCatching { manager.forgetSession() } }
+        runCurrent()
+        val queued = async { runCatching { manager.persist(storedSession()) } }
+        runCurrent()
+        gate.complete(Unit)
+        assertThat(forget.await().isFailure).isTrue()
+        assertThat(queued.await().isFailure).isTrue()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        fail = false
+        manager.persist(storedSession())
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `refresh rejection with cleanup failure returns null and blocks new issuance`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val manager = tokenManager(setOf(RecordingCleaner { throw IOException("wipe") }))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `local cleanup retry does not erase a later successful session`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        fail = false
+        assertThat(manager.retryDeletedAccountCleanup()).isTrue()
+        manager.persist(storedSession())
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(cleaner.calls.get()).isEqualTo(2)
+    }
+
+    @Test
+    fun `persist queued during cleanup retry cannot commit the superseded session`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner {
+            if (fail) throw IOException("wipe")
+            gate.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        fail = false
+        val retry = async { manager.retryDeletedAccountCleanup() }
+        runCurrent()
+        val queued = async { runCatching { manager.persist(storedSession()) } }
+        runCurrent()
+        gate.complete(Unit)
+        assertThat(retry.await()).isTrue()
+
+        assertThat(queued.await().isFailure).isTrue()
+        assertThat(cache.token()).isNull()
+    }
+
+    @Test
+    fun `refresh rejection cleanup is not proof of server account deletion`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        coEvery { store.clear() } throws IOException("disk full")
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        coEvery { store.clear() } answers { persisted.value = null }
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        coVerify(exactly = 1) { store.clear() }
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.token()).isEqualTo(STALE_ACCESS)
+    }
+
+    @Test
+    fun `generic session cleanup is not proof of server account deletion`() = runTest {
+        persisted.value = storedSession()
+        val manager = tokenManager()
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        coEvery { store.clear() } answers { persisted.value = null }
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        coVerify(exactly = 1) { store.clear() }
+    }
+
+    @Test
+    fun `pending refresh cleanup recovers after disk repair without issuing tokens`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        coVerify(exactly = 1) { remote.refresh(any()) }
+
+        coEvery { store.clear() } answers { persisted.value = null }
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(persisted.value).isNull()
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+        coVerify(exactly = 1) { remote.refresh(any()) }
+        coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `confirmed account deletion survives failed local retries until success`() = runTest {
+        persisted.value = storedSession()
+        val manager = tokenManager()
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        assertThat(runCatching { manager.retryDeletedAccountCleanup() }.isFailure).isTrue()
+
+        coEvery { store.clear() } answers { persisted.value = null }
+        assertThat(manager.retryDeletedAccountCleanup()).isTrue()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        manager.persist(storedSession())
+        coEvery { store.clear() } throws IOException("disk full again")
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
     }
 
     /** 실 스레드 테스트에서도 셀 수 있게 원자 카운터를 쓴다. */

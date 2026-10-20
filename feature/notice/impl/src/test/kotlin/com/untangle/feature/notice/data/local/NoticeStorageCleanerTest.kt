@@ -50,10 +50,10 @@ class NoticeStorageCleanerTest {
     }
 
     @Test
-    fun `삭제가 실패해도 던지지 않는다`() = runTest {
+    fun `삭제 실패를 호출자에게 전달한다`() = runTest {
         val failing: NoticeDatabase = mockk { every { clearAllTables() } throws IllegalStateException("disk") }
 
-        NoticeStorageCleaner(NoticeLocalStore({ tokenManager }, failing, db.noticeDao())).clear()
+        assertThat(runCatching { NoticeStorageCleaner(NoticeLocalStore({ tokenManager }, failing, db.noticeDao())).clear() }.isFailure).isTrue()
     }
 
     private fun noticeEntity() = NoticeEntity(
