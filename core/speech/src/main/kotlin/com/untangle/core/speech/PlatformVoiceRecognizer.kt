@@ -2,7 +2,6 @@ package com.untangle.core.speech
 
 import android.content.Context
 import android.content.Intent
-import android.os.Build
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -19,14 +18,11 @@ internal class PlatformVoiceRecognizer @Inject constructor(
     private var active: SpeechRecognizer? = null
 
     override val isAvailable: Boolean
-        get() = SpeechRecognizer.isRecognitionAvailable(context) || onDeviceAvailable()
+        get() = SpeechRecognizer.isRecognitionAvailable(context)
 
     override suspend fun listen(): VoiceResult = suspendCancellableCoroutine { cont ->
-        val recognizer = if (onDeviceAvailable()) {
-            SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-        } else {
-            SpeechRecognizer.createSpeechRecognizer(context)
-        }
+        // 기본 엔진만 쓴다 — 온디바이스 인식기는 만들지 않는다.
+        val recognizer = SpeechRecognizer.createSpeechRecognizer(context)
         active = recognizer
 
         fun finish(result: VoiceResult) {
@@ -71,11 +67,6 @@ internal class PlatformVoiceRecognizer @Inject constructor(
         recognizer.destroy()
         if (active === recognizer) active = null
     }
-
-    // 온디바이스 엔진 API는 31부터 있지만 31·32는 기본 엔진을 쓰기로 했다(정본: 챗 음성 입력 테크스펙).
-    private fun onDeviceAvailable(): Boolean =
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
 }
 
 /** 앱이 한국어 단일 로케일이다. */
