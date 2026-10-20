@@ -49,7 +49,6 @@
 - **집중 기록의 조회·통계** → 아직 없다. `focus_records`에 **쓰기만** 한다(`FocusRecordDao.getByTask`는 소비처 없음).
 
 ## 의존성
-- 화면이 있으므로 `feature:notification`과 달리 `untangle.android.feature`를 쓴다.
 - 명시 선언은 `projects.feature.timer.api`(자기 키)·`core:database`·`androidx.activity.compose`(`BackHandler`)뿐 — `core:common`·`designsystem`·`ui`·`navigation`·`analytics`는 convention plugin이 붙인다.
 - 금지: 자기 api 외의 `feature:*`·`app`.
 

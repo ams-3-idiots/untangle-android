@@ -20,7 +20,7 @@
 
 ## 의존성
 
-- 의존 가능: `core:common`뿐(+ retrofit · okhttp · kotlinx-serialization).
+- 내부 모듈 의존 **0**(retrofit · okhttp · kotlinx-serialization만).
 - 소비자: `:core:auth`(seam 실 바인더) · `:sync` · `feature:` login · chat · todo · settings · notice. 피처는 주입된 `Retrofit`으로 자기 service를 만들므로 그 피처 build에 `retrofit`도 함께 넣는다(애너테이션 선언용).
 
 ## 함정
