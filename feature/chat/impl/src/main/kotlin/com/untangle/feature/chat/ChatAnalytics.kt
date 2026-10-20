@@ -224,7 +224,7 @@ internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = log
     ),
 )
 
-/** 취소는 남기지 않는다 — 시작 수 − 완료 수 − 실패 수가 취소 수다. */
+/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 시트 닫힘·백그라운드·회전 취소는 남기지 않는다. */
 internal fun AnalyticsHelper.logVoiceInputStarted() = logEvent(type = "voice_input_started")
 
 internal fun AnalyticsHelper.logVoiceInputCompleted(textLength: Int) = logEvent(
@@ -243,4 +243,9 @@ internal fun AnalyticsHelper.logVoiceInputFailed(reason: VoiceFailure) = logEven
             VoiceFailure.Other -> "other"
         },
     ),
+)
+
+internal fun AnalyticsHelper.logVoiceInputDiscarded() = logEvent(
+    type = "voice_input_failed",
+    params = mapOf("reason" to "cancelled"),
 )

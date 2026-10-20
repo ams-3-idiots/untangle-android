@@ -6,8 +6,12 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.speech.VoiceFailure
 import com.untangle.core.speech.VoiceRecognizer
 import com.untangle.core.speech.VoiceResult
+import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.toStored
+import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
 import io.mockk.verify
@@ -16,7 +20,9 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
@@ -34,6 +40,8 @@ class ChatVoiceInputViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        coEvery { chatRepository.observeConversation(any()) } returns
+            flowOf(SessionHistoryWindow(conversationId = "c1", serverSessionId = "s1", turnSeq = 0, messages = emptyList()))
     }
 
     @After
@@ -48,12 +56,14 @@ class ChatVoiceInputViewModelTest {
         mockk(relaxed = true),
         SavedStateHandle(),
         recognizer,
-    )
+    ).also { it.handleIntent(ChatContract.Intent.Enter) }
 
-    private fun ChatViewModel.startListening(draft: String = "") {
-        handleIntent(ChatContract.Intent.ChangeDraft(draft))
+    private fun listeningViewModel() = viewModel().apply {
         handleIntent(ChatContract.Intent.TapMic(permissionGranted = true))
     }
+
+    private fun verifySent(text: String, times: Int = 1) =
+        coVerify(exactly = times) { chatRepository.appendMessage("c1", MessageUiState.User(text).toStored()) }
 
     @Test
     fun `권한이 없으면 듣지 않고 권한을 요청한다`() = runTest {
@@ -62,16 +72,16 @@ class ChatVoiceInputViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.TapMic(permissionGranted = false))
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
-        assertThat(viewModel.uiState.value.listening).isFalse()
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
         assertThat(recognizer.listens).isEqualTo(0)
     }
 
     @Test
-    fun `권한을 허용하면 다시 누르지 않아도 듣기 시작하고 거부하면 설정 안내를 낸다`() = runTest {
+    fun `권한을 허용하면 다시 누르지 않아도 녹음 바가 뜨고 거부하면 설정 안내를 낸다`() = runTest {
         val viewModel = viewModel()
 
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = true))
-        assertThat(viewModel.uiState.value.listening).isTrue()
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
         verify(exactly = 1) { analytics.logEvent("voice_input_started", any()) }
 
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
@@ -80,51 +90,98 @@ class ChatVoiceInputViewModelTest {
     }
 
     @Test
-    fun `듣는 중 다시 누르면 멈추고 최종 결과를 입력창에 넣지만 전송하지 않는다`() {
-        val viewModel = viewModel().apply { startListening() }
+    fun `보내기를 누르면 듣기를 끝내고 인식한 글을 바로 보낸다`() {
+        val viewModel = listeningViewModel()
 
-        viewModel.handleIntent(ChatContract.Intent.TapMic(permissionGranted = true))
+        viewModel.handleIntent(ChatContract.Intent.SendVoice)
         assertThat(recognizer.stops).isEqualTo(1)
         recognizer.finish(VoiceResult.Text("병원 예약하기"))
 
-        assertThat(viewModel.uiState.value.draft).isEqualTo("병원 예약하기")
-        assertThat(viewModel.uiState.value.listening).isFalse()
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verifySent("병원 예약하기")
         verify(exactly = 1) { analytics.logEvent("voice_input_completed", mapOf("text_length" to 7)) }
+    }
+
+    @Test
+    fun `인식기가 먼저 끝나면 녹음 바를 두고 보내기를 기다린다`() {
+        val viewModel = listeningViewModel()
+
+        recognizer.finish(VoiceResult.Text("설거지"))
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        verifySent("설거지", times = 0)
+
+        viewModel.handleIntent(ChatContract.Intent.SendVoice)
+
+        assertThat(recognizer.stops).isEqualTo(0)
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verifySent("설거지")
+    }
+
+    @Test
+    fun `인식한 글이 없거나 실패하면 보내지 않고 이유에 맞는 안내와 이벤트를 낸다`() = runTest {
+        val viewModel = listeningViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.SendVoice)
+        recognizer.finish(VoiceResult.Failed(VoiceFailure.NoSpeech))
+
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
+        verify(exactly = 1) { analytics.logEvent("voice_input_failed", mapOf("reason" to "no_speech")) }
         coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
     }
 
     @Test
-    fun `입력창에 글이 있으면 공백 하나 뒤에 이어 붙인다`() {
-        val viewModel = viewModel().apply { startListening(draft = "빨래 ") }
-
-        recognizer.finish(VoiceResult.Text("설거지"))
-
-        assertThat(viewModel.uiState.value.draft).isEqualTo("빨래 설거지")
-    }
-
-    @Test
-    fun `실패하면 입력창을 그대로 두고 이유에 맞는 안내와 이벤트를 낸다`() = runTest {
-        val viewModel = viewModel().apply { startListening(draft = "빨래") }
+    fun `듣는 중 실패하면 녹음 바를 닫고 안내한다`() = runTest {
+        val viewModel = listeningViewModel()
 
         recognizer.finish(VoiceResult.Failed(VoiceFailure.Network))
 
-        assertThat(viewModel.uiState.value.draft).isEqualTo("빨래")
-        assertThat(viewModel.uiState.value.listening).isFalse()
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
         assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
         verify(exactly = 1) { analytics.logEvent("voice_input_failed", mapOf("reason" to "network")) }
     }
 
     @Test
-    fun `취소는 입력창을 바꾸지 않고 완료나 실패 이벤트를 남기지 않는다`() {
-        val viewModel = viewModel().apply { startListening(draft = "빨래") }
+    fun `휴지통은 듣기를 취소하고 보내지 않으며 취소 분류값을 남긴다`() {
+        val viewModel = listeningViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.DiscardVoice)
+
+        assertThat(recognizer.cancelled).isTrue()
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verify(exactly = 1) { analytics.logEvent("voice_input_failed", mapOf("reason" to "cancelled")) }
+        coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
+    }
+
+    @Test
+    fun `시트 닫힘 같은 취소는 보내지 않고 이벤트를 남기지 않는다`() {
+        val viewModel = listeningViewModel()
 
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
 
         assertThat(recognizer.cancelled).isTrue()
-        assertThat(viewModel.uiState.value.listening).isFalse()
-        assertThat(viewModel.uiState.value.draft).isEqualTo("빨래")
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
         verify(exactly = 0) { analytics.logEvent("voice_input_completed", any()) }
         verify(exactly = 0) { analytics.logEvent("voice_input_failed", any()) }
+        coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
+    }
+
+    @Test
+    fun `경과 시간과 소리 크기가 녹음 바에 쌓이고 최대 길이가 지나면 보내기로 다룬다`() = runTest {
+        val viewModel = listeningViewModel()
+
+        recognizer.level(0.5f)
+        advanceTimeBy(1_000L + 1)
+        val bar = checkNotNull(viewModel.uiState.value.voiceBar)
+        assertThat(bar.elapsedSeconds).isEqualTo(1)
+        assertThat(bar.levels).contains(0.5f)
+        assertThat(recognizer.stops).isEqualTo(0)
+
+        advanceTimeBy(VOICE_MAX_MILLIS)
+        assertThat(recognizer.stops).isEqualTo(1)
+        recognizer.finish(VoiceResult.Text("빨래"))
+
+        verifySent("빨래")
     }
 }
 
@@ -134,9 +191,11 @@ private class FakeVoiceRecognizer : VoiceRecognizer {
     var stops = 0
     var cancelled = false
     private var pending: CompletableDeferred<VoiceResult>? = null
+    private var onLevel: (Float) -> Unit = {}
 
-    override suspend fun listen(): VoiceResult {
+    override suspend fun listen(onLevel: (Float) -> Unit): VoiceResult {
         listens += 1
+        this.onLevel = onLevel
         return try {
             CompletableDeferred<VoiceResult>().also { pending = it }.await()
         } catch (e: CancellationException) {
@@ -148,6 +207,8 @@ private class FakeVoiceRecognizer : VoiceRecognizer {
     override fun stop() {
         stops += 1
     }
+
+    fun level(value: Float) = onLevel(value)
 
     fun finish(result: VoiceResult) {
         checkNotNull(pending).complete(result)

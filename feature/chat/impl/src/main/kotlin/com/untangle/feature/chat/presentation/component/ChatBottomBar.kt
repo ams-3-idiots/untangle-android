@@ -1,14 +1,17 @@
 package com.untangle.feature.chat.presentation.component
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,14 +21,21 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.presentation.VOICE_LEVEL_SLOTS
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
@@ -41,27 +51,129 @@ internal fun ChatInputStrip(
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
 ) {
+    val modifier = Modifier
+        .fillMaxWidth()
+        .padding(
+            start = UntangleTheme.dimens.gutter,
+            end = UntangleTheme.dimens.gutter,
+            top = UntangleTheme.dimens.space3,
+            bottom = UntangleTheme.dimens.space5,
+        )
+    val voiceBar = state.voiceBar
+    if (voiceBar != null) {
+        VoiceBar(
+            bar = voiceBar,
+            onDiscard = { onIntent(ChatContract.Intent.DiscardVoice) },
+            onSend = { onIntent(ChatContract.Intent.SendVoice) },
+            modifier = modifier,
+        )
+        return
+    }
     UntangleInputBar(
         onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
-        value = state.draft,
-        onValueChange = { onIntent(ChatContract.Intent.ChangeDraft(it)) },
-        placeholder = if (state.listening) {
-            stringResource(R.string.chat_input_placeholder_listening)
-        } else {
-            placeholderFor(state)
-        },
-        leadingIcon = if (state.listening) Icons.Rounded.Stop else Icons.Rounded.Mic,
-        onLeadingClick = onMicClick.takeIf { state.voiceAvailable },
+        placeholder = placeholderFor(state),
         maxLines = 4,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(
-                start = UntangleTheme.dimens.gutter,
-                end = UntangleTheme.dimens.gutter,
-                top = UntangleTheme.dimens.space3,
-                bottom = UntangleTheme.dimens.space5,
-            ),
+        modifier = modifier,
+        // AI 답을 기다리는 동안은 전송이 무시되므로 말한 내용을 잃지 않게 막는다.
+        emptyAction = if (state.voiceAvailable) {
+            {
+                UntangleIconButton(
+                    icon = UntangleIcons.Mic,
+                    onClick = onMicClick,
+                    contentDescription = stringResource(R.string.chat_voice_cd_start),
+                    style = UntangleIconButtonStyle.Neutral,
+                    size = UntangleTheme.dimens.space10,
+                    enabled = !state.loading,
+                )
+            }
+        } else {
+            null
+        },
     )
+}
+
+/** Figma Bar/Voice `2244:54787` — 듣는 동안 입력바 자리에 보인다. */
+@Composable
+private fun VoiceBar(
+    bar: VoiceBarUiState,
+    onDiscard: () -> Unit,
+    onSend: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val shape = RoundedCornerShape(UntangleTheme.dimens.space7)
+    Column(
+        verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+        modifier = modifier
+            .clip(shape)
+            .background(UntangleTheme.colors.background.basic)
+            .border(UntangleTheme.dimens.hairline, UntangleTheme.colors.primary.light, shape)
+            .padding(
+                start = UntangleTheme.dimens.space5,
+                end = UntangleTheme.dimens.space2,
+                top = 14.dp,
+                bottom = UntangleTheme.dimens.space2,
+            ),
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(end = UntangleTheme.dimens.space3),
+        ) {
+            Text(
+                text = "%d:%02d".format(bar.elapsedSeconds / 60, bar.elapsedSeconds % 60),
+                style = UntangleTheme.typography.body4,
+                color = UntangleTheme.colors.label.normal,
+            )
+            VoiceLevels(levels = bar.levels, modifier = Modifier.weight(1f))
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            UntangleIconButton(
+                icon = UntangleIcons.Trash,
+                onClick = onDiscard,
+                contentDescription = stringResource(R.string.chat_voice_cd_discard),
+                style = UntangleIconButtonStyle.Plain,
+                size = UntangleTheme.dimens.space10,
+            )
+            UntangleIconButton(
+                icon = UntangleIcons.Send,
+                onClick = onSend,
+                contentDescription = stringResource(R.string.chat_voice_cd_send),
+                style = UntangleIconButtonStyle.Solid,
+                size = UntangleTheme.dimens.space10,
+            )
+        }
+    }
+}
+
+/** 들은 칸은 소리 크기만큼 높은 막대, 남은 칸은 점이다. */
+@Composable
+private fun VoiceLevels(levels: List<Float>, modifier: Modifier = Modifier) {
+    val bar = UntangleTheme.colors.label.normal
+    val dot = UntangleTheme.colors.label.assistive
+    val barShape = RoundedCornerShape(1.dp)
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .height(UntangleTheme.dimens.space5)
+            .clipToBounds(),
+    ) {
+        repeat(VOICE_LEVEL_SLOTS) { index ->
+            val level = levels.getOrNull(index)
+            Box(
+                Modifier
+                    .width(2.dp)
+                    .height(if (level == null) 2.dp else 4.dp + 16.dp * level)
+                    .background(if (level == null) dot else bar, barShape),
+            )
+        }
+    }
 }
 
 /**

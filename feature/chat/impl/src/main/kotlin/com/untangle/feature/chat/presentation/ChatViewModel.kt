@@ -38,9 +38,11 @@ import com.untangle.feature.chat.logCreatedSubtaskCompleted
 import com.untangle.feature.chat.logTaskCreated
 import com.untangle.feature.chat.logTaskSplitSaved
 import com.untangle.feature.chat.logVoiceInputCompleted
+import com.untangle.feature.chat.logVoiceInputDiscarded
 import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
@@ -66,6 +68,7 @@ import com.untangle.feature.chat.presentation.contract.state.turnIndex
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -84,6 +87,14 @@ private const val TTI_TURN = "chat:turn"
 /** 전사를 한 번에 불러오는 행 수(대화 약 15번). 위쪽 끝에 닿으면 이만큼씩 늘린다. */
 internal const val TRANSCRIPT_PAGE_SIZE = 30
 
+/** 이 시간이 지나면 보내기를 누른 것으로 다룬다. */
+internal const val VOICE_MAX_MILLIS = 60_000L
+
+internal const val VOICE_TICK_MILLIS = 100L
+
+/** 녹음 바 소리 크기 막대의 칸 수(Figma Bar/Voice). */
+internal const val VOICE_LEVEL_SLOTS = 40
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class ChatViewModel @Inject constructor(
@@ -98,6 +109,8 @@ internal class ChatViewModel @Inject constructor(
 ) {
 
     private var listenJob: Job? = null
+    private var heldVoiceText: String? = null
+    private var sendVoiceRequested = false
 
     private val windowLimit = MutableStateFlow<Int?>(null)
 
@@ -124,7 +137,6 @@ internal class ChatViewModel @Inject constructor(
     fun onSheetClosed() {
         val lifetime = sheetLifetime ?: return
         sheetLifetime = null
-        dispatch(ChatContract.Event.DraftChanged(""))
         analyticsHelper.logChatClosed(
             turns = lifetime.turns,
             cardsSaved = lifetime.cardsSaved,
@@ -221,44 +233,98 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Intent.ConfirmRestart -> onConfirmRestart()
 
-            is ChatContract.Intent.ChangeDraft -> dispatch(ChatContract.Event.DraftChanged(intent.text))
-
-            is ChatContract.Intent.TapMic -> when {
-                currentState.listening -> voiceRecognizer.stop()
-                intent.permissionGranted -> startListening()
-                else -> setSideEffect(ChatContract.SideEffect.RequestMicPermission)
-            }
+            is ChatContract.Intent.TapMic ->
+                if (intent.permissionGranted) startListening() else setSideEffect(ChatContract.SideEffect.RequestMicPermission)
 
             is ChatContract.Intent.MicPermissionResult ->
                 if (intent.granted) startListening() else setSideEffect(ChatContract.SideEffect.MicPermissionDenied)
 
-            ChatContract.Intent.CancelVoice -> {
-                listenJob?.cancel()
-                listenJob = null
-                dispatch(ChatContract.Event.ListeningChanged(false))
+            ChatContract.Intent.SendVoice -> onSendVoice()
+
+            ChatContract.Intent.DiscardVoice -> if (currentState.voiceBar != null) {
+                analyticsHelper.logVoiceInputDiscarded()
+                cancelVoice()
+            }
+
+            ChatContract.Intent.CancelVoice -> cancelVoice()
+        }
+    }
+
+    /**
+     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(12 이하는 말이 멈출 때) 글을
+     * [heldVoiceText]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
+     */
+    private fun startListening() {
+        if (currentState.voiceBar != null) return
+        analyticsHelper.logVoiceInputStarted()
+        heldVoiceText = null
+        sendVoiceRequested = false
+        dispatch(ChatContract.Event.VoiceBarChanged(VoiceBarUiState()))
+        listenJob = viewModelScope.launch {
+            var level = 0f
+            val ticker = launch {
+                var elapsedMillis = 0L
+                while (true) {
+                    delay(VOICE_TICK_MILLIS)
+                    elapsedMillis += VOICE_TICK_MILLIS
+                    val bar = currentState.voiceBar ?: break
+                    dispatch(
+                        ChatContract.Event.VoiceBarChanged(
+                            bar.copy(
+                                elapsedSeconds = (elapsedMillis / 1_000).toInt(),
+                                levels = (bar.levels + level).takeLast(VOICE_LEVEL_SLOTS),
+                            ),
+                        ),
+                    )
+                    level = 0f
+                    if (elapsedMillis >= VOICE_MAX_MILLIS) {
+                        onSendVoice()
+                        break
+                    }
+                }
+            }
+            val result = voiceRecognizer.listen { level = maxOf(level, it) }
+            ticker.cancel()
+            if (!sendVoiceRequested && result is VoiceResult.Text) {
+                heldVoiceText = result.text
+            } else {
+                finishVoice(result)
             }
         }
     }
 
-    /** 음성 입력은 입력창을 채울 뿐 전송하지 않는다 — 전송은 사용자가 전송 버튼으로 한다. */
-    private fun startListening() {
-        if (listenJob?.isActive == true) return
-        analyticsHelper.logVoiceInputStarted()
-        dispatch(ChatContract.Event.ListeningChanged(true))
-        listenJob = viewModelScope.launch {
-            val result = voiceRecognizer.listen()
-            dispatch(ChatContract.Event.ListeningChanged(false))
-            when (result) {
-                is VoiceResult.Text -> {
-                    analyticsHelper.logVoiceInputCompleted(textLength = result.text.length)
-                    dispatch(ChatContract.Event.DraftChanged(appendTranscript(currentState.draft, result.text)))
-                }
-                is VoiceResult.Failed -> {
-                    analyticsHelper.logVoiceInputFailed(result.reason)
-                    setSideEffect(ChatContract.SideEffect.ShowMessage(result.reason.toUserMessage()))
-                }
+    private fun onSendVoice() {
+        if (currentState.voiceBar == null) return
+        val held = heldVoiceText
+        if (held != null) {
+            heldVoiceText = null
+            finishVoice(VoiceResult.Text(held))
+        } else {
+            sendVoiceRequested = true
+            voiceRecognizer.stop()
+        }
+    }
+
+    private fun finishVoice(result: VoiceResult) {
+        listenJob = null
+        dispatch(ChatContract.Event.VoiceBarChanged(null))
+        when (result) {
+            is VoiceResult.Text -> {
+                analyticsHelper.logVoiceInputCompleted(textLength = result.text.length)
+                onSendTurn(result.text)
+            }
+            is VoiceResult.Failed -> {
+                analyticsHelper.logVoiceInputFailed(result.reason)
+                setSideEffect(ChatContract.SideEffect.ShowMessage(result.reason.toUserMessage()))
             }
         }
+    }
+
+    private fun cancelVoice() {
+        listenJob?.cancel()
+        listenJob = null
+        heldVoiceText = null
+        dispatch(ChatContract.Event.VoiceBarChanged(null))
     }
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
@@ -266,7 +332,7 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ConversationLoaded -> state.copy(sessionHistory = event.window.toUiState())
 
             ChatContract.Event.ConversationCleared ->
-                ChatContract.State(draft = state.draft, voiceAvailable = state.voiceAvailable, listening = state.listening)
+                ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
 
             is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
@@ -309,9 +375,7 @@ internal class ChatViewModel @Inject constructor(
                     reportedIds = emptySet(),
                 )
 
-            is ChatContract.Event.DraftChanged -> state.copy(draft = event.text)
-
-            is ChatContract.Event.ListeningChanged -> state.copy(listening = event.listening)
+            is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
         }
 
     private fun onEnter() {
@@ -690,9 +754,6 @@ internal class ChatViewModel @Inject constructor(
 internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = buildList {
     if (state.loading) add(MessageUiState.Typing)
 }
-
-private fun appendTranscript(draft: String, text: String): String =
-    if (draft.isBlank()) text else "${draft.trimEnd()} $text"
 
 private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.DumpCard>().find { it.id == id }

@@ -26,10 +26,9 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTarget: ReportTargetUiState? = null,
-        /** 입력창 글 — 음성 인식 결과를 이어 붙이려고 입력바와 함께 쥔다. */
-        val draft: String = "",
         val voiceAvailable: Boolean = false,
-        val listening: Boolean = false,
+        /** null이 아니면 입력바 대신 녹음 바를 보인다. */
+        val voiceBar: VoiceBarUiState? = null,
     ) : BaseContract.State {
 
         val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
@@ -107,14 +106,18 @@ internal interface ChatContract {
 
         data object ConfirmRestart : Intent
 
-        data class ChangeDraft(val text: String) : Intent
-
-        /** 듣는 중이면 듣기를 끝내 그때까지의 결과를 넣는다. 아니면 권한이 있을 때 듣기 시작, 없으면 권한 요청. */
+        /** 권한이 있으면 듣기 시작, 없으면 권한 요청. */
         data class TapMic(val permissionGranted: Boolean) : Intent
 
         data class MicPermissionResult(val granted: Boolean) : Intent
 
-        /** 시트 닫힘·백그라운드·회전 — 결과를 넣지 않고 입력창도 그대로다. */
+        /** 녹음 바의 보내기 — 듣기를 끝내고 인식한 글을 입력창을 거치지 않고 보낸다. */
+        data object SendVoice : Intent
+
+        /** 녹음 바의 휴지통. */
+        data object DiscardVoice : Intent
+
+        /** 시트 닫힘·백그라운드·회전 — 아무것도 보내지 않는다. */
         data object CancelVoice : Intent
     }
 
@@ -144,9 +147,7 @@ internal interface ChatContract {
 
         data object RestartConfirmed : Event
 
-        data class DraftChanged(val text: String) : Event
-
-        data class ListeningChanged(val listening: Boolean) : Event
+        data class VoiceBarChanged(val bar: VoiceBarUiState?) : Event
     }
 
     /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */
@@ -166,3 +167,9 @@ internal interface ChatContract {
         data object MicPermissionDenied : SideEffect
     }
 }
+
+/** [levels]는 0~1 소리 크기를 오래된 것부터 담고, 막대 칸 수를 넘으면 앞에서 버린다. */
+internal data class VoiceBarUiState(
+    val elapsedSeconds: Int = 0,
+    val levels: List<Float> = emptyList(),
+)
