@@ -13,22 +13,42 @@ import androidx.compose.material3.SnackbarVisuals
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import com.untangle.core.designsystem.theme.UntangleTheme
+import kotlinx.coroutines.delay
 
 private const val SNACKBAR_SHADOW_ALPHA = 0.1f
+private const val SNACKBAR_DURATION_MILLIS = 3_000L
 
-/** Figma Etc/Dialogue. 바깥 여백은 `SnackbarHost`를 두는 쪽이 정한다. */
+/**
+ * Figma Etc/Dialogue. 바깥 여백은 `SnackbarHost`를 두는 쪽이 정한다.
+ * 표시 시간은 이 컴포넌트가 정한다(3초, 접근성 권장값으로 늘어남) — Material 기본값은 액션이 있으면
+ * 닫히지 않고, 호스트마다 따로 두면 앱과 시트의 시간이 어긋난다.
+ */
 @Composable
 fun UntangleSnackbar(
     data: SnackbarData,
     modifier: Modifier = Modifier,
 ) {
+    val accessibilityManager = LocalAccessibilityManager.current
+    LaunchedEffect(data) {
+        delay(
+            accessibilityManager?.calculateRecommendedTimeoutMillis(
+                SNACKBAR_DURATION_MILLIS,
+                containsIcons = true,
+                containsText = true,
+                containsControls = data.visuals.actionLabel != null,
+            ) ?: SNACKBAR_DURATION_MILLIS,
+        )
+        data.dismiss()
+    }
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val typography = UntangleTheme.typography

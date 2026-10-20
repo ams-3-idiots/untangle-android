@@ -3,6 +3,8 @@ package com.untangle.core.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -56,6 +58,8 @@ fun UntangleInputBar(
     focusRequester: FocusRequester? = null,
     /** 1이면 Enter = 전송(IME Send). 2 이상이면 Enter = 줄바꿈이고 전송은 버튼만 — 여러 줄 입력의 관례. */
     maxLines: Int = 1,
+    /** 필드가 비었을 때 전송 버튼 대신 그 자리에 그린다. null이면 빈 필드에도 비활성 전송 버튼이 보인다. */
+    emptyAction: (@Composable () -> Unit)? = null,
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
@@ -92,19 +96,22 @@ fun UntangleInputBar(
             )
         }
 
+        // 반경은 1줄 높이의 절반으로 고정한다 — pill(50%)이면 여러 줄로 늘어날 때 모서리도 커진다.
+        val fieldShape = RoundedCornerShape(UntangleTheme.dimens.space14 / 2)
+        // 여러 줄이면 아래 끝을 두고 위로 늘어나고, 보내기 버튼은 아래쪽에 붙는다.
         Row(
-            verticalAlignment = Alignment.CenterVertically,
+            verticalAlignment = Alignment.Bottom,
             modifier = Modifier
                 .weight(1f)
                 .heightIn(min = UntangleTheme.dimens.space14)
-                .clip(UntangleTheme.shapes.pill)
+                .clip(fieldShape)
                 .background(UntangleTheme.colors.background.basic)
                 .border(
                     width = UntangleTheme.dimens.hairline,
                     color = UntangleTheme.colors.primary.light,
-                    shape = UntangleTheme.shapes.pill,
+                    shape = fieldShape,
                 )
-                .padding(end = UntangleTheme.dimens.space2),
+                .padding(end = UntangleTheme.dimens.space2, top = UntangleTheme.dimens.space2, bottom = UntangleTheme.dimens.space2),
         ) {
             UntangleTextField(
                 value = field,
@@ -112,9 +119,17 @@ fun UntangleInputBar(
                     field = it
                     onValueChange?.invoke(it.text)
                 },
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .align(Alignment.CenterVertically),
                 placeholder = placeholder,
                 backgroundColor = Color.Transparent,
+                contentPadding = PaddingValues(
+                    start = UntangleTheme.dimens.space5,
+                    end = UntangleTheme.dimens.space2,
+                    top = UntangleTheme.dimens.space2,
+                    bottom = UntangleTheme.dimens.space2,
+                ),
                 keyboardOptions = KeyboardOptions(
                     imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
                 ),
@@ -125,14 +140,18 @@ fun UntangleInputBar(
                 focusRequester = focusRequester,
             )
 
-            UntangleIconButton(
-                icon = UntangleIcons.Send,
-                onClick = submit,
-                contentDescription = stringResource(R.string.ui_input_bar_cd_send),
-                style = UntangleIconButtonStyle.Solid,
-                size = UntangleTheme.dimens.space10,
-                enabled = enabled && field.text.isNotBlank(),
-            )
+            if (emptyAction != null && field.text.isEmpty()) {
+                emptyAction()
+            } else {
+                UntangleIconButton(
+                    icon = UntangleIcons.Send,
+                    onClick = submit,
+                    contentDescription = stringResource(R.string.ui_input_bar_cd_send),
+                    style = UntangleIconButtonStyle.Solid,
+                    size = UntangleTheme.dimens.space10,
+                    enabled = enabled && field.text.isNotBlank(),
+                )
+            }
         }
     }
 }
