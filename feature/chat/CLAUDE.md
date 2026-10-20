@@ -19,6 +19,11 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - 카드 초안 편집은 `core:ui` `EditSheet`를 `ChatScreen`의 `SplitCardEditSheet`가 감싼다. 초안은 이 래퍼의 로컬 상태라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 완료 체크·삭제 버튼·작업 시작·집중 시간·쪼개기 버튼은 넘기지 않는다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.
 - 일정 규칙은 `core:ui`의 `ScheduleDraft`이고 `util/ChatEditDraft.kt`는 그 어댑터다. 알림은 "시작 N분 전"이다.
 
+## 음성 입력
+- 인식기는 `core:speech`의 `VoiceRecognizer`를 주입받고, 권한 요청·설정 열기·스낵바는 `ChatSheet`, 요청 판정·계측은 `ChatViewModel`이 맡는다. 권한은 마이크를 누를 때만 묻고 거부와 영구 거부를 가르지 않는다.
+- **입력창 글은 `State.draft`가 쥔다** — 최종 결과를 공백 하나 뒤에 이어 붙여야 해서 입력바를 controlled로 쓴다. 결과는 입력창을 채울 뿐 전송하지 않고, 실패·취소는 입력창을 바꾸지 않는다. 시트를 닫으면(`onSheetClosed`) 비운다.
+- 듣는 중 마이크를 다시 누르면 듣기 종료(결과 반영)이고, 취소는 `LifecycleStartEffect`의 stop·dispose(시트 닫힘·백그라운드·회전)뿐이다.
+
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`). 화면은 `observeConversation(limit)` 구독이 준 창(`SessionHistoryUiState`)만 읽고, ViewModel은 저장소에 쓰기만 한다.
 - **메시지는 로컬 `conversation_id`로 묶이고 현재 서버 세션 id는 포인터가 가진다.** 수신 버블·카드는 당시 `sessionId`·`turnIndex`를 payload에 따로 보관한다. 서버 404(세션 만료)는 `server_session_id`만 비우고 같은 대화에 이어 쓴다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신은 포인터가 그 대화를 가리킬 때만 적용된다.
