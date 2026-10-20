@@ -31,6 +31,7 @@ import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.UntangleDeleteButton
 import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.VOICE_LEVEL_SLOTS
@@ -133,12 +134,9 @@ private fun VoiceBar(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            UntangleIconButton(
-                icon = UntangleIcons.Trash,
+            UntangleDeleteButton(
                 onClick = onDiscard,
                 contentDescription = stringResource(R.string.chat_voice_cd_discard),
-                style = UntangleIconButtonStyle.Danger,
-                size = UntangleTheme.dimens.space10,
             )
             UntangleIconButton(
                 icon = UntangleIcons.Send,

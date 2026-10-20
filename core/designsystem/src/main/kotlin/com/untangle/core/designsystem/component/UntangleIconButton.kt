@@ -1,7 +1,6 @@
 package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -26,7 +25,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 private val BoxIconButtonSize = 44.dp
 
-enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain, Danger }
+enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
 
 /**
  * Figma "[Component] Btn/Icon" 정본. [Box]는 **`size`와 style의 배경을 무시**하고 44dp 흰
@@ -57,14 +56,7 @@ fun UntangleIconButton(
             .pressScaleClickable(onClick = onClick, enabled = enabled)
             .size(geometry.size)
             .clip(geometry.clip)
-            .background(background)
-            .then(
-                if (style == UntangleIconButtonStyle.Danger) {
-                    Modifier.border(UntangleTheme.dimens.hairline, UntangleTheme.colors.line.normal, geometry.clip)
-                } else {
-                    Modifier
-                },
-            ),
+            .background(background),
     ) {
         Icon(
             imageVector = icon,
@@ -96,10 +88,6 @@ private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): P
 
     UntangleIconButtonStyle.Plain ->
         if (enabled) Color.Transparent to c.label.neutral else Color.Transparent to c.label.disable
-
-    // Figma Bar/Voice 휴지통: 흰 바탕·회색 테두리에 Red/500 글리프. 테두리는 [UntangleIconButton]이 그린다.
-    UntangleIconButtonStyle.Danger ->
-        if (enabled) c.background.basic to c.priorityHigh.strong else c.background.basic to c.label.disable
 }
 
 @Preview(showBackground = true)
