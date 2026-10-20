@@ -85,7 +85,7 @@ fun UntangleInputBar(
             UntangleIconButton(
                 icon = leading,
                 onClick = onLeadingClick,
-                contentDescription = stringResource(R.string.ui_input_bar_cd_add),
+                contentDescription = stringResource(R.string.ui_cd_add),
                 style = UntangleIconButtonStyle.Neutral,
                 size = UntangleTheme.dimens.space12,
                 enabled = enabled,
