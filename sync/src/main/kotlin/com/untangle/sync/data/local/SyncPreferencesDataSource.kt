@@ -16,7 +16,6 @@ import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** 계정 수명 — 세션이 사라지면 `core:auth`가 [clear]로 파일을 비운다. */
 @Singleton
 internal class SyncPreferencesDataSource(private val dataStore: DataStore<Preferences>) : CacheCleaner {
 
