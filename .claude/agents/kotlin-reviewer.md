@@ -67,12 +67,12 @@ Kotlin 코드를 관용적이고 안전하고 유지보수 가능하게 유지�
 ## 리뷰 체크리스트
 
 ### 아키텍처 (CRITICAL)
-- **모듈 경계 위반** — `feature ↛ feature`, `core ↛ feature/app`, `feature domain ↛ core:common`, 공통 도메인 버킷 재도입(값 enum 포함) 등. 정본과 검증 grep은 `module-dependency-contract` 스킬(§1 불변 규칙 · §2 엣지 판정과 엣지별 조건 · §5 그래프 확인 명령) — 새 의존 선언은 §2의 조건 문장까지 대조한다. 위반이 의심되면 그 스킬을 Read해 정확한 규칙 번호로 지적한다
+- **모듈 경계 위반** — feature impl이 다른 feature의 impl을 의존(다른 feature의 api는 허용), feature api가 다른 feature 모듈을 의존, `app` 밖의 feature impl 의존, `core ↛ feature/app`, `feature domain ↛ core:common`, 공통 도메인 버킷 재도입(값 enum 포함) 등. 정본과 검증 grep은 `module-dependency-contract` 스킬(§1 불변 규칙 · §2 엣지 판정과 엣지별 조건 · §5 그래프 확인 명령) — 새 의존 선언은 §2의 조건 문장까지 대조한다. 위반이 의심되면 그 스킬을 Read해 정확한 규칙 번호로 지적한다
 - **domain이 프레임워크를 import** — `domain/`이 Android·Room·Retrofit 타입을 알면 위반
 - **data 타입이 상위 레이어로 유출** — DTO/Entity가 presentation까지 올라오면 위반(도메인 모델로 매핑돼야 함)
 - **ViewModel에 비즈니스 로직** — 복잡한 로직은 UseCase 소관
 - **NavKey를 더했는데 app `entryProvider`에 entry가 없음** — `entryProvider`는 빌더 등록이라 누락을 컴파일이 못 잡고 그 목적지로 이동할 때 런타임에 크래시한다. 새 NavKey마다 등록 자리를 확인한다(`navigation-conventions` 스킬 추가 절차 3)
-- **피처의 `Route` 말고 `public`인 선언** — Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO는 `internal`이다(`.claude/rules/kotlin/coding-style.md` 가시성)
+- **피처의 진입점(`Route`·entry 함수·오버레이 컴포저블) 말고 `public`인 선언** — Screen·ViewModel·UseCase·Repository·RemoteDataSource·service·DTO는 `internal`이다(`.claude/rules/kotlin/coding-style.md` 가시성)
 
 ### 코루틴과 Flow (HIGH)
 - **`GlobalScope` 사용** — `viewModelScope`/구조화된 스코프를 써야 한다
@@ -128,10 +128,10 @@ val onClick = remember(item.id) { { viewModel.doThing(item.id) } }
 ## 출력 형식
 
 ```
-[CRITICAL] feature가 다른 feature를 import
-File: feature/todo/src/main/kotlin/.../TodoViewModel.kt:12
-Issue: `import com.untangle.feature.chat.ChatRoute` — feature ↛ feature 위반(module-dependency-contract §1.1).
-Fix: core:navigation의 NavKey로 이동. Route를 직접 참조하지 않는다.
+[CRITICAL] feature impl이 다른 feature의 impl을 import
+File: feature/todo/impl/src/main/kotlin/.../TodoViewModel.kt:12
+Issue: `import com.untangle.feature.plan.PlanNavKey` — impl ↛ 다른 impl 위반(module-dependency-contract §1.1).
+Fix: plan api의 키(`com.untangle.feature.plan.api.PlanNavKey`)로 이동. 다른 feature의 impl 패키지를 참조하지 않는다.
 ```
 
 ## Summary 형식

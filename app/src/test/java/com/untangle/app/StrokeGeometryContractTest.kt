@@ -46,10 +46,10 @@ class StrokeGeometryContractTest {
 
     private companion object {
         const val TIMER_RING_FILE =
-            "feature/timer/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerRing.kt"
+            "feature/timer/impl/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerRing.kt"
         const val DAY_TIMELINE_FILE =
-            "feature/plan/src/main/kotlin/com/untangle/feature/plan/presentation/component/DayTimeline.kt"
+            "feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/presentation/component/DayTimeline.kt"
         const val ANYTIME_ROW_FILE =
-            "feature/plan/src/main/kotlin/com/untangle/feature/plan/presentation/component/AnytimeRow.kt"
+            "feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/presentation/component/AnytimeRow.kt"
     }
 }

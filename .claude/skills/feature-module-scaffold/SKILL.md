@@ -1,29 +1,33 @@
 ---
 name: feature-module-scaffold
-description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조, internal 가시성(Route만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
+description: "Untangle의 vertical slice 피처 모듈과 app 조립을 스캐폴딩하는 절차. presentation/data(remote{dto·service·datasource}·di·repository 구현)/domain(model·usecase·repository 인터페이스) 패키지 self-contained 구조, internal 가시성(Route·entry 함수만 public), Nav3 NavEntry 등록, core:common MVI ViewModel, Hilt 주입, app의 NavDisplay 조립을 담는다. 피처 모듈/화면/ViewModel을 만들거나 네비게이션을 배선할 때 사용."
 ---
 
 # Feature Module Scaffold — Vertical Slice 피처 구조 절차
 
-`implementer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬을 Read한다. `Feature`·`{Name}`은 새 피처 이름의 자리표시자다. 기존 피처의 같은 자리를 견본으로 본다: `ls feature/*/src/main/kotlin/com/untangle/feature/*`.
+`implementer`가 따르는 절차. 시작 전 `module-dependency-contract` 스킬을 Read한다. `Feature`·`{Name}`은 새 피처 이름의 자리표시자다. 기존 피처의 같은 자리를 견본으로 본다: `ls feature/*/impl/src/main/kotlin/com/untangle/feature/*`.
 
 ## 범위
-이 절차는 **구조와 배선을 세운다**: Route 진입점, `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` 패키지(§4), MVI 골격, Nav3 entry, Hilt 연결. 피처 목록과 제품 동작 정본은 루트 `CLAUDE.md` 머리말에 있다.
+이 절차는 **구조와 배선을 세운다**: api 모듈(NavKey), impl 모듈의 Route 진입점, `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` 패키지(§4), MVI 골격, Nav3 entry, Hilt 연결. 피처 목록과 제품 동작 정본은 루트 `CLAUDE.md` 머리말에 있다.
 
 ## Vertical Slice 불변 규칙
-- 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (모듈로 쪼개지 않음). 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
-- 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route만 `public`, 나머지 전부 `internal`).
-- **피처는 다른 피처를 import하지 않는다.** 이동은 `core:navigation` NavKey를 backStack에 add.
+- 피처 내부는 **패키지**로 self-contained: `presentation/`·`data/{remote/{dto,service,datasource},di,repository}`·`domain/{model,usecase,repository}` (§4). `data/`가 데이터 레이어를 묶고 `di/`는 `data/`의 직계 자식(`remote/`·`repository/`의 형제), `domain/`은 `data/`·`presentation/`의 형제. (impl 안에서 모듈로 더 쪼개지 않음). 화면이 있는 피처는 `:feature:{name}:api`와 `:feature:{name}:impl` 두 모듈이고, 화면이 없는 피처(알림·위젯)는 나누지 않는다. 주의: 피처 내부 `presentation/`은 화면계층 패키지이고, 공유 UI 모듈 `core:ui`와는 별개다.
+- 가시성은 `.claude/rules/kotlin/coding-style.md`를 따른다(Route·entry 함수만 `public`, 나머지 전부 `internal`).
+- **impl은 다른 feature의 impl을 import하지 않는다.** 이동은 entry 파일 맨 아래의 `private fun Navigator.navigateTo…()`가 목적지 api의 키로 하는 것뿐이다. 화면 Composable·ViewModel은 NavKey와 `Navigator`를 모른다(`navigation-conventions`).
 - 영속화·원격 접근: **Repository 인터페이스는 피처 `domain/repository/`, 구현체는 피처 `data/repository/`**. 구현체를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 **`data/di/` 패키지**(`ServiceModule`과 함께, core 모듈들과 일관). 구현체가 하위 datasource(local=`core:database` DAO(주입) / remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 service `data/remote/service`(`@GET ...: Response<Dto>`) 호출 + `checkResponse` 언랩) / prefs=`core:datastore` DataStore)를 **조합**하고 runCatching으로 예외→도메인 에러를 번역한다(단일 지점). domain UseCase(`domain/usecase`)는 domain Repository 인터페이스에만 의존(구현을 모름). 공유 core Repository 계층 없음(계약 §1·§4·§4-B·§4-D).
   - Service 네이밍은 `.claude/rules/kotlin/coding-style.md`를 따른다. Hilt 제공자 이름도 대상과 일치(`providesXxxService`).
 - **`domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다.** core:common 유틸이 필요한 저장 값 계산(오늘 날짜 키·시각 스탬프 등)은 domain이 아니라 `data/repository/` 구현이 맡고 domain은 결과만 받는다; 화면 입력·표시용 변환(피커 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation 소유(정본·검증 grep: 계약 §1.7).
 
 ## 피처 모듈 구조
 ```
-feature/{name}/
-├── build.gradle.kts          # plugins { id("untangle.android.feature") }; namespace = "com.untangle.feature.{name}"
+feature/{name}/api/
+├── build.gradle.kts          # plugins { id("untangle.android.feature.api") }; namespace = "com.untangle.feature.{name}.api"
+└── src/main/kotlin/com/untangle/feature/{name}/api/{Name}NavKey.kt  # public: @Serializable NavKey (+ 키 인자 타입)
+feature/{name}/impl/
+├── build.gradle.kts          # plugins { id("untangle.android.feature") }; namespace = "com.untangle.feature.{name}"; implementation(projects.feature.{name}.api)
 └── src/main/kotlin/com/untangle/feature/{name}/
-    ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). entry 헬퍼 + ViewModel 연결
+    ├── {Name}Route.kt        # public 진입점(루트 패키지 유지 = SSOT). ViewModel 연결 + SideEffect를 콜백으로
+    ├── {Name}Entry.kt        # public entry 함수. Navigator를 받아 Route 콜백을 파일 아래 private 이동 함수에 잇는다
     ├── presentation/         internal: Screen·ViewModel·Contract (+ component/) (MVI, 불변 §4-A·§4-C)
     │   ├── {Name}Screen.kt     internal @Composable (state, onIntent 받음) — 화면 조립. 화면 전용(비공유) 컴포저블은 작으면 이 파일 안, 파일이 커지면 아래 component/로 분리
     │   ├── {Name}ViewModel.kt  internal: BaseViewModel<{Name}Contract.State, .Intent, .Event, .SideEffect> 상속, @HiltViewModel
@@ -46,7 +50,7 @@ feature/{name}/
         └── repository/       internal: Repository 인터페이스 (도메인 계약)
     # local datasource = core:database DAO — 피처 패키지 아님(core 소유). data/repository/ 구현에 주입된다
 ```
-`untangle.android.feature` convention(`build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt`)이 주입하는 플러그인·의존은 build.gradle.kts에 다시 선언하지 않으므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/model` 소유). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(쓰지 않는 datasource 의존은 선언하지 않는다, 계약 §1.6).
+`untangle.android.feature`·`untangle.android.feature.api` convention(`build-logic/convention/src/main/kotlin/`의 `AndroidFeatureConventionPlugin.kt`·`AndroidFeatureApiConventionPlugin.kt`)이 주입하는 플러그인·의존은 build.gradle.kts에 다시 선언하지 않으므로 build.gradle.kts는 얇다(공유 도메인 모델 모듈 없음 — 도메인은 이 피처 `domain/model` 소유). 데이터가 필요하면 `core:database`/`core:datastore`/`core:network`를 명시 추가한다(쓰지 않는 datasource 의존은 선언하지 않는다, 계약 §1.6).
 
 ### 피처가 원격을 하는 법
 - `core:network`는 **전송 요소만** 제공한다(구성된 `Retrofit`·`checkResponse` 언랩 헬퍼·`error/` 타입·auth seam — 목록과 제약은 `core/network/CLAUDE.md`). CallAdapter·결과 래퍼·공유 network datasource·공통 성공 래퍼·공유 DTO는 없고 만들지 않는다.
@@ -69,7 +73,7 @@ internal interface FeatureContract {
     data class State(val isLoading: Boolean = false) : BaseContract.State
     sealed interface Intent : BaseContract.Intent
     sealed interface Event : BaseContract.ReducerEvent
-    sealed interface SideEffect : BaseContract.SideEffect      // 예: data class Navigate(val key: NavKey) : SideEffect
+    sealed interface SideEffect : BaseContract.SideEffect      // 예: data object NavigateToSettings : SideEffect (키가 아니라 의도)
 }
 ```
 - 일회성 효과(네비게이션 요청 등)는 `BaseContract.SideEffect`로 방출 → Screen에서 수집.
@@ -80,31 +84,35 @@ internal interface FeatureContract {
 
 각 피처는 자신의 `NavEntry`를 제공하고, app이 모은다:
 ```kotlin
-// FeatureRoute.kt (public). NavKey는 Route 컴포저블과 이름이 겹치므로 alias로 import한다.
-import com.untangle.core.navigation.FeatureRoute as FeatureNavKey
-
+// FeatureRoute.kt (public) — NavKey·Navigator를 모른다. 이동은 의도 콜백으로 올린다.
 @Composable
-fun FeatureRoute(onNavigate: (NavKey) -> Unit) {
+fun FeatureRoute(onNavigateToSettings: () -> Unit) {
     val viewModel: FeatureViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    // SideEffect를 수집해 다른 피처로 이동: onNavigate(OtherRoute(...)) — NavKey만 사용
+    // SideEffect.NavigateToSettings를 수집해 onNavigateToSettings()를 부른다
     FeatureScreen(state = state, onIntent = viewModel::handleIntent)
 }
 
+// FeatureEntry.kt (public). 키 이름은 {Name}NavKey라 Route 컴포저블과 겹치지 않는다.
+import com.untangle.feature.feature.api.FeatureNavKey
+import com.untangle.feature.settings.api.SettingsNavKey
+
 // 수신 타입은 EntryProviderScope<NavKey>(EntryProviderBuilder 아님).
 // entry<T>는 EntryProviderScope의 inline reified 멤버라 별도 import 불필요.
-fun EntryProviderScope<NavKey>.featureEntry(onNavigate: (NavKey) -> Unit) {
-    entry<FeatureNavKey> { FeatureRoute(onNavigate = onNavigate) }
+fun EntryProviderScope<NavKey>.featureEntry(navigator: Navigator) {
+    entry<FeatureNavKey> { FeatureRoute(onNavigateToSettings = navigator::navigateToSettings) }
 }
+
+private fun Navigator.navigateToSettings() = navigate(SettingsNavKey)
 ```
-- ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 헬퍼는 NavKey의 인자를 Route에 넘기기만 한다. 실례는 `grep -rln 'as [A-Za-z]*NavKey' feature --include='*Route.kt'`로 찾는다.
-- 피처는 `core:navigation`의 NavKey만 안다(다른 피처로 가는 키 포함). 대상 피처를 import하지 않는다.
-- NavKey 클래스는 `core:navigation` 소유(중립 지대)이므로 다른 피처의 키를 참조해도 피처 간 의존이 아니다.
+- ViewModel 주입·상태 수집·SideEffect 처리는 Route 컴포저블이 맡고, entry 함수는 NavKey의 인자와 `Navigator` 이동을 Route에 넘기기만 한다. 실례는 `grep -rl 'api\.[A-Za-z]*NavKey$' feature --include='*Entry.kt'`로 찾는다.
+- 이동 함수는 그 이동을 부르는 entry 파일 맨 아래에 `private`으로 두고 목적지 api의 키만 쓴다. impl끼리 의존할 수 없으므로 같은 목적지로 가는 함수가 entry마다 중복돼도 공유하지 않는다. 대상 feature의 impl을 import하지 않는다.
+- NavKey 클래스는 그 화면을 가진 feature의 api가 소유하므로, 다른 feature의 api 키를 참조하는 것은 허용된 의존이다(`module-dependency-contract` §1.1).
 
 ## app 조립 (모든 피처 후)
 app이 피처를 조립하는 유일한 지점이다(정본: `app/CLAUDE.md`). 새 피처를 배선하는 절차:
-- `app/build.gradle.kts`에 `implementation(projects.feature.<name>)`을 추가한다.
-- `NavDisplay`의 `entryProvider { }` 안에서 피처의 entry 헬퍼를 호출하고 `onNavigate`에는 `navigator::navigate`를 넘긴다. 위치: `grep -rn 'entryProvider' app/src/main --include='*.kt'`.
+- `app/build.gradle.kts`에 `implementation(projects.feature.<name>.api)`와 `implementation(projects.feature.<name>.impl)`을 추가한다(화면 없는 피처는 `projects.feature.<name>` 하나).
+- `NavDisplay`의 `entryProvider { }` 안에서 피처의 entry 함수를 `navigator`와 함께 호출한다. `entryProvider`에는 entry 함수 호출만 둔다. 위치: `grep -rn 'entryProvider' app/src/main --include='*.kt'`.
 - 새 백스택 목적지는 `analyticsScreenName()` 등재가 짝이다 — 빠지면 화면 집계가 `unknown`으로 뭉친다.
 - 백스택·오버레이는 app이 아니라 `core:navigation`의 `Navigator`/`NavigationState`가 소유한다. 오버레이 목적지는 백스택 entry가 아니다(`navigation-conventions`).
 - app의 허용 의존성은 `module-dependency-contract` §2의 규칙을 따른다.
@@ -115,5 +123,5 @@ app이 피처를 조립하는 유일한 지점이다(정본: `app/CLAUDE.md`). �
 
 ## 함정
 - 우회 캐스팅으로 계약 불일치를 덮지 말 것. core가 제공하는 DAO·NavKey·공유 컴포넌트의 시그니처가 다르면 고치지 말고 메인에 보고한다.
-- internal을 빠뜨려 구현이 새지 않도록 — Route 외 전부 internal 확인.
-- 피처에서 `import com.untangle.feature.other...`가 보이면 즉시 위반.
+- internal을 빠뜨려 구현이 새지 않도록 — Route·entry 함수 외 전부 internal 확인.
+- impl에서 다른 feature의 impl 패키지(`com.untangle.feature.other.` 아래 `.api.`가 아닌 것)를 import하면 즉시 위반이다. 다른 feature의 api(`com.untangle.feature.other.api.`) import는 허용된 의존이다.

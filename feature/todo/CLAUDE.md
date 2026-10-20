@@ -11,7 +11,7 @@
 ### 진입점 — public은 홈 한 쌍뿐, 그 외 전부 `internal`
 | 심볼 | 형상 |
 | --- | --- |
-| `TodoRoute` / `todoEntry` | 홈(Nav3 entry helper) |
+| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey`를 둔다 |
 
 - `todoEntry`의 `homeUncovered`는 값 캡처가 굳지 않도록 `State<…>`로 받는다. contentKey는 `clazzContentKey`로 고정한다.
 - `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫고 챗 게이트를 소비한다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
@@ -29,20 +29,19 @@
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것
-- 다른 피처 import 금지 — `ChatRoute`·`NoticeRoute`·`TimerRoute`·`SettingsRoute`는 `core:navigation`의 **NavKey**로만 참조한다. 이동 방식(오버레이/백스택)은 app 라우터가 정한다.
+- 다른 feature의 impl 금지 — 채팅·소식·타이머·설정으로는 `todoEntry`가 각 feature api의 키로만 간다. 이동 방식(오버레이/백스택)은 `Navigator`가 정한다.
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
-- feature convention 주입: `core:common`·`core:designsystem`·`core:ui`·`core:navigation`·`core:analytics`.
-- 명시 선언: `core:database`(SSOT) · `core:datastore`(피드백 마커·설치 시드일 읽기 · 완료한 할 일 숨김 읽기·쓰기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
-- 금지: 다른 `feature:*`, `app`.
+- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김, 계정 수명이라 `AccountScopedStore`로 등록 · 공용 설치 시드일 읽기) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
+- 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정
-- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 `SideEffect.Navigate(...)` → Route가 `onNavigate`로 hoist(피처는 백스택·오버레이 개폐를 모른다). 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
+- ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 의도 효과(`NavigateToChat`·`NavigateToNotice`·`NavigateToSettings`·`NavigateToTimer`) → Route 콜백 → `todoEntry`의 `Navigator` 확장 함수다. ViewModel과 화면은 NavKey·`Navigator`를 모른다. 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
 - **날짜 없는 홈의 `Empty`만으로 챗을 열지 않는다** — 계획 탭에 오늘 할 일이 있을 수 있어 `TodoRepository.hasTodayTodos()`도 false여야 한다. `undoActionId != null`이면 열지 않는다. 조회 뒤 조건을 다시 확인하고 마지막에 `ChatAutoOpenGate`를 소비한다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
 - **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 `undoJob` 취소로 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄운다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.
-- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 `topKey is TodoRoute`일 때만 이 값을 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 완료·수정·밀기·날짜·삭제 같은 의도는 `handleIntent`가 버린다(`isIgnoredInSelection`) — 화면이 내지 않는 것에 대한 안전망이다. 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 추가 시트 열기와 `SheetsDismissed`(떠날 때의 `DismissSheets`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
+- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 `topKey is TodoNavKey`일 때만 이 값을 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 완료·수정·밀기·날짜·삭제 같은 의도는 `handleIntent`가 버린다(`isIgnoredInSelection`) — 화면이 내지 않는 것에 대한 안전망이다. 일괄 옮기기·지우기는 선택 모드를 **먼저** 끝낸 뒤 써서 실행 취소 스낵바가 돌아온 하단 바 위에 뜬다. 추가 시트 열기와 `SheetsDismissed`(떠날 때의 `DismissSheets`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
@@ -72,6 +71,6 @@
 **예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
-`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · `:core:navigation`(`ChatRoute`·`NoticeRoute`·`TimerRoute`·`SettingsRoute`) · `:app`(`todoEntry`를 start destination으로 조립).
+`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`는 plan과 공유한다) · 각 feature api의 키(`ChatNavKey`·`NoticeNavKey`·`TimerNavKey`·`SettingsNavKey`) · `:app`(`todoEntry`를 start destination으로 조립).
 
 알림 계측 지표의 계산 계약과 한계: `docs/analytics/planning-metrics.md`.

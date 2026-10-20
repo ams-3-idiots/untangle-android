@@ -8,14 +8,14 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TimerRoute
-import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.request.PlanRequest
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.login.api.LoginNavKey
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.api.PlanNavKey
+import com.untangle.feature.settings.api.SettingsNavKey
+import com.untangle.feature.splash.api.SplashNavKey
+import com.untangle.feature.timer.api.TimerNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
@@ -35,7 +35,7 @@ class UntangleAppStateTest {
         val controller = startActivity()
         val appState = controller.get().appState
 
-        assertThat(appState.navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(appState.navigator.state.backStack).containsExactly(SplashNavKey)
         assertThat(appState.currentTopLevel).isNull()
         assertThat(appState.showBottomBar).isFalse()
         controller.pause().stop().destroy()
@@ -56,9 +56,9 @@ class UntangleAppStateTest {
 
         val appState = controller.get().appState
         assertThat(controller.get()).isNotSameInstanceAs(original)
-        assertThat(appState.navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(appState.navigator.state.overlay).isEqualTo(ChatRoute(itemId = "task"))
-        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+        assertThat(appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
+        assertThat(appState.navigator.state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
+        assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
         assertThat(appState.todoSelecting).isTrue()
         controller.pause().stop().destroy()
     }
@@ -73,8 +73,8 @@ class UntangleAppStateTest {
         val restored = startActivity(savedState)
 
         val state = restored.get().appState.navigator.state
-        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
-        assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
+        assertThat(state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
         restored.pause().stop().destroy()
     }
 
@@ -86,7 +86,7 @@ class UntangleAppStateTest {
 
         val restored = startActivity(savedState)
 
-        assertThat(restored.get().appState.navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(restored.get().appState.navigator.state.backStack).containsExactly(SplashNavKey)
         restored.pause().stop().destroy()
     }
 
@@ -96,9 +96,9 @@ class UntangleAppStateTest {
         val navigator = controller.get().appState.navigator
         openProductScreen(navigator)
 
-        navigator.replaceAll(SplashRoute)
+        navigator.replaceAll(SplashNavKey)
 
-        assertThat(navigator.state.backStack).containsExactly(SplashRoute)
+        assertThat(navigator.state.backStack).containsExactly(SplashNavKey)
         assertThat(navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
     }
@@ -109,32 +109,32 @@ class UntangleAppStateTest {
         val appState = controller.get().appState
         val navigator = appState.navigator
         openProductScreen(navigator)
-        navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "r")))
+        navigator.navigate(PlanNavKey(PlanRequest.ShowToday(id = "r")))
 
-        navigator.replaceAll(LoginRoute)
+        navigator.replaceAll(LoginNavKey)
 
-        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
+        assertThat(navigator.state.backStack).containsExactly(LoginNavKey)
         assertThat(appState.currentTopLevel).isNull()
         assertThat(appState.showBottomBar).isFalse()
         navigator.removePreStartRoutes()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-        navigator.navigate(PlanRoute())
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+        navigator.navigate(PlanNavKey())
+        assertThat(navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
         controller.pause().stop().destroy()
     }
 
     @Test
-    fun planRoute_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
+    fun planNavKey_staysSingleAndKeepsItsRequest_withAppTopLevelKeys() {
         val controller = startActivity()
         val navigator = controller.get().appState.navigator
-        val target = PlanRoute(PlanRequest.ShowToday(id = "r"))
-        navigator.replaceAll(TodoRoute)
+        val target = PlanNavKey(PlanRequest.ShowToday(id = "r"))
+        navigator.replaceAll(TodoNavKey)
         navigator.navigate(target)
-        navigator.navigate(SettingsRoute)
+        navigator.navigate(SettingsNavKey)
 
-        navigator.navigate(PlanRoute())
+        navigator.navigate(PlanNavKey())
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, target, SettingsRoute).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(TodoNavKey, target, SettingsNavKey).inOrder()
         controller.pause().stop().destroy()
     }
 
@@ -143,12 +143,12 @@ class UntangleAppStateTest {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
-        val plan = PlanRoute(PlanRequest.ShowToday(id = "r"))
-        navigator.replaceAll(TodoRoute)
-        navigator.navigate(SettingsRoute)
+        val plan = PlanNavKey(PlanRequest.ShowToday(id = "r"))
+        navigator.replaceAll(TodoNavKey)
+        navigator.navigate(SettingsNavKey)
         navigator.navigate(plan)
-        navigator.navigate(TimerRoute(taskId = "task"))
-        navigator.navigate(ChatRoute(itemId = "task"))
+        navigator.navigate(TimerNavKey(taskId = "task"))
+        navigator.navigate(ChatNavKey(itemId = "task"))
         appState.todoSelecting = true
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
@@ -157,12 +157,12 @@ class UntangleAppStateTest {
         val restoredState = restored.get().appState
 
         val state = restoredState.navigator.state
-        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute, plan, TimerRoute(taskId = "task")).inOrder()
-        assertThat(state.overlay).isEqualTo(ChatRoute(itemId = "task"))
+        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey, plan, TimerNavKey(taskId = "task")).inOrder()
+        assertThat(state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
         assertThat(restoredState.currentTopLevel).isEqualTo(plan)
         assertThat(restoredState.todoSelecting).isTrue()
-        restoredState.navigator.navigate(TodoRoute)
-        assertThat(state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        restoredState.navigator.navigate(TodoNavKey)
+        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
         restored.pause().stop().destroy()
     }
 
@@ -171,27 +171,27 @@ class UntangleAppStateTest {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
-        navigator.replaceAll(TodoRoute)
+        navigator.replaceAll(TodoNavKey)
         assertThat(appState.showBottomBar).isTrue()
-        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
 
         appState.todoSelecting = true
         assertThat(appState.showBottomBar).isFalse()
 
-        navigator.navigate(PlanRoute())
-        assertThat(appState.currentTopLevel).isEqualTo(PlanRoute())
+        navigator.navigate(PlanNavKey())
+        assertThat(appState.currentTopLevel).isEqualTo(PlanNavKey())
         assertThat(appState.showBottomBar).isTrue()
 
-        navigator.navigate(TimerRoute(taskId = "task"))
+        navigator.navigate(TimerNavKey(taskId = "task"))
         assertThat(appState.showBottomBar).isFalse()
 
         navigator.goBack()
         navigator.goBack()
         appState.todoSelecting = false
-        assertThat(appState.currentTopLevel).isEqualTo(TodoRoute)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
         assertThat(appState.showBottomBar).isTrue()
 
-        navigator.navigate(SettingsRoute)
+        navigator.navigate(SettingsNavKey)
         assertThat(appState.showBottomBar).isFalse()
         controller.pause().stop().destroy()
     }
@@ -204,9 +204,9 @@ class UntangleAppStateTest {
     }
 
     private fun openProductScreen(navigator: Navigator) {
-        navigator.replaceAll(TodoRoute)
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute(itemId = "task"))
+        navigator.replaceAll(TodoNavKey)
+        navigator.navigate(SettingsNavKey)
+        navigator.navigate(ChatNavKey(itemId = "task"))
     }
 
     class AppStateTestActivity : ComponentActivity() {

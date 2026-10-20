@@ -1,32 +1,23 @@
 package com.untangle.app.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.testTagsAsResourceId
-import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -36,41 +27,34 @@ import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
 import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
-import com.untangle.core.designsystem.component.UntangleBottomSheet
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.NotificationSettingsRoute
-import com.untangle.core.navigation.key.NoticeRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.PrivacyRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TimerRoute
-import com.untangle.core.navigation.key.TodoRoute
 import com.untangle.core.navigation.rememberStackEntries
 import com.untangle.core.navigation.util.popTransition
 import com.untangle.core.navigation.util.predictivePopTransition
 import com.untangle.core.navigation.util.pushTransition
-import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
-import com.untangle.feature.chat.ChatSheet
-import com.untangle.feature.login.presentation.login.loginEntry
+import com.untangle.feature.chat.ChatOverlay
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.login.api.LoginNavKey
+import com.untangle.feature.login.loginEntry
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.notice.noticeEntry
+import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.plan.planEntry
-import com.untangle.feature.settings.notificationSettingsEntry
-import com.untangle.feature.settings.privacyEntry
+import com.untangle.feature.settings.api.NotificationSettingsNavKey
+import com.untangle.feature.settings.api.PrivacyNavKey
+import com.untangle.feature.settings.api.SettingsNavKey
 import com.untangle.feature.settings.settingsEntry
+import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.splash.splashEntry
+import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
+import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import untangle.ai.kr.R
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun UntangleApp(
     isSessionMissing: Boolean,
@@ -84,7 +68,7 @@ internal fun UntangleApp(
 
     LaunchedEffect(isSessionMissing, isProductScreen) {
         if (isSessionMissing && isProductScreen) {
-            navigator.replaceAll(LoginRoute)
+            navigator.replaceAll(LoginNavKey)
         }
     }
     LaunchedEffect(pendingDeepLink, isProductScreen) {
@@ -114,34 +98,20 @@ internal fun UntangleApp(
     // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoRoute && navigator.state.overlay == null)
+    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
     val entryProvider = entryProvider {
-        splashEntry(
-            onNavigateToApp = navigator::removePreStartRoutes,
-            onNavigateToLogin = { navigator.replaceAll(LoginRoute) },
-        )
-        loginEntry(
-            onLoginCompleted = { navigator.replaceAll(TodoRoute) },
-        )
+        splashEntry(navigator)
+        loginEntry(navigator)
         todoEntry(
-            onNavigate = navigator::navigate,
+            navigator = navigator,
             onShowSnackbar = onShowSnackbar,
             homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )
-        settingsEntry(
-            onBack = navigator::goBack,
-            onNavigate = navigator::navigate,
-            onShowSnackbar = onShowSnackbar,
-        )
-        privacyEntry(onBack = navigator::goBack)
-        notificationSettingsEntry(onBack = navigator::goBack)
-        timerEntry(onBack = navigator::goBack)
-        noticeEntry(onBack = navigator::goBack)
-        planEntry(
-            onNavigate = navigator::navigate,
-            onShowSnackbar = onShowSnackbar,
-        )
+        settingsEntry(navigator, onShowSnackbar)
+        timerEntry(navigator)
+        noticeEntry(navigator)
+        planEntry(navigator, onShowSnackbar)
     }
 
     Scaffold(
@@ -160,7 +130,7 @@ internal fun UntangleApp(
                     }
                     UntangleBottomBarTangleItem(
                         label = stringResource(R.string.app_bottom_bar_label_chat),
-                        onClick = { navigator.navigate(ChatRoute(source = "fab")) },
+                        onClick = { navigator.navigate(ChatNavKey(source = "fab")) },
                         modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
                     )
                 }
@@ -174,21 +144,7 @@ internal fun UntangleApp(
                 modifier = Modifier
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
-                snackbar = { data ->
-                    val accessibilityManager = LocalAccessibilityManager.current
-                    LaunchedEffect(data) {
-                        delay(
-                            accessibilityManager?.calculateRecommendedTimeoutMillis(
-                                SNACKBAR_DURATION_MILLIS,
-                                containsIcons = true,
-                                containsText = true,
-                                containsControls = data.visuals.actionLabel != null,
-                            ) ?: SNACKBAR_DURATION_MILLIS,
-                        )
-                        data.dismiss()
-                    }
-                    UntangleSnackbar(data)
-                },
+                snackbar = { UntangleSnackbar(it) },
             )
         },
     ) { padding ->
@@ -204,40 +160,7 @@ internal fun UntangleApp(
         }
     }
 
-    (navigator.state.overlay as? ChatRoute)?.let { chat ->
-        val analytics = LocalAnalyticsHelper.current
-        val chatSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-        val chatSheetScope = rememberCoroutineScope()
-        UntangleBottomSheet(
-            onDismissRequest = navigator::dismissOverlay,
-            modifier = Modifier
-                .semantics { testTagsAsResourceId = true }
-                .testTag(CHAT_SHEET_TEST_TAG),
-            sheetState = chatSheetState,
-            contentPadding = PaddingValues(0.dp),
-            showDragHandle = false,
-        ) {
-            TrackPageJank(pageName = chat::class.simpleName ?: "ChatRoute")
-            ChatSheet(
-                itemId = chat.itemId,
-                splitIntro = chat.splitIntro,
-                onDismiss = {
-                    chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion {
-                        if (!chatSheetState.isVisible) navigator.dismissOverlay()
-                    }
-                },
-                onOpened = {
-                    analytics.logEvent(
-                        "chat_opened",
-                        mapOf("source" to chat.source, "onboarding" to false),
-                    )
-                },
-                onNavigate = { key ->
-                    chatSheetScope.launch { chatSheetState.hide() }.invokeOnCompletion { navigator.navigate(key) }
-                },
-            )
-        }
-    }
+    ChatOverlay(navigator)
 }
 
 internal fun openPendingDeepLinkIfReady(
@@ -261,25 +184,18 @@ internal fun openPendingDeepLinkIfReady(
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
-    SplashRoute -> "splash"
-    LoginRoute -> "login"
-    is TodoRoute -> "home"
-    is PlanRoute -> "plan"
-    SettingsRoute -> "settings"
-    PrivacyRoute -> "privacy"
-    NotificationSettingsRoute -> "notification_settings"
-    NoticeRoute -> "notice"
-    is TimerRoute -> "timer"
+    SplashNavKey -> "splash"
+    LoginNavKey -> "login"
+    is TodoNavKey -> "home"
+    is PlanNavKey -> "plan"
+    SettingsNavKey -> "settings"
+    PrivacyNavKey -> "privacy"
+    NotificationSettingsNavKey -> "notification_settings"
+    NoticeNavKey -> "notice"
+    is TimerNavKey -> "timer"
     else -> "unknown"
 }
-
-/**
- * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
- * `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
- */
-private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
 
 /** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
-private const val SNACKBAR_DURATION_MILLIS = 3_000L

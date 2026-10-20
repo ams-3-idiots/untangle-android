@@ -11,12 +11,12 @@ import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.ui.NavDisplay
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
+import com.untangle.feature.login.api.LoginNavKey
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.api.PlanNavKey
+import com.untangle.feature.splash.api.SplashNavKey
+import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.core.navigation.rememberStackEntries
-import com.untangle.core.navigation.request.PlanRequest
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -43,16 +43,16 @@ class StackEntriesTest {
             compose.runOnIdle(action)
             compose.waitForIdle()
         }
-        move { navigator.replaceAll(TodoRoute) }
+        move { navigator.replaceAll(TodoNavKey) }
 
-        move { navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "a"))) }
-        move { navigator.navigate(TodoRoute) }
-        move { navigator.navigate(PlanRoute()) }
-        move { navigator.navigate(PlanRoute(PlanRequest.ShowToday(id = "b"))) }
+        move { navigator.navigate(PlanNavKey(PlanRequest.ShowToday(id = "a"))) }
+        move { navigator.navigate(TodoNavKey) }
+        move { navigator.navigate(PlanNavKey()) }
+        move { navigator.navigate(PlanNavKey(PlanRequest.ShowToday(id = "b"))) }
 
         val planViewModel = activity.planViewModels.distinct().single()
         assertThat(planViewModel.cleared).isFalse()
-        move { navigator.replaceAll(LoginRoute) }
+        move { navigator.replaceAll(LoginNavKey) }
         assertThat(planViewModel.cleared).isTrue()
         controller.pause().stop().destroy()
     }
@@ -74,10 +74,10 @@ class StackEntriesTest {
             setContent {
                 navigator = rememberUntangleAppState().navigator
                 val provider = entryProvider {
-                    entry<SplashRoute> {}
-                    entry<LoginRoute> {}
-                    entry<TodoRoute> {}
-                    entry<PlanRoute>(clazzContentKey = { PlanRoute::class.java.name }) {
+                    entry<SplashNavKey> {}
+                    entry<LoginNavKey> {}
+                    entry<TodoNavKey> {}
+                    entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) {
                         planViewModels += viewModel<ProbeViewModel>()
                     }
                 }

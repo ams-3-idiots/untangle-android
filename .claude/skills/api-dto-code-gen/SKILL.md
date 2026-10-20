@@ -6,7 +6,7 @@ description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의
 # API DTO Code Gen — 예시 JSON → 피처 데이터 레이어 절차
 
 > **상위 정본: `module-dependency-contract` 스킬** (특히 §1.6 피처의 datasource 직접 조합, §3 "어디에 두는가", §4 내부 패키지 레이아웃[presentation·data/{remote/{dto,service,datasource},di,repository}·domain/{model,usecase,repository}], §4-B Repository 인터페이스=`domain/repository`·구현=`data/repository/`, §4-D RemoteDataSource seam). 이 스킬과 충돌하면 계약이 우선한다. 시작 전 반드시 Read하라.
-> **견본은 `data/remote/`를 가진 기존 피처다** — `ls -d feature/*/src/main/kotlin/com/untangle/feature/*/data/remote`로 찾고, Repository/UseCase/Contract/domain·`data/{repository,di}` 구조 스타일은 같은 피처의 해당 자리를 따른다. 아래 코드는 이 절차의 **템플릿**이다. 골격 스캐폴딩은 `feature-module-scaffold` 참조.
+> **견본은 `data/remote/`를 가진 기존 피처다** — `ls -d feature/*/impl/src/main/kotlin/com/untangle/feature/*/data/remote`(화면 없는 피처는 `feature/*/src/...`)로 찾고, Repository/UseCase/Contract/domain·`data/{repository,di}` 구조 스타일은 같은 피처의 해당 자리를 따른다. 아래 코드는 이 절차의 **템플릿**이다. 골격 스캐폴딩은 `feature-module-scaffold` 참조.
 
 ## 0. 시작 게이트 — 추론 금지, 질문 후 대기
 
@@ -38,7 +38,7 @@ description: "예시 JSON 응답 → 피처 데이터 레이어 생성 절차의
 
 **피처가 소유하는 것** (전부 그 피처 안, `internal`, 패키지 배치는 계약 §4·§4-D): DTO(`data/remote/dto`) · Retrofit service interface(`data/remote/service`) · **RemoteDataSource**(`data/remote/datasource` — service 호출 + `checkResponse` 언랩) · DTO→도메인/DTO→Entity 매퍼(`data/remote/dto`) · 예외→도메인 에러 번역(`data/repository/` Repository 구현) · 피처별 도메인 에러 타입(`domain/model`) · Repository 구현(`data/repository/`) · Repository 인터페이스(`domain/repository`)+도메인 모델(`domain/model`)+UseCase(`domain/usecase`) · Hilt `@Module`(`data/di`). 도메인 모델은 공통 버킷으로 올리지 않는다(계약 §1.5).
 
-## 2. 빌드 배선 — 피처 build.gradle.kts
+## 2. 빌드 배선 — 피처 impl build.gradle.kts
 
 `untangle.android.feature` convention이 주입하는 플러그인·의존은 피처에 다시 선언하지 않고, 주입하지 않는 것만 선언한다. 주입 목록의 정본은 `build-logic/convention/src/main/kotlin/AndroidFeatureConventionPlugin.kt`다. 최초 API 배선 시 아래 항목이 그 목록에 없으면 추가한다:
 
@@ -403,15 +403,15 @@ internal abstract class <FeatureUpper>RepositoryModule {
 ## 9. 작업 후 검증
 
 ```bash
-./gradlew :feature:<featureLower>:compileDevDebugKotlin   # 피처 단독 컴파일
+./gradlew :feature:<featureLower>:impl:compileDevDebugKotlin   # 피처 impl 단독 컴파일
 ./gradlew :app:assembleDevDebug :app:hiltJavaCompileProdRelease   # 두 축 Hilt 그래프 검증(R8 전체 조립은 PR 직전, gradle-build-check §3)
 ```
 
 체크리스트:
 - [ ] 최초 `@Serializable` 도입 피처에 `alias(libs.plugins.kotlin.serialization)` + `libs.kotlinx.serialization.json` 추가됐는가 (§2 — convention이 안 준다)
 - [ ] `libs.retrofit.core`를 피처가 직접 선언했는가 (core:network에서 전이 안 됨 — `Response<T>` 타입도 여기서 온다)
-- [ ] Route 외 전부 `internal`인가 (DTO·service·RemoteDataSource·Repository·매퍼·ErrorType enum·@Module 포함)
-- [ ] `data/remote/`·`data/repository/` 밖(presentation/domain)에서 `Dto`/`retrofit2`/`checkResponse`/`HttpResponseException` import가 없는가 — `grep -rn "Dto\|retrofit2\|checkResponse\|HttpResponseException" feature/<featureLower>/src --include="*.kt"`로 `data/remote/`·`data/repository/` 외 히트 0 확인
+- [ ] 진입점(Route·entry 함수) 외 전부 `internal`인가 (DTO·service·RemoteDataSource·Repository·매퍼·ErrorType enum·@Module 포함)
+- [ ] `data/remote/`·`data/repository/` 밖(presentation/domain)에서 `Dto`/`retrofit2`/`checkResponse`/`HttpResponseException` import가 없는가 — `grep -rn "Dto\|retrofit2\|checkResponse\|HttpResponseException" feature/<featureLower>/impl/src --include="*.kt"`로 `data/remote/`·`data/repository/` 외 히트 0 확인
 - [ ] 모든 service 호출이 `checkResponse`를 통과하는가 (생 `body()` 접근 0)
 - [ ] 예외→도메인 에러 번역(when-분기)이 Repository 한 곳뿐인가
 - [ ] service에 `@Headers`(특히 Authorization)가 없는가

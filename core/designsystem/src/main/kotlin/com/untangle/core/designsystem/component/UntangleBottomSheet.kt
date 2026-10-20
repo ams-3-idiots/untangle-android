@@ -14,6 +14,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -38,6 +39,7 @@ fun UntangleBottomSheet(
         bottom = UntangleTheme.dimens.space7,
     ),
     showDragHandle: Boolean = true,
+    scrimColor: Color = UntangleTheme.colors.scrim,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     ModalBottomSheet(
@@ -47,7 +49,7 @@ fun UntangleBottomSheet(
         shape = UntangleTheme.shapes.sheet,
         containerColor = UntangleTheme.colors.background.basic,
         contentColor = UntangleTheme.colors.label.strong,
-        scrimColor = UntangleTheme.colors.scrim,
+        scrimColor = scrimColor,
         dragHandle = if (showDragHandle) ({ UntangleSheetHandle() }) else null,
     ) {
         Column(

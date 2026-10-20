@@ -100,7 +100,7 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
     ),
     body2 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.Normal,
-        fontSize = 16.sp, lineHeight = 24.sp, letterSpacing = 0.em,
+        fontSize = 16.sp, lineHeight = 20.sp, letterSpacing = 0.em,
         lineHeightStyle = trim,
     ),
     body3 = TextStyle(
@@ -110,7 +110,7 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
     ),
     body4 = TextStyle(
         fontFamily = Pretendard, fontWeight = FontWeight.Normal,
-        fontSize = 14.sp, lineHeight = 21.sp, letterSpacing = 0.em,
+        fontSize = 14.sp, lineHeight = 20.sp, letterSpacing = 0.em,
         lineHeightStyle = trim,
     ),
     button1 = TextStyle(

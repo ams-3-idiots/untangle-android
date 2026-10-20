@@ -1,0 +1,80 @@
+<resources>
+    <!-- Play·App Store 생성형 AI 정책(C3)이 요구하는 고지 — 문구를 바꾸면 정책 대응이 깨진다. -->
+    <string name="chat_ai_disclosure">Untangle은 AI이며 실수할 수 있습니다</string>
+
+    <string name="chat_action_edit">수정</string>
+    <!-- 고른 개수가 실린 dumped 카드 저장 라벨. 0개면 `chat_dump_card_save_empty`로 폴백한다. -->
+    <string name="chat_cta_save_count">%1$d가지 저장하기</string>
+    <string name="chat_cta_split_more">더 쪼개기</string>
+    <!-- 쪼개기 카드 저장 CTA. 저장 뒤 라벨은 두 카드가 공유하는 `chat_card_saved`. -->
+    <string name="chat_split_card_save">이대로 저장하기</string>
+    <!-- 인사 아래 진입 칩 2개. -->
+    <string name="chat_chip_dump">할 일 쏟아내기</string>
+    <string name="chat_chip_split">쪼개기</string>
+    <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
+    <string name="chat_dump_card_save_empty">저장할 할 일을 선택해주세요</string>
+    <string name="chat_card_saved">저장 완료</string>
+    <string name="chat_card_date_month_day">%1$d월 %2$d일 (%3$s)</string>
+    <string name="chat_card_date_year_month_day">%1$d년 %2$d월 %3$d일 (%4$s)</string>
+    <string name="chat_card_edit_date_none">없음</string>
+    <string name="chat_card_time_range">%1$s ~ %2$s</string>
+    <string name="chat_card_time_range_end_same_meridiem">%1$d:%2$02d</string>
+    <string name="chat_card_date_none">날짜 없음</string>
+    <string name="chat_save_notice_placed">%1$s에 넣었어요.</string>
+    <string name="chat_save_notice_todo">날짜를 말하지 않아서\n할 일 탭에 넣었어요.</string>
+    <string name="chat_save_notice_open_plan">계획 탭에서 보기 ›</string>
+    <string name="chat_save_notice_open_todo">할 일 탭에서 보기 ›</string>
+    <!-- 되돌리기 확인 다이얼로그. 취소는 designsystem 기본 라벨(`ds_dialog_dismiss`). -->
+    <string name="chat_restart_dialog_title">대화를 처음부터 다시 시작할까요?</string>
+    <string name="chat_restart_dialog_body">지금까지의 대화 내역이 사라지고\n새 세션이 시작돼요.</string>
+    <string name="chat_restart_dialog_confirm">다시 시작</string>
+    <string name="chat_feedback_cd_reported">신고 접수됨</string>
+    <string name="chat_feedback_cd_thumbs_up">도움이 됐어요</string>
+    <string name="chat_sheet_cd_refresh">새 대화 시작</string>
+    <string name="chat_cd_close">닫기</string>
+    <string name="chat_options_collapse">선택지 접기</string>
+    <string name="chat_options_expand">선택지 %1$d개 보기</string>
+    <!--
+      AI 턴 실패 스낵바 — HTTP status(null = 오프라인/전송 실패)별 분기를 `toUserMessage()`가
+      고른다.
+    -->
+    <string name="chat_error_offline">네트워크에 연결되어 있지 않아요. 연결을 확인해주세요</string>
+    <string name="chat_error_rate_limited">지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요</string>
+    <string name="chat_error_quota_exceeded">오늘 AI 사용량을 모두 썼어요. 내일 다시 시도해주세요</string>
+    <string name="chat_error_server_busy">AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요</string>
+    <string name="chat_error_bad_request">요청을 처리하지 못했어요. 내용을 확인해주세요</string>
+    <string name="chat_error_too_many_subtasks">‘%1$s’의 하위 작업이 15개를 넘어 대화할 수 없어요. 하위 작업을 줄여주세요</string>
+    <string name="chat_error_session_expired">대화 세션이 만료됐어요. 다시 시도해주세요</string>
+    <string name="chat_error_unauthorized">인증이 필요해요. 다시 시도해주세요</string>
+    <string name="chat_error_unknown">문제가 발생했어요. 잠시 후 다시 시도해주세요</string>
+
+    <string name="chat_report_sheet_title">응답 신고하기</string>
+    <!-- 신고 유형 — `ReportType` 선언 순서와 index-align. string-array가 아니라 개별 키인
+         이유는 그 순서 계약이 코드(`reportTypeOptions()`)에 드러나 있어야 하기 때문이다. -->
+    <string name="chat_report_type_inaccurate">부정확</string>
+    <string name="chat_report_type_incomplete_response">불완전한 응답</string>
+    <string name="chat_report_type_content_report">콘텐츠 신고</string>
+    <string name="chat_report_type_other">기타</string>
+    <!-- chat 전용 고지 — settings 피드백 고지와 값을 합치지 말 것. 이쪽만 **대화 내용까지**
+         전송하므로 합치면 설정 사용자에게 잘못된 고지를 하게 된다. -->
+    <string name="chat_report_notice">제출 시 신고 내용과 이 대화 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다.</string>
+    <string name="chat_report_submit_success">신고가 접수됐어요. 소중한 의견 감사합니다</string>
+    <string name="chat_report_submit_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
+
+    <!--
+      입력바 placeholder — 자유 입력이 닫힌 단계에선 "왜 못 쓰는지"를 말하는 자리라 단계마다
+      문구가 다르다(`placeholderFor`). 값이 같은 분기는 같은 키를 공유한다.
+    -->
+    <string name="chat_input_placeholder_dump">해야 할 일을 아무렇게나 적어보세요</string>
+    <string name="chat_input_placeholder_split_pick">쪼개고 싶은 일을 직접 적어도 돼요</string>
+    <string name="chat_input_placeholder_default">무엇이든 편하게 적어보세요…</string>
+    <string name="chat_voice_permission_denied">마이크 권한을 허용해주세요</string>
+    <string name="chat_voice_permission_action">설정</string>
+    <string name="chat_voice_error_no_speech">말을 알아듣지 못했어요. 다시 말해 주세요</string>
+    <string name="chat_voice_cd_start">음성으로 입력</string>
+    <string name="chat_voice_cd_discard">녹음 취소</string>
+    <string name="chat_voice_cd_send">보내기</string>
+    <string name="chat_voice_error_network">연결이 불안정해요. 잠시 뒤 다시 시도하거나 키보드로 적어주세요</string>
+    <string name="chat_voice_error_busy">잠시 뒤 다시 시도해주세요</string>
+    <string name="chat_voice_error_other">지금은 음성 입력을 쓸 수 없어요. 키보드로 적어주세요</string>
+</resources>

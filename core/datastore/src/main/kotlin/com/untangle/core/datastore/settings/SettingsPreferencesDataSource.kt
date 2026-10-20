@@ -14,29 +14,12 @@ import javax.inject.Singleton
 
 /**
  * 계정이 아니라 이 기기 사용자의 선택이라 **아무것도 이 스토어를 지우지 않는다**(로그아웃도, 계정
- * 삭제도 — `clear()`가 없는 이유). 재인증이 수집 거부를 조용히 되돌리면 안 되고, 계정 삭제가
- * 기본값을 복구하면 "계정을 지워달라"가 곧 기록 재개가 된다.
+ * 삭제도 — `clear()`가 없는 이유). 쓰는 피처(settings)와 읽는 피처(notification)가 달라 여기 둔다.
  */
 @Singleton
 class SettingsPreferencesDataSource @Inject constructor(
     @SettingsDataStore private val dataStore: DataStore<Preferences>,
 ) {
-
-    /**
-     * 화면 이용 기록(Clarity 세션 리플레이) 수집 여부. **기본 `true`** — 처리방침이 약속한 것은
-     * 사전 동의가 아니라 거부권이라 수집이 기본이고 사용자가 끈다.
-     *
-     * 키 없음/읽기 [IOException] → `true`. 손상된 스토어는 "거부 기록이 없다"는 점에서 신규 설치와
-     * 구분되지 않으므로, 여기서 `false`로 내려가면 알아채지 못하는 전면 수집 중단이 된다.
-     */
-    val sessionRecordingEnabled: Flow<Boolean> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[SESSION_RECORDING_ENABLED] ?: true }
-
-    suspend fun setSessionRecordingEnabled(enabled: Boolean) {
-        dataStore.edit { prefs ->
-            prefs[SESSION_RECORDING_ENABLED] = enabled
-        }
-    }
 
     /**
      * 할 일 리마인더 사용 여부. **기본 `true`** — 시각을 정해 둔 할 일에 알림이 오지 않는데 원인이
@@ -54,7 +37,6 @@ class SettingsPreferencesDataSource @Inject constructor(
     }
 
     private companion object {
-        val SESSION_RECORDING_ENABLED = booleanPreferencesKey("sessionRecordingEnabled")
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
     }
 }
