@@ -123,6 +123,10 @@ object UntangleIcons {
     val Trash: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_trash)
 
+    /** Figma Icon/Mic `2244:54659`. */
+    val Mic: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_mic)
+
     /** Figma Icon/Memo `196:16152`. */
     val Memo: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_memo)
