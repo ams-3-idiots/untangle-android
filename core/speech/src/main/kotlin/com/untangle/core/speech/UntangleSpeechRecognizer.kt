@@ -21,7 +21,7 @@ internal class UntangleSpeechRecognizer @Inject constructor(
     override val isAvailable: Boolean
         get() = PlatformSpeechRecognizer.isRecognitionAvailable(context)
 
-    override suspend fun listen(onLevel: (Float) -> Unit): VoiceResult = suspendCancellableCoroutine { cont ->
+    override suspend fun listen(onLevel: (Float) -> Unit, onText: (String) -> Unit): VoiceResult = suspendCancellableCoroutine { cont ->
         // 기본 엔진만 쓴다 — 온디바이스 인식기는 만들지 않는다.
         val recognizer = PlatformSpeechRecognizer.createSpeechRecognizer(context)
         active = recognizer
@@ -43,6 +43,7 @@ internal class UntangleSpeechRecognizer @Inject constructor(
         recognizer.setRecognitionListener(object : RecognitionListener {
             override fun onResults(results: Bundle?) {
                 topResult(results)?.let(segments::add)
+                onText(segments.joinToString(" "))
                 if (stopRequested) finish(VoiceFailure.NoSpeech) else recognizer.startListening(intent)
             }
 

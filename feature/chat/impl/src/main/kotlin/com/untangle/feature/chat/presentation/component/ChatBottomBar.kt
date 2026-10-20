@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -128,6 +129,16 @@ private fun VoiceBar(
                 color = UntangleTheme.colors.label.normal,
             )
             VoiceLevels(levels = bar.levels, modifier = Modifier.weight(1f))
+        }
+        bar.transcript?.let {
+            Text(
+                text = it,
+                style = UntangleTheme.typography.body3,
+                color = UntangleTheme.colors.label.normal,
+                maxLines = 4,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(end = UntangleTheme.dimens.space3),
+            )
         }
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,

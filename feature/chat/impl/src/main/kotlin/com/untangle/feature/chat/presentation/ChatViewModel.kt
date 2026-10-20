@@ -109,7 +109,6 @@ internal class ChatViewModel @Inject constructor(
 ) {
 
     private var listenJob: Job? = null
-    private var heldVoiceText: String? = null
     private var sendVoiceRequested = false
 
     private val windowLimit = MutableStateFlow<Int?>(null)
@@ -251,13 +250,12 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(중간 실패 전에 모은 조각) 글을
-     * [heldVoiceText]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
+     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 듣는 동안 모은 글을 [VoiceBarUiState.transcript]에
+     * 보이고, 인식기가 먼저 끝나면(중간 실패 전에 모은 조각) 최종 글을 거기 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
      */
     private fun startListening() {
         if (currentState.voiceBar != null) return
         analyticsHelper.logVoiceInputStarted()
-        heldVoiceText = null
         sendVoiceRequested = false
         dispatch(ChatContract.Event.VoiceBarChanged(VoiceBarUiState()))
         listenJob = viewModelScope.launch {
@@ -283,10 +281,16 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
             }
-            val result = speechRecognizer.listen { level = maxOf(level, it) }
+            val result = speechRecognizer.listen(
+                onLevel = { level = maxOf(level, it) },
+                onText = { text ->
+                    currentState.voiceBar?.let { dispatch(ChatContract.Event.VoiceBarChanged(it.copy(transcript = text))) }
+                },
+            )
             ticker.cancel()
-            if (!sendVoiceRequested && result is VoiceResult.Text) {
-                heldVoiceText = result.text
+            val bar = currentState.voiceBar
+            if (!sendVoiceRequested && result is VoiceResult.Text && bar != null) {
+                dispatch(ChatContract.Event.VoiceBarChanged(bar.copy(transcript = result.text)))
             } else {
                 finishVoice(result)
             }
@@ -294,11 +298,10 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun onSendVoice() {
-        if (currentState.voiceBar == null) return
-        val held = heldVoiceText
-        if (held != null) {
-            heldVoiceText = null
-            finishVoice(VoiceResult.Text(held))
+        val bar = currentState.voiceBar ?: return
+        // 듣기가 끝난 뒤의 transcript만 최종 글이다 — 듣는 중의 글은 stop() 뒤 최종 결과로 보낸다.
+        if (listenJob?.isActive != true && bar.transcript != null) {
+            finishVoice(VoiceResult.Text(bar.transcript))
         } else {
             sendVoiceRequested = true
             speechRecognizer.stop()
@@ -323,7 +326,6 @@ internal class ChatViewModel @Inject constructor(
     private fun cancelVoice() {
         listenJob?.cancel()
         listenJob = null
-        heldVoiceText = null
         dispatch(ChatContract.Event.VoiceBarChanged(null))
     }
 
