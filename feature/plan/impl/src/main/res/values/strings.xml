@@ -13,9 +13,6 @@
     <string name="plan_anytime_cd_collapse">할 일 접기</string>
     <string name="plan_anytime_cd_expand">할 일 펼치기</string>
     <string name="plan_header_cd_add">할 일 추가</string>
-    <string name="plan_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
-    <string name="plan_memo">메모</string>
-    <string name="plan_add_sheet_cd_submit">추가</string>
     <string name="plan_add_day_yesterday">어제</string>
     <string name="plan_day_today">오늘</string>
     <string name="plan_day_none">없음</string>
