@@ -56,6 +56,8 @@ fun UntangleInputBar(
     focusRequester: FocusRequester? = null,
     /** 1이면 Enter = 전송(IME Send). 2 이상이면 Enter = 줄바꿈이고 전송은 버튼만 — 여러 줄 입력의 관례. */
     maxLines: Int = 1,
+    /** 필드가 비었을 때 전송 버튼 대신 그 자리에 그린다. null이면 빈 필드에도 비활성 전송 버튼이 보인다. */
+    emptyAction: (@Composable () -> Unit)? = null,
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
@@ -125,14 +127,18 @@ fun UntangleInputBar(
                 focusRequester = focusRequester,
             )
 
-            UntangleIconButton(
-                icon = UntangleIcons.Send,
-                onClick = submit,
-                contentDescription = stringResource(R.string.ui_input_bar_cd_send),
-                style = UntangleIconButtonStyle.Solid,
-                size = UntangleTheme.dimens.space10,
-                enabled = enabled && field.text.isNotBlank(),
-            )
+            if (emptyAction != null && field.text.isEmpty()) {
+                emptyAction()
+            } else {
+                UntangleIconButton(
+                    icon = UntangleIcons.Send,
+                    onClick = submit,
+                    contentDescription = stringResource(R.string.ui_input_bar_cd_send),
+                    style = UntangleIconButtonStyle.Solid,
+                    size = UntangleTheme.dimens.space10,
+                    enabled = enabled && field.text.isNotBlank(),
+                )
+            }
         }
     }
 }

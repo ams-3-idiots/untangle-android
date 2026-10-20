@@ -2,6 +2,7 @@ package com.untangle.feature.chat
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.httpCodeOrNull
+import com.untangle.core.speech.VoiceFailure
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -221,4 +222,30 @@ internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = log
         PARAM_SUBTASK_COUNT to 0,
         "completed_subtasks" to 0,
     ),
+)
+
+/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 시트 닫힘·백그라운드·회전 취소는 남기지 않는다. */
+internal fun AnalyticsHelper.logVoiceInputStarted() = logEvent(type = "voice_input_started")
+
+internal fun AnalyticsHelper.logVoiceInputCompleted(textLength: Int) = logEvent(
+    type = "voice_input_completed",
+    params = mapOf(PARAM_TEXT_LENGTH to textLength),
+)
+
+/** `reason`은 실패 스낵바와 같은 분류다. 플랫폼 오류 코드는 싣지 않는다. */
+internal fun AnalyticsHelper.logVoiceInputFailed(reason: VoiceFailure) = logEvent(
+    type = "voice_input_failed",
+    params = mapOf(
+        "reason" to when (reason) {
+            VoiceFailure.NoSpeech -> "no_speech"
+            VoiceFailure.Network -> "network"
+            VoiceFailure.Busy -> "busy"
+            VoiceFailure.Other -> "other"
+        },
+    ),
+)
+
+internal fun AnalyticsHelper.logVoiceInputDiscarded() = logEvent(
+    type = "voice_input_failed",
+    params = mapOf("reason" to "cancelled"),
 )
