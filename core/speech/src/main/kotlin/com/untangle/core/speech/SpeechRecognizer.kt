@@ -4,7 +4,7 @@ package com.untangle.core.speech
  * 쓰는 피처의 ViewModel 유닛 테스트가 대역으로 바꾸는 seam이다 — 구현은 플랫폼 인식기와 Context가
  * 있어야 돈다. 엔진과 인식 언어는 구현이 정하고 쓰는 쪽은 고르지 않는다. 메인 스레드에서 부른다.
  */
-interface VoiceRecognizer {
+interface SpeechRecognizer {
 
     /** 인식 서비스가 없는 기기에서는 false다. */
     val isAvailable: Boolean

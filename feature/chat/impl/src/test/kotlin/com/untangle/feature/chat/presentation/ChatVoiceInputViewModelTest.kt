@@ -4,7 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.speech.VoiceFailure
-import com.untangle.core.speech.VoiceRecognizer
+import com.untangle.core.speech.SpeechRecognizer
 import com.untangle.core.speech.VoiceResult
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -35,7 +35,7 @@ class ChatVoiceInputViewModelTest {
 
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val chatRepository: ChatRepository = mockk(relaxed = true)
-    private val recognizer = FakeVoiceRecognizer()
+    private val recognizer = FakeSpeechRecognizer()
 
     @Before
     fun setUp() {
@@ -185,7 +185,7 @@ class ChatVoiceInputViewModelTest {
     }
 }
 
-private class FakeVoiceRecognizer : VoiceRecognizer {
+private class FakeSpeechRecognizer : SpeechRecognizer {
     override val isAvailable = true
     var listens = 0
     var stops = 0

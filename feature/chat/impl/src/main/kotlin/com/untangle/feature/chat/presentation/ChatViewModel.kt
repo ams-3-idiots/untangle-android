@@ -10,7 +10,7 @@ import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.speech.VoiceFailure
-import com.untangle.core.speech.VoiceRecognizer
+import com.untangle.core.speech.SpeechRecognizer
 import com.untangle.core.speech.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
@@ -103,9 +103,9 @@ internal class ChatViewModel @Inject constructor(
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
-    private val voiceRecognizer: VoiceRecognizer,
+    private val speechRecognizer: SpeechRecognizer,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
-    ChatContract.State(voiceAvailable = voiceRecognizer.isAvailable),
+    ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
 
     private var listenJob: Job? = null
@@ -283,7 +283,7 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
             }
-            val result = voiceRecognizer.listen { level = maxOf(level, it) }
+            val result = speechRecognizer.listen { level = maxOf(level, it) }
             ticker.cancel()
             if (!sendVoiceRequested && result is VoiceResult.Text) {
                 heldVoiceText = result.text
@@ -301,7 +301,7 @@ internal class ChatViewModel @Inject constructor(
             finishVoice(VoiceResult.Text(held))
         } else {
             sendVoiceRequested = true
-            voiceRecognizer.stop()
+            speechRecognizer.stop()
         }
     }
 

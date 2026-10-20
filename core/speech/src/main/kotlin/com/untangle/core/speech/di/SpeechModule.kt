@@ -1,7 +1,7 @@
 package com.untangle.core.speech.di
 
-import com.untangle.core.speech.PlatformVoiceRecognizer
-import com.untangle.core.speech.VoiceRecognizer
+import com.untangle.core.speech.UntangleSpeechRecognizer
+import com.untangle.core.speech.SpeechRecognizer
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -11,5 +11,5 @@ import dagger.hilt.components.SingletonComponent
 @InstallIn(SingletonComponent::class)
 internal abstract class SpeechModule {
     @Binds
-    abstract fun bindVoiceRecognizer(impl: PlatformVoiceRecognizer): VoiceRecognizer
+    abstract fun bindSpeechRecognizer(impl: UntangleSpeechRecognizer): SpeechRecognizer
 }
