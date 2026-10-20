@@ -169,6 +169,18 @@ class ChatVoiceInputViewModelTest {
     }
 
     @Test
+    fun `듣는 중 선택지로 다른 턴을 보내면 듣기를 버린다`() {
+        val viewModel = listeningViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("오늘 할 일"))
+
+        assertThat(cancelled).isTrue()
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verifySent("오늘 할 일")
+        verify(exactly = 0) { analytics.logEvent("voice_input_completed", any()) }
+    }
+
+    @Test
     fun `시트 닫힘 같은 취소는 보내지 않고 이벤트를 남기지 않는다`() {
         val viewModel = listeningViewModel()
 

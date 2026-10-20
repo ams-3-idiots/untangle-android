@@ -251,7 +251,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(12 이하는 말이 멈출 때) 글을
+     * 녹음 바는 보내기·휴지통·[cancelVoice]로만 닫힌다. 인식기가 먼저 끝나면(중간 실패 전에 모은 조각) 글을
      * [heldVoiceText]에 두고 보내기를 기다린다. 실패는 바를 닫고 안내한다.
      */
     private fun startListening() {
@@ -625,6 +625,8 @@ internal class ChatViewModel @Inject constructor(
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
         if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
+        // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
+        if (state.voiceBar != null) cancelVoice()
         dispatch(ChatContract.Event.TurnSent)
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(
