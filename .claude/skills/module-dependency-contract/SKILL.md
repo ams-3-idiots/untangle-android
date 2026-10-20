@@ -45,6 +45,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - 데이터 계층 core(`core:database`·`core:datastore`·`core:network`)는 §1.6의 Repository 조합 경로로만 쓴다.
 - `core:auth`는 인증 상태 관찰과 세션 수명 조작(교환 결과 커밋·세션 폐기)에 쓴다. 이 엣지로도 토큰 문자열은 얻을 수 없다 — 요청에 토큰을 붙이는 일은 `core:network` seam이 한다.
 - `core:deeplink`는 외부 진입 링크를 만드는 출처 피처와 그 링크를 해석하는 목적지 피처가 쓴다.
+- `core:speech`는 음성 입력을 쓰는 화면 피처의 impl이 쓴다. 권한 요청·버튼·문구·계측은 쓰는 피처가 갖고, 엔진·인식 언어는 `core:speech`가 정해 쓰는 피처가 고르지 않는다.
 - **앱 밖 표면(알림·위젯)에서 앱을 여는 출처 피처는 `core:navigation`을 의존하지 않고 목적지 api도 의존하지 않는다.** 출처는 목적지의 키·요청 타입을 모르고 `core:deeplink`로만 링크를 만든다 — 진입을 더하거나 링크 형식을 바꾸는 일이 목적지 피처 안에서 끝나게 하려는 것이다(불변식 정본 `navigation-conventions` §B).
 - **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 api·impl로 나누지 않고 `untangle.android.feature` plugin도 쓰지 않으며 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
 
@@ -102,6 +103,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **피처 전용 prefs** → 그 피처 `data/`(로컬 seam으로 조합). 피처 전용 저장은 피처 소유다(도메인과 같은 "피처 소유" 원칙).
 - **앱 초기화 시 계정 데이터 지우기** → §3-A.
 - **외부 진입 링크(알림·위젯 → 앱 안 목적지)의 만들기·해석 인터페이스** → `core:deeplink`, 구현은 목적지 피처. 출처가 키를 만들려면 `core:navigation`과 목적지 api 의존이 필요한데 금지다(§2). 진입을 더해도 목적지 피처만 고친다.
+- **OS 음성 인식기(엔진 선택·인식 언어·마이크 권한과 인식 서비스 `<queries>` 선언)** → `core:speech`. 화면·문구·도메인 타입을 모르고, 권한 요청과 계측은 쓰는 피처다.
 - **한 피처 전용 화면 로직·도메인 로직·입력 처리** → 그 피처의 `presentation`·`domain` 패키지.
 - **여러 피처가 쓰는 컴포넌트** → `core:ui`(공유 stateful)·`core:designsystem`(무상태 디자인 요소)(§4-C).
 - **Compose 계측 확장(스크린뷰 계측·`LocalAnalyticsHelper` 류)** → `core:ui`. 계측 **seam**은 `core:analytics`에 compose-free로 두고 **Compose 결합분만** `core:ui`가 소유한다. 그래서 `core:ui → core:analytics`가 `api`로 열려 있다(§2). ViewModel 주입 경로는 이 확장을 거치지 않고 seam을 직접 쓴다.
