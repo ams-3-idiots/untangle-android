@@ -163,7 +163,7 @@ internal interface ChatContract {
 
         data object RequestMicPermission : SideEffect
 
-        /** "설정" 액션이 붙은 스낵바 — 거부와 '다시 묻지 않음'을 가르지 않는다. */
+        /** "설정" 액션이 붙은 스낵바. 액션은 OS가 권한 창을 다시 띄워 주면 그 창을, 아니면 앱 정보 화면을 연다. */
         data object MicPermissionDenied : SideEffect
     }
 }

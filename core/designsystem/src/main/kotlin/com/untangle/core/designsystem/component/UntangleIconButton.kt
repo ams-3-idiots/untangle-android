@@ -25,7 +25,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 
 private val BoxIconButtonSize = 44.dp
 
-enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain }
+enum class UntangleIconButtonStyle { Solid, Deep, Neutral, Plain, Danger }
 
 /**
  * Figma "[Component] Btn/Icon" 정본. [Box]는 **`size`와 style의 배경을 무시**하고 44dp 흰
@@ -88,6 +88,10 @@ private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): P
 
     UntangleIconButtonStyle.Plain ->
         if (enabled) Color.Transparent to c.label.neutral else Color.Transparent to c.label.disable
+
+    // Figma Bar/Voice 휴지통: Red/50 바탕에 Red/500 글리프.
+    UntangleIconButtonStyle.Danger ->
+        if (enabled) c.priorityHigh.light to c.priorityHigh.strong else c.priorityHigh.light to c.label.disable
 }
 
 @Preview(showBackground = true)

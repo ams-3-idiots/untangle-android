@@ -24,6 +24,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -31,16 +32,20 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 
 /**
  * 스낵바를 시트가 직접 호스팅한다 — 챗은 자체 window(`ModalBottomSheet`)라 app window의 스낵바는
@@ -58,6 +63,13 @@ internal fun ChatSheet(
     val viewModel: ChatViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    val snackbarScope = rememberCoroutineScope()
+    var snackbarJob by remember { mutableStateOf<Job?>(null) }
+    // 호스트는 스낵바를 줄 세워 하나씩 다 보여 주므로, 새 스낵바가 떠 있는 것을 취소하고 대신 뜬다.
+    fun showSnackbar(block: suspend () -> Unit) {
+        snackbarJob?.cancel()
+        snackbarJob = snackbarScope.launch { block() }
+    }
     val context = LocalContext.current
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
@@ -99,21 +111,31 @@ internal fun ChatSheet(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 is ChatContract.SideEffect.ReportDone ->
-                    snackbarHostState.showSnackbar(effect.message.resolve(context))
+                    showSnackbar { snackbarHostState.showSnackbar(effect.message.resolve(context)) }
                 is ChatContract.SideEffect.ShowMessage ->
-                    snackbarHostState.showSnackbar(effect.message.resolve(context))
+                    showSnackbar { snackbarHostState.showSnackbar(effect.message.resolve(context)) }
                 is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
                 ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
                 ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 ChatContract.SideEffect.MicPermissionDenied -> {
-                    val result = snackbarHostState.showSnackbar(
-                        message = context.getString(R.string.chat_voice_permission_denied),
-                        actionLabel = context.getString(R.string.chat_voice_permission_action),
-                    )
-                    if (result == SnackbarResult.ActionPerformed) {
-                        context.startActivity(
-                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                    showSnackbar {
+                        val result = snackbarHostState.showSnackbar(
+                            message = context.getString(R.string.chat_voice_permission_denied),
+                            actionLabel = context.getString(R.string.chat_voice_permission_action),
                         )
+                        if (result == SnackbarResult.ActionPerformed) {
+                            // 마이크 권한 화면으로 바로 가는 공개 인텐트가 없다. OS가 아직 권한 창을 다시 띄워 주면 그 창이 더 가깝다.
+                            val activity = context.activity()
+                            if (activity != null &&
+                                ActivityCompat.shouldShowRequestPermissionRationale(activity, Manifest.permission.RECORD_AUDIO)
+                            ) {
+                                micPermission.launch(Manifest.permission.RECORD_AUDIO)
+                            } else {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", context.packageName, null)),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -137,11 +159,12 @@ internal fun ChatSheet(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
-                .padding(horizontal = UntangleTheme.dimens.gutter)
+                .padding(horizontal = UntangleTheme.dimens.space4)
+                // 입력바(아래 여백 space5 + 높이 space14) 위 space4.
                 .padding(
-                    bottom = UntangleTheme.dimens.space14 + UntangleTheme.dimens.space3 +
-                        UntangleTheme.dimens.space5 + UntangleTheme.dimens.space2,
+                    bottom = UntangleTheme.dimens.space5 + UntangleTheme.dimens.space14 + UntangleTheme.dimens.space4,
                 ),
+            snackbar = { UntangleSnackbar(it) },
         )
     }
 }

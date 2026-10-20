@@ -137,7 +137,7 @@ private fun VoiceBar(
                 icon = UntangleIcons.Trash,
                 onClick = onDiscard,
                 contentDescription = stringResource(R.string.chat_voice_cd_discard),
-                style = UntangleIconButtonStyle.Plain,
+                style = UntangleIconButtonStyle.Danger,
                 size = UntangleTheme.dimens.space10,
             )
             UntangleIconButton(
