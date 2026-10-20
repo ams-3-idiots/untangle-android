@@ -10,8 +10,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -21,6 +23,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
@@ -33,8 +36,8 @@ import com.untangle.core.ui.R
 
 /**
  * Figma TF/Aichat `196:20892`. 드래프트 소유가 두 모드다 — uncontrolled([value]/[onValueChange]
- * 둘 다 null)는 바가 자기 값만 들고, controlled(둘 다 non-null)는 호출부가 그 값을 함께 관찰한다
- * (한쪽만 넘기면 `require` 실패 — 반쪽 controlled로 흘러가지 않는다).
+ * 둘 다 null)는 바가 자기 값만 들고, controlled(둘 다 non-null)는 호출부가 그 값을 함께 관찰하고
+ * 바꿀 수도 있다(한쪽만 넘기면 `require` 실패 — 반쪽 controlled로 흘러가지 않는다).
  *
  * **IME 조합 범위는 두 모드 모두 이 바가 든다** — 바깥으로 오가는 값이 평문 [String]이라 조합
  * 상태를 실을 수 없다. 그래서 제출 후 필드를 비우는 것도 바의 몫이고(호출부가 자기 값을 비워도
@@ -63,6 +66,21 @@ fun UntangleInputBar(
 
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(value.orEmpty()))
+    }
+
+    if (onValueChange != null) {
+        // 첫 실행은 복원된 필드를 바깥에 알린다 — 프로세스 데스 뒤 호출부는 빈 값으로 시작한다. 그 뒤로는
+        // 바깥 값이 필드와 달라지면(호출부가 채운 글) 필드가 따르고 커서는 끝에 둔다.
+        var synced by remember { mutableStateOf(false) }
+        LaunchedEffect(value) {
+            val external = value.orEmpty()
+            if (!synced) {
+                synced = true
+                if (field.text != external) onValueChange(field.text)
+            } else if (field.text != external) {
+                field = TextFieldValue(external, TextRange(external.length))
+            }
+        }
     }
 
     val submit: () -> Unit = {
