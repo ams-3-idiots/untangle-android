@@ -39,6 +39,7 @@ class ChatVoiceInputViewModelTest {
     private val recognizer: SpeechRecognizer = mockk(relaxUnitFun = true)
     private var pending = CompletableDeferred<VoiceResult>()
     private var onLevel: (Float) -> Unit = {}
+    private var onText: (String) -> Unit = {}
     private var cancelled = false
 
     @Before
@@ -47,8 +48,9 @@ class ChatVoiceInputViewModelTest {
         coEvery { chatRepository.observeConversation(any()) } returns
             flowOf(SessionHistoryWindow(conversationId = "c1", serverSessionId = "s1", turnSeq = 0, messages = emptyList()))
         every { recognizer.isAvailable } returns true
-        coEvery { recognizer.listen(any()) } coAnswers {
+        coEvery { recognizer.listen(any(), any()) } coAnswers {
             onLevel = firstArg()
+            onText = secondArg()
             pending = CompletableDeferred()
             try {
                 pending.await()
@@ -88,7 +90,7 @@ class ChatVoiceInputViewModelTest {
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
         assertThat(viewModel.uiState.value.voiceBar).isNull()
-        coVerify(exactly = 0) { recognizer.listen(any()) }
+        coVerify(exactly = 0) { recognizer.listen(any(), any()) }
     }
 
     @Test
@@ -122,7 +124,7 @@ class ChatVoiceInputViewModelTest {
         val viewModel = listeningViewModel()
 
         pending.complete(VoiceResult.Text("설거지"))
-        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        assertThat(viewModel.uiState.value.voiceBar?.transcript).isEqualTo("설거지")
         verifySent("설거지", times = 0)
 
         viewModel.handleIntent(ChatContract.Intent.SendVoice)
@@ -130,6 +132,22 @@ class ChatVoiceInputViewModelTest {
         verify(exactly = 0) { recognizer.stop() }
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         verifySent("설거지")
+    }
+
+    @Test
+    fun `듣는 동안 모은 글을 녹음 바에 보이고 보내기는 듣기를 끝낸 최종 글을 보낸다`() {
+        val viewModel = listeningViewModel()
+
+        onText("설거지")
+        assertThat(viewModel.uiState.value.voiceBar?.transcript).isEqualTo("설거지")
+
+        viewModel.handleIntent(ChatContract.Intent.SendVoice)
+        verify(exactly = 1) { recognizer.stop() }
+        verifySent("설거지", times = 0)
+
+        pending.complete(VoiceResult.Text("설거지 하기"))
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+        verifySent("설거지 하기")
     }
 
     @Test
