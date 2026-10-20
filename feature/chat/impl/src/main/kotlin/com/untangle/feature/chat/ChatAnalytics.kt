@@ -2,7 +2,7 @@ package com.untangle.feature.chat
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.network.error.httpCodeOrNull
-import com.untangle.core.speech.VoiceFailure
+import com.untangle.core.stt.VoiceFailure
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.TurnOutcome

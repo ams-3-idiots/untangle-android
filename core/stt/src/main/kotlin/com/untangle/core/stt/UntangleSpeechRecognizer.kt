@@ -1,4 +1,4 @@
-package com.untangle.core.speech
+package com.untangle.core.stt
 
 import android.content.Context
 import android.content.Intent

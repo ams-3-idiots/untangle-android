@@ -1,4 +1,4 @@
-package com.untangle.core.speech
+package com.untangle.core.stt
 
 /**
  * 쓰는 피처의 ViewModel 유닛 테스트가 대역으로 바꾸는 seam이다 — 구현은 플랫폼 인식기와 Context가

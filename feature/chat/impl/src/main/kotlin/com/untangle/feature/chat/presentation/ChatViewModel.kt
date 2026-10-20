@@ -9,9 +9,9 @@ import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.core.speech.VoiceFailure
-import com.untangle.core.speech.SpeechRecognizer
-import com.untangle.core.speech.VoiceResult
+import com.untangle.core.stt.VoiceFailure
+import com.untangle.core.stt.SpeechRecognizer
+import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
 import com.untangle.feature.chat.R

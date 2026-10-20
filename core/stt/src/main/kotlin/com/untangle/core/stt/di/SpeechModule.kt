@@ -1,7 +1,7 @@
-package com.untangle.core.speech.di
+package com.untangle.core.stt.di
 
-import com.untangle.core.speech.UntangleSpeechRecognizer
-import com.untangle.core.speech.SpeechRecognizer
+import com.untangle.core.stt.UntangleSpeechRecognizer
+import com.untangle.core.stt.SpeechRecognizer
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn

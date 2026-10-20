@@ -1,4 +1,4 @@
-# :core:speech — OS 음성 인식기
+# :core:stt — OS 음성 인식기
 
 > 의존성·경계 규칙 정본: `.claude/skills/module-dependency-contract`.
 

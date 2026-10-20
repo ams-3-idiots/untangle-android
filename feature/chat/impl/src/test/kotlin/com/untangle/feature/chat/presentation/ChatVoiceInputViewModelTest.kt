@@ -3,9 +3,9 @@ package com.untangle.feature.chat.presentation
 import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.speech.VoiceFailure
-import com.untangle.core.speech.SpeechRecognizer
-import com.untangle.core.speech.VoiceResult
+import com.untangle.core.stt.VoiceFailure
+import com.untangle.core.stt.SpeechRecognizer
+import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract

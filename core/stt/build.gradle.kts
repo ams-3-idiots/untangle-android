@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.untangle.core.speech"
+    namespace = "com.untangle.core.stt"
 }
 
 dependencies {

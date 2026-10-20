@@ -1,4 +1,4 @@
-package com.untangle.core.speech
+package com.untangle.core.stt
 
 import android.speech.SpeechRecognizer
 import com.google.common.truth.Truth.assertThat
