@@ -8,12 +8,14 @@ import com.untangle.core.auth.local.AUTH_FILE_NAME
 import com.untangle.core.auth.local.AuthTokenStore
 import com.untangle.core.auth.local.authDataStore
 import com.untangle.core.auth.remote.AuthService
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.di.TokenProvider
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
+import dagger.multibindings.Multibinds
 import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
@@ -36,6 +38,10 @@ internal abstract class AuthModule {
     @Binds
     @Singleton
     abstract fun tokenProvider(impl: TokenMemoryCache): TokenProvider
+
+    // 삭제 집합의 유일한 빈 집합 선언 — 다른 모듈은 더 두지 않는다(core/cache/CLAUDE.md).
+    @Multibinds
+    abstract fun cacheCleaners(): Set<CacheCleaner>
 }
 
 @Module

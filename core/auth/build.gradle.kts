@@ -16,6 +16,9 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
 
+    // 세션 폐기가 실행하는 삭제 계약 — 등록된 삭제를 실행하는 데만 쓴다.
+    implementation(projects.core.cache)
+
     // TODO(#548): 옛 토큰 마이그레이션 전용 — 마이그레이션과 함께 지운다.
     implementation(projects.core.datastore)
 

@@ -6,6 +6,7 @@ import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,6 +40,7 @@ import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
 /**
@@ -78,10 +81,13 @@ class TokenManagerTest {
      * 하이드레이션은 생성이 아니라 [TokenManager.start]가 건다 — 컴포지션 루트가 부르는 그 지점을
      * 여기서도 그대로 지난다.
      */
-    private fun TestScope.tokenManager(): TokenManager = TokenManager(
+    private fun TestScope.tokenManager(
+        cleaners: Set<CacheCleaner> = emptySet(),
+    ): TokenManager = TokenManager(
         cache = cache,
         store = store,
         remote = remote,
+        cleaners = cleaners,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
 
@@ -419,6 +425,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -504,6 +511,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
         // start()를 부르지 않아 하이드레이션이 걸리지 않은 상태 — 캐시는 비어 있다.
@@ -522,6 +530,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -675,6 +684,211 @@ class TokenManagerTest {
         return written.captured
     }
 
+    @Test
+    fun `forgetSession - 인증 상태를 바꾼 뒤 등록된 삭제를 돌리고 다 끝나야 돌아온다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val gate = CompletableDeferred<Unit>()
+        var stateAtClear: AuthState? = null
+        val cleaner = RecordingCleaner {
+            stateAtClear = cache.authState.value
+            gate.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+
+        val forget = launch(UnconfinedTestDispatcher(testScheduler)) { manager.forgetSession() }
+
+        assertThat(stateAtClear).isEqualTo(AuthState.Unauthenticated)
+        assertThat(forget.isCompleted).isFalse()
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(forget.isCompleted).isTrue()
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `forgetSession - 등록된 삭제를 동시에 시작한다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val gate = CompletableDeferred<Unit>()
+        val first = RecordingCleaner { gate.await() }
+        val second = RecordingCleaner { gate.await() }
+        val manager = tokenManager(setOf(first, second))
+
+        launch(UnconfinedTestDispatcher(testScheduler)) { manager.forgetSession() }
+
+        // 앞의 삭제가 끝나기 전에 뒤의 삭제가 시작됐다 = 순서 없이 병렬로 돈다.
+        assertThat(first.calls.get()).isEqualTo(1)
+        assertThat(second.calls.get()).isEqualTo(1)
+        gate.complete(Unit)
+    }
+
+    @Test
+    fun `forgetSession - 토큰 파일 비우기가 실패하면 삭제를 돌리지 않고 Authenticated로 남는다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { store.clear() } throws IOException("disk error")
+
+        val result = runCatching { manager.forgetSession() }
+
+        assertThat(result.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `forgetSession - 호출 스코프가 걷혀도 등록된 삭제를 끝까지 돌린다`() = runTest {
+        // 앱 초기화는 화면을 떠나면서 호출한 쪽의 작업이 취소된다.
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val job = Job()
+        var finished = false
+        val cleaner = RecordingCleaner {
+            job.cancel()
+            currentCoroutineContext().ensureActive()
+            finished = true
+        }
+        val manager = tokenManager(setOf(cleaner))
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { manager.forgetSession() }
+
+        assertThat(finished).isTrue()
+    }
+
+    @Test
+    fun `refresh - 동시 401 두 건이 거절돼도 등록된 삭제는 한 번만 돈다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        val firstCallEntered = CountDownLatch(1)
+        val releaseNetwork = CompletableDeferred<Unit>()
+        coEvery { remote.refresh(any()) } coAnswers {
+            firstCallEntered.countDown()
+            releaseNetwork.await()
+            throw httpError(401)
+        }
+
+        val first = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        val entered = withContext(Dispatchers.IO) {
+            firstCallEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }
+        assertThat(entered).isTrue()
+        val second = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        // 두 번째가 mutex 앞에 설 시간 — mutex가 없으면 이 사이 두 번째도 refresh로 들어간다.
+        withContext(Dispatchers.IO) { Thread.sleep(OVERLAP_SETTLE_MS) }
+        releaseNetwork.complete(Unit)
+
+        assertThat(first.await()).isNull()
+        assertThat(second.await()).isNull()
+        coVerify(exactly = 1) { remote.refresh(any()) }
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `refresh - 강제 로그아웃이 지우는 동안 요청한 게스트 발급은 다 지운 뒤에 나간다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val clearEntered = CountDownLatch(1)
+        val releaseClear = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner {
+            clearEntered.countDown()
+            releaseClear.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        val guestCalled = CountDownLatch(1)
+        coEvery { remote.guest(any()) } answers {
+            guestCalled.countDown()
+            tokens()
+        }
+
+        // 실제 스레드 — 프로덕션에서도 OkHttp Authenticator 스레드가 mutex를 쥔 채 지운다.
+        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        val entered = withContext(Dispatchers.IO) {
+            clearEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }
+        assertThat(entered).isTrue()
+        val guest = async(Dispatchers.IO) { manager.ensureGuestSession() }
+        // 발급이 지우기 전에 나가면 새 세션이 이전 계정의 데이터를 본다.
+        val issuedWhileClearing = withContext(Dispatchers.IO) {
+            guestCalled.await(OVERLAP_SETTLE_MS, TimeUnit.MILLISECONDS)
+        }
+        assertThat(issuedWhileClearing).isFalse()
+        releaseClear.complete(Unit)
+
+        assertThat(refresh.await()).isNull()
+        assertThat(guest.await().getOrNull()).isTrue()
+    }
+
+    @Test
+    fun `start - 첫 하이드레이션이 세션 없음이면 다 지운 뒤에 Unauthenticated가 된다`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner { gate.await() }
+
+        val manager = tokenManager(setOf(cleaner))
+
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+
+        // 이후 방출(로그인 커밋)은 하이드레이션이 아니라 다시 지우지 않는다.
+        manager.persist(storedSession())
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `start - 첫 하이드레이션 삭제 중에 커밋된 세션을 세션 없음으로 덮지 않는다`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner { gate.await() }
+        // 커밋의 되먹임 방출을 막아 덮인 상태가 남게 한다 — 실제로는 다음 방출이 되돌리기 전까지
+        // Unauthenticated가 끼어 세션 소실 이동과 남은 관찰자가 반응한다.
+        every { store.session } returns flow { emit(null); awaitCancellation() }
+        val manager = tokenManager(setOf(cleaner))
+
+        manager.persist(storedSession())
+        gate.complete(Unit)
+        runCurrent()
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `start - 저장된 세션으로 시작하면 지우지 않는다`() = runTest {
+        persisted.value = storedSession()
+        val cleaner = RecordingCleaner()
+
+        val manager = tokenManager(setOf(cleaner))
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `start - 읽기 에러로 Loading에 머무는 동안에는 지우지 않는다`() = runTest {
+        // 읽기 실패는 세션 없음이 아니다 — 지우면 남아 있는 세션의 데이터가 사라진다.
+        every { store.session } returns flow { throw IOException("store unreadable") }
+        val cleaner = RecordingCleaner()
+
+        tokenManager(setOf(cleaner))
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
+    }
+
+    /** 실 스레드 테스트에서도 셀 수 있게 원자 카운터를 쓴다. */
+    private class RecordingCleaner(
+        private val onClear: suspend () -> Unit = {},
+    ) : CacheCleaner {
+        val calls = AtomicInteger(0)
+
+        override suspend fun clear() {
+            calls.incrementAndGet()
+            onClear()
+        }
+    }
+
     private fun httpError(code: Int) = HttpResponseException(
         status = HttpResponseStatus.create(code),
         rawCode = code,
@@ -703,6 +917,7 @@ class TokenManagerTest {
 
     private companion object {
         const val OVERLAP_TIMEOUT_SEC = 5L
+        const val OVERLAP_SETTLE_MS = 200L
         const val READ_RETRY_MS = 500L
         const val WRITE_RETRY_MS = 5_000L
 
