@@ -1,6 +1,7 @@
 package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -56,7 +57,14 @@ fun UntangleIconButton(
             .pressScaleClickable(onClick = onClick, enabled = enabled)
             .size(geometry.size)
             .clip(geometry.clip)
-            .background(background),
+            .background(background)
+            .then(
+                if (style == UntangleIconButtonStyle.Danger) {
+                    Modifier.border(UntangleTheme.dimens.hairline, UntangleTheme.colors.line.normal, geometry.clip)
+                } else {
+                    Modifier
+                },
+            ),
     ) {
         Icon(
             imageVector = icon,
@@ -89,9 +97,9 @@ private fun UntangleIconButtonStyle.spec(c: UntangleColors, enabled: Boolean): P
     UntangleIconButtonStyle.Plain ->
         if (enabled) Color.Transparent to c.label.neutral else Color.Transparent to c.label.disable
 
-    // Figma Bar/Voice 휴지통: Red/50 바탕에 Red/500 글리프.
+    // Figma Bar/Voice 휴지통: 흰 바탕·회색 테두리에 Red/500 글리프. 테두리는 [UntangleIconButton]이 그린다.
     UntangleIconButtonStyle.Danger ->
-        if (enabled) c.priorityHigh.light to c.priorityHigh.strong else c.priorityHigh.light to c.label.disable
+        if (enabled) c.background.basic to c.priorityHigh.strong else c.background.basic to c.label.disable
 }
 
 @Preview(showBackground = true)
