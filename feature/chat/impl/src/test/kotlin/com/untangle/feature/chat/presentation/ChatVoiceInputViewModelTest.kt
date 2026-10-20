@@ -13,6 +13,7 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CancellationException
@@ -35,13 +36,27 @@ class ChatVoiceInputViewModelTest {
 
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val chatRepository: ChatRepository = mockk(relaxed = true)
-    private val recognizer = FakeSpeechRecognizer()
+    private val recognizer: SpeechRecognizer = mockk(relaxUnitFun = true)
+    private var pending = CompletableDeferred<VoiceResult>()
+    private var onLevel: (Float) -> Unit = {}
+    private var cancelled = false
 
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.observeConversation(any()) } returns
             flowOf(SessionHistoryWindow(conversationId = "c1", serverSessionId = "s1", turnSeq = 0, messages = emptyList()))
+        every { recognizer.isAvailable } returns true
+        coEvery { recognizer.listen(any()) } coAnswers {
+            onLevel = firstArg()
+            pending = CompletableDeferred()
+            try {
+                pending.await()
+            } catch (e: CancellationException) {
+                cancelled = true
+                throw e
+            }
+        }
     }
 
     @After
@@ -73,7 +88,7 @@ class ChatVoiceInputViewModelTest {
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
         assertThat(viewModel.uiState.value.voiceBar).isNull()
-        assertThat(recognizer.listens).isEqualTo(0)
+        coVerify(exactly = 0) { recognizer.listen(any()) }
     }
 
     @Test
@@ -94,8 +109,8 @@ class ChatVoiceInputViewModelTest {
         val viewModel = listeningViewModel()
 
         viewModel.handleIntent(ChatContract.Intent.SendVoice)
-        assertThat(recognizer.stops).isEqualTo(1)
-        recognizer.finish(VoiceResult.Text("병원 예약하기"))
+        verify(exactly = 1) { recognizer.stop() }
+        pending.complete(VoiceResult.Text("병원 예약하기"))
 
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         verifySent("병원 예약하기")
@@ -106,13 +121,13 @@ class ChatVoiceInputViewModelTest {
     fun `인식기가 먼저 끝나면 녹음 바를 두고 보내기를 기다린다`() {
         val viewModel = listeningViewModel()
 
-        recognizer.finish(VoiceResult.Text("설거지"))
+        pending.complete(VoiceResult.Text("설거지"))
         assertThat(viewModel.uiState.value.voiceBar).isNotNull()
         verifySent("설거지", times = 0)
 
         viewModel.handleIntent(ChatContract.Intent.SendVoice)
 
-        assertThat(recognizer.stops).isEqualTo(0)
+        verify(exactly = 0) { recognizer.stop() }
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         verifySent("설거지")
     }
@@ -122,7 +137,7 @@ class ChatVoiceInputViewModelTest {
         val viewModel = listeningViewModel()
 
         viewModel.handleIntent(ChatContract.Intent.SendVoice)
-        recognizer.finish(VoiceResult.Failed(VoiceFailure.NoSpeech))
+        pending.complete(VoiceResult.Failed(VoiceFailure.NoSpeech))
 
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
@@ -134,7 +149,7 @@ class ChatVoiceInputViewModelTest {
     fun `듣는 중 실패하면 녹음 바를 닫고 안내한다`() = runTest {
         val viewModel = listeningViewModel()
 
-        recognizer.finish(VoiceResult.Failed(VoiceFailure.Network))
+        pending.complete(VoiceResult.Failed(VoiceFailure.Network))
 
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
@@ -147,7 +162,7 @@ class ChatVoiceInputViewModelTest {
 
         viewModel.handleIntent(ChatContract.Intent.DiscardVoice)
 
-        assertThat(recognizer.cancelled).isTrue()
+        assertThat(cancelled).isTrue()
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         verify(exactly = 1) { analytics.logEvent("voice_input_failed", mapOf("reason" to "cancelled")) }
         coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
@@ -159,7 +174,7 @@ class ChatVoiceInputViewModelTest {
 
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
 
-        assertThat(recognizer.cancelled).isTrue()
+        assertThat(cancelled).isTrue()
         assertThat(viewModel.uiState.value.voiceBar).isNull()
         verify(exactly = 0) { analytics.logEvent("voice_input_completed", any()) }
         verify(exactly = 0) { analytics.logEvent("voice_input_failed", any()) }
@@ -170,47 +185,17 @@ class ChatVoiceInputViewModelTest {
     fun `경과 시간과 소리 크기가 녹음 바에 쌓이고 최대 길이가 지나면 보내기로 다룬다`() = runTest {
         val viewModel = listeningViewModel()
 
-        recognizer.level(0.5f)
+        onLevel(0.5f)
         advanceTimeBy(1_000L + 1)
         val bar = checkNotNull(viewModel.uiState.value.voiceBar)
         assertThat(bar.elapsedSeconds).isEqualTo(1)
         assertThat(bar.levels).contains(0.5f)
-        assertThat(recognizer.stops).isEqualTo(0)
+        verify(exactly = 0) { recognizer.stop() }
 
         advanceTimeBy(VOICE_MAX_MILLIS)
-        assertThat(recognizer.stops).isEqualTo(1)
-        recognizer.finish(VoiceResult.Text("빨래"))
+        verify(exactly = 1) { recognizer.stop() }
+        pending.complete(VoiceResult.Text("빨래"))
 
         verifySent("빨래")
-    }
-}
-
-private class FakeSpeechRecognizer : SpeechRecognizer {
-    override val isAvailable = true
-    var listens = 0
-    var stops = 0
-    var cancelled = false
-    private var pending: CompletableDeferred<VoiceResult>? = null
-    private var onLevel: (Float) -> Unit = {}
-
-    override suspend fun listen(onLevel: (Float) -> Unit): VoiceResult {
-        listens += 1
-        this.onLevel = onLevel
-        return try {
-            CompletableDeferred<VoiceResult>().also { pending = it }.await()
-        } catch (e: CancellationException) {
-            cancelled = true
-            throw e
-        }
-    }
-
-    override fun stop() {
-        stops += 1
-    }
-
-    fun level(value: Float) = onLevel(value)
-
-    fun finish(result: VoiceResult) {
-        checkNotNull(pending).complete(result)
     }
 }
