@@ -26,6 +26,9 @@ internal interface ChatContract {
         val thumbsUpIds: Set<String> = emptySet(),
         val reportedIds: Set<String> = emptySet(),
         val reportTarget: ReportTargetUiState? = null,
+        val voiceAvailable: Boolean = false,
+        /** null이 아니면 입력바 대신 녹음 바를 보인다. */
+        val voiceBar: VoiceBarUiState? = null,
     ) : BaseContract.State {
 
         val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
@@ -102,6 +105,20 @@ internal interface ChatContract {
         data object DismissRestart : Intent
 
         data object ConfirmRestart : Intent
+
+        /** 권한이 있으면 듣기 시작, 없으면 권한 요청. */
+        data class TapMic(val permissionGranted: Boolean) : Intent
+
+        data class MicPermissionResult(val granted: Boolean) : Intent
+
+        /** 녹음 바의 보내기 — 듣기를 끝내고 인식한 글을 입력창을 거치지 않고 보낸다. */
+        data object SendVoice : Intent
+
+        /** 녹음 바의 휴지통. */
+        data object DiscardVoice : Intent
+
+        /** 시트 닫힘·백그라운드·회전 — 아무것도 보내지 않는다. */
+        data object CancelVoice : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -129,6 +146,8 @@ internal interface ChatContract {
         data class RestartRequested(val visible: Boolean) : Event
 
         data object RestartConfirmed : Event
+
+        data class VoiceBarChanged(val bar: VoiceBarUiState?) : Event
     }
 
     /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */
@@ -141,5 +160,20 @@ internal interface ChatContract {
         data class NavigateToPlanDay(val date: String) : SideEffect
 
         data object NavigateToTodo : SideEffect
+
+        data object RequestMicPermission : SideEffect
+
+        /** "설정" 액션이 붙은 스낵바. 액션은 앱 정보 화면을 연다. */
+        data object ShowMicPermissionSnackbar : SideEffect
     }
 }
+
+/**
+ * [levels]는 0~1 소리 크기를 오래된 것부터 담고, 막대 칸 수를 넘으면 앞에서 버린다.
+ * [transcript]는 인식기가 먼저 끝나 보내기를 기다리는 글이다.
+ */
+internal data class VoiceBarUiState(
+    val elapsedSeconds: Int = 0,
+    val levels: List<Float> = emptyList(),
+    val transcript: String? = null,
+)

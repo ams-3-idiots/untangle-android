@@ -16,7 +16,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.core.net.toUri
@@ -54,7 +53,6 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import kotlinx.coroutines.delay
 import untangle.ai.kr.R
 
 @Composable
@@ -146,21 +144,7 @@ internal fun UntangleApp(
                 modifier = Modifier
                     .then(if (showBottomBar) Modifier else Modifier.navigationBarsPadding())
                     .padding(start = dimens.space4, end = dimens.space4, bottom = dimens.space3),
-                snackbar = { data ->
-                    val accessibilityManager = LocalAccessibilityManager.current
-                    LaunchedEffect(data) {
-                        delay(
-                            accessibilityManager?.calculateRecommendedTimeoutMillis(
-                                SNACKBAR_DURATION_MILLIS,
-                                containsIcons = true,
-                                containsText = true,
-                                containsControls = data.visuals.actionLabel != null,
-                            ) ?: SNACKBAR_DURATION_MILLIS,
-                        )
-                        data.dismiss()
-                    }
-                    UntangleSnackbar(data)
-                },
+                snackbar = { UntangleSnackbar(it) },
             )
         },
     ) { padding ->
@@ -215,4 +199,3 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
 /** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
-private const val SNACKBAR_DURATION_MILLIS = 3_000L

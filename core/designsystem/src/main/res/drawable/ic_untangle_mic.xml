@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma “[Design] UX-UI” Icon/Mic 2244:54659. Geometry is verbatim from the SVG export; colour
+     normalised to black for Icon-tint colouring. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="20dp"
+    android:height="20dp"
+    android:viewportWidth="20"
+    android:viewportHeight="20">
+    <path
+        android:pathData="M10 2.5C11.6569 2.5 13 3.84315 13 5.5V9C13 10.6569 11.6569 12 10 12C8.34315 12 7 10.6569 7 9V5.5C7 3.84315 8.34315 2.5 10 2.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.67" />
+    <path
+        android:pathData="M4.5 9.5C4.5 12.54 6.96 15 10 15C13.04 15 15.5 12.54 15.5 9.5M10 15V17.5"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="1.67"
+        android:strokeLineCap="round" />
+</vector>

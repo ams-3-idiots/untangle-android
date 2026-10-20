@@ -36,6 +36,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCard
@@ -229,7 +230,7 @@ private fun CardTitleRow(
         leading()
         Text(
             text = title,
-            style = UntangleTheme.typography.title3,
+            style = UntangleTheme.typography.title3.copy(lineHeight = 23.sp),
             color = titleColor,
             textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),

@@ -33,6 +33,9 @@ dependencies {
     // 대화 기록을 세션 폐기의 삭제에 등록한다.
     implementation(projects.core.cache)
 
+    implementation(projects.core.speech)
+    implementation(libs.androidx.activity.compose)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)

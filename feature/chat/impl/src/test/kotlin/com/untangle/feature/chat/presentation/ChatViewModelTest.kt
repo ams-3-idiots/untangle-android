@@ -89,7 +89,7 @@ class ChatViewModelTest {
             messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle())
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
             .also { it.handleIntent(ChatContract.Intent.Enter) }
     }
 

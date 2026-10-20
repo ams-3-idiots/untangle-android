@@ -23,9 +23,9 @@
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않아 끌고 있는 사이 동기화가 바꾼 값을 호출자의 옛 값이 덮지 않는다. `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
-- 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
+- 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `core:ui` `AddTaskSheet` 안 `rememberSaveable`이 쥔다(할 일 탭과 같은 시트). 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고 `AddTaskSheet`의 `overlay`로 그리며, 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
 - 고른 알림 간격은 `State.add.remindBeforeMinutes`에 담기고 `submitAdd`가 `remindAt`으로 바꾼다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
 
 ## 언제든지 줄

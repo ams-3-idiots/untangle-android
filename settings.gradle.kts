@@ -44,6 +44,7 @@ include(":core:database")
 include(":core:network")
 include(":core:auth")
 include(":core:cache")
+include(":core:speech")
 
 include(":feature:login:api")
 include(":feature:login:impl")
