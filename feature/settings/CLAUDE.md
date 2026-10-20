@@ -19,8 +19,8 @@
 
 ## 앱 초기화 (`DELETE me`)
 불변식은 `AccountRepositoryImplTest`가 잠근다(실패 3분기·취소·폐기 실패). 코드·테스트가 말하지 않는 것만:
-- 사용자가 읽는 라벨은 **"앱 초기화하기"** — 계정을 만든 적 없는 게스트에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약(`DELETE me` + `TokenManager.forgetSession()`)은 그대로다.
-- **지우는 일은 이 피처가 하지 않는다** — 서버 삭제가 성공하면 `forgetSession()`만 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 서버 계정이 이미 사라진 뒤라 `forgetSession()`의 실패는 삼키고 성공으로 돌려준다.
+- 사용자가 읽는 라벨은 **"앱 초기화하기"** — 계정을 만든 적 없는 게스트에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약(`DELETE me` + `TokenManager.forgetSession(accountDeleted = true)`)은 그대로다.
+- **지우는 일은 이 피처가 하지 않는다** — 서버 삭제가 성공하면 `forgetSession(accountDeleted = true)`를 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 로컬 삭제 실패도 실패로 반환한다. 재시도는 `retryDeletedAccountCleanup()`으로 서버 삭제가 확인된 미완료 로컬 삭제만 먼저 마친다. 강제 로그아웃의 정리 대기를 서버 계정 삭제 성공으로 취급하지 않는다.
 - 설정은 세션만 지우며 Activity·Intent·Navigation을 모른다. 세션이 지워지면 app 조립이 현재 인증 상태와 백스택으로 Login 이동을 판정한다.
 - 성공 스낵바·상태 리셋 없음(세션 clear가 이 화면을 걷어낸다). 진행 중엔 삭제 행 **+ 헤더 뒤로가기**를 막는다 — 이탈은 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.
 
@@ -36,6 +36,7 @@
 - **이 모듈은 Clarity를 알지 못한다** — `PrivacyRepositoryImpl`이 화면용 `PrivacyRepository`와 함께 `SessionRecordingPreference`도 구현하고 `PrivacyRepositoryModule`이 둘 다 `@Binds`한다. SDK는 core:analytics에 갇혀 있다.
 - ⚠️ **dev 빌드로는 옵트아웃의 효과를 관찰할 수 없다** — Clarity SDK가 `prodImplementation`이라 dev APK엔 `StubSessionRecorder`가 바인딩되고 그 구현은 preference를 주입받지도 않는다. 스위치는 값만 저장한다. 실제 동작 확인은 prodRelease에서만 성립.
 - 캡션이 "끄기 전 기록은 남는다"를 밝히는 이유: SDK에 회수 API가 없어 이미 업로드된 세션은 그대로다.
+- 새 설치의 수집 기본값은 켜짐이지만, 저장된 선택의 읽기 실패·파일 손상은 수집 거부로 처리한다. 일시적인 읽기 실패는 재시도하고 회복되면 저장된 선택을 따른다.
 - 저장 위치는 이 피처가 소유하고 세션 폐기가 **건드리지 않는** `untangle_privacy`(`data/local/PrivacyPreferencesDataSource` — `CacheCleaner`로 등록하지 않는다).
 
 ## 관례
