@@ -87,6 +87,7 @@ internal fun ChatScreen(
     onIntent: (ChatContract.Intent) -> Unit,
     handle: @Composable () -> Unit,
     onClose: () -> Unit,
+    onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -299,7 +300,7 @@ internal fun ChatScreen(
             }
 
             Box(modifier = Modifier.fillMaxWidth()) {
-                ChatInputStrip(state = state, onIntent = onIntent)
+                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
                 // AI 고지(Play·App Store 생성형 AI 정책 C3)는 프로세스 수명 동안 첫 상호작용
                 // 전까지만, 레이아웃 높이를 뺏지 않는 floating 라벨로 뜬다.
                 if (disclosureVisible) {
