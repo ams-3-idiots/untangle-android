@@ -1,0 +1,10 @@
+{
+  "source_commit": "dd8d59f07d74781ca9dc6c758d6f3e1e879f0efa",
+  "apk_sha256": "22cc00e0371acabc451914fc38dd6ffdd8606e35b9c162b0a02958eac7352950",
+  "baseline_profile_sha256": "745c371c2250f9ffc828aad008235d702965a998b37bd494aec60afc56081754",
+  "profile_rules": 26992,
+  "device": "SM-G991N",
+  "api": 35,
+  "density_override": 420,
+  "font_scale": 1.15
+}

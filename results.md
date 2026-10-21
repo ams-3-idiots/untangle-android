@@ -58,3 +58,7 @@
 단일 S21과 현재 대화·계정에서 확인한 결과다. API 28/29, 다른 기기, 대량 데이터와 TalkBack 음성 탐색은 별도 실측하지 않았다. 최종 소스는 위 커밋 링크에 있다. 원래 작업 폴더의 다른 변경은 보존했다.
 
 PR 준비 검사: `:app:lintDevDebug` 통과. 계측 당시 wm density 값은 별도 기록하지 않았으며, 캡처는 같은 S21의 1080×2400·font scale 1.15에서 촬영했다.
+
+## ChatRoute 분리 후 재확인
+
+공개 ChatRoute를 피처 루트에 두고 내부 ChatBottomSheet로 시트 UI를 분리했다. [새 구조·Splash 수정 위치·실기기 재측정·검증 한계](chat-route-refactor/results.md)를 별도로 기록했다. 이 문서의 이전 측정 수치는 당시 코드에 대한 기록이다.

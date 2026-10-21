@@ -1,0 +1,45 @@
+Performing Streamed Install
+Success
+
+
+Success
+
+Profiles cleared
+
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+
+Success
+
+/data/misc/perfetto-traces/untangle-chat.perfetto-trace: 1 file pulled, 0 skipped. 35.2 MB/s (3332221 bytes in 0.090s)
+{"label": "chat-route-1", "max_main_frame_ms": 32.79, "frames": 70, "over_16ms": 1}
+Performing Streamed Install
+Success
+
+
+Success
+
+Profiles cleared
+
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+
+Success
+
+/data/misc/perfetto-traces/untangle-chat.perfetto-trace: 1 file pulled, 0 skipped. 38.3 MB/s (4208323 bytes in 0.105s)
+{"label": "chat-route-2", "max_main_frame_ms": 14.28, "frames": 70, "over_16ms": 0}
+Performing Streamed Install
+Success
+
+
+Success
+
+Profiles cleared
+
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+
+Success
+
+/data/misc/perfetto-traces/untangle-chat.perfetto-trace: 1 file pulled, 0 skipped. 35.8 MB/s (3196321 bytes in 0.085s)
+{"label": "chat-route-3", "max_main_frame_ms": 25.76, "frames": 67, "over_16ms": 1}

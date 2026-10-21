@@ -1,0 +1,19 @@
+{
+  "mode_before": "pan",
+  "chat_open": true,
+  "mode_during": "nothing",
+  "background_hidden_from_accessibility": true,
+  "transcript_scroll_keeps_sheet": true,
+  "drag_closes_chat": true,
+  "open_6": true,
+  "backdrop_closes_chat": true,
+  "open_8": true,
+  "drag_with_keyboard_closes_chat": true,
+  "rapid_open_back_1": true,
+  "rapid_open_back_2": true,
+  "rapid_open_back_3": true,
+  "mode_after": "pan",
+  "window_mode_restored": true,
+  "home_accessible_after_close": true,
+  "tabs_work_after_chat": true
+}

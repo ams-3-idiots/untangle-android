@@ -1,0 +1,36 @@
+
+com.untangle.baselineprofile.BaselineProfileGenerator:INSTRUMENTATION_STATUS: additionalTestOutputFile_BaselineProfileGenerator_generate-startup-prof.txt=/storage/emulated/0/Android/media/com.untangle.baselineprofile/BaselineProfileGenerator_generate-startup-prof.txt
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_BaselineProfileGenerator_generate-startup-prof-2026-10-21-04-18-32.txt=/storage/emulated/0/Android/media/com.untangle.baselineprofile/BaselineProfileGenerator_generate-startup-prof-2026-10-21-04-18-32.txt
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: android.studio.display.benchmark=BaselineProfileGenerator_generate
+Total run time Ns: 139787048247.
+Baseline profile [results](file://BaselineProfileGenerator_generate-startup-prof-2026-10-21-04-18-32.txt)
+
+To copy the profile use:
+adb -s R3CRC0WF54H pull "/storage/emulated/0/Android/media/com.untangle.baselineprofile/BaselineProfileGenerator_generate-startup-prof.txt" .
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark=BaselineProfileGenerator_generate
+Total run time Ns: 139787048247.
+Baseline profile [results](file://BaselineProfileGenerator_generate-startup-prof-2026-10-21-04-18-32.txt)
+
+To copy the profile use:
+adb -s R3CRC0WF54H pull "/storage/emulated/0/Android/media/com.untangle.baselineprofile/BaselineProfileGenerator_generate-startup-prof.txt" .
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.untangle.baselineprofile
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark=BaselineProfileGenerator_generate
+Total run time Ns: 139787048247.
+Baseline profile [results](file://BaselineProfileGenerator_generate-startup-prof-2026-10-21-04-18-32.txt)
+
+To copy the profile use:
+adb -s R3CRC0WF54H pull "/storage/emulated/0/Android/media/com.untangle.baselineprofile/BaselineProfileGenerator_generate-startup-prof.txt" .
+
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.untangle.baselineprofile
+INSTRUMENTATION_STATUS_CODE: 2
+.
+
+Time: 139.948
+
+OK (1 test)
+
+

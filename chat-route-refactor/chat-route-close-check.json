@@ -1,0 +1,17 @@
+[
+  {
+    "trial": 1,
+    "opened": true,
+    "closed": true
+  },
+  {
+    "trial": 2,
+    "opened": true,
+    "closed": true
+  },
+  {
+    "trial": 3,
+    "opened": true,
+    "closed": true
+  }
+]

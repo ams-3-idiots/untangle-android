@@ -1,0 +1,17 @@
+
+com.untangle.baselineprofile.ChatSheetInteractionTest:
+Error in backHidesImeThenDismissesChat_andCloseButtonDismissesReopenedChat(com.untangle.baselineprofile.ChatSheetInteractionTest):
+java.lang.IllegalStateException: 닫기 버튼으로 채팅 시트가 닫히지 않았습니다
+	at com.untangle.baselineprofile.ChatSheetInteractionTest.backHidesImeThenDismissesChat_andCloseButtonDismissesReopenedChat(ChatSheetInteractionTest.kt:64)
+
+
+Time: 17.414
+There was 1 failure:
+1) backHidesImeThenDismissesChat_andCloseButtonDismissesReopenedChat(com.untangle.baselineprofile.ChatSheetInteractionTest)
+java.lang.IllegalStateException: 닫기 버튼으로 채팅 시트가 닫히지 않았습니다
+	at com.untangle.baselineprofile.ChatSheetInteractionTest.backHidesImeThenDismissesChat_andCloseButtonDismissesReopenedChat(ChatSheetInteractionTest.kt:64)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
