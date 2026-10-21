@@ -14,8 +14,8 @@ val localProperties = Properties().apply {
         file.inputStream().use { load(it) }
     }
 }
-val baseUrlField: String = localProperties.getProperty("BASE_URL")
-    ?: "\"https://api.gbstudio.kr/api/v1/\""
+val prodBaseUrlField = "\"https://api.gbstudio.kr/api/v1/\""
+val baseUrlField: String = localProperties.getProperty("BASE_URL") ?: prodBaseUrlField
 
 android {
     namespace = "com.untangle.core.network"
@@ -25,6 +25,13 @@ android {
 
     defaultConfig {
         buildConfigField("String", "BASE_URL", baseUrlField)
+    }
+
+    // prod는 스토어 빌드(prodRelease)뿐이라 local.properties의 dev 주소가 스토어에 실리지 않게 고정한다.
+    productFlavors {
+        getByName("prod") {
+            buildConfigField("String", "BASE_URL", prodBaseUrlField)
+        }
     }
 }
 

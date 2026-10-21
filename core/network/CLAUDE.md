@@ -32,5 +32,5 @@
 - **sentinel이 달린 요청은 refresh를 타면 안 된다.** `:core:auth`의 refresh는 mutex를 쥔 채 블로킹하므로 재귀 = 데드락. 그래서 `AuthSkipStripInterceptor`는 `.addNetworkInterceptor`로만 설치한다 — application 인터셉터 자리에서 지우면 `TokenAuthenticator`가 보는 요청에서 sentinel이 사라져 가드가 무장 해제된다.
 - **재시도 요청의 `Authorization`은 `TokenAuthenticator`가 직접 세팅한다.** `AuthInterceptor`는 application 인터셉터라 Authenticator가 만든 follow-up에는 다시 돌지 않는다(맡기면 재시도가 옛 토큰으로 나간다).
 - **`Json`에 naming strategy가 없다 — DTO 프로퍼티명이 곧 wire 키다.** `@SerialName` 없는 프로퍼티 리네임은 전 피처 공통으로 wire 계약을 깬다.
-- **`BuildConfig.BASE_URL`은 `defaultConfig` 단일 필드라 모든 variant가 같은 주소를 쓴다.** flavor가 주소를 가르지 않아 dev 빌드도 운영 백엔드(`api.gbstudio.kr`)와 통신한다 — dev APK QA가 운영 데이터를 바꾼다. 값은 root `local.properties`의 `BASE_URL`(따옴표 포함 리터럴, `/api/v1/`로 끝남)에서 읽고 없으면 폴백. 끝의 `/` 때문에 피처 service 경로는 **앞슬래시 없는 상대경로**(`@POST("reports")`).
+- **`BuildConfig.BASE_URL`은 prod flavor에서 운영 주소(`api.gbstudio.kr`)로 고정된다.** prod는 스토어 빌드(prodRelease)뿐이라 `local.properties`를 읽지 않는다. dev flavor는 root `local.properties`의 `BASE_URL`(따옴표 포함 리터럴, `/api/v1/`로 끝남)을 읽고, 없으면 운영 주소로 폴백한다 — 그때 dev APK QA가 운영 데이터를 바꾼다. 끝의 `/` 때문에 피처 service 경로는 **앞슬래시 없는 상대경로**(`@POST("reports")`).
 - OkHttp timeout(connect 15 / read 60 / write 30 / call 60s)은 느린 AI 엔드포인트 기준 — 낮추면 chat이 먼저 끊긴다.
