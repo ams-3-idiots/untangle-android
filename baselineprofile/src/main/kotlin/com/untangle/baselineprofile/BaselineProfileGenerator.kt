@@ -17,8 +17,7 @@ import org.junit.Test
  * - `today_list` / `todo_item` → `feature/todo/.../presentation/TodoScreen.kt`
  * - `chat_fab` (bottom bar chat item) → `app/.../ui/UntangleApp.kt`
  * - `chat_sheet` → `feature/chat/impl/.../ChatOverlay.kt`
- * Renaming a tag there without updating here silently breaks this journey (the wait times out and
- * the profile degrades to startup-only).
+ * Renaming a tag requires updating both this journey and ChatEntryBenchmarks.
  *
  * No `@RunWith(AndroidJUnit4::class)`: this module intentionally omits `androidx.test.ext:junit`,
  * and AndroidJUnitRunner executes plain JUnit4 classes with the default runner.
@@ -35,7 +34,9 @@ class BaselineProfileGenerator {
     ) {
         pressHome()
         startActivityAndWait()
-        device.wait(Until.hasObject(By.res(TODAY_LIST_TAG)), FIND_TIMEOUT_MS)
+        check(device.wait(Until.hasObject(By.res(TODAY_LIST_TAG)), FIND_TIMEOUT_MS)) {
+            "홈에 도착하지 못했습니다: $TODAY_LIST_TAG"
+        }
 
         // The list may be empty or too short to scroll, so a no-op fling iteration is expected.
         repeat(FLING_COUNT) {
@@ -46,11 +47,22 @@ class BaselineProfileGenerator {
             }
         }
 
-        device.findObject(By.res(CHAT_FAB_TAG))?.click()
-        device.wait(Until.hasObject(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)
+        check(device.wait(Until.hasObject(By.res(CHAT_FAB_TAG)), FIND_TIMEOUT_MS)) {
+            "채팅 진입 버튼을 찾지 못했습니다: $CHAT_FAB_TAG"
+        }
+        checkNotNull(device.findObject(By.res(CHAT_FAB_TAG))) {
+            "채팅 진입 버튼이 사라졌습니다: $CHAT_FAB_TAG"
+        }.click()
+        check(device.wait(Until.hasObject(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)) {
+            "채팅 시트가 열리지 않았습니다: $CHAT_SHEET_TAG"
+        }
+        device.waitForIdle()
 
         // Dismiss so every collect iteration starts from the same state.
-        device.pressBack()
+        check(device.pressBack()) { "채팅 시트 닫기 back 입력에 실패했습니다" }
+        check(device.wait(Until.gone(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)) {
+            "채팅 시트가 닫히지 않았습니다: $CHAT_SHEET_TAG"
+        }
         device.waitForIdle()
     }
 
