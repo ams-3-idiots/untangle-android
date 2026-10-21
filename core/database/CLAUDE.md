@@ -36,7 +36,7 @@
 
 ## 의존성
 - plugins: `untangle.android.library`, `untangle.android.room`, `untangle.android.hilt`.
-- 의존 가능: `core:common` · `core:cache`(`TaskDataCleaner`의 복구 기록과 저장소 생성 전 초기화) · `kotlinx.coroutines.android`(Flow 반환 DAO). 금지: 다른 core(datastore/network/auth) · app · feature.
+- 의존 가능: `core:common` · `core:cache`(`TaskDataCleaner` 등록) · `kotlinx.coroutines.android`(Flow 반환 DAO). 금지: 다른 core(datastore/network/auth) · app · feature.
 
 ## 관례 (새 쿼리·새 테이블을 추가할 때)
 - **읽기=`Flow`, 쓰기=`suspend`.** 정적 스냅샷이라 반응형일 이유가 없는 읽기만 suspend 1회성이다(`getTask`·`getTasksPlannedFor`·`getActiveParentsPlannedBetween`·`getCreatedAtStamps`·`FocusRecordDao.getByTask`). 끝없이 수집하는 소비자는 DB 쿼리를 하는 마지막 연산 바로 뒤에 `retryOnError`를 붙인다.
@@ -50,9 +50,6 @@
 - **날짜 축 = `planned_for`**(배정된 논리적 날짜, 하루 계산은 `core:common` `logicalToday`). **null은 날짜 없는 할 일이다.** 날짜별 쿼리는 `planned_for = :day`이고, 이 비교는 null 행을 말없이 뺀다 — 날짜 없는 할 일을 넣을 조회는 `planned_for IS NULL`을 따로 적는다(`observeHome`이 그렇다). 예외는 계획 탭의 `observePlanDay(day)`다 — 자정을 넘는 전날 블록 때문에 `planned_for IN (:day, 전날)`로 읽고, 전날 행이 `day`에 걸치는지는 쿼리가 가르지 않고 소비자가 거른다. 날짜 줄의 `observeDaysWithParents`는 `planned_for BETWEEN :from AND :to`(양끝 포함)다. 그 날짜 위의 시작 시각은 `planned_time`이다(쓰기는 `setPlannedDateTime`). 마감 축(`due_date`/`due_time`/`reminder_minutes_before`)은 **현재 휴면**이고 별개 축이라 시작 시각으로 옮겨 쓰지 않는다 — AI 경로가 사용자의 의도 없이 채워 온 값이다. 사용자가 정한 알림 시각은 또 다른 축인 `remind_at`. 셋을 섞지 말 것. 예외는 11→12 마이그레이션의 `moveRemindersToPlannedDateTime` 하나다(`DatabaseModule` 주석).
 - **`tasks.focused_seconds`는 `focus_records` 구간 합의 사본**이다(읽는 화면이 조인 없이 한 행만 읽게 하려는 비정규화). 기기 안에서 어긋나면 `focus_records`가 정본이다. **서버 대비로는 이 컬럼이 정본**이라 서버가 계산한 구간 합으로 이 값을 고치지 않는다(1분 미만 구간을 저장하지 않아 서버 합이 구조적으로 작다). 갱신은 `addFocusedSeconds`(덮어쓰기가 아니라 `+=`)이며 호출자가 구간 insert와 한 트랜잭션으로 묶는다.
 - 새 테이블: `Entity` 추가 → `@Database.entities` 등록 → DAO accessor → `DatabaseModule`에 `@Provides` DAO. 그 테이블의 쓰기가 `tasks` 쓰기와 한 트랜잭션이어야 하면 새 DAO를 두지 않고 `TaskDao`가 쿼리를 갖는다 — Room의 default `@Transaction` 메서드는 같은 DAO의 메서드만 부를 수 있다.
-
-## 세션 정리 복구
-- 미완료 삭제 표식이 있는 DB만 다음 프로세스에서 본체와 sidecar를 초기화한다. 저장소 생성은 `StoreRecovery` 뒤이며, 초기화에 실패한 DB의 정상 읽기·쓰기는 onOpen에서 막는다. 이는 스키마 불일치 때의 destructive fallback과 별개다.
 
 ## 스키마를 바꿀 때
 destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:

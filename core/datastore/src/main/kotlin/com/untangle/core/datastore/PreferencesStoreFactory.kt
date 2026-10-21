@@ -1,9 +1,6 @@
 package com.untangle.core.datastore
 
 import android.content.Context
-import com.untangle.core.cache.CacheCleaner
-import com.untangle.core.cache.StoreRecovery
-import java.io.File
 import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
@@ -33,7 +30,6 @@ class KeyHandoff(val from: SharedStore, val keys: Set<Preferences.Key<*>>)
 @Singleton
 class PreferencesStoreFactory @Inject internal constructor(
     @ApplicationContext private val context: Context,
-    private val recovery: StoreRecovery,
     @UserDataStore private val user: DataStore<Preferences>,
     @SettingsDataStore private val settings: DataStore<Preferences>,
     @InstallDataStore private val install: DataStore<Preferences>,
@@ -43,21 +39,13 @@ class PreferencesStoreFactory @Inject internal constructor(
         name: String,
         handoff: KeyHandoff? = null,
         corruptionReplacement: Preferences = emptyPreferences(),
-        recoverable: Boolean = false,
     ): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(
             corruptionHandler = DataStoreModule.replaceCorruptedStore(corruptionReplacement),
             migrations = listOfNotNull(handoff?.let { keyHandoff(sourceOf(it.from), it.keys) }),
         ) {
-            context.preferencesDataStoreFile(name).also { file ->
-                if (recoverable) recovery.throwIfResetFailed(file)
-            }
+            context.preferencesDataStoreFile(name)
         }
-
-    fun recoverableCleaner(name: String, delegate: CacheCleaner): CacheCleaner {
-        val file = context.preferencesDataStoreFile(name)
-        return recovery.cleaner(name, listOf(file, File("${file.path}.tmp")), delegate)
-    }
 
     private fun sourceOf(store: SharedStore) = when (store) {
         SharedStore.User -> user

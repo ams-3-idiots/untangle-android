@@ -25,8 +25,6 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.cache)
-
     // 논리적 오늘(`logicalTodayKey`) — 위젯이 자기 날짜 계산을 따로 갖지 않는다.
     implementation(projects.core.common)
 

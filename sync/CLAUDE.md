@@ -47,9 +47,6 @@
 - 같은 id 에 다른 내용이라는 충돌은 보류한다. 새 id 를 발급해 우회하면 같은 집중 시간이 서버에 두 번 쌓인다.
 - 업로드가 성공해도 `tasks.focused_seconds` 를 건드리지 않는다. 누적은 구간을 저장할 때 이미 한 번 더했다.
 
-## 계정 저장소 복구
-- `untangle_sync`는 팩토리의 복구 가능한 파일로 만들고, `recoverableCleaner`로 등록한다. 파일 초기화는 이전 프로세스의 미완료 삭제가 있을 때만 다음 저장소 생성 전에 실행한다.
-
 ## 의존성
 - **`untangle.android.feature` 는 쓰지 않고 `untangle.android.library` 를 쓴다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
 - 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore` · `core:cache`(동기화 기록 파일 등록). 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.

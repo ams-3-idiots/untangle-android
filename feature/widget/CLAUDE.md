@@ -5,7 +5,7 @@
 ## 역할
 - 홈 화면 위젯에 **오늘 남은 상위 할 일**을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
 - 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
-- `app → feature:widget → core:database · core:cache · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
+- `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
 - **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
 - 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
@@ -68,9 +68,6 @@
 - 진입 이벤트(`widget_opened`·`widget_add_opened`)는 이 모듈이 아니라 `feature:plan` 이 기록한다. 이 모듈은 값만 링크에 실어 보내고 `feature:plan` 이 링크를 요청으로 옮긴다. 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다).
 - 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다.
 - **위젯 갱신과 노출은 계측하지 않는다.** 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.
-
-## 의존성
-- `:core:cache` — 이전 프로세스의 물리 초기화 실패를 나타내는 `StoreResetException` 계약을 소비한다. `WidgetTasksRepository`의 단발 읽기·완료 쓰기는 이 예외만 기록하고 각각 빈 목록·전이 없음으로 처리한다. 다른 예외는 전파하고, 관찰 스트림은 `retryOnError` 계약을 따른다.
 
 ## 관련 모듈
 - `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.

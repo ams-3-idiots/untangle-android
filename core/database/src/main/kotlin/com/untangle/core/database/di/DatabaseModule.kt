@@ -1,14 +1,11 @@
 package com.untangle.core.database.di
 
 import android.content.Context
-import androidx.room.RoomDatabase
 import androidx.room.Room
 import androidx.room.migration.Migration
 import androidx.room.withTransaction
 import androidx.sqlite.db.SupportSQLiteDatabase
 import com.untangle.core.cache.CacheCleaner
-import com.untangle.core.cache.StoreRecovery
-import java.io.File
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.database.TaskDataCleaner
@@ -37,12 +34,7 @@ internal object DatabaseModule {
     @Singleton
     fun provideUntangleDatabase(
         @ApplicationContext context: Context,
-        recovery: StoreRecovery,
-    ): UntangleDatabase = buildUntangleDatabase(context, DATABASE_NAME, object : RoomDatabase.Callback() {
-        override fun onOpen(db: SupportSQLiteDatabase) {
-            recovery.throwIfResetFailed(context.getDatabasePath(DATABASE_NAME))
-        }
-    })
+    ): UntangleDatabase = buildUntangleDatabase(context, DATABASE_NAME)
 
     @Provides
     fun provideTaskDao(database: UntangleDatabase): TaskDao = database.taskDao()
@@ -66,15 +58,7 @@ internal object DatabaseModule {
 
     @Provides
     @IntoSet
-    fun provideTaskDataCleaner(
-        @ApplicationContext context: Context,
-        database: UntangleDatabase,
-        recovery: StoreRecovery,
-    ): CacheCleaner = recovery.cleaner(
-        DATABASE_NAME,
-        listOf("", "-wal", "-shm", "-journal").map { File(context.getDatabasePath(DATABASE_NAME).path + it) },
-        TaskDataCleaner(database),
-    )
+    fun provideTaskDataCleaner(database: UntangleDatabase): CacheCleaner = TaskDataCleaner(database)
 
     private const val DATABASE_NAME = "untangle-database"
 }
@@ -89,13 +73,11 @@ internal object DatabaseModule {
 internal fun buildUntangleDatabase(
     context: Context,
     name: String,
-    callback: RoomDatabase.Callback = object : RoomDatabase.Callback() {},
 ): UntangleDatabase = Room.databaseBuilder(
     context,
     UntangleDatabase::class.java,
     name,
 )
-    .addCallback(callback)
     .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1, 2, 3, 4, 5)
     .addMigrations(
         MIGRATION_6_7,

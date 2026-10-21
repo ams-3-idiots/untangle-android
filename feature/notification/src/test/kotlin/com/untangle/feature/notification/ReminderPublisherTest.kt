@@ -1,23 +1,15 @@
 package com.untangle.feature.notification
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.cache.StoreResetException
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import io.mockk.Called
 import io.mockk.coEvery
 import io.mockk.mockk
-import io.mockk.verify
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
-import java.io.IOException
 import org.junit.Test
 import java.time.Clock
 import java.time.Instant
@@ -69,7 +61,6 @@ class ReminderPublisherTest {
     private val dao: TaskDao = mockk()
     private val notifier = RecordingNotifier()
     private val analytics = RecordingAnalytics()
-    private val crashReporter = mockk<CrashReporter>(relaxed = true)
 
     private val past = Instant.now().minusSeconds(3600).toUtcIsoMillis()
 
@@ -248,67 +239,6 @@ class ReminderPublisherTest {
             .isEqualTo(reminderReservationId("t1", remindAt.toUtcIsoMillis()))
     }
 
-    @Test
-    fun `물리 초기화 실패는 기록하고 알림과 계측 없이 완료 콜백을 부른다`() = runTest {
-        val failure = StoreResetException(IOException("reset failed"))
-        coEvery { dao.getTask("t1") } throws failure
-        val notifier = mockk<ReminderNotifier>(relaxed = true)
-        val analytics = mockk<AnalyticsHelper>(relaxed = true)
-        val onDone = mockk<() -> Unit>(relaxed = true)
-        val publisher = ReminderPublisher(dao, notifier, analytics, backgroundScope, crashReporter)
-
-        publisher.publishAsync("t1", Instant.parse(past).toEpochMilli(), onDone)
-        runCurrent()
-
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-        verify(exactly = 1) { onDone() }
-        verify { notifier wasNot Called }
-        verify { analytics wasNot Called }
-    }
-
-    @Test
-    fun `다른 게시 실패는 완료 콜백 뒤 기록 없이 전파한다`() {
-        for (failure in listOf(IOException("disk"), IllegalStateException("invalid state"))) {
-            coEvery { dao.getTask("t1") } throws failure
-            val onDone = mockk<() -> Unit>(relaxed = true)
-
-            val thrown = runCatching {
-                runTest {
-                    ReminderPublisher(dao, notifier, analytics, this, crashReporter)
-                        .publishAsync("t1", Instant.parse(past).toEpochMilli(), onDone)
-                    runCurrent()
-                }
-            }.exceptionOrNull()
-
-            assertThat(thrown).isSameInstanceAs(failure)
-            verify(exactly = 1) { onDone() }
-        }
-        verify(exactly = 0) { crashReporter.recordException(any()) }
-        assertThat(notifier.posted).isEmpty()
-        assertThat(analytics.events).isEmpty()
-    }
-
-    @Test
-    fun `게시 취소는 완료 콜백 뒤 기록 없이 코루틴을 취소한다`() = runTest {
-        val failure = CancellationException("cancelled")
-        coEvery { dao.getTask("t1") } throws failure
-        val onDone = mockk<() -> Unit>(relaxed = true)
-        ReminderPublisher(dao, notifier, analytics, this, crashReporter)
-            .publishAsync("t1", Instant.parse(past).toEpochMilli(), onDone)
-        val publishJob = checkNotNull(coroutineContext[Job]).children.single()
-        var completionCause: Throwable? = null
-        publishJob.invokeOnCompletion { completionCause = it }
-
-        runCurrent()
-
-        assertThat(publishJob.isCancelled).isTrue()
-        assertThat(completionCause).isSameInstanceAs(failure)
-        verify(exactly = 1) { onDone() }
-        verify(exactly = 0) { crashReporter.recordException(any()) }
-        assertThat(notifier.posted).isEmpty()
-        assertThat(analytics.events).isEmpty()
-    }
-
     private fun clockAt(instant: String, zone: ZoneId = ZoneOffset.UTC): Clock =
         Clock.fixed(Instant.parse(instant), zone)
 
@@ -326,7 +256,7 @@ class ReminderPublisherTest {
     }
 
     private fun TestScope.publisher(clock: Clock = Clock.systemDefaultZone()) =
-        ReminderPublisher(dao, notifier, analytics, backgroundScope, crashReporter, clock)
+        ReminderPublisher(dao, notifier, analytics, backgroundScope, clock)
 
     private fun stored(row: TaskEntity?) {
         coEvery { dao.getTask("t1") } returns row

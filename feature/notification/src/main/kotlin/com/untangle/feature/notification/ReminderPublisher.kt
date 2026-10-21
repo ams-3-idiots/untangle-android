@@ -1,8 +1,6 @@
 package com.untangle.feature.notification
 
-import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.cache.StoreResetException
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.dao.TaskDao
@@ -30,7 +28,6 @@ internal class ReminderPublisher(
     private val notifier: ReminderNotifier,
     private val analytics: AnalyticsHelper,
     private val scope: CoroutineScope,
-    private val crashReporter: CrashReporter,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
 
@@ -39,12 +36,10 @@ internal class ReminderPublisher(
         taskDao: TaskDao,
         notifier: ReminderNotifier,
         analytics: AnalyticsHelper,
-        crashReporter: CrashReporter,
     ) : this(
         taskDao = taskDao,
         notifier = notifier,
         analytics = analytics,
-        crashReporter = crashReporter,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 
@@ -74,8 +69,6 @@ internal class ReminderPublisher(
         scope.launch {
             try {
                 publish(taskId, scheduledAtMillis)
-            } catch (failure: StoreResetException) {
-                crashReporter.recordException(failure)
             } finally {
                 onDone()
             }

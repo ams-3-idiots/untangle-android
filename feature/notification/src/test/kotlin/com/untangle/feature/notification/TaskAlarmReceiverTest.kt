@@ -6,7 +6,6 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.net.toUri
 import dagger.hilt.android.EntryPointAccessors
-import io.mockk.Called
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.mockkStatic
@@ -71,7 +70,7 @@ class TaskAlarmReceiverTest {
         receiver.onReceive(context, alarm("untangle://plan/tasks/t1".toUri()))
 
         verify(exactly = 0) { receiver.goAsync() }
-        verify { publisher wasNot Called }
+        verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 
     @Test
@@ -79,7 +78,7 @@ class TaskAlarmReceiverTest {
         receiver.onReceive(context, alarm(taskReminderUri("t1"), withScheduledAt = false))
 
         verify(exactly = 0) { receiver.goAsync() }
-        verify { publisher wasNot Called }
+        verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 
     @Test
@@ -87,6 +86,6 @@ class TaskAlarmReceiverTest {
         receiver.onReceive(context, alarm(null))
 
         verify(exactly = 0) { receiver.goAsync() }
-        verify { publisher wasNot Called }
+        verify(exactly = 0) { publisher.publishAsync(any(), any(), any()) }
     }
 }

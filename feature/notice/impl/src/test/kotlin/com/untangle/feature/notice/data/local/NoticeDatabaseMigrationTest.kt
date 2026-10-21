@@ -1,8 +1,6 @@
 package com.untangle.feature.notice.data.local
 
 import android.content.Context
-import com.untangle.core.cache.StoreRecovery
-import java.io.File
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.notice.data.di.NoticeDatabaseModule
@@ -40,9 +38,7 @@ class NoticeDatabaseMigrationTest {
             oldDb.execSQL("INSERT INTO notices VALUES ('notice-1', 'title', 'body', NULL, 1, 0, 1)")
             oldDb.version = 1
         }
-        val recovery = StoreRecovery(context.dataDir, File(context.noBackupFilesDir, "notice-test-recovery"))
-        recovery.recoverBeforeOpen()
-        val migratedDb = NoticeDatabaseModule.providesNoticeDatabase(context, recovery)
+        val migratedDb = NoticeDatabaseModule.providesNoticeDatabase(context)
         db = migratedDb
 
         val stored = migratedDb.noticeDao().observeNotices().first().single()

@@ -8,11 +8,9 @@ android {
 }
 
 dependencies {
-    implementation(projects.core.cache)
     api(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
-    testImplementation(libs.mockk)
     testImplementation(libs.truth)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)

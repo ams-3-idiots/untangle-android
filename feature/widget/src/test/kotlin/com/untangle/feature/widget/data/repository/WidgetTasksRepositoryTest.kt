@@ -1,8 +1,6 @@
 package com.untangle.feature.widget.data.repository
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.cache.StoreResetException
-import kotlinx.coroutines.CancellationException
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -184,73 +182,6 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
         }
         confirmVerified(taskDao)
-    }
-
-    @Test
-    fun load_resetFailure_returnsEmptyAndRecordsWithoutRetry() = runTest {
-        val failure = StoreResetException(IOException("reset failed"))
-        every { taskDao.observeActiveParents(any()) } returns flow { throw failure }
-
-        val tasks = repositoryAt("2026-06-02T09:00:00").load()
-
-        assertThat(tasks).isEmpty()
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-        verify(exactly = 1) { taskDao.observeActiveParents("2026-06-02") }
-        confirmVerified(taskDao)
-    }
-
-    @Test
-    fun markDone_resetFailure_returnsNoTransitionAndRecordsWithoutRetry() = runTest {
-        val failure = StoreResetException(IOException("reset failed"))
-        coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
-        } throws failure
-
-        val applied = repositoryAt("2026-06-02T09:00:00").markDone("a")
-
-        assertThat(applied).isNull()
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-        coVerify(exactly = 1) {
-            taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
-        }
-        confirmVerified(taskDao)
-    }
-
-    @Test
-    fun markDone_queryFailure_propagatesWithoutRetryOrRecord() = runTest {
-        val failure = IOException("disk")
-        coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
-        } throws failure
-
-        val thrown = runCatching { repositoryAt("2026-06-02T09:00:00").markDone("a") }.exceptionOrNull()
-
-        assertThat(thrown).isSameInstanceAs(failure)
-        verify(exactly = 0) { crashReporter.recordException(any()) }
-    }
-
-    @Test
-    fun load_cancellation_propagatesWithoutRecord() = runTest {
-        val failure = CancellationException("cancelled")
-        every { taskDao.observeActiveParents(any()) } returns flow { throw failure }
-
-        val thrown = runCatching { repositoryAt("2026-06-02T09:00:00").load() }.exceptionOrNull()
-
-        assertThat(thrown).isSameInstanceAs(failure)
-        verify(exactly = 0) { crashReporter.recordException(any()) }
-    }
-
-    @Test
-    fun markDone_cancellation_propagatesWithoutRecord() = runTest {
-        val failure = CancellationException("cancelled")
-        coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
-        } throws failure
-
-        val thrown = runCatching { repositoryAt("2026-06-02T09:00:00").markDone("a") }.exceptionOrNull()
-
-        assertThat(thrown).isSameInstanceAs(failure)
-        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(

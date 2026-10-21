@@ -7,7 +7,6 @@ import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
 import com.untangle.core.cache.CacheCleaner
-import com.untangle.core.cache.StoreRecovery
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
@@ -38,9 +37,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import org.junit.Before
 import org.junit.Test
-import org.junit.Rule
-import org.junit.rules.TemporaryFolder
-import java.io.File
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -49,12 +45,6 @@ import kotlin.coroutines.cancellation.CancellationException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TokenManagerTest {
-
-    @get:Rule
-    val tempFolder = TemporaryFolder()
-    private val recovery by lazy {
-        StoreRecovery(tempFolder.root, File(tempFolder.root, "recovery")).apply { recoverBeforeOpen() }
-    }
 
     private val cache = TokenMemoryCache()
     private val store: AuthTokenStore = mockk(relaxed = true)
@@ -84,8 +74,6 @@ class TokenManagerTest {
         store = store,
         remote = remote,
         cleaners = cleaners,
-        recovery = recovery,
-        ioDispatcher = UnconfinedTestDispatcher(testScheduler),
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
 
@@ -424,8 +412,6 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
-            recovery = recovery,
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -512,8 +498,6 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
-            recovery = recovery,
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
         // start()를 부르지 않아 하이드레이션이 걸리지 않은 상태 — 캐시는 비어 있다.
@@ -533,8 +517,6 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
-            recovery = recovery,
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -880,82 +862,6 @@ class TokenManagerTest {
 
         assertThat(cleaner.calls.get()).isEqualTo(0)
         assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
-    }
-
-    @Test
-    fun `restart after token clear failure does not restore the retired session`() = runTest {
-        persisted.value = storedSession()
-        val first = tokenManager()
-        coEvery { store.clear() } throws IOException("wipe")
-        assertThat(runCatching { first.forgetSession() }.isFailure).isTrue()
-
-        val restartedCache = TokenMemoryCache()
-        val restarted = TokenManager(
-            cache = restartedCache,
-            store = store,
-            remote = remote,
-            cleaners = emptySet(),
-            recovery = StoreRecovery(tempFolder.root, File(tempFolder.root, "recovery")).apply { recoverBeforeOpen() },
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
-        )
-        restarted.start()
-
-        assertThat(restarted.authState.value).isEqualTo(AuthState.Unauthenticated)
-        assertThat(restarted.ensureGuestSession().isFailure).isTrue()
-        coVerify(exactly = 0) { remote.guest(any()) }
-    }
-
-    @Test
-    fun `next process resets failed store and permits guest without erasing the new session later`() = runTest {
-        persisted.value = storedSession()
-        val failedFile = File(tempFolder.root, "failed.db").apply { writeText("old-account") }
-        val delegate = mockk<CacheCleaner>()
-        coEvery { delegate.clear() } answers {
-            if (failedFile.exists()) throw IOException("cannot clear old store")
-        }
-        val first = tokenManager(setOf(recovery.cleaner("failed", listOf(failedFile), delegate)))
-        assertThat(runCatching { first.forgetSession(accountDeleted = true) }.isFailure).isTrue()
-        assertThat(first.ensureGuestSession().isFailure).isTrue()
-        assertThat(failedFile.readText()).isEqualTo("old-account")
-
-        val nextRecovery = StoreRecovery(tempFolder.root, File(tempFolder.root, "recovery"))
-        nextRecovery.recoverBeforeOpen()
-        assertThat(failedFile.exists()).isFalse()
-        val next = TokenManager(
-            cache = TokenMemoryCache(),
-            store = store,
-            remote = remote,
-            cleaners = setOf(nextRecovery.cleaner("failed", listOf(failedFile), delegate)),
-            recovery = nextRecovery,
-            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
-            ioDispatcher = UnconfinedTestDispatcher(testScheduler),
-        )
-        next.start()
-        coEvery { remote.guest(any()) } returns tokens()
-        assertThat(next.ensureGuestSession().getOrThrow()).isTrue()
-        assertThat(next.authState.value).isEqualTo(AuthState.Authenticated)
-        assertThat(nextRecovery.hasPendingSessionCleanup()).isFalse()
-
-        failedFile.writeText("new-account")
-        assertThat(next.retryDeletedAccountCleanup()).isFalse()
-        StoreRecovery(tempFolder.root, File(tempFolder.root, "recovery")).recoverBeforeOpen()
-        assertThat(failedFile.readText()).isEqualTo("new-account")
-    }
-
-    @Test
-    fun `failure to record cleanup intent keeps tokens and blocks guest admission`() = runTest {
-        persisted.value = storedSession()
-        val cleaner = mockk<CacheCleaner>(relaxed = true)
-        val first = tokenManager(setOf(cleaner))
-        File(tempFolder.root, "recovery").writeText("not a directory")
-
-        assertThat(runCatching { first.forgetSession() }.isFailure).isTrue()
-        assertThat(first.ensureGuestSession().isFailure).isTrue()
-        assertThat(persisted.value).isNotNull()
-        coVerify(exactly = 0) { store.clear() }
-        coVerify(exactly = 0) { cleaner.clear() }
-        coVerify(exactly = 0) { remote.guest(any()) }
     }
 
     @Test

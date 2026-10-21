@@ -24,7 +24,6 @@ internal class TodoPreferencesDataSource(private val dataStore: DataStore<Prefer
         factory.create(
             FILE,
             KeyHandoff(SharedStore.User, setOf(FEEDBACK_PROMPT_DAY, FEEDBACK_PROMPT_CLOSED, DONE_HIDDEN)),
-            recoverable = true,
         ),
     )
 
@@ -58,10 +57,10 @@ internal class TodoPreferencesDataSource(private val dataStore: DataStore<Prefer
         dataStore.edit { prefs -> prefs.clear() }
     }
 
-    companion object {
+    private companion object {
         const val FILE = "untangle_todo"
-        private val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
-        private val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
-        private val DONE_HIDDEN = booleanPreferencesKey("todoDoneHidden")
+        val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
+        val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
+        val DONE_HIDDEN = booleanPreferencesKey("todoDoneHidden")
     }
 }

@@ -1,8 +1,6 @@
 package com.untangle.feature.notification
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.cache.StoreResetException
-import org.junit.Assert.assertThrows
 import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
@@ -267,40 +265,6 @@ class TaskRemindersTest {
         reminders.resync()
         assertThat(alarms.scheduled).isEmpty()
         verify(exactly = 1) { analytics.logEvent("reminder_schedule_cancelled", any()) }
-    }
-
-    @Test
-    fun `저장소 초기화 실패는 기록하고 알람 변경 없이 비동기 재동기화를 끝낸다`() = runTest {
-        val failure = StoreResetException(IOException("reset failed"))
-        every { dao.observeRemindable() } returns flow { throw failure }
-        val onDone = mockk<() -> Unit>(relaxed = true)
-
-        reminders().resyncAsync(onDone)
-        runCurrent()
-
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-        verify(exactly = 1) { onDone() }
-        verify(exactly = 0) { analytics.logEvent(any(), any()) }
-        assertThat(alarms.calls).isEmpty()
-    }
-
-    @Test
-    fun `일반 IO 실패는 완료 콜백 뒤 기록 없이 전파한다`() {
-        val failure = IOException("disk")
-        every { dao.observeRemindable() } returns flow { throw failure }
-        val onDone = mockk<() -> Unit>(relaxed = true)
-
-        val thrown = assertThrows(IOException::class.java) {
-            runTest {
-                TaskReminders(dao, settings, alarms, this, analytics, crashReporter).resyncAsync(onDone)
-                runCurrent()
-            }
-        }
-
-        assertThat(thrown).isSameInstanceAs(failure)
-        verify(exactly = 1) { onDone() }
-        verify(exactly = 0) { crashReporter.recordException(any()) }
-        assertThat(alarms.calls).isEmpty()
     }
 
     private fun TestScope.reminders() = TaskReminders(dao, settings, alarms, backgroundScope, analytics, crashReporter)

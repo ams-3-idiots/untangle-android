@@ -7,13 +7,8 @@ import com.untangle.core.auth.TokenMemoryCache
 import com.untangle.core.auth.local.AUTH_FILE_NAME
 import com.untangle.core.auth.local.AuthTokenStore
 import com.untangle.core.auth.local.authDataStore
-import com.untangle.core.auth.local.clearTokens
 import com.untangle.core.auth.remote.AuthService
 import com.untangle.core.cache.CacheCleaner
-import com.untangle.core.cache.StoreRecovery
-import java.io.File
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.di.TokenProvider
@@ -65,37 +60,10 @@ internal object AuthTokenStoreModule {
 
     @Provides
     @Singleton
-    fun providesStoreRecovery(@ApplicationContext context: Context): StoreRecovery =
-        StoreRecovery(context.dataDir, File(context.noBackupFilesDir, "session-cleanup")).apply {
-            recoverBeforeOpen()
-        }
-
-    @Provides
-    @Singleton
     fun providesAuthTokenStore(
         @ApplicationContext context: Context,
         legacy: UserPreferencesDataSource,
-        recovery: StoreRecovery,
-    ): AuthTokenStore {
-        val file = context.preferencesDataStoreFile(AUTH_FILE_NAME)
-        val dataStore = authDataStore(legacy) {
-            recovery.throwIfResetFailed(file)
-            file
-        }
-        val legacyFile = context.preferencesDataStoreFile("untangle_user")
-        val legacyCleaner = recovery.cleaner(
-            "legacy_auth",
-            listOf(legacyFile, File("${legacyFile.path}.tmp")),
-            CacheCleaner { legacy.clearLegacySession() },
-        )
-        val cleaner = recovery.cleaner(
-            AUTH_FILE_NAME,
-            listOf(file, File("${file.path}.tmp")),
-            CacheCleaner {
-                legacyCleaner.clear()
-                clearTokens(dataStore)
-            },
-        )
-        return AuthTokenStore(dataStore, CacheCleaner { withContext(Dispatchers.IO) { cleaner.clear() } })
-    }
+    ): AuthTokenStore = AuthTokenStore(
+        authDataStore(legacy) { context.preferencesDataStoreFile(AUTH_FILE_NAME) },
+    )
 }

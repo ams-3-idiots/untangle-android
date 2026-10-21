@@ -31,7 +31,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **전사에 보이는 것은 전부 저장한다**(카드의 체크/편집/저장 상태·시스템 라인 포함). 저장하지 않는 것은 live 마커(`Typing`, `activeSegment`)뿐이다. payload는 `MessageUiState`의 JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다(그 자리 KDoc). **히스토리에 실리는 카피는 리소스가 아니라 코드 상수**(`contract/constants/PresetMessages.kt`)이고(`SaveNotice`는 자리 값만 저장하고 문구는 그릴 때 리소스로 만든다), 은퇴시킬 때는 리터럴이 아니라 strings.xml 키를 지운다.
 - 되돌리기 확인은 새 `conversation_id`를 만들어 포인터를 옮기고 옛 대화 행은 남긴다 — 새 대화의 `turn#n`이 옛 id와 겹치므로 👍·신고 표시를 함께 비운다.
 - `chat_pointer.kind`는 PK이고 chat이 읽고 쓰는 값은 `1` 하나다 — 다른 값의 행은 읽지도 지우지도 않는다.
-- **세션이 사라지면(계정 삭제·강제 로그아웃) 이 DB를 비운다.** `ChatHistoryCleaner`를 `core:cache`의 `CacheCleaner`로 등록하고, 언제 부를지는 `core:auth`가 정한다. DB 모듈이 삭제 의도 기록을 감싼 cleaner를 등록하며, 미완료 파일 초기화는 다음 프로세스의 저장소 생성 전에 수행한다. 시작 초기화에 실패한 DB는 onOpen에서 접근을 막는다. 이 피처는 인증 상태를 관찰하지 않는다.
+- **세션이 사라지면(계정 삭제·강제 로그아웃) 이 DB를 비운다.** `ChatHistoryCleaner`를 `core:cache`의 `CacheCleaner`로 등록하고, 언제 부를지는 `core:auth`가 정한다. 이 피처는 인증 상태를 관찰하지 않는다.
 - **구독 중인 대화의 포인터가 사라지면 VM은 구독을 놓고 State를 새로 만든다**(`Event.ConversationCleared`) — wipe를 넘어 산 VM이 옛 `conversationId`를 쥐면 다음 진입이 대화를 다시 열지 않고 발화가 포인터 없는 행에 쌓여 화면에 뜨지 않는다.
 - 이 DB는 chat만 읽고 쓰며 `tasks`와 조인하지 않는다 — 다른 피처가 필요로 하는 순간 `core:database`로 올린다. 스키마는 `feature/chat/impl/schemas/`로 export하고 `core:database`와 같은 마이그레이션 정책을 따른다.
 
