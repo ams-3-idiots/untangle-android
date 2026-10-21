@@ -4078,6 +4078,18 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `섹션 접기와 카드 펼침·접기는 계측하지 않는다`() {
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.ANYTIME))
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+        expandedFlow.value = setOf("a")
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
     fun `미루는 동안 같은 행을 다시 누르면 쓰지 않고 체크를 푼다`() = runTest {
         val viewModel = viewModel(task("a", subtasks = 2))
 
