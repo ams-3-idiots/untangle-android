@@ -1,4 +1,3 @@
-import java.net.URI
 import java.util.Properties
 
 plugins {
@@ -13,10 +12,6 @@ val localProperties = Properties().apply {
     if (file.exists()) file.inputStream().use { load(it) }
 }
 val airbridgeAppToken: String? = localProperties.getProperty("AIRBRIDGE_APP_TOKEN")?.takeIf { it.isNotBlank() }
-// iOS `Release-Prod`의 `isDevelopment` 분기와 같은 기준 — dev 서버로 테스트하는 prodRelease가
-// 어트리뷰션에 섞이지 않게 한다. BASE_URL은 core:network처럼 따옴표째 들어 있고, 없으면 운영 서버다.
-val isDevServer: Boolean = localProperties.getProperty("BASE_URL")
-    ?.let { URI(it.trim().trim('"')).host == "dev-api.gbstudio.kr" } == true
 
 android {
     namespace = "com.untangle.core.analytics"
@@ -28,7 +23,6 @@ android {
     productFlavors {
         getByName("prod") {
             buildConfigField("String", "AIRBRIDGE_APP_TOKEN", "\"${airbridgeAppToken.orEmpty()}\"")
-            buildConfigField("boolean", "AIRBRIDGE_ENABLED", "${!isDevServer}")
             // Airbridge의 consumer rule(proguard.txt)이 자체 FCM 훅의 dontwarn을 안 실어 R8이
             // RemoteMessage 누락으로 :app:minifyProdReleaseWithR8 을 막는다 — prod에만 보정한다.
             consumerProguardFiles("consumer-rules-airbridge.pro")
