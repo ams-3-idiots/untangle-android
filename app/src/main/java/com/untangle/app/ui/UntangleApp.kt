@@ -30,7 +30,7 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
-import com.untangle.feature.chat.ChatOverlay
+import com.untangle.feature.chat.ChatRoute
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.loginEntry
@@ -153,7 +153,7 @@ internal fun UntangleApp(
         )
     }
 
-    ChatOverlay(navigator)
+    ChatRoute(navigator)
 }
 
 internal fun openPendingDeepLinkIfReady(

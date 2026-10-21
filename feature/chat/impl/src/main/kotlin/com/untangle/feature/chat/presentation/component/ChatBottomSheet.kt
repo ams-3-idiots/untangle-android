@@ -1,4 +1,4 @@
-package com.untangle.feature.chat
+package com.untangle.feature.chat.presentation.component
 
 import android.os.Build
 import android.view.WindowManager
@@ -25,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -52,24 +53,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.Navigator
-import com.untangle.core.navigation.request.newRequestId
-import com.untangle.core.ui.LocalAnalyticsHelper
-import com.untangle.core.ui.TrackPageJank
-import com.untangle.feature.chat.api.ChatNavKey
-import com.untangle.feature.plan.api.PlanNavKey
-import com.untangle.feature.plan.api.PlanRequest
-import com.untangle.feature.todo.api.TodoNavKey
+import com.untangle.feature.chat.R
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
-/** 오버레이를 닫거나 다른 탭으로 가는 것은 시트가 내려간 뒤다. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
-fun ChatOverlay(navigator: Navigator) {
-    val chat = navigator.state.overlay as? ChatNavKey ?: return
-    val analytics = LocalAnalyticsHelper.current
+internal fun ChatBottomSheet(
+    onDismissed: () -> Unit,
+    content: @Composable (hideThen: (() -> Unit) -> Unit) -> Unit,
+) {
+    val currentOnDismissed by rememberUpdatedState(onDismissed)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val window = checkNotNull(LocalActivity.current).window
@@ -97,7 +92,7 @@ fun ChatOverlay(navigator: Navigator) {
             if (!sheetState.isVisible) action()
         }
     }
-    val dismiss = { hideThen(navigator::dismissOverlay) }
+    val dismiss = { hideThen { currentOnDismissed() } }
     LaunchedEffect(sheetState) {
         snapshotFlow { sheetState.hasExpandedState }.first { it }
         sheetState.show()
@@ -108,7 +103,7 @@ fun ChatOverlay(navigator: Navigator) {
         }.dropWhile { !it }.first { !it }
         keyboard?.hide()
         focusManager.clearFocus(force = true)
-        navigator.dismissOverlay()
+        currentOnDismissed()
     }
     BackHandler(onBack = dismiss)
     val scrimAlpha by animateFloatAsState(
@@ -170,32 +165,13 @@ fun ChatOverlay(navigator: Navigator) {
                         }
                         .testTag(CHAT_SHEET_TEST_TAG),
                 ) {
-                    TrackPageJank(pageName = chat::class.simpleName ?: "ChatNavKey")
-                    ChatSheet(
-                        itemId = chat.itemId,
-                        splitIntro = chat.splitIntro,
-                        onDismiss = dismiss,
-                        onOpened = {
-                            analytics.logEvent(
-                                "chat_opened",
-                                mapOf("source" to chat.source, "onboarding" to false),
-                            )
-                        },
-                        onNavigateToPlanDay = { date -> hideThen { navigator.navigateToPlanDay(date) } },
-                        onNavigateToTodo = { hideThen(navigator::navigateToTodo) },
-                    )
+                    content(hideThen)
                 }
             },
         ) {}
     }
 }
 
-/**
- * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
- * `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
- */
+// :baselineprofile은 제품 모듈에 의존할 수 없어 BaselineProfileGenerator·ChatEntryBenchmarks가
+// 이 태그를 복제한다. 태그를 바꾸면 두 소비자도 함께 수정한다.
 private const val CHAT_SHEET_TEST_TAG = "chat_sheet"
-
-private fun Navigator.navigateToPlanDay(date: String) = navigate(PlanNavKey(PlanRequest.ShowDay(date, newRequestId())))
-
-private fun Navigator.navigateToTodo() = navigate(TodoNavKey)

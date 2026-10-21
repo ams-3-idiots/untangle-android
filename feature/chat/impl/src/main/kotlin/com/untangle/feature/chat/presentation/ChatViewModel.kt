@@ -77,7 +77,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// 프로세스 데스 복원은 ChatSheet의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
+// 프로세스 데스 복원은 ChatRoute의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
 // 이 값이 복원 여부의 유일한 표식이다.
 private const val KEY_ENTERED = "chat.entered"
 

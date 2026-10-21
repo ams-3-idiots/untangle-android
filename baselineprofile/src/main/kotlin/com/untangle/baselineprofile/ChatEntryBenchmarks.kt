@@ -66,7 +66,7 @@ class ChatEntryBenchmarks {
     }
 
     companion object {
-        // 제품 모듈을 의존할 수 없어 app의 dev applicationId와 TodoScreen·UntangleApp·ChatOverlay 태그를 복제한다.
+        // 제품 모듈을 의존할 수 없어 app의 dev applicationId와 TodoScreen·UntangleApp·ChatBottomSheet 태그를 복제한다.
         private const val PACKAGE_NAME = "untangle.ai.kr.dev"
         private const val TODAY_LIST_TAG = "today_list"
         private const val CHAT_FAB_TAG = "chat_fab"

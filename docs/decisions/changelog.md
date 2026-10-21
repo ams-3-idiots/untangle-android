@@ -10,6 +10,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-10-21 | **채팅 진입과 시트 UI를 분리한다** — 피처 루트의 공개 `ChatRoute`가 Navigator·ViewModel·권한·계측을 배선하고, 내부 `presentation/component/ChatBottomSheet`는 닫힘 애니메이션·포커스·인셋과 콘텐츠 슬롯만 갖는다. 진입 효과와 저장 상태는 시트 콘텐츠의 컴포지션 안에서 유지한다. | `feature:chat` · `app` | 사용자 결정 — 외부에서 부르는 진입점은 피처 루트에 두고 시트 동작은 UI 컴포넌트로 드러낸다. Route라는 이름은 진입 책임을 뜻하며 채팅의 오버레이·Activity 수명을 바꾸지 않는다. |
 | 2026-10-21 | **채팅 오버레이는 Activity 안의 Material3 시트로 그린다** — `ChatOverlay`가 `BottomSheetScaffold`로 열림·닫힘·드래그를 맡고, 스크림·뒤로가기·포커스 가둠과 배경 접근성 차단을 함께 적용한다. 하단 시스템·IME 인셋은 오버레이가 소비하며 Activity 기본 `adjustPan`을 명시해 오버레이 종료 시 복원한다. | `feature:chat` · `app` | 실기기 Perfetto에서 첫 진입 프레임의 별도 창 생성·배치가 약 25–31ms를 차지했다. 같은 Activity의 시트로 창 생성과 표면 준비 비용을 없애고, 채팅 프레임이 Activity JankStats에 함께 잡히도록 한다. |
 | 2026-10-20 | 실기기의 시작·할 일·채팅 여정으로 생성한 Baseline Profile과 Startup Profile을 app의 main 소스셋에 포함한다 | `app`, `baselineprofile` | 생성 배선만 있고 앱 전용 프로필이 없어 첫 진입 시 앱 코드를 실행 중 준비하는 비용이 남았다. 기존 생성 여정을 사용하고 dev·prod release가 같은 프로필을 소비한다 |
 | 2026-10-20 | Splash가 출발·도착 화면인 전환은 app의 AppNavDisplay에서 애니메이션 없이 교체한다. 하단 바의 여백은 각 화면 콘텐츠에 적용하고 Splash는 제외한다. 다른 화면은 공통 슬라이드·페이드를 유지한다 | `app` | 실기기에서 홈 하단 바가 먼저 나타나 outgoing Splash의 높이와 로고 위치가 바뀌었다. 시작 전환에서 두 화면을 겹쳐 그리지 않아 중간 배치가 노출되지 않게 한다 |

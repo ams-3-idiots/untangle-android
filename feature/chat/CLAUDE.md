@@ -3,9 +3,9 @@
 ## 역할
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 진입점 `ChatOverlay(navigator)`는 **백스택 목적지가 아니라 오버레이**다 — `navigator.state.overlay`가 `ChatNavKey`일 때만 시트를 그리고 그 content가 `ChatSheet`다. `EntryProviderScope` helper가 없다. api는 오버레이 키 `ChatNavKey`를 둔다.
+- 피처 루트의 공개 진입점 `ChatRoute(navigator)`는 **백스택 목적지가 아니라 오버레이**다 — `navigator.state.overlay`가 `ChatNavKey`일 때만 내부 `presentation/component/ChatBottomSheet`로 시트를 그린다. Route가 ViewModel·권한·계측·이동을 배선하고, 컴포넌트는 Navigator 없이 열림·닫힘·포커스·인셋을 맡는다. `EntryProviderScope` helper가 없다. api는 오버레이 키 `ChatNavKey`를 둔다.
 - 인자 없이 열면 언제나 인사 + 진입 칩 2개다 — 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. `itemId`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `splitIntro`(대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 대화에 덧붙인다.
-- **오픈당 1회 리셋은 VM 필드가 아니라 `ChatSheet`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다).
+- **오픈당 1회 리셋은 VM 필드가 아니라 `ChatRoute`의 `rememberSaveable initialized` 가드**다(오버레이 VM은 Activity 스코프라 open/close를 넘어 산다).
 
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn(text)` 하나**다 — 입력바·칩·pill·수정 시트 [쪼개기]·카드 저장 뒤 보고 턴이 전부 여기로 모인다. 새 표면도 다른 전송 경로를 만들지 않는다.
@@ -20,7 +20,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - 일정 규칙은 `core:ui`의 `ScheduleDraft`이고 `util/ChatEditDraft.kt`는 그 어댑터다. 알림은 "시작 N분 전"이다.
 
 ## 음성 입력
-- 인식기는 `core:stt`의 `SpeechRecognizer`를 주입받고, 권한 요청·설정 열기·스낵바는 `ChatSheet`, 요청 판정·계측은 `ChatViewModel`이 맡는다. 권한은 마이크를 누를 때만 묻는다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다 — 마이크 권한 화면으로 바로 가는 인텐트(`ACTION_MANAGE_APP_PERMISSION`)는 시스템 전용이다.
+- 인식기는 `core:stt`의 `SpeechRecognizer`를 주입받고, 권한 요청·설정 열기·스낵바는 `ChatRoute`, 요청 판정·계측은 `ChatViewModel`이 맡는다. 권한은 마이크를 누를 때만 묻는다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다 — 마이크 권한 화면으로 바로 가는 인텐트(`ACTION_MANAGE_APP_PERMISSION`)는 시스템 전용이다.
 - 마이크는 입력바가 비었을 때 전송 버튼 자리(`UntangleInputBar.emptyAction`)에 있고, AI 답을 기다리는 동안은 비활성이다(그동안 `SendTurn`은 무시돼 말한 내용을 잃는다).
 - **듣는 동안 입력바 대신 녹음 바(`State.voiceBar`)를 그리고, 인식한 글은 입력창을 거치지 않고 `onSendTurn`으로 바로 보낸다.** 녹음 바는 보내기·휴지통·`CancelVoice`(`LifecycleStartEffect`의 stop·dispose: 시트 닫힘·백그라운드·회전)로만 닫힌다. 듣는 동안 모은 글(`onText`)을 막대 아래에 보이고, 듣는 중의 보내기는 `stop()` 뒤 최종 결과를 보낸다. 인식기가 먼저 끝나면(12 이하의 무음) 최종 글을 둔 채 보내기를 기다리고, 실패하면 바를 닫고 안내한다. `VOICE_MAX_MILLIS`가 지나면 보내기를 누른 것으로 다룬다.
 - 계측: 보낸 글은 `voice_input_completed`, 실패는 `voice_input_failed`의 네 `reason`, 휴지통은 같은 이벤트의 `cancelled`다. 수명 사건으로 인한 취소는 남기지 않는다.
@@ -40,8 +40,8 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)만 대화 바닥의 **고정 패널**(`SplitOptionsPanel`)이다 — 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - 진입 칩·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘 일정과 투두리스트 항목만 읽는 `splitTargetTasks`가 채운다.
 - **시트 높이는 열릴 때 한 번 잰 값으로 동결한다**(`resolveSheetBaseHeight`) — live fraction이면 키보드 애니메이션마다 드래그 앵커가 재산정돼 시트가 Hidden으로 미끄러진다. 인셋 산식은 그 자리 주석.
-- **ChatOverlay는 Activity 안의 모달 시트**다. `BottomSheetScaffold`가 하단 시스템·IME 인셋을 소비하고 시트 콘텐츠의 추가 인셋은 이미 소비한 만큼 제외된다. 배경 화면은 접근성 탐색에서 숨기고 포커스는 시트 안에 가둔다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비하고, 키보드가 없으면 시트를 내린다.
-- **스낵바는 시트가 직접 호스팅한다**(근거는 `ChatSheet` KDoc) — 문서화된 예외이고 다른 피처는 app `onShowSnackbar` hoist다.
+- **ChatBottomSheet는 Activity 안의 모달 시트**다. `BottomSheetScaffold`가 하단 시스템·IME 인셋을 소비하고 시트 콘텐츠의 추가 인셋은 이미 소비한 만큼 제외된다. 배경 화면은 접근성 탐색에서 숨기고 포커스는 시트 안에 가둔다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비하고, 키보드가 없으면 시트를 내린다.
+- **스낵바는 `ChatRoute`가 시트 안에 직접 호스팅한다** — 앱 호스트가 시트 뒤에 그려지기 때문이다. 다른 피처는 app `onShowSnackbar` hoist다.
 - **AI 고지**는 프로세스 수명 동안 첫 상호작용 전까지만 보인다. 시트 루트 `pointerInput`은 `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 한다.
 - **피드백 행은 카드와 결과 버블에만** 붙는다. 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다(실패 = 재신고 허용).
 - 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다(그 자리 KDoc).
@@ -56,7 +56,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
 ## 여기 두는 것
-- **public은 `ChatOverlay` 하나뿐**이다. 나머지 전부 `internal`.
+- **public은 피처 루트의 `ChatRoute` 하나뿐**이다. 나머지 전부 `internal`.
 - `domain/` — `model/` · `repository/`(인터페이스). `usecase/`는 두지 않는다 — ViewModel이 Repository를 직접 주입받는다.
   - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 core:database `TaskDao`(할 일 SSOT) · 피처 소유 `ChatConversationDao` · `ChatRemoteDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
@@ -68,6 +68,6 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - 알림 예약 — `feature:notification`이 `TaskDao.observeRemindable()`을 구독해 `remind_at` 변경에 스스로 재동기화한다.
 
 ## 관례
-- 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 시트를 닫는 것은 `onDismiss`(상단 닫기 버튼)와 `onNavigateToPlanDay`·`onNavigateToTodo`(저장 안내 칩)뿐이고, `ChatOverlay`가 시트를 내린 뒤에 오버레이를 닫거나 그 탭으로 간다.
-- `ChatSheet`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
+- 저장과 스낵바 효과는 시트를 닫지 않는다(저장 = 대화 지속). 상단 닫기·뒤로가기·바깥 영역 터치·아래로 드래그는 닫기로, `NavigateToPlanDay`·`NavigateToTodo` 효과(저장 안내 칩)는 이동으로 이어진다. `ChatRoute`는 `ChatBottomSheet`가 시트를 내린 뒤 오버레이를 닫거나 그 탭으로 간다.
+- `ChatRoute`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린 뒤 얹는다.
 - **날짜 축**: AI는 `plannedFor` null을 **투두리스트 항목**(할 일 탭), 날짜 있음(오늘 포함)을 **일정**(계획 탭)으로 읽는다. 날짜 없는 새 큰 할 일은 `planned_for` NULL이고 하위 단계의 새 행은 오늘이며, `plannedTime`은 카드에 날짜가 있을 때만 쓴다. 기존 ACTIVE 큰 할 일은 날짜 있는 카드면 두 값을 한 쌍으로 덮는다(시각 없는 카드는 null). 날짜는 자동 반영이면 응답의 `scheduleCleared`로만 지우고(응답의 날짜 없음은 "그대로"다), 카드 저장(`applySplit`·`applyDump`)이면 보낸 날짜가 있던 행을 날짜 없는 카드로 저장할 때 지운다. 지울 때 알림도 함께 지운다. 보낸 행의 날짜·시각이 대기 중 바뀌었으면 쌍도, 그것을 따라간 응답의 알림도 쓰지 않는다 — 카드 저장의 날짜 없는 기준선은 일정 필드가 없던 옛 카드일 수 있어 이 판정에서 뺀다. 날짜가 있고 소요 시간이 없는 카드는 새 행과 카드 저장에서만 60분이다.
