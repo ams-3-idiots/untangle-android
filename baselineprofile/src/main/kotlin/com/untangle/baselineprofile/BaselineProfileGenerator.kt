@@ -28,9 +28,21 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun generate() = rule.collect(
+    fun startup() = rule.collect(
         packageName = PACKAGE_NAME,
         includeInStartupProfile = true,
+    ) {
+        pressHome()
+        startActivityAndWait()
+        check(device.wait(Until.hasObject(By.res(TODAY_LIST_TAG)), FIND_TIMEOUT_MS)) {
+            "홈에 도착하지 못했습니다: $TODAY_LIST_TAG"
+        }
+    }
+
+    @Test
+    fun generate() = rule.collect(
+        packageName = PACKAGE_NAME,
+        includeInStartupProfile = false,
     ) {
         pressHome()
         startActivityAndWait()

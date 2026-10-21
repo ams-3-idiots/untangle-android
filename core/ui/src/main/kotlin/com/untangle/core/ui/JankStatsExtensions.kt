@@ -56,9 +56,14 @@ fun TrackPageJank(pageName: String) {
         metricsHolder.state?.putState("page", pageName)
         jankReporter.onPageEnter(pageName)
         onDispose {
-            jankReporter.onPageExit(pageName)
-            // 버킷의 페이지는 reporter의 페이지 스택이 정하므로 태그 제거 순서와 무관하다.
-            metricsHolder.state?.removeState("page")
+            val currentPage = jankReporter.onPageExit(pageName)
+            metricsHolder.state?.apply {
+                if (currentPage == null) {
+                    removeState("page")
+                } else {
+                    putState("page", currentPage)
+                }
+            }
         }
     }
 }
