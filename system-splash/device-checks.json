@@ -1,0 +1,14 @@
+{
+  "cold_deeplink_opens_plan": true,
+  "chat_on_plan_open": true,
+  "night_mode_recognized": true,
+  "configuration_change_keeps_chat": true,
+  "background_process_killed": true,
+  "old_pid": "4556",
+  "restored_pid": "5078",
+  "new_process_created": true,
+  "process_restore_keeps_chat": true,
+  "process_restore_keeps_plan_tab": true,
+  "warm_deeplink_opens_plan": true,
+  "home_after_backstack_work": true
+}

@@ -17,3 +17,5 @@
 - [채팅 손잡이 숨김·입력창 떠 있는 배치](floating-input/results.md)
 
 - [현재 채팅 입력창 배치: 뒤로 대화가 보이지 않음](solid-input/results.md)
+
+- [시스템 스플래시 전환·복원·딥링크·실기기 검증](system-splash/results.md)

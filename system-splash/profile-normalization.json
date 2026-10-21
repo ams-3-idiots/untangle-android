@@ -1,0 +1,7 @@
+{
+  "raw_rules": 26658,
+  "canonical_rules": 26658,
+  "sha256": "4d2fb9de3833921f102176ed141d6722de0c23a24b116ba95e66377fc33da375",
+  "normalization": "union only observed H/S/P flags for identical descriptors",
+  "apk_sha256": "6d420a90be85bffb94b561ad25fda9277c8245fedc5cc7b72635914f15d181c5"
+}

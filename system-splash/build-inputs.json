@@ -1,0 +1,39 @@
+{
+  "source_sha": "b2887ba6b7652ea6e390f656c1c3263466c4243f",
+  "apk_sha256": "44772fba300332dc1cc7db05de758034b24609576b4688a254ff6dd07ae3ad46",
+  "variant": "devRelease",
+  "device": "Galaxy S21 SM-G991N Android15/API35",
+  "unit_tests": {
+    "app": {
+      "tests": 32,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core/navigation": {
+      "tests": 30,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature/login/impl": {
+      "tests": 45,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature/plan/impl": {
+      "tests": 252,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "profile": {
+    "raw_rules": 26658,
+    "canonical_rules": 26658,
+    "sha256": "4d2fb9de3833921f102176ed141d6722de0c23a24b116ba95e66377fc33da375",
+    "normalization": "union only observed H/S/P flags for identical descriptors",
+    "apk_sha256": "6d420a90be85bffb94b561ad25fda9277c8245fedc5cc7b72635914f15d181c5"
+  }
+}

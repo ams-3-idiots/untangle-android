@@ -1,0 +1,7 @@
+Starting: Intent { cmp=untangle.ai.kr.dev/com.untangle.app.MainActivity }
+Status: ok
+LaunchState: COLD
+Activity: untangle.ai.kr.dev/com.untangle.app.MainActivity
+TotalTime: 322
+WaitTime: 325
+Complete

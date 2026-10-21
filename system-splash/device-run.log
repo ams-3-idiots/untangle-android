@@ -1,0 +1,11 @@
+cold_deeplink_opens_plan True
+chat_on_plan_open True
+night_mode_recognized True
+configuration_change_keeps_chat True
+background_process_killed True
+new_process_created True
+process_restore_keeps_chat True
+process_restore_keeps_plan_tab True
+warm_deeplink_opens_plan True
+home_after_backstack_work True
+ALL PASS

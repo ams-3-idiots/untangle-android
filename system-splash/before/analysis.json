@@ -1,0 +1,110 @@
+[
+  {
+    "video": "launch-1.mp4",
+    "frame_count": 73,
+    "blank_frames": [
+      {
+        "frame": 25,
+        "time": 0.692644,
+        "white_fraction": 0.99649,
+        "std": 0.141,
+        "blank_white": true
+      },
+      {
+        "frame": 26,
+        "time": 0.700844,
+        "white_fraction": 0.99959,
+        "std": 0.024,
+        "blank_white": true
+      },
+      {
+        "frame": 27,
+        "time": 0.708967,
+        "white_fraction": 1.0,
+        "std": 0.005,
+        "blank_white": true
+      },
+      {
+        "frame": 28,
+        "time": 0.715967,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 29,
+        "time": 0.727067,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 30,
+        "time": 0.739,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 31,
+        "time": 0.7464,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 32,
+        "time": 0.756522,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 33,
+        "time": 0.768967,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      },
+      {
+        "frame": 34,
+        "time": 0.776289,
+        "white_fraction": 1.0,
+        "std": 0.0,
+        "blank_white": true
+      }
+    ]
+  },
+  {
+    "video": "launch-2.mp4",
+    "frame_count": 60,
+    "blank_frames": [
+      {
+        "frame": 22,
+        "time": 0.8677,
+        "white_fraction": 0.99949,
+        "std": 0.025,
+        "blank_white": true
+      },
+      {
+        "frame": 23,
+        "time": 0.878244,
+        "white_fraction": 0.99953,
+        "std": 0.025,
+        "blank_white": true
+      },
+      {
+        "frame": 24,
+        "time": 0.888044,
+        "white_fraction": 0.99997,
+        "std": 0.006,
+        "blank_white": true
+      }
+    ]
+  },
+  {
+    "video": "launch-3.mp4",
+    "frame_count": 65,
+    "blank_frames": []
+  }
+]
