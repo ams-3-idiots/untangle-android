@@ -64,16 +64,7 @@ fun rememberNavigationState(
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState = rememberSaveable(saver = navigationStateSaver(topLevelRoots, overlayKeys, preStartKeys)) {
-    createNavigationState(initialKey, topLevelRoots, overlayKeys, preStartKeys)
-}
-
-internal fun createNavigationState(
-    initialKey: NavKey,
-    topLevelRoots: List<NavKey>,
-    overlayKeys: Set<KClass<out NavKey>>,
-    preStartKeys: Set<KClass<out NavKey>>,
-): NavigationState {
-    return NavigationState(
+    NavigationState(
         preStartStack = NavBackStack(),
         topLevelStack = NavBackStack(),
         subStacks = topLevelRoots.associate { it::class to NavBackStack() },

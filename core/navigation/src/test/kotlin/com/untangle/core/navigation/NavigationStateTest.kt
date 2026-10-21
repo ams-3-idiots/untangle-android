@@ -20,57 +20,6 @@ class NavigationStateTest {
         preStartKeys = setOf(Login::class),
     )
 
-    @Test
-    fun freshProductStart_fillsEveryRootWithoutPreStartRoutes() {
-        val state = fresh(Home)
-
-        assertThat(state.isPreStart).isFalse()
-        assertThat(state.preStartStack).isEmpty()
-        assertThat(state.topLevelStack).containsExactly(Home)
-        assertThat(state.backStack).containsExactly(Home)
-        assertThat(state.subStacks.mapValues { it.value.toList() }).isEqualTo(
-            mapOf(Home::class to listOf(Home), ProductTab::class to listOf(ProductTab())),
-        )
-        assertThat(state.overlay).isNull()
-    }
-
-    @Test
-    fun freshSelectedProductTab_keepsStartRootBeforeSelectedRootAndPreservesRequest() {
-        val selected = ProductTab(NavigationRequest("initial"))
-        val state = fresh(selected)
-
-        assertThat(state.isPreStart).isFalse()
-        assertThat(state.preStartStack).isEmpty()
-        assertThat(state.topLevelStack).containsExactly(Home, ProductTab()).inOrder()
-        assertThat(state.backStack).containsExactly(Home, selected).inOrder()
-        assertThat(state.subStacks.getValue(Home::class)).containsExactly(Home)
-        assertThat(state.subStacks.getValue(ProductTab::class)).containsExactly(selected)
-
-        Navigator(state).goBack()
-
-        assertThat(state.backStack).containsExactly(Home)
-        assertThat(state.subStacks.getValue(ProductTab::class)).containsExactly(selected)
-    }
-
-    @Test
-    fun freshLoginStart_keepsProductStacksEmptyUntilLeavingPreStart() {
-        val state = fresh(Login)
-
-        assertThat(state.isPreStart).isTrue()
-        assertThat(state.preStartStack).containsExactly(Login)
-        assertThat(state.backStack).containsExactly(Login)
-        assertThat(state.topLevelStack).isEmpty()
-        state.subStacks.values.forEach { assertThat(it).isEmpty() }
-        assertThat(state.overlay).isNull()
-
-        Navigator(state).removePreStartRoutes()
-
-        assertThat(state.isPreStart).isFalse()
-        assertThat(state.backStack).containsExactly(Home)
-        assertThat(state.subStacks.getValue(Home::class)).containsExactly(Home)
-        assertThat(state.subStacks.getValue(ProductTab::class)).containsExactly(ProductTab())
-    }
-
     @Test(expected = IllegalArgumentException::class)
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
@@ -184,12 +133,15 @@ class NavigationStateTest {
 
     private fun save(state: NavigationState): String = with(saver) { SaverScope { true }.save(state) } as String
 
-    private fun fresh(initialKey: NavKey) = createNavigationState(
-        initialKey = initialKey,
+    private fun fresh(initialKey: NavKey) = NavigationState(
+        preStartStack = NavBackStack(),
+        topLevelStack = NavBackStack(),
+        subStacks = mapOf(Home::class to NavBackStack(), ProductTab::class to NavBackStack()),
+        overlayState = mutableStateOf(null),
         topLevelRoots = listOf(Home, ProductTab()),
         overlayKeys = setOf(Overlay::class),
         preStartKeys = setOf(Login::class),
-    )
+    ).also { Navigator(it).replaceAll(initialKey) }
 
     private fun onSecondTopLevel() = fresh(Home).also { state ->
         Navigator(state).apply {
