@@ -51,6 +51,8 @@ internal interface PlanContract {
         val viewMode: PlanViewMode? = null,
         val collapsedListSections: Set<PlanListSection> = PlanListSection.DEFAULT_COLLAPSED,
         val expandedTaskIds: Set<String> = emptySet(),
+        // 목록에서 체크한 뒤 쓰기를 미루는 하위 작업이다. 그동안 행은 체크된 채 남는다.
+        val completingSubtaskIds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
@@ -77,7 +79,7 @@ internal interface PlanContract {
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
         val list: PlanListUiState
-            get() = planListUiState(day, shownTasks, collapsedListSections, expandedTaskIds)
+            get() = planListUiState(day, shownTasks, collapsedListSections, expandedTaskIds, completingSubtaskIds)
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
@@ -179,6 +181,9 @@ internal interface PlanContract {
 
         data class ToggleTaskExpanded(val taskId: String) : Intent
 
+        /** 미루는 동안 같은 행을 다시 누르면 완료를 취소한다. */
+        data class CheckSubtask(val taskId: String, val subtaskId: String) : Intent
+
         data class OpenTask(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
@@ -252,6 +257,10 @@ internal interface PlanContract {
         data class CollapsedListSectionsLoaded(val sections: Set<PlanListSection>) : Event
 
         data class ExpandedTaskIdsLoaded(val taskIds: Set<String>) : Event
+
+        data class SubtaskCompletionStarted(val subtaskId: String) : Event
+
+        data class SubtaskCompletionCancelled(val subtaskId: String) : Event
 
         data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
 

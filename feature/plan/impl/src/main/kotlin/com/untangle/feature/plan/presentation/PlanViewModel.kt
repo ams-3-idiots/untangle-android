@@ -45,6 +45,7 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -71,6 +72,7 @@ internal class PlanViewModel @Inject constructor(
     private var addInFlight = false
     private var dropSeq = 0L
     private var lastDrop: LastDrop? = null
+    private val subtaskCompletionJobs = mutableMapOf<String, Job>()
 
     init {
         viewModelScope.launch {
@@ -135,6 +137,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode)
             is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
             is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
+            is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
             is PlanContract.Intent.DraftTitleChanged ->
@@ -250,6 +253,8 @@ internal class PlanViewModel @Inject constructor(
                     tasks = event.tasks,
                     pendingStarts = state.stillPending(event),
                     pendingResizes = state.stillResizing(event),
+                    // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
+                    completingSubtaskIds = state.completingSubtaskIds.intersect(event.tasks.remainingSubtaskIds()),
                 )
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
@@ -270,6 +275,10 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.ViewModeLoaded -> state.copy(viewMode = event.mode)
             is PlanContract.Event.CollapsedListSectionsLoaded -> state.copy(collapsedListSections = event.sections)
             is PlanContract.Event.ExpandedTaskIdsLoaded -> state.copy(expandedTaskIds = event.taskIds)
+            is PlanContract.Event.SubtaskCompletionStarted ->
+                state.copy(completingSubtaskIds = state.completingSubtaskIds + event.subtaskId)
+            is PlanContract.Event.SubtaskCompletionCancelled ->
+                state.copy(completingSubtaskIds = state.completingSubtaskIds - event.subtaskId)
             // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
             is PlanContract.Event.TaskDropped ->
                 state.copy(
@@ -621,6 +630,39 @@ internal class PlanViewModel @Inject constructor(
         writePreference { planRepository.setTaskExpanded(taskId, expanded) }
     }
 
+    // 바로 쓰면 재방출이 같은 프레임에 체크와 행 접힘을 겹쳐 체크가 보이지 않는다.
+    // 마지막 하위 작업을 끝내면 저장소가 상위 할 일도 완료한다.
+    private fun checkSubtask(taskId: String, subtaskId: String) {
+        subtaskCompletionJobs.remove(subtaskId)?.let { pending ->
+            pending.cancel()
+            dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
+            return
+        }
+        val task = currentState.tasks.firstOrNull { it.id == taskId }?.takeUnless { it.isDone } ?: return
+        val subtask = task.subtasks.firstOrNull { it.id == subtaskId }?.takeUnless { it.isDone } ?: return
+        dispatch(PlanContract.Event.SubtaskCompletionStarted(subtaskId))
+        subtaskCompletionJobs[subtaskId] = viewModelScope.launch {
+            delay(SUBTASK_COMPLETION_HOLD_MS)
+            runCatchingCancellable { planRepository.setSubtaskDone(subtaskId, true) }
+                .onSuccess {
+                    analyticsHelper.logPlanTaskStatusChanged(
+                        taskId = subtask.id,
+                        isSample = task.isSample,
+                        toDone = true,
+                        sizeAtCreation = subtask.estimatedMinutes,
+                        subtaskCount = 0,
+                        completedSubtasks = 0,
+                        parentId = task.id,
+                    )
+                }
+                .onFailure {
+                    dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+                }
+            subtaskCompletionJobs -= subtaskId
+        }
+    }
+
     // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 화면 상태는 그대로 남는다.
     private fun writePreference(write: suspend () -> Unit) {
         viewModelScope.launch {
@@ -688,4 +730,11 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private data class LastDrop(val id: Long, val taskId: String, val day: LocalDate, val placed: PlacedPlanTask)
+
+    companion object {
+        const val SUBTASK_COMPLETION_HOLD_MS = 500L
+    }
 }
+
+private fun List<PlanTask>.remainingSubtaskIds(): Set<String> =
+    flatMapTo(mutableSetOf()) { task -> task.subtasks.filterNot { it.isDone }.map { it.id } }

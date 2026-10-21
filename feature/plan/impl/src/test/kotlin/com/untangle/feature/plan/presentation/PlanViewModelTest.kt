@@ -52,6 +52,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -4024,6 +4025,143 @@ class PlanViewModelTest {
         assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
         assertThat(viewModel.state.collapsedListSections).containsExactly(PlanListSection.DONE)
         assertThat(viewModel.state.expandedTaskIds).isEmpty()
+    }
+
+    @Test
+    fun `목록 섹션은 할 일이 있는 것만 아무 때나·계획됨·완료됨 순서로 접힘 값과 함께 낸다`() {
+        val viewModel = viewModel(task("timed", start = "10:00", order = 1), task("done", isDone = true, order = 2))
+
+        assertThat(viewModel.list.sections.map { it.section to it.isCollapsed })
+            .containsExactly(PlanListSection.PLANNED to false, PlanListSection.DONE to true)
+            .inOrder()
+
+        dayFlow(DAY).value = listOf(task("anytime", order = 3), task("timed", start = "10:00", order = 1))
+
+        assertThat(viewModel.list.sections.map { it.section })
+            .containsExactly(PlanListSection.ANYTIME, PlanListSection.PLANNED)
+            .inOrder()
+    }
+
+    @Test
+    fun `빈 날 안내는 그날 할 일이 하나도 없을 때만이고 완료됨만 접혀 있어도 내지 않는다`() {
+        val viewModel = viewModel()
+
+        assertThat(viewModel.list.isEmptyDay).isTrue()
+        assertThat(viewModel.list.sections).isEmpty()
+
+        dayFlow(DAY).value = listOf(task("done", isDone = true))
+
+        assertThat(viewModel.list.isEmptyDay).isFalse()
+        assertThat(viewModel.list.sections.single().isCollapsed).isTrue()
+    }
+
+    @Test
+    fun `하위 작업을 체크하면 미루는 동안 체크된 채 남고 그 뒤에 한 번 쓴다`() = runTest {
+        val viewModel = viewModel(task("a", start = "10:00", subtasks = 3, completedSubtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
+
+        assertThat(viewModel.list.completingSubtaskIds).containsExactly("a-s1")
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS - 1)
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+
+        advanceTimeBy(2)
+        coVerify(exactly = 1) { repository.setSubtaskDone("a-s1", true) }
+        assertThat(viewModel.list.completingSubtaskIds).containsExactly("a-s1")
+
+        dayFlow(DAY).value = listOf(task("a", start = "10:00", subtasks = 3, completedSubtasks = 2))
+
+        val card = viewModel.list.planned.single()
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        assertThat(card.remainingSubtasks.map { it.id }).containsExactly("a-s2")
+        assertThat(card.progress).isEqualTo(SubtaskProgress(completed = 2, total = 3))
+    }
+
+    @Test
+    fun `미루는 동안 같은 행을 다시 누르면 쓰지 않고 체크를 푼다`() = runTest {
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `하위 작업 체크는 상위 id를 실어 시트와 같은 키로 계측한다`() = runTest {
+        val viewModel = viewModel(task("a", subtasks = 2, isSample = true))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+
+        assertThat(statusChangedEvent()).containsExactly(
+            "task_id", "a-s1",
+            "is_sample", true,
+            "parent_id", "a",
+            "from", "active",
+            "to", "done",
+            "size_at_creation", null,
+            "is_split", false,
+            "subtask_count", 0,
+            "completed_subtasks", 0,
+            "source", "plan",
+        )
+    }
+
+    @Test
+    fun `하위 작업 쓰기가 실패하면 실패 안내를 내고 행은 체크 없이 남으며 계측하지 않는다`() = runTest {
+        coEvery { repository.setSubtaskDone(any(), any()) } throws IllegalStateException("disk")
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+            advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)),
+            )
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        assertThat(viewModel.list.anytime.single().remainingSubtasks.map { it.id }).containsExactly("a-s0", "a-s1")
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `완료한 할 일, 이미 끝낸 하위 작업, 모르는 id는 체크하지 않는다`() = runTest {
+        val viewModel = viewModel(task("done", isDone = true, subtasks = 1), task("a", subtasks = 2, completedSubtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("done", "done-s0"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "ghost"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("ghost", "a-s1"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+    }
+
+    @Test
+    fun `마지막 하위 작업을 끝내 상위가 완료되면 카드는 완료됨으로 옮겨 가고 진행 숫자와 펼침이 없다`() = runTest {
+        expandedFlow.value = setOf("a")
+        val viewModel = viewModel(task("a", start = "10:00", subtasks = 2, completedSubtasks = 1))
+        coEvery { repository.setSubtaskDone("a-s1", true) } answers {
+            dayFlow(DAY).value = listOf(task("a", start = "10:00", isDone = true, subtasks = 2, completedSubtasks = 2))
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+
+        assertThat(viewModel.list.planned).isEmpty()
+        val done = viewModel.list.done.single()
+        assertThat(done.task.id).isEqualTo("a")
+        assertThat(done.isExpanded).isFalse()
+        assertThat(done.progress).isNull()
+        assertThat(done.remainingSubtasks).isEmpty()
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
     }
 
     private val PlanViewModel.list get() = state.list
