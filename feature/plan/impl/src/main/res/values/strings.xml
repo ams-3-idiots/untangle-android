@@ -28,7 +28,7 @@
     <string name="plan_snackbar_placed">%1$s를 %2$s에 넣었어요</string>
     <string name="plan_snackbar_moved">%1$s로 옮겼어요</string>
     <string name="plan_snackbar_moved_minute">%1$s으로 옮겼어요</string>
-    <string name="plan_snackbar_moved_anytime">언제든지로 옮겼어요</string>
+    <string name="plan_snackbar_moved_anytime">아무 때나로 옮겼어요</string>
     <string name="plan_snackbar_lengthened_until">%1$d분 늘렸어요 · %2$s까지</string>
     <string name="plan_snackbar_shortened_until">%1$d분 줄였어요 · %2$s까지</string>
     <string name="plan_snackbar_lengthened_from">%1$d분 늘렸어요 · %2$s부터</string>
