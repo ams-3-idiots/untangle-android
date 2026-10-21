@@ -15,3 +15,5 @@
 - [키보드를 연 채 채팅 닫기 수정·측정](ime-dismiss-fix/results.md)
 
 - [채팅 손잡이 숨김·입력창 떠 있는 배치](floating-input/results.md)
+
+- [현재 채팅 입력창 배치: 뒤로 대화가 보이지 않음](solid-input/results.md)

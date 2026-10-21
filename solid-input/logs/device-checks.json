@@ -1,0 +1,34 @@
+{
+  "normal_sheet_bounds": [
+    0,
+    227,
+    1080,
+    2274
+  ],
+  "single_line_edit_bounds": [
+    116,
+    2085,
+    870,
+    2211
+  ],
+  "no_transcript_behind_input_bottom_gap": true,
+  "ime_shown": true,
+  "stable_sheet_bounds": true,
+  "ime_edit_bounds": [
+    116,
+    1335,
+    870,
+    1461
+  ],
+  "multiline_edit_bounds": [
+    116,
+    1189,
+    870,
+    1429
+  ],
+  "input_grows_upward": true,
+  "draft_cleared": true,
+  "first_back_keeps_sheet": true,
+  "first_back_hides_ime": true,
+  "invisible_header_drag_closes": true
+}

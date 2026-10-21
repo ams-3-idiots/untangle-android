@@ -1,0 +1,13 @@
+{
+  "source_sha": "34c32eefdd556316e2fa838edd1a38f464496f01",
+  "apk_sha256": "f3d82fb71cd71a9261eb87ca1d799e5d2e16071fbbb1cfc2962e78d0d2d60d42",
+  "installed_apk_sha256": "f3d82fb71cd71a9261eb87ca1d799e5d2e16071fbbb1cfc2962e78d0d2d60d42",
+  "variant": "devRelease",
+  "device": "Galaxy S21 SM-G991N Android15 API35",
+  "unit_tests": {
+    "tests": 160,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}
