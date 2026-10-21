@@ -48,10 +48,10 @@ class ChatHistoryCleanerTest {
     }
 
     @Test
-    fun `삭제가 실패해도 던지지 않는다`() = runTest {
+    fun `삭제 실패를 호출자에게 전달한다`() = runTest {
         val failing: ChatDatabase = mockk { every { clearAllTables() } throws IllegalStateException("disk") }
 
-        ChatHistoryCleaner(failing).clear()
+        assertThat(runCatching { ChatHistoryCleaner(failing).clear() }.isFailure).isTrue()
     }
 
     private companion object {

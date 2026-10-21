@@ -1,6 +1,5 @@
 package com.untangle.feature.todo.data.local
 
-import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -55,8 +54,7 @@ internal class TodoPreferencesDataSource(private val dataStore: DataStore<Prefer
     }
 
     override suspend fun clear() {
-        runCatching { dataStore.edit { prefs -> prefs.clear() } }
-            .onFailure { Log.w("UntangleTodo", "todo prefs wipe failed", it) }
+        dataStore.edit { prefs -> prefs.clear() }
     }
 
     private companion object {

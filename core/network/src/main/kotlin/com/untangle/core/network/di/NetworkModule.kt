@@ -70,6 +70,7 @@ internal fun buildUntangleOkHttpClient(
     } else {
         HttpLoggingInterceptor.Level.NONE
     },
+    httpLogger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
 ): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS)
     .readTimeout(60, TimeUnit.SECONDS)
@@ -77,9 +78,7 @@ internal fun buildUntangleOkHttpClient(
     .callTimeout(60, TimeUnit.SECONDS)
     .addInterceptor(HeaderInterceptor())
     .addInterceptor(AuthInterceptor(tokenProvider))
-    .addInterceptor(
-        HttpLoggingInterceptor().apply { level = loggingLevel },
-    )
+    .addInterceptor(HttpLoggingInterceptor(httpLogger).apply { level = loggingLevel })
     // NETWORK 인터셉터여야 한다 — `RetryAndFollowUpInterceptor` 아래에서 돌아야 401 시
     // authenticator가 보는 요청엔 AUTH_SKIP_HEADER가 남고 wire 요청에선 사라진다. application
     // 인터셉터 자리면 재귀 가드가 무장 해제된다.

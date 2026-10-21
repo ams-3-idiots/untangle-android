@@ -1,6 +1,7 @@
 package com.untangle.feature.login.data.repository
 
 import com.untangle.core.analytics.attribution.api.AttributionTracker
+import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.auth.AuthTokens
 import com.untangle.core.auth.TokenManager
@@ -11,6 +12,7 @@ import com.untangle.feature.login.data.remote.dto.ProblemDto
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.io.IOException
@@ -26,10 +28,14 @@ internal class LoginRepositoryImpl @Inject constructor(
     private val devSession: TestLogin,
     private val analytics: AnalyticsHelper,
     private val attributionTracker: AttributionTracker,
+    private val seedSampleTasks: SeedSampleTasksUseCase,
+    private val crashReporter: CrashReporter,
 ) : LoginRepository {
 
     override suspend fun startGuestSession(): Result<Unit> {
-        return tokenManager.ensureGuestSession().fold(
+        return tokenManager.ensureGuestSession {
+            runCatchingCancellable { seedSampleTasks() }.onFailure(crashReporter::recordException)
+        }.fold(
             onSuccess = { issued ->
                 // 저장된 세션이 있어 호출되지 않은 경우(false)까지 찍으면 로그인 수가 부풀려진다.
                 if (issued) {

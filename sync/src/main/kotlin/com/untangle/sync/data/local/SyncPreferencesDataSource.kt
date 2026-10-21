@@ -1,6 +1,5 @@
 package com.untangle.sync.data.local
 
-import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
@@ -42,8 +41,7 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
     }
 
     override suspend fun clear() {
-        runCatching { dataStore.edit { prefs -> prefs.clear() } }
-            .onFailure { Log.w("UntangleSync", "sync prefs wipe failed", it) }
+        dataStore.edit { prefs -> prefs.clear() }
     }
 
     private companion object {

@@ -1,6 +1,5 @@
 package com.untangle.feature.plan.data.local
 
-import android.util.Log
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -33,8 +32,7 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
     }
 
     override suspend fun clear() {
-        runCatching { dataStore.edit { prefs -> prefs.clear() } }
-            .onFailure { Log.w("UntanglePlan", "plan prefs wipe failed", it) }
+        dataStore.edit { prefs -> prefs.clear() }
     }
 
     private companion object {
