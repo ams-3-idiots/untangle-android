@@ -3745,6 +3745,8 @@ class PlanViewModelTest {
         subtaskMinutes: Int = 0,
         isSample: Boolean = false,
         droppedAt: String? = null,
+        importance: Int? = null,
+        sortOrder: Long = 1024,
     ) = PlanTask(
         id = id,
         title = id,
@@ -3756,7 +3758,10 @@ class PlanViewModelTest {
         createdAt = "2026-10-01T00:00:0$order.000Z",
         droppedAt = droppedAt,
         isDone = isDone,
-        subtaskCount = subtasks,
-        completedSubtaskCount = completedSubtasks,
+        importance = importance,
+        sortOrder = sortOrder,
+        subtasks = List(subtasks) { index ->
+            subtask("$id-s$index", isDone = index < completedSubtasks, estimated = null)
+        },
     )
 }

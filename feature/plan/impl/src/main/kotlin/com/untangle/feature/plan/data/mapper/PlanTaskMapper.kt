@@ -23,6 +23,9 @@ private val doneOrder = compareBy<TaskEntity, Instant?>(nullsLast(reverseOrder()
     .thenBy { it.sortOrder }
     .thenBy { it.id }
 
+// 하루 스트림은 행을 만든 순서로 내므로 수정 시트와 같은 저장 순서로 다시 놓는다.
+private val subtaskOrder = compareBy<TaskEntity> { it.sortOrder }.thenBy { it.id }
+
 internal fun List<PlanDayRow>.toPlanTasks(): List<PlanTask> {
     val subtasksByParent = map { it.task }.filter { it.parentId != null }.groupBy { it.parentId }
     val (done, notDone) = filter { it.task.parentId == null }.partition { it.task.status == STATUS_DONE }
@@ -46,8 +49,9 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>, droppedAt: String?
         createdAt = createdAt,
         droppedAt = droppedAt,
         isDone = status == STATUS_DONE,
-        subtaskCount = subtasks.size,
-        completedSubtaskCount = subtasks.count { it.status == STATUS_DONE },
+        importance = importance,
+        sortOrder = sortOrder,
+        subtasks = subtasks.sortedWith(subtaskOrder).map { it.toPlanSubtask() },
     )
 }
 
