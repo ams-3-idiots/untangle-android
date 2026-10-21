@@ -203,8 +203,6 @@ internal class PlanRepositoryImpl internal constructor(
     override suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean) =
         preferences.setListSectionCollapsed(section, collapsed)
 
-    // 지우는 경로(계획·할 일 탭, 동기화)와 완료하는 경로(위젯, 타이머, 하위 작업 완료로 끝난 부모)가 모두 tasks 쓰기라
-    // 테이블 관찰 한 곳에서 거른다. 빼는 쓰기가 실패해도 화면에는 거른 집합을 낸다.
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeExpandedTaskIds(): Flow<Set<String>> =
         preferences.expandedTaskIds

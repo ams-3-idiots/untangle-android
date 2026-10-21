@@ -90,7 +90,6 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
 
-    /** [ids] 가운데 지금 active이고 지워지지 않은 행의 id. 없는 id·완료·보관·지워진 행은 빠진다. */
     @Query("SELECT id FROM tasks WHERE id IN (:ids) AND status = 'active' AND deleted_at IS NULL")
     fun observeActiveIdsAmong(ids: List<String>): Flow<List<String>>
 

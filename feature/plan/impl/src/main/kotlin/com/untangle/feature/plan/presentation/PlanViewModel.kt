@@ -614,7 +614,6 @@ internal class PlanViewModel @Inject constructor(
         writePreference { planRepository.setListSectionCollapsed(section, collapsed) }
     }
 
-    // 완료한 할 일은 펼침 집합에 넣지 않는다 — 완료를 취소하면 접힌 채로 돌아온다.
     private fun toggleTaskExpanded(taskId: String) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         if (task.isDone) return
