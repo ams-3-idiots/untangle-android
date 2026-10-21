@@ -41,6 +41,8 @@ dependencies {
     implementation(projects.core.deeplink)
 
     implementation(libs.androidx.glance.appwidget)
+    // Glance 가 전이로 끌어오는 2.7.1 을 올린다 — 그 버전은 release 축소 뒤 위젯을 못 그린다(카탈로그 주석).
+    implementation(libs.androidx.work.runtime)
     implementation(libs.kotlinx.coroutines.android)
 
     // `core:designsystem` 이 아이콘 세트를 `api` 로 노출하는데 그 좌표엔 버전이 없다(Compose BOM 이
