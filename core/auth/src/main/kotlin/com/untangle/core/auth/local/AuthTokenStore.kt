@@ -8,6 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.auth.AuthTokens
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.datastore.user.UserPreferencesDataSource
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,7 +23,10 @@ internal val ACCESS_TOKEN = stringPreferencesKey("accessToken")
 internal val REFRESH_TOKEN = stringPreferencesKey("refreshToken")
 internal val USER_ID = stringPreferencesKey("userId")
 
-internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
+internal class AuthTokenStore(
+    private val dataStore: DataStore<Preferences>,
+    private val cleaner: CacheCleaner = CacheCleaner { clearTokens(dataStore) },
+) {
 
     val session: Flow<AuthTokens?> = dataStore.data.map { it.toAuthTokens() }
 
@@ -37,12 +41,14 @@ internal class AuthTokenStore(private val dataStore: DataStore<Preferences>) {
         }
     }
 
-    suspend fun clear() {
-        dataStore.edit { prefs ->
-            prefs.remove(ACCESS_TOKEN)
-            prefs.remove(REFRESH_TOKEN)
-            prefs.remove(USER_ID)
-        }
+    suspend fun clear() = cleaner.clear()
+}
+
+internal suspend fun clearTokens(dataStore: DataStore<Preferences>) {
+    dataStore.edit { prefs ->
+        prefs.remove(ACCESS_TOKEN)
+        prefs.remove(REFRESH_TOKEN)
+        prefs.remove(USER_ID)
     }
 }
 

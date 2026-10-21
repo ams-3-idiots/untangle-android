@@ -30,7 +30,7 @@
 
 ## 언제든지 줄
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
-- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
+- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 팩토리의 `recoverableCleaner`로 `CacheCleaner`를 등록해 세션이 사라지면 비운다).
 
 ## 수정 시트
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. 하위 할 일 순서(미완료 → 최근 완료)는 `PlanScreen`이 정한다.

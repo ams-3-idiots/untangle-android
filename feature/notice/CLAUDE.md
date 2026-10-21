@@ -7,7 +7,7 @@
 ## 의존성
 
 - `core:auth`에서는 저장 직전의 인증 상태만 읽는다. 토큰 문자열은 읽지 않는다.
-- 세션이 사라지면 자기 DB를 비우도록 `NoticeStorageCleaner`를 `core:cache`의 `CacheCleaner`로 등록한다. 언제 부를지는 `core:auth`가 정한다.
+- 세션이 사라지면 자기 DB를 비우도록 `NoticeStorageCleaner`를 `core:cache`의 `CacheCleaner`로 등록한다. 언제 부를지는 `core:auth`가 정한다. DB 모듈이 삭제 의도 기록을 감싼 cleaner를 등록하며, 미완료 파일 초기화는 다음 프로세스의 저장소 생성 전에 수행한다. 시작 초기화에 실패한 DB는 onOpen에서 접근을 막는다.
 - `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
 - 카드의 원격 이미지는 Coil의 독립 OkHttp 클라이언트로 불러와 앱 API의 인증 헤더를 붙이지 않는다.
 

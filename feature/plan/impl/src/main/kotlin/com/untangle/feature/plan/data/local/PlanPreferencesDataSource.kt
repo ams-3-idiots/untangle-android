@@ -20,7 +20,7 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(
-        factory.create(FILE, KeyHandoff(SharedStore.User, setOf(ANYTIME_COLLAPSED))),
+        factory.create(FILE, KeyHandoff(SharedStore.User, setOf(ANYTIME_COLLAPSED)), recoverable = true),
     )
 
     val anytimeCollapsed: Flow<Boolean> = dataStore.dataOrEmpty()
@@ -35,8 +35,8 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
         dataStore.edit { prefs -> prefs.clear() }
     }
 
-    private companion object {
+    companion object {
         const val FILE = "untangle_plan"
-        val ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
+        private val ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
     }
 }

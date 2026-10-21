@@ -6,8 +6,10 @@ import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.cache.CacheCleaner
+import com.untangle.core.cache.StoreRecovery
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -49,8 +51,10 @@ class TokenManager internal constructor(
     private val store: AuthTokenStore,
     private val remote: AuthRemoteDataSource,
     private val cleaners: Set<CacheCleaner>,
+    private val recovery: StoreRecovery,
     /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
     scope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
 
     // 생성자 파라미터가 internal이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
@@ -60,11 +64,13 @@ class TokenManager internal constructor(
         store: AuthTokenStore,
         remote: AuthRemoteDataSource,
         cleaners: Set<@JvmSuppressWildcards CacheCleaner>,
+        recovery: StoreRecovery,
     ) : this(
         cache = cache,
         store = store,
         remote = remote,
         cleaners = cleaners,
+        recovery = recovery,
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
     )
 
@@ -101,6 +107,17 @@ class TokenManager internal constructor(
 
     private suspend fun initializeLocked() {
         if (initialized) return
+        if (withContext(ioDispatcher) { recovery.hasPendingSessionCleanup() }) {
+            initialized = true
+            cleanupPending = true
+            tokenClearPending = true
+            try {
+                finishCleanupLocked()
+            } finally {
+                cache.set(null)
+            }
+            return
+        }
         val tokens = store.session.first()
         initialized = true
         if (tokens == null) {
@@ -210,12 +227,14 @@ class TokenManager internal constructor(
     private suspend fun finishCleanupLocked() = withContext(NonCancellable) {
         sessionVersion.incrementAndGet()
         try {
+            withContext(ioDispatcher) { recovery.beginSessionCleanup() }
             if (tokenClearPending) {
                 store.clear()
                 tokenClearPending = false
             }
             if (cache.authState.value != AuthState.Loading) cache.set(null)
             clearCaches()
+            withContext(ioDispatcher) { recovery.completeSessionCleanup() }
             cleanupPending = false
             accountDeletionConfirmed = false
         } catch (error: Exception) {
@@ -228,7 +247,7 @@ class TokenManager internal constructor(
 
     private suspend fun clearCaches() {
         val results = coroutineScope {
-            cleaners.map { cleaner -> async { runCatching { cleaner.clear() } } }.awaitAll()
+            cleaners.map { cleaner -> async(ioDispatcher) { runCatching { cleaner.clear() } } }.awaitAll()
         }
         val failures = results.mapNotNull { it.exceptionOrNull() }
         if (failures.isNotEmpty()) {

@@ -17,6 +17,8 @@ android {
 }
 
 dependencies {
+    implementation(projects.core.cache)
+
     // 알림 시각의 저장 포맷(사전순=시간순)을 만든 쪽과 같은 유틸로 "지금"을 찍는다.
     implementation(projects.core.common)
 

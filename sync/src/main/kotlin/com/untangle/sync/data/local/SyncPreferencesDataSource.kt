@@ -20,7 +20,11 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(
-        factory.create(FILE, KeyHandoff(SharedStore.User, setOf(LAST_SYNCED_ACCOUNT_ID, LAST_SYNC_SUCCESS_AT))),
+        factory.create(
+            FILE,
+            KeyHandoff(SharedStore.User, setOf(LAST_SYNCED_ACCOUNT_ID, LAST_SYNC_SUCCESS_AT)),
+            recoverable = true,
+        ),
     )
 
     /**
@@ -44,9 +48,9 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
         dataStore.edit { prefs -> prefs.clear() }
     }
 
-    private companion object {
+    companion object {
         const val FILE = "untangle_sync"
-        val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
-        val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
+        private val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
+        private val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }
 }

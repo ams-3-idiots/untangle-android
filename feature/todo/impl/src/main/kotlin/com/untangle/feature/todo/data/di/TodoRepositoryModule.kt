@@ -6,6 +6,8 @@ import com.untangle.feature.todo.data.repository.TodoRepositoryImpl
 import com.untangle.feature.todo.domain.repository.FeedbackRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
+import dagger.Provides
+import com.untangle.core.datastore.PreferencesStoreFactory
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -22,7 +24,12 @@ internal abstract class TodoRepositoryModule {
     @Binds
     abstract fun bindFeedbackRepository(impl: FeedbackRepositoryImpl): FeedbackRepository
 
-    @Binds
-    @IntoSet
-    abstract fun bindCacheCleaner(impl: TodoPreferencesDataSource): CacheCleaner
+    companion object {
+        @Provides
+        @IntoSet
+        fun provideCacheCleaner(
+            impl: TodoPreferencesDataSource,
+            factory: PreferencesStoreFactory,
+        ): CacheCleaner = factory.recoverableCleaner(TodoPreferencesDataSource.FILE, impl)
+    }
 }

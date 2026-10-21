@@ -1,6 +1,11 @@
 package com.untangle.core.datastore.di
 
 import android.content.Context
+import com.untangle.core.cache.StoreRecovery
+import com.untangle.core.cache.CacheCleaner
+import dagger.multibindings.IntoSet
+import androidx.datastore.preferences.core.edit
+import java.io.File
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.core.DataMigration
 import androidx.datastore.core.DataStore
@@ -46,11 +51,27 @@ internal object DataStoreModule {
     @UserDataStore
     fun providesUserDataStore(
         @ApplicationContext context: Context,
+        recovery: StoreRecovery,
     ): DataStore<Preferences> = PreferenceDataStoreFactory.create(
         corruptionHandler = replaceCorruptedStore(),
         migrations = listOf(legacySessionCleanup(context)),
     ) {
-        context.preferencesDataStoreFile("untangle_user")
+        context.preferencesDataStoreFile("untangle_user").also(recovery::throwIfResetFailed)
+    }
+
+    @Provides
+    @IntoSet
+    fun providesLegacyUserCleaner(
+        @ApplicationContext context: Context,
+        @UserDataStore user: DataStore<Preferences>,
+        recovery: StoreRecovery,
+    ): CacheCleaner {
+        val file = context.preferencesDataStoreFile("untangle_user")
+        return recovery.cleaner(
+            "untangle_user",
+            listOf(file, File("${file.path}.tmp")),
+            CacheCleaner { user.edit { it.clear() } },
+        )
     }
 
     /**

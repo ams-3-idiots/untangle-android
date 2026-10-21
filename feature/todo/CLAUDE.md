@@ -33,7 +33,7 @@
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
-- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김, 계정 수명이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
+- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김, 계정 수명이라 팩토리의 `recoverableCleaner`로 `CacheCleaner`를 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
 - 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정

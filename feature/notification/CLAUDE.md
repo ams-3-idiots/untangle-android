@@ -6,7 +6,7 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
+- `app → feature:notification → core:database · core:datastore · core:cache · core:common · core:analytics · core:deeplink` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
 
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents.kt`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
@@ -35,6 +35,9 @@
 - **여는 Activity는 FQCN 문자열**(`com.untangle.app.MainActivity`) — 이 모듈은 `app`을 의존할 수 없다. Activity 리네임 시 동반 수정 대상이다.
 - **간격 문구는 `core:ui`의 `reminderLabel`(`ScheduleRows.kt`, private 컴포저블)과 같은 분기(하루·N시간·N분·N시간 M분)를 의존 없이 중복한다**(화면 없는 피처라 `core:ui`를 의존하지 않는다) — 한쪽의 분기나 문자열이 바뀌면 다른 쪽도 함께 고친다.
 - 계측 소유 경계: 시스템 예약·취소·게시·차단은 이 모듈이, 탭은 화면을 여는 `feature:plan`이, 사용자의 알림 설정·변경·해제는 값을 저장하는 todo ViewModel이 찍는다. 프로세스가 재시작하면 같은 예약이 다시 기록되므로 집계는 `reservation_id` 이력으로 센다(계산 계약과 한계: `docs/analytics/planning-metrics.md`).
+
+## 의존성
+- `:core:cache` — 이전 프로세스의 물리 초기화 실패를 나타내는 `StoreResetException` 계약을 소비한다. `TaskReminders.resyncAsync`와 `ReminderPublisher.publishAsync`는 이 예외만 기록하고 완료 콜백으로 종료하며, 다른 예외는 전파한다.
 
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(삭제된 행도 싣는 읽기 — 지워진 행의 알람을 취소하려면 필요하다)·`TaskEntity`의 정의처.

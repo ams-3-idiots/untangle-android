@@ -2,6 +2,7 @@ package com.untangle.feature.notification
 
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.cache.StoreResetException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import com.untangle.core.common.time.utcNowIsoMillis
@@ -84,6 +85,8 @@ class TaskReminders internal constructor(
         scope.launch {
             try {
                 resync()
+            } catch (failure: StoreResetException) {
+                crashReporter.recordException(failure)
             } finally {
                 onDone()
             }

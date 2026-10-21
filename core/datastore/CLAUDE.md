@@ -11,7 +11,7 @@
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | 소유 | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
-| `untangle_user` | 여기(`@UserDataStore`) | 계정 | 옛 세션 토큰 세 키 | `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
+| `untangle_user` | 여기(`@UserDataStore`) | 계정 | 옛 세션 토큰·이전 마이그레이션 원본 계정 키 | 세션 정리의 별도 `CacheCleaner`가 전체를 비우고, 마이그레이션은 옮긴 키만 지운다 |
 | `untangle_settings` | 여기(`@SettingsDataStore`) | 기기 | 리마인더 토글 | **없음** |
 | `untangle_install` | 여기(`@InstallDataStore`) | 설치 | 설명용 할 일 시드일 | **없음** |
 | `untangle_todo` | `feature:todo` | 계정 | 피드백 요청 마커·완료한 할 일 숨김 | 세션 폐기(`CacheCleaner`) |
@@ -21,11 +21,11 @@
 | `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
-- 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
+- 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `create(recoverable = true)`로 만들고 `recoverableCleaner`로 삭제 의도를 기록하는 `CacheCleaner`를 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
 - 새 스토어는 팩토리로 만든다 — 팩토리를 거치지 않으면 손상 핸들러(`replaceCorruptedStore()`)가 빠져 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던진다. 맨 `ReplaceFileCorruptionHandler { emptyPreferences() }`는 쓰지 않는다: 파싱 도중의 I/O 에러도 손상으로 와서 멀쩡한 파일을 비운다.
 - 키를 옮겨도 wire 이름은 그대로 둔다 — 넘겨주기가 같은 키로 옮긴다.
 - 각 키의 기본값과 실패 시 값은 해당 DataSource가 정하고, 제품 제약은 소유 모듈의 `CLAUDE.md`를 따른다.
-- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`와 홈 카드 뷰 키 여섯(`homeNowTaskId`·`homeNextTaskId`·`homeNextOrigin`·`homeQueueDay`·`homeViewMode`·`homeSentBackCounts`), `untangle_settings`의 `notificationPermissionRequestCount`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있다(마이그레이션·지우는 코드 없음). 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
+- **폐기 키 — 이름 재사용 금지:** `untangle_user`의 `onboardingChatDone`·`onboardingChatDoneDay`·`lastRevisitDay`와 홈 카드 뷰 키 여섯(`homeNowTaskId`·`homeNextTaskId`·`homeNextOrigin`·`homeQueueDay`·`homeViewMode`·`homeSentBackCounts`), `untangle_settings`의 `notificationPermissionRequestCount`는 코드에서 지웠지만 이미 설치된 기기에 값이 남아 있을 수 있다. 계정 파일의 잔여 값은 세션 정리가 비우며, 기기 설정 파일의 잔여 키는 유지한다. 같은 이름을 다른 뜻으로 쓰면 옛 값이 새 값으로 읽힌다.
 
 ## 소비처
 | 키 | 쓰기 | 읽기 |
@@ -41,8 +41,8 @@
 - UI 상태(`rememberSaveable` 등) → 피처 `presentation/`.
 
 ## 의존성
-- plugins: `untangle.android.library`, `untangle.android.hilt`. 의존: `androidx.datastore.preferences`가 전부(프로젝트 모듈 의존 없음). 공개 API가 `DataStore<Preferences>`를 주고받으므로 `api`로 노출한다.
-- 의존 가능 core는 `core:common` 하나다 — 쓰는 코드가 없어 선언하지 않았을 뿐 금지가 아니다. 그 밖의 core·app 의존은 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
+- plugins: `untangle.android.library`, `untangle.android.hilt`. 의존: `androidx.datastore.preferences`와 `core:cache`(저장소 생성 전 복구 순서와 계정 파일의 미완료 삭제 기록). 공개 API가 `DataStore<Preferences>`를 주고받으므로 `api`로 노출한다.
+- 의존 가능 core는 `core:common`·`core:cache`다 — common은 쓰는 코드가 없어 선언하지 않는다. 그 밖의 core·app 의존은 금지. 피처는 `projects.core.datastore`를 직접 의존한다.
 
 ## 관례
 - 읽기=`Flow`, 쓰기=`suspend`. 일반 설정 읽기는 `PreferencesFlow.dataOrEmpty()`를 지난다 — `Flow.catch`는 금지(이유는 그 파일 KDoc). 안전 기본값은 각 flow의 `map`이 정한다. 수집 설정은 읽기 실패 시 `false`를 내보내고 재구독한다. `legacySession()`은 읽기 `IOException`을 그대로 던진다 — 빈 값으로 접으면 마이그레이션이 옮길 토큰이 없다고 판정해 새 계정이 발급되고, 다음 실행이 옛 토큰을 버려 계정을 잃는다.

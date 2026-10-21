@@ -1,6 +1,7 @@
 package com.untangle.feature.widget.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.cache.StoreResetException
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
@@ -49,21 +50,31 @@ internal class WidgetTasksRepository internal constructor(
      */
     suspend fun load(): List<WidgetTask> {
         val day = logicalTodayKey(clock)
-        return taskDao.observeActiveParents(day).first().toWidgetTasks()
+        return try {
+            taskDao.observeActiveParents(day).first().toWidgetTasks()
+        } catch (failure: StoreResetException) {
+            crashReporter.recordException(failure)
+            emptyList()
+        }
     }
 
     /** 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. */
     suspend fun markDone(id: String): WidgetCompletion? {
         val now = utcNowIsoMillis()
         val day = logicalTodayKey(clock)
-        return taskDao.transitionStatusOfPlannedParent(
-            id = id,
-            day = day,
-            from = STATUS_ACTIVE,
-            to = STATUS_DONE,
-            completedAt = now,
-            updatedAt = now,
-        )?.let { WidgetCompletion(sizeAtCreation = it.estimatedMinutes, isSample = it.isSample) }
+        return try {
+            taskDao.transitionStatusOfPlannedParent(
+                id = id,
+                day = day,
+                from = STATUS_ACTIVE,
+                to = STATUS_DONE,
+                completedAt = now,
+                updatedAt = now,
+            )?.let { WidgetCompletion(sizeAtCreation = it.estimatedMinutes, isSample = it.isSample) }
+        } catch (failure: StoreResetException) {
+            crashReporter.recordException(failure)
+            null
+        }
     }
 }
 
