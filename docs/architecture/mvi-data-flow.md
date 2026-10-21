@@ -183,12 +183,12 @@ internal class TodoViewModel @Inject constructor() :
 
 ## 6. 네비게이션은 의도 효과 — Navigator는 entry까지만 내려간다
 
-ViewModel과 화면 Composable은 NavKey와 `Navigator`를 import하지 않는다. ViewModel은 키 대신 **의도**(채팅 열기·설정 열기)를 SideEffect로 내고,
+ViewModel과 순수 화면 Composable은 NavKey와 `Navigator`를 import하지 않는다. ViewModel은 키 대신 **의도**(채팅 열기·설정 열기)를 SideEffect로 내고,
 Route가 그것을 콜백으로 올린다. 콜백을 `Navigator` 이동에 잇는 일은 그 feature impl의 entry 파일(`<피처>Entry.kt`)이 파일 아래 private 확장 함수로 한다.
-오버레이(Chat)는 chat impl의 `ChatOverlay(navigator)`가 시트를 그리고, 시트를 내린 뒤 닫기·이동을 부른다.
+오버레이(Chat)는 피처 루트의 공개 `ChatRoute(navigator)`가 진입·이동을 배선하고, 내부 `ChatBottomSheet`가 시트 표시·닫힘을 맡는다. `ChatRoute`는 시트가 제공하는 `hideThen`으로 닫힘이 끝난 뒤 이동을 부른다.
 
 - `feature/todo` → `NavigateToChat`·`NavigateToSettings` 같은 의도 방출 → `TodoRoute` 콜백 → `todoEntry`가 `navigateToChat`·`navigateToSettings`.
-- `feature/chat` → 저장 안내 칩이 `NavigateToPlanDay`·`NavigateToTodo` 방출 → `ChatOverlay`가 시트를 내린 뒤 `navigateToPlanDay`·`navigateToTodo`.
+- `feature/chat` → 저장 안내 칩이 `NavigateToPlanDay`·`NavigateToTodo` 방출 → `ChatRoute`가 `ChatBottomSheet`의 `hideThen`으로 시트를 내린 뒤 `navigateToPlanDay`·`navigateToTodo`.
 
 > vertical slice 불변: feature impl ↛ 다른 feature impl. 다른 feature로 가는 이동은 entry 파일 아래 private 확장 함수가 목적지 api의 키로만 한다. (계약: `module-dependency-contract`, 규약: `navigation-conventions`)
 
