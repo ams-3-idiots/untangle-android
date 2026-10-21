@@ -84,7 +84,7 @@
             android:exported="true"
             android:launchMode="singleTop"
             android:label="@string/app_name"
-            android:theme="@style/Theme.Untangle" >
+            android:theme="@style/Theme.Untangle.Starting" >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

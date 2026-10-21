@@ -36,7 +36,6 @@ import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
-import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.todo.api.TodoNavKey
 import org.junit.Rule
 import org.junit.Test
@@ -55,17 +54,16 @@ class StackEntriesTest {
     val compose = createEmptyComposeRule()
 
     @Test
-    fun `Splash에서 Todo로 이동하며 여백이 바뀌어도 중복 키 없이 그린다`() {
+    fun `첫 Todo 진입부터 여백이 바뀌어도 중복 키 없이 그린다`() {
         val controller = Robolectric.buildActivity(EntriesTestActivity::class.java)
             .create().start().resume().visible()
         val activity = controller.get()
         try {
-            compose.onNodeWithTag("splash").assertHeightIsEqualTo(320.dp)
+            compose.onNodeWithTag("todo").assertHeightIsEqualTo(320.dp)
             compose.runOnIdle { activity.bottomPadding = 40.dp }
-            compose.onNodeWithTag("splash").assertHeightIsEqualTo(320.dp)
+            compose.onNodeWithTag("todo").assertHeightIsEqualTo(280.dp)
 
             compose.runOnIdle {
-                activity.navigator.replaceAll(TodoNavKey)
                 activity.bottomPadding = 80.dp
             }
             compose.onNodeWithTag("todo").assertHeightIsEqualTo(240.dp).performClick()
@@ -151,9 +149,8 @@ class StackEntriesTest {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                navigator = rememberUntangleAppState().navigator
+                navigator = rememberUntangleAppState(TodoNavKey).navigator
                 val provider = entryProvider {
-                    entry<SplashNavKey> { ProbeScreen("splash") }
                     entry<LoginNavKey> { ProbeScreen("login") }
                     entry<TodoNavKey> { ProbeScreen("todo") }
                     entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) {

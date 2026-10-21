@@ -19,7 +19,7 @@
 - UI·엔티티 — `core:ui`/`designsystem`/`navigation`/`database` 의존 없음.
 
 ## 의존성
-- **feature가 아니라 core다** — `feature:login:impl`이 이 모듈을 의존하고 splash·settings·chat·notice의 impl도 인증 상태를 읽어야 하는데, impl은 다른 feature의 impl을 의존할 수 없다.
+- **feature가 아니라 core다** — `feature:login:impl`이 이 모듈을 의존하고 settings·chat·notice의 impl도 인증 상태를 읽어야 하는데, impl은 다른 feature의 impl을 의존할 수 없다.
 - 의존 가능 core는 `core:common`·`core:network`·`core:cache`·`core:datastore`(마지막은 아래 소비처 표의 마이그레이션 전용)다. 그 밖의 core는 위 "여기 두지 않는 것"대로 금지다.
 - `core:cache`는 등록된 삭제(`Set<CacheCleaner>`)를 실행하는 데만 쓴다. 받는 쪽이 프로젝트 의존 0이라 순환이 없다. 빈 집합 선언(`@Multibinds`)은 `di/AuthModule.kt`의 `AuthModule` 한 곳이다.
 
@@ -36,10 +36,9 @@
 ## 소비처
 | 모듈 | 쓰는 것 |
 |---|---|
-| `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(현재 제품 백스택의 세션 소실 이동 판정) |
+| `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(app 시작 조립의 초기 목적지·복원된 제품 스택 접근·세션 소실 이동 판정) |
 | `:feature:notice` | `authState` — `Authenticated`가 아닐 때는 저장을 건너뛴다 |
 | `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화, 서버 행을 쓰는 트랜잭션 안에서 다시 확인)·`userId` — 계정 전환 감지 |
-| `:feature:splash` | `authState` — 시작 전 세션 판정의 읽기 전용 신호 |
 | `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
 | `:feature:settings` | 계정 삭제(`DELETE me`)가 성공한 뒤 `forgetSession()` |
 | `:core:cache` | `CacheCleaner` — 세션 폐기와 세션 없는 콜드스타트에서 등록된 구현을 모두 실행한다 |

@@ -1,7 +1,7 @@
 # Untangle
 
 ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 해결하는 Android 앱.
-멀티모듈 + vertical slice 아키텍처. 피처 모듈: **splash · login · chat · todo · plan · timer · settings · notification · widget · notice**(notification·widget은 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
+멀티모듈 + vertical slice 아키텍처. 피처 모듈: **login · chat · todo · plan · timer · settings · notification · widget · notice**(notification·widget은 앱 화면이 없다). 서버 동기화는 피처가 아닌 최상위 `:sync` 층이다. 제품 동작 정본은 Android 저장소 밖의 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`, 원격 없음)에 있다: 기능별 동작은 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더, 경험 원칙은 위키 `wiki/02-디자인/핵심-경험-원칙.md`. 화면과 문구의 정본은 Figma다.
 
 **스택:** Compose · Navigation 3 · Hilt · Room · Preference DataStore · Retrofit+OkHttp+kotlinx.serialization · 팀 백엔드 REST API(`api.gbstudio.kr`) · build-logic convention plugins · minSdk 28 / compileSdk 37 / Java 17.
 

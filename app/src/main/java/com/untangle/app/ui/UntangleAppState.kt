@@ -14,7 +14,6 @@ import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigationState
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
-import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.todo.api.TodoNavKey
 
 @Stable
@@ -37,12 +36,12 @@ internal class UntangleAppState(
 }
 
 @Composable
-internal fun rememberUntangleAppState(): UntangleAppState {
+internal fun rememberUntangleAppState(initialKey: NavKey): UntangleAppState {
     val navigationState = rememberNavigationState(
-        initialKey = SplashNavKey,
+        initialKey = initialKey,
         topLevelRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
         overlayKeys = setOf(ChatNavKey::class),
-        preStartKeys = setOf(SplashNavKey::class, LoginNavKey::class),
+        preStartKeys = setOf(LoginNavKey::class),
     )
     val todoSelecting = rememberSaveable { mutableStateOf(false) }
     return remember(navigationState) { UntangleAppState(Navigator(navigationState), todoSelecting) }

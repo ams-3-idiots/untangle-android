@@ -9,7 +9,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -18,10 +17,10 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
-import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
+import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
@@ -42,8 +41,6 @@ import com.untangle.feature.settings.api.NotificationSettingsNavKey
 import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
 import com.untangle.feature.settings.settingsEntry
-import com.untangle.feature.splash.api.SplashNavKey
-import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
@@ -52,29 +49,28 @@ import untangle.ai.kr.R
 
 @Composable
 internal fun UntangleApp(
-    isSessionMissing: Boolean,
+    authState: AuthState,
+    isStartupComplete: Boolean,
+    onReady: () -> Unit,
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
 ) {
-    val appState = rememberUntangleAppState()
-    val navigator = appState.navigator
-    val isProductScreen = !navigator.state.isPreStart
+    AppStartup(
+        authState = authState,
+        isStartupComplete = isStartupComplete,
+        onReady = onReady,
+        entryLinkHandlers = entryLinkHandlers,
+        pendingDeepLink = pendingDeepLink,
+        onPendingDeepLinkTaken = onPendingDeepLinkTaken,
+    ) { appState ->
+        UntangleAppContent(appState)
+    }
+}
 
-    LaunchedEffect(isSessionMissing, isProductScreen) {
-        if (isSessionMissing && isProductScreen) {
-            navigator.replaceAll(LoginNavKey)
-        }
-    }
-    LaunchedEffect(pendingDeepLink, isProductScreen) {
-        openPendingDeepLinkIfReady(
-            pendingDeepLink = pendingDeepLink,
-            isProductScreen = isProductScreen,
-            entryLinkHandlers = entryLinkHandlers,
-            navigate = navigator::navigate,
-            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
-        )
-    }
+@Composable
+private fun UntangleAppContent(appState: UntangleAppState) {
+    val navigator = appState.navigator
     val snackbarHostState = remember { SnackbarHostState() }
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
@@ -95,7 +91,6 @@ internal fun UntangleApp(
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
     val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
     val entryProvider = entryProvider {
-        splashEntry(navigator)
         loginEntry(navigator)
         todoEntry(
             navigator = navigator,
@@ -156,28 +151,12 @@ internal fun UntangleApp(
     ChatRoute(navigator)
 }
 
-internal fun openPendingDeepLinkIfReady(
-    pendingDeepLink: String?,
-    isProductScreen: Boolean,
-    entryLinkHandlers: Iterable<EntryLinkHandler>,
-    navigate: (NavKey) -> Unit,
-    onPendingDeepLinkTaken: (String) -> Unit,
-) {
-    val encoded = pendingDeepLink ?: return
-    if (!isProductScreen) return
-    val uri = encoded.toUri()
-    val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
-    navigate(destination)
-    onPendingDeepLinkTaken(encoded)
-}
-
 /**
  * NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라 클래스를 리네임하면 분석
  * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
-    SplashNavKey -> "splash"
     LoginNavKey -> "login"
     is TodoNavKey -> "home"
     is PlanNavKey -> "plan"
