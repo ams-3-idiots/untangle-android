@@ -2,6 +2,7 @@ package com.untangle.baselineprofile
 
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.test.platform.app.InstrumentationRegistry
@@ -13,7 +14,7 @@ import org.junit.Test
 class ChatSheetInteractionTest {
 
     @Test
-    fun backHidesImeThenDismissesChat_andCloseButtonDismissesReopenedChat() {
+    fun backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val device = UiDevice.getInstance(instrumentation)
         val automation = instrumentation.uiAutomation
@@ -58,13 +59,27 @@ class ChatSheetInteractionTest {
             val sheet = checkNotNull(device.findObject(By.res(CHAT_SHEET_TAG))) {
                 "다시 연 채팅 시트를 찾지 못했습니다"
             }
+            val boundsWithoutIme = sheet.visibleBounds
+            checkNotNull(sheet.findObject(By.clazz(EDIT_TEXT_CLASS))) {
+                "다시 연 채팅의 입력창을 찾지 못했습니다"
+            }.click()
+            waitForIme(automation, visible = true)
+            device.waitForIdle()
+            if (Build.VERSION.SDK_INT >= 30) {
+                check(sheet.visibleBounds == boundsWithoutIme) {
+                    "IME가 시트 바깥 크기를 바꿨습니다: $boundsWithoutIme → ${sheet.visibleBounds}"
+                }
+            }
             checkNotNull(sheet.findObject(By.desc(CLOSE_DESCRIPTION))) {
                 "채팅 시트 내부의 닫기 버튼을 찾지 못했습니다"
             }.click()
             check(device.wait(Until.gone(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)) {
-                "닫기 버튼으로 채팅 시트가 닫히지 않았습니다"
+                "IME가 열린 상태에서 닫기 버튼으로 채팅 시트가 닫히지 않았습니다"
             }
+            waitForIme(automation, visible = false)
             device.waitForIdle()
+            openChat(device)
+            check(!isImeVisible(automation)) { "다시 연 채팅에서 IME가 자동 표시됐습니다" }
         } catch (error: Throwable) {
             failure = error
             throw error
@@ -106,7 +121,7 @@ class ChatSheetInteractionTest {
             SystemClock.sleep(POLL_INTERVAL_MS)
         }
         check(isImeVisible(automation) == visible) {
-            if (visible) "입력창을 눌러도 IME가 표시되지 않았습니다" else "첫 번째 Back으로 IME가 숨겨지지 않았습니다"
+            if (visible) "입력창을 눌러도 IME가 표시되지 않았습니다" else "IME가 숨겨지지 않았습니다"
         }
     }
 

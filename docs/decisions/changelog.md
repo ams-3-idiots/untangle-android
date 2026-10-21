@@ -10,6 +10,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-10-21 | **채팅 시트의 키보드 여백은 콘텐츠가 처리한다** — API 30 이상에서는 Scaffold가 시스템 바·컷아웃만 소비하고 `ChatScreen.imePadding()`이 내부 입력 영역을 줄여 바깥 높이와 Hidden 앵커를 고정한다. API 28·29의 `adjustResize`·부모 `safeDrawing`·높이 보정 조합은 유지한다. | `feature:chat` | 키보드가 내려갈 때 부모의 `safeDrawing` 하단 여백도 바뀌어 닫힘 애니메이션의 목적지가 움직이는 것을 막는다. |
 | 2026-10-21 | **채팅 진입과 시트 UI를 분리한다** — 피처 루트의 공개 `ChatRoute`가 Navigator·ViewModel·권한·계측을 배선하고, 내부 `presentation/component/ChatBottomSheet`는 닫힘 애니메이션·포커스·인셋과 콘텐츠 슬롯만 갖는다. 진입 효과와 저장 상태는 시트 콘텐츠의 컴포지션 안에서 유지한다. | `feature:chat` · `app` | 사용자 결정 — 외부에서 부르는 진입점은 피처 루트에 두고 시트 동작은 UI 컴포넌트로 드러낸다. Route라는 이름은 진입 책임을 뜻하며 채팅의 오버레이·Activity 수명을 바꾸지 않는다. |
 | 2026-10-21 | **채팅 오버레이는 Activity 안의 Material3 시트로 그린다** — `ChatOverlay`가 `BottomSheetScaffold`로 열림·닫힘·드래그를 맡고, 스크림·뒤로가기·포커스 가둠과 배경 접근성 차단을 함께 적용한다. 하단 시스템·IME 인셋은 오버레이가 소비하며 Activity 기본 `adjustPan`을 명시해 오버레이 종료 시 복원한다. | `feature:chat` · `app` | 실기기 Perfetto에서 첫 진입 프레임의 별도 창 생성·배치가 약 25–31ms를 차지했다. 같은 Activity의 시트로 창 생성과 표면 준비 비용을 없애고, 채팅 프레임이 Activity JankStats에 함께 잡히도록 한다. |
 | 2026-10-20 | 실기기의 시작·할 일·채팅 여정으로 생성한 Baseline Profile과 Startup Profile을 app의 main 소스셋에 포함한다 | `app`, `baselineprofile` | 생성 배선만 있고 앱 전용 프로필이 없어 첫 진입 시 앱 코드를 실행 중 준비하는 비용이 남았다. 기존 생성 여정을 사용하고 dev·prod release가 같은 프로필을 소비한다 |

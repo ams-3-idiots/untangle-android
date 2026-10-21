@@ -11,9 +11,12 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -65,6 +68,11 @@ internal fun ChatBottomSheet(
     content: @Composable (hideThen: (() -> Unit) -> Unit) -> Unit,
 ) {
     val currentOnDismissed by rememberUpdatedState(onDismissed)
+    val scaffoldInsets = if (Build.VERSION.SDK_INT >= 30) {
+        WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    } else {
+        WindowInsets.safeDrawing
+    }
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val scope = rememberCoroutineScope()
     val window = checkNotNull(LocalActivity.current).window
@@ -145,7 +153,7 @@ internal fun ChatBottomSheet(
         )
         BottomSheetScaffold(
             modifier = Modifier.windowInsetsPadding(
-                WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
+                scaffoldInsets.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom),
             ),
             scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState),
             sheetPeekHeight = 0.dp,

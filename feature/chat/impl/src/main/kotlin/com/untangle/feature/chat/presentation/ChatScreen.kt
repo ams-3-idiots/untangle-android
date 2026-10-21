@@ -1,5 +1,6 @@
 package com.untangle.feature.chat.presentation
 
+import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -130,13 +131,6 @@ internal fun ChatScreen(
         focusManager.clearFocus(force = true)
     }
 
-    // 높이는 **열릴 때 한 번 잰** 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션
-    // 매 프레임 재측정돼 시트 드래그 앵커가 제스처 중 재산정되고, 화면이 떨리다 Hidden으로 미끄러진다.
-    // 얼리는 값은 [resolveSheetBaseHeight]가 **키보드가 실제로 뺏은 만큼만** 되돌린 높이다 — 시트
-    // 콘텐츠 인셋 `safeDrawing`은 `union(systemBars, ime, displayCutout)`의 `maxOf`라, 키보드는 하단
-    // 인셋에 더해지는 게 아니라 내비게이션 바 자리를 **대체**한다. `nonImeBottom`을 같은 union으로
-    // 넘겨 그 계산과 대칭을 맞춘다 — IME 전체를 되더하면 내비게이션 바 높이만큼 과대평가된다.
-    // `WindowInsets.ime`는 시트가 인셋을 소비해도 실제 키보드 높이를 준다(홀더 원본).
     BoxWithConstraints(
         modifier = modifier
             .fillMaxWidth()
@@ -149,19 +143,22 @@ internal fun ChatScreen(
             },
     ) {
         val density = LocalDensity.current
-        val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-        val nonImeBottom = with(density) {
-            WindowInsets.systemBars.union(WindowInsets.displayCutout).getBottom(density).toDp()
+        val sheetHeight = if (Build.VERSION.SDK_INT >= 30) {
+            maxHeight * SHEET_HEIGHT_FRACTION
+        } else {
+            // API 28·29는 부모가 IME 인셋을 소비하므로 그 초과분을 기준 높이에 복원한다.
+            val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+            val nonImeBottom = with(density) {
+                WindowInsets.systemBars.union(WindowInsets.displayCutout).getBottom(density).toDp()
+            }
+            var baseHeight by remember {
+                mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom))
+            }
+            LaunchedEffect(maxHeight, imeBottom, nonImeBottom) {
+                baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom, baseHeight)
+            }
+            resolveSheetContentHeight(maxHeight, baseHeight)
         }
-        // 초기값은 여기서 잡는다 — effect를 기다리면 첫 프레임이 0 높이로 찌그러진다. 갱신만 effect로
-        // 미루는 건 `BoxWithConstraints`가 `SubcomposeLayout`이라 측정 중에 상태를 쓸 수 없어서다.
-        var baseHeight by remember {
-            mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom))
-        }
-        LaunchedEffect(maxHeight, imeBottom, nonImeBottom) {
-            baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom, baseHeight)
-        }
-        val sheetHeight = resolveSheetContentHeight(maxHeight, baseHeight)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -388,26 +385,14 @@ private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean =
     else -> false
 }
 
-/**
- * 시트 콘텐츠 인셋 `safeDrawing`은 `union(systemBars, ime, displayCutout)`의 `maxOf`라 키보드는 하단
- * 인셋에 더해지지 않고 [nonImeBottom]을 **대체**한다 — [measured]가 키보드에 잃은 양은 그 초과분뿐이고,
- * IME 전체를 되더하면 내비게이션 바 높이만큼 과대평가된다. 초과분마저 과소평가되는 IME 애니메이션
- * 중간 프레임은 [previous]와의 최대값으로 수렴시킨다.
- */
-internal fun resolveSheetBaseHeight(
+private fun resolveSheetBaseHeight(
     measured: Dp,
     imeBottom: Dp,
     nonImeBottom: Dp,
     previous: Dp = 0.dp,
 ): Dp = maxOf(measured + (imeBottom - nonImeBottom).coerceAtLeast(0.dp), previous)
 
-/**
- * 시트 콘텐츠 높이 — 얼린 [base]의 90%를 쓰되 **[measured]에 남기는 윗여백은 항상 같다**. 그 여백이
- * 시트 상단 라운드가 사는 자리다: 콘텐츠가 가용 높이를 다 쓰면 M3가 Expanded 앵커를 0으로 잡아 시트가
- * 화면 맨 위에 붙고, 라운드가 상태바·기기 곡률 뒤로 사라진다(키보드가 올라온 프레임이 정확히 그 경우).
- * 여백이 프레임마다 같은 값이라 드래그 앵커는 키보드 애니메이션 내내 움직이지 않는다.
- */
-internal fun resolveSheetContentHeight(measured: Dp, base: Dp): Dp =
+private fun resolveSheetContentHeight(measured: Dp, base: Dp): Dp =
     (measured - base * (1f - SHEET_HEIGHT_FRACTION)).coerceAtLeast(0.dp)
 
 /**
