@@ -123,8 +123,6 @@ internal fun ChatScreen(
             .collect { currentOnIntent(ChatContract.Intent.LoadMore) }
     }
 
-    // 챗은 자체 window(`ModalBottomSheet`)라 바깥 컴포지션에서 읽은 핸들은 메인 window를 가리켜 IME를
-    // 내리지 못한다 — 시트 콘텐츠 안에서 읽고, `hide()`(현재 입력 세션에 위임) → `clearFocus` 순서.
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
     val dismissKeyboard: () -> Unit = {
@@ -320,7 +318,7 @@ internal fun ChatScreen(
         }
     }
 
-    // 시트는 자체 window라 전사 위에 nested로 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
+    // 편집 시트는 자체 window라 전사 위에 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
     // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
     editingCardId?.let { id ->
         messages.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }?.let { card ->

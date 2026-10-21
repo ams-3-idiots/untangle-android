@@ -1,8 +1,6 @@
 package com.untangle.app.ui
 
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -18,10 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.ui.NavDisplay
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
@@ -29,10 +28,6 @@ import com.untangle.core.designsystem.component.UntangleBottomBarItem
 import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.rememberStackEntries
-import com.untangle.core.navigation.util.popTransition
-import com.untangle.core.navigation.util.predictivePopTransition
-import com.untangle.core.navigation.util.pushTransition
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.ChatOverlay
@@ -115,6 +110,9 @@ internal fun UntangleApp(
     }
 
     Scaffold(
+        modifier = Modifier.semantics {
+            if (navigator.state.overlay is ChatNavKey) hideFromAccessibility()
+        },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -148,16 +146,11 @@ internal fun UntangleApp(
             )
         },
     ) { padding ->
-        // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
-        Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-            NavDisplay(
-                entries = rememberStackEntries(navigator.state, entryProvider),
-                onBack = navigator::goBack,
-                transitionSpec = pushTransition(),
-                popTransitionSpec = popTransition(),
-                predictivePopTransitionSpec = predictivePopTransition(),
-            )
-        }
+        AppNavDisplay(
+            navigator = navigator,
+            entryProvider = entryProvider,
+            padding = padding,
+        )
     }
 
     ChatOverlay(navigator)
@@ -196,6 +189,6 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     else -> "unknown"
 }
 
-/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+/** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 

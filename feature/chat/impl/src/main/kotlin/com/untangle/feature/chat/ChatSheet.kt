@@ -47,8 +47,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 /**
- * 스낵바를 시트가 직접 호스팅한다 — 챗은 자체 window(`ModalBottomSheet`)라 app window의 스낵바는
- * 시트 **뒤에** 그려져 보이지 않는다.
+ * 앱 스낵바 호스트는 채팅 시트 뒤에 그려지므로 시트가 직접 호스팅한다.
  */
 @Composable
 internal fun ChatSheet(
