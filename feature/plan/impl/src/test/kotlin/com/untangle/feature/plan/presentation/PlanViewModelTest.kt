@@ -3895,7 +3895,7 @@ class PlanViewModelTest {
     fun `보기를 바꾸면 저장하고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
         val viewModel = viewModel()
 
-        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
 
         coVerify(exactly = 1) { repository.setViewMode(PlanViewMode.LIST) }
         assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
@@ -3909,9 +3909,92 @@ class PlanViewModelTest {
     fun `지금 보기와 같은 보기로 바꾸면 쓰지 않는다`() {
         val viewModel = viewModel()
 
-        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR, isDragging = false))
 
         coVerify(exactly = 0) { repository.setViewMode(any()) }
+    }
+
+    @Test
+    fun `보기 버튼으로 보기를 바꿀 때마다 보기 전환 이벤트가 한 번 나간다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModeFlow.value = PlanViewMode.LIST
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR, isDragging = false))
+
+        assertThat(events).containsExactly(
+            "plan_view_changed" to mapOf("to" to "list"),
+            "plan_view_changed" to mapOf("to" to "calendar"),
+        ).inOrder()
+    }
+
+    @Test
+    fun `블록을 끄는 동안 누르면 보기·저장·계측이 그대로이고 놓은 뒤 누르면 바뀐다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = true))
+
+        coVerify(exactly = 0) { repository.setViewMode(any()) }
+        assertThat(events).isEmpty()
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+
+        coVerify(exactly = 1) { repository.setViewMode(PlanViewMode.LIST) }
+        assertThat(events.map { it.first }).containsExactly("plan_view_changed")
+    }
+
+    @Test
+    fun `저장된 보기를 읽기 전에 누르면 쓰지도 계측하지도 않는다`() {
+        every { repository.observeViewMode() } returns MutableSharedFlow()
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+
+        coVerify(exactly = 0) { repository.setViewMode(any()) }
+        assertThat(events).isEmpty()
+    }
+
+    @Test
+    fun `앱을 열어 저장된 보기를 읽을 때와 스토어가 방출할 때는 계측하지 않는다`() {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel()
+
+        viewModeFlow.value = PlanViewMode.CALENDAR
+
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(events.map { it.first }).doesNotContain("plan_view_changed")
+    }
+
+    @Test
+    fun `같은 날에 목록 보기에 다녀오면 캘린더를 떠날 때의 스크롤이 복원값으로 남는다`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 1080))
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModeFlow.value = PlanViewMode.LIST
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR, isDragging = false))
+        viewModeFlow.value = PlanViewMode.CALENDAR
+
+        assertThat(viewModel.state.restoredScrollPx).isEqualTo(1080)
+    }
+
+    @Test
+    fun `목록 보기에서 날을 바꾸고 캘린더로 오면 복원값이 없고 그 날의 스크롤 목표에서 시작한다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("early", start = "09:30", plannedFor = tuesday))
+        val now = LocalDateTime.of(DAY, LocalTime.of(10, 20))
+        viewModel.handleIntent(PlanContract.Intent.SaveScroll(DAY, 1080))
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModeFlow.value = PlanViewMode.LIST
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR, isDragging = false))
+        viewModeFlow.value = PlanViewMode.CALENDAR
+
+        assertThat(viewModel.state.restoredScrollPx).isNull()
+        assertThat(viewModel.state.scrollTarget(now)).isEqualTo(PlanContract.ScrollTarget(570, 0f))
     }
 
     @Test
@@ -4017,11 +4100,12 @@ class PlanViewModelTest {
         coEvery { repository.setTaskExpanded(any(), any()) } throws failure
         val viewModel = viewModel(task("a", subtasks = 1))
 
-        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
         viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.DONE))
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
 
         verify(exactly = 3) { crashReporter.recordException(failure) }
+        assertThat(events).isEmpty()
         assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
         assertThat(viewModel.state.collapsedListSections).containsExactly(PlanListSection.DONE)
         assertThat(viewModel.state.expandedTaskIds).isEmpty()
