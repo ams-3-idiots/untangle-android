@@ -4091,6 +4091,24 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `미루기가 끝난 뒤에는 다시 눌러도 쓰기를 끊거나 한 번 더 쓰지 않는다`() = runTest {
+        val written = CompletableDeferred<Unit>()
+        coEvery { repository.setSubtaskDone("a-s0", true) } coAnswers { written.await() }
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        written.complete(Unit)
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS * 2)
+
+        coVerify(exactly = 1) { repository.setSubtaskDone("a-s0", true) }
+        assertThat(eventsOf("task_status_changed")).hasSize(1)
+        assertThat(viewModel.list.completingSubtaskIds).containsExactly("a-s0")
+    }
+
+    @Test
     fun `하위 작업 체크는 상위 id를 실어 시트와 같은 키로 계측한다`() = runTest {
         val viewModel = viewModel(task("a", subtasks = 2, isSample = true))
 

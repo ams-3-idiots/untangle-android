@@ -637,28 +637,33 @@ internal class PlanViewModel @Inject constructor(
             dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
             return
         }
+        // 미루기가 끝난 뒤 방출이 오기 전까지 행은 체크된 채 남는다. 다시 써서 계측이 겹치지 않게 한다.
+        if (subtaskId in currentState.completingSubtaskIds) return
         val task = currentState.tasks.firstOrNull { it.id == taskId }?.takeUnless { it.isDone } ?: return
         val subtask = task.subtasks.firstOrNull { it.id == subtaskId }?.takeUnless { it.isDone } ?: return
         dispatch(PlanContract.Event.SubtaskCompletionStarted(subtaskId))
         subtaskCompletionJobs[subtaskId] = viewModelScope.launch {
             delay(SUBTASK_COMPLETION_HOLD_MS)
-            runCatchingCancellable { planRepository.setSubtaskDone(subtaskId, true) }
-                .onSuccess {
-                    analyticsHelper.logPlanTaskStatusChanged(
-                        taskId = subtask.id,
-                        isSample = task.isSample,
-                        toDone = true,
-                        sizeAtCreation = subtask.estimatedMinutes,
-                        subtaskCount = 0,
-                        completedSubtasks = 0,
-                        parentId = task.id,
-                    )
-                }
-                .onFailure {
-                    dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
-                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
-                }
+            // 하위 행과 상위 완료는 두 번에 나눠 쓰므로 중간에 끊으면 상위가 완료되지 않는다.
             subtaskCompletionJobs -= subtaskId
+            withContext(NonCancellable) {
+                runCatchingCancellable { planRepository.setSubtaskDone(subtaskId, true) }
+                    .onSuccess {
+                        analyticsHelper.logPlanTaskStatusChanged(
+                            taskId = subtask.id,
+                            isSample = task.isSample,
+                            toDone = true,
+                            sizeAtCreation = subtask.estimatedMinutes,
+                            subtaskCount = 0,
+                            completedSubtasks = 0,
+                            parentId = task.id,
+                        )
+                    }
+                    .onFailure {
+                        dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
+                        setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+                    }
+            }
         }
     }
 
