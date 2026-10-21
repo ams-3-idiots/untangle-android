@@ -2,8 +2,10 @@ package com.untangle.feature.plan.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
@@ -45,6 +47,10 @@ internal interface PlanContract {
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
+        // null이면 저장된 보기를 아직 읽지 않았다 — 저장값이 목록인 사용자에게 캘린더를 먼저 그리지 않는다.
+        val viewMode: PlanViewMode? = null,
+        val collapsedListSections: Set<PlanListSection> = PlanListSection.DEFAULT_COLLAPSED,
+        val expandedTaskIds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
@@ -70,7 +76,8 @@ internal interface PlanContract {
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
-        val list: PlanListUiState get() = planListUiState(day, shownTasks)
+        val list: PlanListUiState
+            get() = planListUiState(day, shownTasks, collapsedListSections, expandedTaskIds)
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
@@ -166,6 +173,12 @@ internal interface PlanContract {
         ) : Intent
         data object ToggleAnytime : Intent
 
+        data class ChangeViewMode(val mode: PlanViewMode) : Intent
+
+        data class ToggleListSection(val section: PlanListSection) : Intent
+
+        data class ToggleTaskExpanded(val taskId: String) : Intent
+
         data class OpenTask(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
@@ -233,6 +246,12 @@ internal interface PlanContract {
             val remindBeforeMinutes: Int?,
         ) : Event
         data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
+
+        data class ViewModeLoaded(val mode: PlanViewMode) : Event
+
+        data class CollapsedListSectionsLoaded(val sections: Set<PlanListSection>) : Event
+
+        data class ExpandedTaskIdsLoaded(val taskIds: Set<String>) : Event
 
         data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
 

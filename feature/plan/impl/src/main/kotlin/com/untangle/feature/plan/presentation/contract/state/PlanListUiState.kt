@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation.contract.state
 
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.presentation.util.blockMinutes
@@ -11,6 +12,7 @@ internal data class PlanListUiState(
     val anytime: List<PlanListCard>,
     val planned: List<PlanListCard>,
     val done: List<PlanListCard>,
+    val collapsedSections: Set<PlanListSection>,
 )
 
 internal data class PlanListCard(
@@ -18,6 +20,7 @@ internal data class PlanListCard(
     val timeRange: ClockRange?,
     val progress: SubtaskProgress?,
     val remainingSubtasks: List<PlanSubtask>,
+    val isExpanded: Boolean,
 )
 
 // 자정을 넘기면 end가 start보다 이르다 — 다음 날의 시각이다.
@@ -26,14 +29,20 @@ internal data class ClockRange(val start: LocalTime, val end: LocalTime)
 internal data class SubtaskProgress(val completed: Int, val total: Int)
 
 // 아무 때나·완료됨은 toPlanTasks()가 낸 순서(언제든지 줄과 같은 순서·최근에 끝낸 순)를 그대로 쓴다.
-internal fun planListUiState(day: LocalDate, tasks: List<PlanTask>): PlanListUiState {
+internal fun planListUiState(
+    day: LocalDate,
+    tasks: List<PlanTask>,
+    collapsedSections: Set<PlanListSection>,
+    expandedTaskIds: Set<String>,
+): PlanListUiState {
     val shown = tasks.filter { it.isAnytimeOn(day) || it.isPlacedOn(day) }
     val (done, remaining) = shown.partition { it.isDone }
     val (anytime, planned) = remaining.partition { it.startTime == null }
     return PlanListUiState(
-        anytime = anytime.map { it.toListCard() },
-        planned = planned.sortedWith(plannedOrder(day)).map { it.toListCard() },
-        done = done.map { it.toListCard() },
+        anytime = anytime.map { it.toListCard(expandedTaskIds) },
+        planned = planned.sortedWith(plannedOrder(day)).map { it.toListCard(expandedTaskIds) },
+        done = done.map { it.toListCard(expandedTaskIds) },
+        collapsedSections = collapsedSections,
     )
 }
 
@@ -45,11 +54,13 @@ private fun plannedOrder(day: LocalDate): Comparator<PlanTask> =
         .thenBy { it.sortOrder }
         .thenBy { it.id }
 
-private fun PlanTask.toListCard(): PlanListCard = PlanListCard(
+// 완료한 카드는 펼치지 않는다 — 저장소가 완료된 id를 집합에서 빼기 전의 방출에서도 접혀 있다.
+private fun PlanTask.toListCard(expandedTaskIds: Set<String>): PlanListCard = PlanListCard(
     task = this,
     timeRange = startTime?.let { start ->
         ClockRange(start, start.plusMinutes(blockMinutes(estimatedMinutes, subtaskMinutesSum).toLong()))
     },
     progress = if (subtaskCount > 0) SubtaskProgress(completedSubtaskCount, subtaskCount) else null,
     remainingSubtasks = subtasks.filterNot { it.isDone },
+    isExpanded = !isDone && id in expandedTaskIds,
 )

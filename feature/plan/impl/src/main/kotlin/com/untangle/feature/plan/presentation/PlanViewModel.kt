@@ -13,9 +13,11 @@ import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
@@ -93,6 +95,17 @@ internal class PlanViewModel @Inject constructor(
                 dispatch(PlanContract.Event.AnytimeCollapsedLoaded(it))
             }
         }
+        viewModelScope.launch {
+            planRepository.observeViewMode().collect { dispatch(PlanContract.Event.ViewModeLoaded(it)) }
+        }
+        viewModelScope.launch {
+            planRepository.observeCollapsedListSections().collect {
+                dispatch(PlanContract.Event.CollapsedListSectionsLoaded(it))
+            }
+        }
+        viewModelScope.launch {
+            planRepository.observeExpandedTaskIds().collect { dispatch(PlanContract.Event.ExpandedTaskIdsLoaded(it)) }
+        }
     }
 
     override fun handleIntent(intent: PlanContract.Intent) {
@@ -119,6 +132,9 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ConfirmAddSchedule ->
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
+            is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode)
+            is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
+            is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
             is PlanContract.Intent.DraftTitleChanged ->
@@ -251,6 +267,9 @@ internal class PlanViewModel @Inject constructor(
                     ),
                 )
             is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
+            is PlanContract.Event.ViewModeLoaded -> state.copy(viewMode = event.mode)
+            is PlanContract.Event.CollapsedListSectionsLoaded -> state.copy(collapsedListSections = event.sections)
+            is PlanContract.Event.ExpandedTaskIdsLoaded -> state.copy(expandedTaskIds = event.taskIds)
             // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
             is PlanContract.Event.TaskDropped ->
                 state.copy(
@@ -580,11 +599,33 @@ internal class PlanViewModel @Inject constructor(
         setSideEffect(PlanContract.SideEffect.DismissUndo)
     }
 
-    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.
     private fun toggleAnytime() {
         val collapsed = !currentState.anytimeCollapsed
+        writePreference { planRepository.setAnytimeCollapsed(collapsed) }
+    }
+
+    private fun changeViewMode(mode: PlanViewMode) {
+        if (mode == currentState.viewMode) return
+        writePreference { planRepository.setViewMode(mode) }
+    }
+
+    private fun toggleListSection(section: PlanListSection) {
+        val collapsed = section !in currentState.collapsedListSections
+        writePreference { planRepository.setListSectionCollapsed(section, collapsed) }
+    }
+
+    // 완료한 할 일은 펼침 집합에 넣지 않는다 — 완료를 취소하면 접힌 채로 돌아온다.
+    private fun toggleTaskExpanded(taskId: String) {
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        if (task.isDone) return
+        val expanded = taskId !in currentState.expandedTaskIds
+        writePreference { planRepository.setTaskExpanded(taskId, expanded) }
+    }
+
+    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 화면 상태는 그대로 남는다.
+    private fun writePreference(write: suspend () -> Unit) {
         viewModelScope.launch {
-            runCatchingCancellable { planRepository.setAnytimeCollapsed(collapsed) }
+            runCatchingCancellable { write() }
                 .onFailure { crashReporter.recordException(it) }
         }
     }
