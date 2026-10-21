@@ -66,10 +66,12 @@ class UntangleAppStartupTest {
             assertThat(activity.pending).isEqualTo(LINK)
             assertThat(activity.consumed).isEmpty()
             assertThat(activity.startupComplete).isTrue()
-            compose.runOnIdle {
-                activity.authState = AuthState.Authenticated
-                activity.appState.navigator.removePreStartRoutes()
-            }
+            compose.runOnIdle { activity.authState = AuthState.Authenticated }
+            compose.waitForIdle()
+            assertThat(activity.appState.topKey).isEqualTo(LoginNavKey)
+            assertThat(activity.pending).isEqualTo(LINK)
+            assertThat(activity.consumed).isEmpty()
+            compose.runOnIdle { activity.appState.navigator.removePreStartRoutes() }
             compose.waitForIdle()
             assertThat(activity.appState.topKey).isEqualTo(PlanNavKey())
             assertThat(activity.consumed).containsExactly(LINK)
@@ -157,6 +159,55 @@ class UntangleAppStartupTest {
         } finally {
             controller.pause().stop().destroy()
         }
+    }
+
+    @Test
+    fun `인증된 세션으로 로그인 스택을 복원하면 로그인 노출 없이 홈으로 간다`() {
+        val saved = savedLoginState()
+        val controller = Robolectric.buildActivity(StartupActivity::class.java)
+            .create(saved).start().resume().visible()
+        val activity = controller.get()
+        try {
+            compose.runOnIdle { activity.authState = AuthState.Authenticated }
+            compose.waitForIdle()
+            assertThat(activity.drawn).containsExactly(TodoNavKey)
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey)
+            assertThat(activity.startupComplete).isTrue()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `인증된 세션으로 로그인 스택을 복원하면 보류 링크를 한 번 처리한다`() {
+        val saved = savedLoginState()
+        val controller = Robolectric.buildActivity(StartupActivity::class.java)
+            .create(saved).start().resume().visible()
+        val activity = controller.get()
+        try {
+            compose.runOnIdle {
+                activity.pending = LINK
+                activity.authState = AuthState.Authenticated
+            }
+            compose.waitForIdle()
+            assertThat(activity.drawn).containsExactly(PlanNavKey())
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
+            assertThat(activity.consumed).containsExactly(LINK)
+            assertThat(activity.pending).isNull()
+            assertThat(activity.startupComplete).isTrue()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    private fun savedLoginState(): Bundle {
+        val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
+        val activity = controller.get()
+        compose.runOnIdle { activity.authState = AuthState.Unauthenticated }
+        compose.waitForIdle()
+        val saved = Bundle()
+        controller.pause().saveInstanceState(saved).stop().destroy()
+        return saved
     }
 
     private fun savedProductState(): Bundle {

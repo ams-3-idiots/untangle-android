@@ -67,20 +67,24 @@ internal fun UntangleApp(
     val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey)
     val navigator = appState.navigator
     val isProductScreen = !navigator.state.isPreStart
+    val shouldExitRestoredLogin = !isStartupComplete && !isSessionMissing && !isProductScreen
     val destination = remember(pendingDeepLink, authState, isProductScreen, entryLinkHandlers) {
         pendingDeepLink?.takeIf { !isSessionMissing && isProductScreen }?.toUri()?.let { uri ->
             entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }
         }
     }
-    LaunchedEffect(isSessionMissing, isProductScreen, pendingDeepLink, destination) {
+    LaunchedEffect(isSessionMissing, isProductScreen, shouldExitRestoredLogin, pendingDeepLink, destination) {
         if (isSessionMissing && isProductScreen) {
             navigator.replaceAll(LoginNavKey)
+        } else if (shouldExitRestoredLogin) {
+            navigator.removePreStartRoutes()
         } else if (destination != null) {
             navigator.navigate(destination)
             pendingDeepLink?.let(onPendingDeepLinkTaken)
         }
     }
     if (isSessionMissing && isProductScreen) return
+    if (shouldExitRestoredLogin) return
     if (!isStartupComplete && destination != null) return
 
     // 스플래시가 pre-draw를 막으므로 onDraw에서 준비 완료를 알리면 해제되지 않는다.

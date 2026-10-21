@@ -6,7 +6,7 @@
 - 앱을 하나로 **조립하는 유일한 지점** — Nav3 host, Hilt 최상위 그래프, `Application`을 소유한다. 로직이 늘면 피처로 밀어낸다.
 - feature impl을 의존하는 유일한 모듈. 피처는 **login · chat · todo · plan · settings · notification · timer · widget · notice** 9개. 피처가 아닌 최상위 `:sync`(서버 동기화)도 app만 의존한다.
 - **화면 전환·백스택 배선의 유일한 지점** — `AppNavDisplay`가 `NavDisplay`의 전환 3종(`core:navigation`의 `util/ScreenTransitions.kt`)과 `onBack = navigator::goBack`을 명시한다. Scaffold 여백·인셋 소비는 각 entry의 콘텐츠 wrapper에 적용하고, wrapper를 만든 뒤 `rememberStackEntries`의 데코레이터를 적용한다.
-- 저장 상태의 복원 자체는 백스택 초기화를 요청하지 않는다. 미인증 제품 스택만 콘텐츠 생성 전에 `LoginNavKey`로 바꾼다.
+- 저장 상태의 복원은 제품 탭·상세·Chat을 보존한다. 시작 콘텐츠를 만들기 전에 인증 상태와 맞지 않는 복원된 시작 전/제품 스택을 정리한다.
 
 ## 시작 조립 (`MainActivity` + `UntangleApp` + `MainActivityViewModel`)
 
