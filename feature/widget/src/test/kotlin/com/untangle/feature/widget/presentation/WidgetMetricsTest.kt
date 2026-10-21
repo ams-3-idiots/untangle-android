@@ -5,7 +5,7 @@ import androidx.compose.ui.unit.dp
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.io.File
-import java.time.Instant
+import java.time.LocalTime
 import org.junit.Test
 
 private val COMPACT_SPEC_SIZE = 168.dp to 276.dp
@@ -159,14 +159,14 @@ class WidgetMetricsTest {
         WidgetMetrics.of(layout, fontScale)
 
     private fun tasks(withTime: Int, withoutTime: Int): List<WidgetTask> =
-        List(withTime) { task(id = "t$it", remindAt = Instant.EPOCH) } +
-            List(withoutTime) { task(id = "n$it", remindAt = null) }
+        List(withTime) { task(id = "t$it", startTime = LocalTime.NOON) } +
+            List(withoutTime) { task(id = "n$it", startTime = null) }
 
-    private fun task(id: String, remindAt: Instant?) =
+    private fun task(id: String, startTime: LocalTime?) =
         WidgetTask(
             id = id,
             title = "task-$id",
-            remindAt = remindAt,
+            startTime = startTime,
         )
 }
 

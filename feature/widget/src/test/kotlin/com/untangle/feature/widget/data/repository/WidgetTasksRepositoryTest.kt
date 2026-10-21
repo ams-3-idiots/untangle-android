@@ -14,6 +14,7 @@ import io.mockk.verify
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalTime
 import java.time.ZoneId
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -66,19 +67,19 @@ class WidgetTasksRepositoryTest {
     }
 
     @Test
-    fun load_keepsTheRowWhoseReminderIsUnparseable() = runTest {
+    fun load_readsTheStartTime_andKeepsTheRowWhoseStartTimeIsUnparseable() = runTest {
         every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(
-                row(id = "broken", remindAt = "not-a-timestamp"),
-                row(id = "ok", remindAt = "2026-06-02T00:30:00.000Z"),
+                row(id = "broken", plannedTime = "not-a-time"),
+                row(id = "ok", plannedTime = "09:30"),
+                row(id = "reminderOnly", remindAt = "2026-06-02T00:30:00.000Z"),
             ),
         )
 
         val tasks = repositoryAt("2026-06-02T09:00:00").load()
 
-        assertThat(tasks.map { it.id }).containsExactly("broken", "ok").inOrder()
-        assertThat(tasks.first().remindAt).isNull()
-        assertThat(tasks.last().remindAt).isEqualTo(Instant.parse("2026-06-02T00:30:00.000Z"))
+        assertThat(tasks.map { it.id }).containsExactly("broken", "ok", "reminderOnly").inOrder()
+        assertThat(tasks.map { it.startTime }).containsExactly(null, LocalTime.of(9, 30), null).inOrder()
     }
 
     @Test
@@ -192,6 +193,7 @@ class WidgetTasksRepositoryTest {
 
     private fun row(
         id: String,
+        plannedTime: String? = null,
         remindAt: String? = null,
         estimatedMinutes: Int? = null,
         isSample: Boolean = false,
@@ -202,6 +204,7 @@ class WidgetTasksRepositoryTest {
         sortOrder = 1024,
         createdAt = "2026-06-02T00:00:00.000Z",
         updatedAt = "2026-06-02T00:00:00.000Z",
+        plannedTime = plannedTime,
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
         isSample = isSample,
