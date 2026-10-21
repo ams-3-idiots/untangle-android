@@ -7,7 +7,9 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.presentation.contract.state.AnytimeUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
+import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
 import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
+import com.untangle.feature.plan.presentation.contract.state.planListUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
 import com.untangle.feature.plan.presentation.util.blockHeightDp
@@ -67,6 +69,8 @@ internal interface PlanContract {
                 .map { it.toTimelineBlock(day) }
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
+
+        val list: PlanListUiState get() = planListUiState(day, shownTasks)
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
