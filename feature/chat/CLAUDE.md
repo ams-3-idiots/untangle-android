@@ -40,6 +40,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **꼬리 액션 표면**(진입 칩·쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)만 대화 바닥의 **고정 패널**(`SplitOptionsPanel`)이다 — 스크롤백을 따라 흘러가면 답할 자리를 잃는다.
 - 진입 칩·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘 일정과 투두리스트 항목만 읽는 `splitTargetTasks`가 채운다.
 - 시트 높이는 시스템 바를 제외한 가용 높이의 90%다. API 28·29에서는 부모가 소비한 IME 초과분을 복원한 기준으로 상단 여백을 유지한다.
+- 입력창은 대화 목록 위에 겹쳐 떠 있고, 입력창 바깥 여백으로 대화가 비친다. 목록 끝에는 실제 입력창·선택지 높이만큼 여백을 둔다. 상단 손잡이는 표시하지 않으며 투명한 상단 영역을 끌어 시트를 닫는다.
 - **ChatBottomSheet는 Activity 안의 모달 시트**다. API 30 이상에서는 `BottomSheetScaffold`가 시스템 바·디스플레이 컷아웃만 소비하고 `ChatScreen.imePadding()`이 키보드 여백을 처리하므로 키보드가 바깥 크기와 닫힘 목적지를 바꾸지 않는다. API 28·29에서는 `adjustResize`·부모의 `safeDrawing`·높이 보정을 함께 사용한다. 배경 화면은 접근성 탐색에서 숨기고 포커스는 시트 안에 가둔다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비하고, 키보드가 없으면 시트를 내린다.
 - **스낵바는 `ChatRoute`가 시트 안에 직접 호스팅한다** — 앱 호스트가 시트 뒤에 그려지기 때문이다. 다른 피처는 app `onShowSnackbar` hoist다.
 - **AI 고지**는 프로세스 수명 동안 첫 상호작용 전까지만 보인다. 시트 루트 `pointerInput`은 `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 한다.

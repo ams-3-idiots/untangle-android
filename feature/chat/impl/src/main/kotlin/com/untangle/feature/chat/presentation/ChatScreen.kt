@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.displayCutout
@@ -48,6 +47,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -86,7 +86,6 @@ import kotlinx.coroutines.flow.filter
 internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
-    handle: @Composable () -> Unit,
     onClose: () -> Unit,
     onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -102,6 +101,7 @@ internal fun ChatScreen(
     // 시트를 닫고 다시 열어도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
+    var inputStripHeight by remember { mutableStateOf(0.dp) }
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지 패널이 함께 떠 아래 여백이 늘어 방금 온 응답이
@@ -159,14 +159,14 @@ internal fun ChatScreen(
             }
             resolveSheetContentHeight(maxHeight, baseHeight)
         }
-        Column(
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(sheetHeight)
                 .background(UntangleTheme.colors.background.gray)
                 .imePadding(),
         ) {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
                 // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
                 // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
@@ -176,13 +176,11 @@ internal fun ChatScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .nestedScroll(rememberTranscriptDragGuard(listState)),
-                    // 아래 여백은 위에 떠 있는 AI 고지와 선택지 패널을 비켜 준다 — 아래 고정 리스트라
-                    // 대화의 끝이 바닥에 붙어 있어, 비켜 주지 않으면 그 위에 마지막 항목이 겹친다.
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
                         top = topBarHeight,
-                        bottom = UntangleTheme.dimens.space2 +
+                        bottom = inputStripHeight + UntangleTheme.dimens.space2 +
                             (if (disclosureVisible) disclosureFloatOffset else 0.dp) +
                             if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
                     ),
@@ -244,15 +242,13 @@ internal fun ChatScreen(
                     }
                 }
 
-                // 상단은 배경 없이 대화 위에 떠 있어 대화가 손잡이·아이콘 뒤로 지나간다. 빈 pointerInput이 이
-                // 줄의 터치를 아래 대화 대신 받아 시트로 넘긴다 — 없으면 손잡이를 끌 때 대화가 스크롤된다.
+                // 투명한 상단 영역의 끌기는 대화 스크롤 대신 시트에 전달한다.
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(topBarHeight)
                         .pointerInput(Unit) {},
                 ) {
-                    handle()
                     if (state.undoVisible) {
                         UntangleIconButton(
                             icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
@@ -289,12 +285,18 @@ internal fun ChatScreen(
                         },
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
+                            .padding(bottom = inputStripHeight)
                             .onSizeChanged { optionsPanelHeight = with(density) { it.height.toDp() } },
                     )
                 }
             }
 
-            Box(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth()
+                    .onSizeChanged { inputStripHeight = with(density) { it.height.toDp() } },
+            ) {
                 ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
                 // AI 고지(Play·App Store 생성형 AI 정책 C3)는 프로세스 수명 동안 첫 상호작용
                 // 전까지만, 레이아웃 높이를 뺏지 않는 floating 라벨로 뜬다.
@@ -522,4 +524,17 @@ private fun SplitCardEditSheet(
             onClear = { draft = draft.updateSchedule { it.withSchedule(null, null, null) } },
         ),
     )
+}
+
+@Preview
+@Composable
+private fun ChatScreenPreview() {
+    UntangleTheme {
+        ChatScreen(
+            state = ChatContract.State(),
+            onIntent = {},
+            onClose = {},
+            onMicClick = {},
+        )
+    }
 }

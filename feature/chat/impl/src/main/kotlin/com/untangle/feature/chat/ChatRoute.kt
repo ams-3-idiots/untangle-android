@@ -44,7 +44,6 @@ import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.chat.presentation.ChatScreen
 import com.untangle.feature.chat.presentation.ChatViewModel
 import com.untangle.feature.chat.presentation.component.ChatBottomSheet
-import com.untangle.feature.chat.presentation.component.ChatHandle
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.plan.api.PlanRequest
@@ -139,7 +138,6 @@ fun ChatRoute(navigator: Navigator) {
             ChatScreen(
                 state = state,
                 onIntent = viewModel::handleIntent,
-                handle = { ChatHandle() },
                 onClose = { hideThen(navigator::dismissOverlay) },
                 onMicClick = {
                     val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
