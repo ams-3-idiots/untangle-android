@@ -24,7 +24,7 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 - JankStats는 Activity 소유 `Window` 단위라 `ActivityComponent`에 설치한다. 추적 토글은 Activity 생명주기(resume/pause)에, 잔여 버킷 flush는 백그라운드 진입(stop)에 묶는다.
 - `FrameData`는 JankStats가 재사용하는 가변 객체다 — 리스너에서 동기로 읽고 붙잡아 두지 않는다.
 - Compose 쪽 태깅 확장은 스크롤 구간과 페이지에 `PerformanceMetricsState` 상태를 붙이고 reporter 훅을 부른다. 시그니처·동작은 `JankStatsExtensions.kt`의 KDoc이 정본이다. 스크롤 컨테이너는 스크롤 확장으로, 화면(페이지) 단위는 페이지 확장으로 태깅한다.
-- 별도 window(`ModalBottomSheet` 등) 안의 `putState`는 Activity의 JankStats에 잡히지 않는다. 버킷의 페이지 귀속은 상태 태그가 아니라 reporter의 페이지 스택이 정하므로 무해하다(`TrackPageJank` 위 KDoc).
+- 별도 window(`ModalBottomSheet` 등) 안의 `putState`는 Activity의 JankStats에 잡히지 않는다. 같은 Window의 오버레이가 닫히면 reporter의 페이지 스택에 남은 화면을 `page` 태그에 복원한다. 버킷 귀속도 같은 스택을 따른다.
 
 ### A-2. 집계형 JankReporter 불변식
 
@@ -63,6 +63,8 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 ### B-4. 프로필 여정 작성 규칙
 
 여정의 정본은 `BaselineProfileGenerator.kt`다. 단계를 더하거나 고칠 때 지킨다.
+
+- `startup`은 홈 최초 표시까지만 수집하고 `includeInStartupProfile = true`로 둔다. 스크롤·채팅 진입을 포함한 `generate`는 `false`로 수집한다. Startup Profile에는 시작 여정만, Baseline Profile에는 검증된 여정의 관측 규칙을 병합한다. 시작 전용 범위가 확인되지 않은 Startup 산출물은 배포하지 않는다.
 
 - 화면이 뜰 때까지의 대기는 `Until.hasObject`와 타임아웃으로 한다. 상수(패키지·태그·타임아웃·횟수)는 companion object에 둔다.
 - 스크롤 대상은 비었거나 짧아 스크롤할 수 없을 수 있다 — `By.scrollable(true)` 결과를 null-safe로 다뤄 no-op으로 넘긴다.

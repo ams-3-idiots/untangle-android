@@ -6,6 +6,7 @@ import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.auth.remote.TokenResponseDto
+import com.untangle.core.cache.CacheCleaner
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import io.mockk.coEvery
@@ -18,6 +19,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,13 +40,9 @@ import org.junit.Test
 import java.io.IOException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
 
-/**
- * 두 사본(인메모리 스냅샷 + 영속 파일)이 함께 움직이므로 [cache]는 실체를 쓰고 store는 [persisted]
- * StateFlow를 감싼 mock으로 둔다 — `write`/`clear`가 그 흐름에 되먹임되어 프로덕션의
- * DataStore 왕복(쓰면 collect로 되돌아옴)이 그대로 재현된다.
- */
 @OptIn(ExperimentalCoroutinesApi::class)
 class TokenManagerTest {
 
@@ -69,19 +67,13 @@ class TokenManagerTest {
         coEvery { store.clear() } answers { persisted.value = null }
     }
 
-    /**
-     * unconfined라 하이드레이션 수집이 호출 스레드에서 즉시 돈다 — 생성자가 돌아온 시점에
-     * 콜드스타트가 끝나 있고, 이후 [persisted] 세팅도 그 자리에서 반영된다. `backgroundScope`의
-     * 기본 디스패처는 전경이 대기할 때만 돌아 `advanceUntilIdle()`로도 첫 방출을 끌어낼 수 없다
-     * (Job은 그대로 써서 테스트 종료 시 수집이 취소되게 둔다).
-     *
-     * 하이드레이션은 생성이 아니라 [TokenManager.start]가 건다 — 컴포지션 루트가 부르는 그 지점을
-     * 여기서도 그대로 지난다.
-     */
-    private fun TestScope.tokenManager(): TokenManager = TokenManager(
+    private fun TestScope.tokenManager(
+        cleaners: Set<CacheCleaner> = emptySet(),
+    ): TokenManager = TokenManager(
         cache = cache,
         store = store,
         remote = remote,
+        cleaners = cleaners,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
 
@@ -419,6 +411,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -432,12 +425,11 @@ class TokenManagerTest {
 
     @Test
     fun `start는 두 번 불러도 수집을 한 번만 건다`() = runTest {
+        persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
         manager.start()
-        persisted.value = storedSession(userId = USER_ID)
 
-        // 중복 수집이면 같은 방출을 두 번 처리한다 — 캐시 쓰기가 두 번 나간다.
         assertThat(manager.userId.value).isEqualTo(USER_ID)
         verify(exactly = 1) { store.session }
     }
@@ -455,16 +447,17 @@ class TokenManagerTest {
     }
 
     @Test
-    fun `파일 방출이 null이면 스냅샷과 계측 신원을 함께 비운다`() = runTest {
+    fun `하이드레이션 뒤 늦은 파일 방출은 메모리 세션을 덮지 않는다`() = runTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
+        diskFull = true
+        manager.persist(AuthTokens("new-access", "new-refresh", USER_ID))
 
         persisted.value = null
+        persisted.value = storedSession()
 
-        assertThat(cache.token()).isNull()
-        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
-        // 남으면 로그아웃한 기기의 이후 이벤트가 이전 사용자 세그먼트에 계속 잡힌다.
-        assertThat(manager.userId.value).isNull()
+        assertThat(cache.token()).isEqualTo("new-access")
+        assertThat(manager.userId.value).isEqualTo(USER_ID)
     }
 
     @Test
@@ -488,9 +481,12 @@ class TokenManagerTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
-        assertThat(manager.ensureGuestSession().getOrNull()).isFalse()
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrNull()).isFalse()
 
         coVerify(exactly = 0) { remote.guest(any()) }
+        coVerify(exactly = 0) { beforeCommit() }
         assertThat(cache.userId()).isEqualTo(USER_ID)
     }
 
@@ -504,6 +500,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
         // start()를 부르지 않아 하이드레이션이 걸리지 않은 상태 — 캐시는 비어 있다.
@@ -522,6 +519,7 @@ class TokenManagerTest {
             cache = cache,
             store = store,
             remote = remote,
+            cleaners = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -642,10 +640,128 @@ class TokenManagerTest {
         val manager = tokenManager()
         coEvery { remote.guest(any()) } returns tokens(refresh = null)
 
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
         // access만 있는 세션은 만료 즉시 되살릴 방법이 없다 — 저장하면 조용히 죽은 세션이 된다.
-        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        assertThat(manager.ensureGuestSession(beforeCommit).isFailure).isTrue()
+
+        coVerify(exactly = 0) { beforeCommit() }
+        assertThat(cache.token()).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+    }
+
+    @Test
+    fun `guest - 정리와 발급 뒤 훅이 끝나기 전에는 세션을 공개하거나 저장하지 않는다`() = runTest {
+        val steps = mutableListOf<String>()
+        val cleaner = mockk<CacheCleaner>()
+        coEvery { cleaner.clear() } answers { steps += "cleanup" }
+        coEvery { remote.guest(any()) } answers {
+            steps += "guest"
+            tokens(userId = USER_ID)
+        }
+        val manager = tokenManager(setOf(cleaner))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = async {
+            manager.ensureGuestSession {
+                steps += "beforeCommit"
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        val secondHook: suspend () -> Unit = mockk(relaxed = true)
+        val second = async { manager.ensureGuestSession(secondHook) }
+        runCurrent()
+
+        assertThat(steps).containsExactly("cleanup", "guest", "beforeCommit").inOrder()
+        assertThat(second.isCompleted).isFalse()
+        assertThat(cache.token()).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(manager.userId.value).isNull()
+        assertThat(persisted.value).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        release.complete(Unit)
+        assertThat(first.await().getOrThrow()).isTrue()
+        assertThat(second.await().getOrThrow()).isFalse()
+        coVerify(exactly = 1) { remote.guest(any()) }
+        coVerify(exactly = 0) { secondHook() }
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(persistedSession().userId).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `guest - 훅 실패는 세션을 커밋하지 않고 다음 시작에서 다시 실행한다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } returns tokens()
+        val error = IOException("before commit failed")
+
+        assertThat(manager.ensureGuestSession { throw error }.exceptionOrNull()).isSameInstanceAs(error)
 
         assertThat(cache.token()).isNull()
+        assertThat(persisted.value).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
+    }
+
+    @Test
+    fun `guest - 훅 도중 취소되면 토큰 없이 남은 샘플을 다음 콜드 시작에서 정리한다`() = runTest {
+        val samples = mutableListOf<String>()
+        val cleaner = mockk<CacheCleaner>()
+        coEvery { cleaner.clear() } answers { samples.clear() }
+        coEvery { remote.guest(any()) } returns tokens()
+        val manager = tokenManager(setOf(cleaner))
+        val entered = CompletableDeferred<Unit>()
+        val guest = async {
+            manager.ensureGuestSession {
+                samples += "partial"
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        entered.await()
+        guest.cancel()
+        guest.join()
+
+        assertThat(runCatching { guest.await() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+        assertThat(cache.token()).isNull()
+        assertThat(persisted.value).isNull()
+        assertThat(samples).containsExactly("partial")
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        val restarted = TokenManager(
+            cache = TokenMemoryCache(),
+            store = store,
+            remote = remote,
+            cleaners = setOf(cleaner),
+            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        )
+        restarted.start()
+
+        assertThat(restarted.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(samples).isEmpty()
+        coVerify(exactly = 2) { cleaner.clear() }
+        assertThat(restarted.ensureGuestSession { samples += "complete" }.getOrThrow()).isTrue()
+        assertThat(samples).containsExactly("complete")
+        assertThat(restarted.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `guest - 훅이 취소된 채 정상 반환해도 토큰을 커밋하지 않는다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } returns tokens()
+        val guest = async {
+            manager.ensureGuestSession {
+                checkNotNull(currentCoroutineContext()[Job]).cancel()
+            }
+        }
+
+        assertThat(runCatching { guest.await() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+        assertThat(cache.token()).isNull()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(persisted.value).isNull()
         coVerify(exactly = 0) { store.write(any(), any()) }
     }
 
@@ -673,6 +789,453 @@ class TokenManagerTest {
         val written = slot<AuthTokens>()
         coVerify { store.write(capture(written), any()) }
         return written.captured
+    }
+
+    @Test
+    fun `forgetSession - 인증 상태를 바꾼 뒤 등록된 삭제를 돌리고 다 끝나야 돌아온다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val gate = CompletableDeferred<Unit>()
+        var stateAtClear: AuthState? = null
+        val cleaner = RecordingCleaner {
+            stateAtClear = cache.authState.value
+            gate.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+
+        val forget = launch(UnconfinedTestDispatcher(testScheduler)) { manager.forgetSession() }
+
+        assertThat(stateAtClear).isEqualTo(AuthState.Unauthenticated)
+        assertThat(forget.isCompleted).isFalse()
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(forget.isCompleted).isTrue()
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `forgetSession - 등록된 삭제를 동시에 시작한다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val gate = CompletableDeferred<Unit>()
+        val first = RecordingCleaner { gate.await() }
+        val second = RecordingCleaner { gate.await() }
+        val manager = tokenManager(setOf(first, second))
+
+        launch(UnconfinedTestDispatcher(testScheduler)) { manager.forgetSession() }
+
+        // 앞의 삭제가 끝나기 전에 뒤의 삭제가 시작됐다 = 순서 없이 병렬로 돈다.
+        assertThat(first.calls.get()).isEqualTo(1)
+        assertThat(second.calls.get()).isEqualTo(1)
+        gate.complete(Unit)
+    }
+
+    @Test
+    fun `forgetSession - 토큰 파일 비우기가 실패하면 삭제를 돌리지 않고 Authenticated로 남는다`() = runTest {
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { store.clear() } throws IOException("disk error")
+
+        val result = runCatching { manager.forgetSession() }
+
+        assertThat(generateSequence(result.exceptionOrNull()) { it.cause }.any { it is IOException }).isTrue()
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `forgetSession - 호출 스코프가 걷혀도 등록된 삭제를 끝까지 돌린다`() = runTest {
+        // 앱 초기화는 화면을 떠나면서 호출한 쪽의 작업이 취소된다.
+        persisted.value = storedSession(refreshToken = OLD_REFRESH)
+        val job = Job()
+        var finished = false
+        val cleaner = RecordingCleaner {
+            job.cancel()
+            currentCoroutineContext().ensureActive()
+            finished = true
+        }
+        val manager = tokenManager(setOf(cleaner))
+
+        CoroutineScope(UnconfinedTestDispatcher(testScheduler) + job)
+            .launch { manager.forgetSession() }
+
+        assertThat(finished).isTrue()
+    }
+
+    @Test
+    fun `refresh - 동시 401 두 건이 거절돼도 등록된 삭제는 한 번만 돈다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        val firstCallEntered = CountDownLatch(1)
+        val releaseNetwork = CompletableDeferred<Unit>()
+        coEvery { remote.refresh(any()) } coAnswers {
+            firstCallEntered.countDown()
+            releaseNetwork.await()
+            throw httpError(401)
+        }
+
+        val first = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        val entered = withContext(Dispatchers.IO) {
+            firstCallEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }
+        assertThat(entered).isTrue()
+        val second = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        // 두 번째가 mutex 앞에 설 시간 — mutex가 없으면 이 사이 두 번째도 refresh로 들어간다.
+        withContext(Dispatchers.IO) { Thread.sleep(OVERLAP_SETTLE_MS) }
+        releaseNetwork.complete(Unit)
+
+        assertThat(first.await()).isNull()
+        assertThat(second.await()).isNull()
+        coVerify(exactly = 1) { remote.refresh(any()) }
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `refresh - 강제 로그아웃이 지우는 동안 요청한 게스트 발급은 다 지운 뒤에 나간다`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS, refreshToken = OLD_REFRESH)
+        val clearEntered = CountDownLatch(1)
+        val releaseClear = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner {
+            clearEntered.countDown()
+            releaseClear.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        val guestCalled = CountDownLatch(1)
+        coEvery { remote.guest(any()) } answers {
+            guestCalled.countDown()
+            tokens()
+        }
+
+        // 실제 스레드 — 프로덕션에서도 OkHttp Authenticator 스레드가 mutex를 쥔 채 지운다.
+        val refresh = async(Dispatchers.IO) { manager.refreshBlocking(STALE_ACCESS) }
+        val entered = withContext(Dispatchers.IO) {
+            clearEntered.await(OVERLAP_TIMEOUT_SEC, TimeUnit.SECONDS)
+        }
+        assertThat(entered).isTrue()
+        val guest = async(Dispatchers.IO) { manager.ensureGuestSession() }
+        // 발급이 지우기 전에 나가면 새 세션이 이전 계정의 데이터를 본다.
+        val issuedWhileClearing = withContext(Dispatchers.IO) {
+            guestCalled.await(OVERLAP_SETTLE_MS, TimeUnit.MILLISECONDS)
+        }
+        assertThat(issuedWhileClearing).isFalse()
+        releaseClear.complete(Unit)
+
+        assertThat(refresh.await()).isNull()
+        assertThat(guest.await().getOrNull()).isTrue()
+    }
+
+    @Test
+    fun `start - 첫 하이드레이션이 세션 없음이면 다 지운 뒤에 Unauthenticated가 된다`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner { gate.await() }
+
+        val manager = tokenManager(setOf(cleaner))
+
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+        assertThat(manager.authState.value).isEqualTo(AuthState.Loading)
+        gate.complete(Unit)
+        runCurrent()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+
+        // 이후 방출(로그인 커밋)은 하이드레이션이 아니라 다시 지우지 않는다.
+        manager.persist(storedSession())
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+    }
+
+    @Test
+    fun `start - 첫 하이드레이션 삭제 중 들어온 커밋은 재시도해야 한다`() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner { gate.await() }
+        val manager = tokenManager(setOf(cleaner))
+
+        val save = async { runCatching { manager.persist(storedSession()) } }
+        runCurrent()
+        val committedEarly = cache.authState.value == AuthState.Authenticated
+        gate.complete(Unit)
+
+        assertThat(save.await().isFailure).isTrue()
+        assertThat(committedEarly).isFalse()
+        manager.persist(storedSession())
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `start - 저장된 세션으로 시작하면 지우지 않는다`() = runTest {
+        persisted.value = storedSession()
+        val cleaner = RecordingCleaner()
+
+        val manager = tokenManager(setOf(cleaner))
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+    }
+
+    @Test
+    fun `start - 읽기 에러로 Loading에 머무는 동안에는 지우지 않는다`() = runTest {
+        // 읽기 실패는 세션 없음이 아니다 — 지우면 남아 있는 세션의 데이터가 사라진다.
+        every { store.session } returns flow { throw IOException("store unreadable") }
+        val cleaner = RecordingCleaner()
+
+        tokenManager(setOf(cleaner))
+        advanceTimeBy(READ_RETRY_MS)
+        runCurrent()
+
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.authState.value).isEqualTo(AuthState.Loading)
+    }
+
+    @Test
+    fun `cleanup failure blocks guest and persist until a successful retry`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.guest(any()) } returns tokens()
+
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        assertThat(manager.ensureGuestSession(beforeCommit).isFailure).isTrue()
+        assertThat(runCatching { manager.persist(storedSession()) }.isFailure).isTrue()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+        coVerify(exactly = 0) { remote.guest(any()) }
+        coVerify(exactly = 0) { beforeCommit() }
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        fail = false
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
+        coVerify(exactly = 1) { remote.guest(any()) }
+        assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `forget waits for every cleaner even when another fails`() = runTest {
+        persisted.value = storedSession()
+        val release = CompletableDeferred<Unit>()
+        var finished = false
+        val failing = RecordingCleaner { throw IOException("wipe") }
+        val slow = RecordingCleaner { release.await(); finished = true }
+        val manager = tokenManager(setOf(failing, slow))
+
+        val result = async { runCatching { manager.forgetSession() } }
+        runCurrent()
+        val completedEarly = result.isCompleted
+        release.complete(Unit)
+        val failure = result.await()
+
+        assertThat(completedEarly).isFalse()
+        assertThat(finished).isTrue()
+        assertThat(failure.isFailure).isTrue()
+    }
+
+    @Test
+    fun `direct forget serializes guest issuance with cleanup`() = runTest {
+        persisted.value = storedSession()
+        val release = CompletableDeferred<Unit>()
+        val manager = tokenManager(setOf(RecordingCleaner { release.await() }))
+        coEvery { remote.guest(any()) } returns tokens()
+        val forget = async { manager.forgetSession() }
+        runCurrent()
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+        val guest = async { manager.ensureGuestSession(beforeCommit) }
+        runCurrent()
+        val issuedEarly = guest.isCompleted
+        coVerify(exactly = 0) { beforeCommit() }
+        coVerify(exactly = 0) { remote.guest(any()) }
+        release.complete(Unit)
+        forget.await()
+
+        assertThat(issuedEarly).isFalse()
+        assertThat(guest.await().getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
+    }
+
+    @Test
+    fun `forget invalidates an already admitted delayed token write`() = runTest {
+        val manager = tokenManager()
+        val release = CompletableDeferred<Unit>()
+        coEvery { store.write(any(), any()) } coAnswers {
+            release.await()
+            if (secondArg<() -> Boolean>()()) persisted.value = firstArg()
+        }
+        val save = async { manager.persist(storedSession()) }
+        runCurrent()
+        manager.forgetSession()
+        release.complete(Unit)
+        save.await()
+
+        assertThat(persisted.value).isNull()
+        assertThat(cache.token()).isNull()
+    }
+
+    @Test
+    fun `cold cleanup failure leaves loading and retries before issuing`() = runTest {
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        coVerify(exactly = 0) { remote.guest(any()) }
+
+        fail = false
+        coEvery { remote.guest(any()) } returns tokens()
+        assertThat(manager.ensureGuestSession().getOrThrow()).isTrue()
+        assertThat(cleaner.calls.get()).isEqualTo(3)
+    }
+
+    @Test
+    fun `fresh persist recovers cleanup failure but queued persist is rejected`() = runTest {
+        persisted.value = storedSession()
+        val gate = CompletableDeferred<Unit>()
+        var fail = true
+        val manager = tokenManager(setOf(RecordingCleaner {
+            gate.await()
+            if (fail) throw IOException("wipe")
+        }))
+        val forget = async { runCatching { manager.forgetSession() } }
+        runCurrent()
+        val queued = async { runCatching { manager.persist(storedSession()) } }
+        runCurrent()
+        gate.complete(Unit)
+        assertThat(forget.await().isFailure).isTrue()
+        assertThat(queued.await().isFailure).isTrue()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        fail = false
+        manager.persist(storedSession())
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `refresh rejection with cleanup failure returns null and blocks new issuance`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val manager = tokenManager(setOf(RecordingCleaner { throw IOException("wipe") }))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `local cleanup retry does not erase a later successful session`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val cleaner = RecordingCleaner { if (fail) throw IOException("wipe") }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        fail = false
+        assertThat(manager.retryDeletedAccountCleanup()).isTrue()
+        manager.persist(storedSession())
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(cleaner.calls.get()).isEqualTo(2)
+    }
+
+    @Test
+    fun `persist queued during cleanup retry cannot commit the superseded session`() = runTest {
+        persisted.value = storedSession()
+        var fail = true
+        val gate = CompletableDeferred<Unit>()
+        val cleaner = RecordingCleaner {
+            if (fail) throw IOException("wipe")
+            gate.await()
+        }
+        val manager = tokenManager(setOf(cleaner))
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        fail = false
+        val retry = async { manager.retryDeletedAccountCleanup() }
+        runCurrent()
+        val queued = async { runCatching { manager.persist(storedSession()) } }
+        runCurrent()
+        gate.complete(Unit)
+        assertThat(retry.await()).isTrue()
+
+        assertThat(queued.await().isFailure).isTrue()
+        assertThat(cache.token()).isNull()
+    }
+
+    @Test
+    fun `refresh rejection cleanup is not proof of server account deletion`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        coEvery { store.clear() } throws IOException("disk full")
+
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        coEvery { store.clear() } answers { persisted.value = null }
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        coVerify(exactly = 1) { store.clear() }
+        assertThat(cleaner.calls.get()).isEqualTo(0)
+        assertThat(cache.token()).isEqualTo(STALE_ACCESS)
+    }
+
+    @Test
+    fun `generic session cleanup is not proof of server account deletion`() = runTest {
+        persisted.value = storedSession()
+        val manager = tokenManager()
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        coEvery { store.clear() } answers { persisted.value = null }
+
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+        coVerify(exactly = 1) { store.clear() }
+    }
+
+    @Test
+    fun `pending refresh cleanup recovers after disk repair without issuing tokens`() = runTest {
+        persisted.value = storedSession(accessToken = STALE_ACCESS)
+        val cleaner = RecordingCleaner()
+        val manager = tokenManager(setOf(cleaner))
+        coEvery { remote.refresh(any()) } throws httpError(401)
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        coVerify(exactly = 1) { remote.refresh(any()) }
+
+        coEvery { store.clear() } answers { persisted.value = null }
+        assertThat(manager.refreshBlocking(STALE_ACCESS)).isNull()
+
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(persisted.value).isNull()
+        assertThat(cleaner.calls.get()).isEqualTo(1)
+        coVerify(exactly = 1) { remote.refresh(any()) }
+        coVerify(exactly = 0) { remote.guest(any()) }
+    }
+
+    @Test
+    fun `confirmed account deletion survives failed local retries until success`() = runTest {
+        persisted.value = storedSession()
+        val manager = tokenManager()
+        coEvery { store.clear() } throws IOException("disk full")
+        assertThat(runCatching { manager.forgetSession(accountDeleted = true) }.isFailure).isTrue()
+        assertThat(runCatching { manager.retryDeletedAccountCleanup() }.isFailure).isTrue()
+
+        coEvery { store.clear() } answers { persisted.value = null }
+        assertThat(manager.retryDeletedAccountCleanup()).isTrue()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        manager.persist(storedSession())
+        coEvery { store.clear() } throws IOException("disk full again")
+        assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
+        assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+    }
+
+    /** 실 스레드 테스트에서도 셀 수 있게 원자 카운터를 쓴다. */
+    private class RecordingCleaner(
+        private val onClear: suspend () -> Unit = {},
+    ) : CacheCleaner {
+        val calls = AtomicInteger(0)
+
+        override suspend fun clear() {
+            calls.incrementAndGet()
+            onClear()
+        }
     }
 
     private fun httpError(code: Int) = HttpResponseException(
@@ -703,6 +1266,7 @@ class TokenManagerTest {
 
     private companion object {
         const val OVERLAP_TIMEOUT_SEC = 5L
+        const val OVERLAP_SETTLE_MS = 200L
         const val READ_RETRY_MS = 500L
         const val WRITE_RETRY_MS = 5_000L
 

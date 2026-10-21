@@ -65,9 +65,9 @@
 
 ### 유입 경로 (`attribution/`)
 - `InstallReferrer`는 **referrer 문자열을 해석하지 않는다** — utm 파싱·분류는 발화하는 `:app`의 것. 응답 코드 매핑은 `classifyResponse`와 `ClassifyResponseTest`.
-- **"첫 답만 유효하다"는 이 모듈이 보장하지 않는다** — referrer는 설치 후 90일 보존·재설치 전 불변이고 그 뒤 응답은 문서에 없다. 1회 마커(`core:datastore` `untangle_install`)와 재시도 상한은 `:app` `InstallAttribution`이 쥔다.
+- **"첫 답만 유효하다"는 이 모듈이 보장하지 않는다** — referrer는 설치 후 90일 보존·재설치 전 불변이고 그 뒤 응답은 문서에 없다. 1회 마커(`:app` 소유 `untangle_entry_point`)와 재시도 상한은 `:app` `InstallAttribution`이 쥔다.
 - Firebase SDK가 **같은 API를 자동으로** 읽어 GA4 `first user source/medium`을 채운다 — 이 어댑터는 분류 축과 iOS 공통 축을 더할 뿐이라 원본 referrer를 이벤트로 따로 싣지 않는다.
-- `AttributionTracker`(Airbridge)의 `setUserId`는 `AnalyticsHelper`와 같은 값을 받는다. 토큰은 `local.properties`의 `AIRBRIDGE_APP_TOKEN`→prod `BuildConfig`뿐(비면 `preProdReleaseBuild` 실패), `start()`는 `Application.onCreate` 최우선(SDK 계약)이고 자동 트래킹을 꺼 둔 채 초기화한다 — 에어브릿지 GA4 커넥션은 SDK가 `ga4_app_instance_id` 기기 alias로 `FirebaseAnalytics.appInstanceId`를 넘겨야 성립해서, id를 받은 콜백에서 alias를 건 뒤 `startTracking()`을 부른다(id를 못 얻어도 설치 귀속을 잃지 않게 `startTracking()`은 늘 부른다). 그래서 `startTracking()` 전에 부른 이벤트는 수집되지 않을 수 있다. `trackSignUp`은 `feature:login`이 새 게스트 발급 시에만(dev 계정 제외), `trackTutorialCompleted()`는 `feature:login`(`OnboardingCompletion`)이 부른다.
+- `AttributionTracker`(Airbridge)의 `setUserId`는 `AnalyticsHelper`와 같은 값을 받는다. 토큰은 `local.properties`의 `AIRBRIDGE_APP_TOKEN`→prod `BuildConfig`뿐(비면 `preProdReleaseBuild` 실패), prod는 `core:network`가 운영 서버로 고정하므로 늘 Airbridge를 쓴다. `start()`는 `Application.onCreate` 최우선(SDK 계약)이고 자동 트래킹을 꺼 둔 채 초기화한다 — 에어브릿지 GA4 커넥션은 SDK가 `ga4_app_instance_id` 기기 alias로 `FirebaseAnalytics.appInstanceId`를 넘겨야 성립해서, id를 받은 콜백에서 alias를 건 뒤 `startTracking()`을 부른다(id를 못 얻어도 설치 귀속을 잃지 않게 `startTracking()`은 늘 부른다). 그래서 `startTracking()` 전에 부른 이벤트는 수집되지 않을 수 있다. `trackSignUp`은 `feature:login`이 새 게스트 발급 시에만(dev 계정 제외), `trackTutorialCompleted()`는 `feature:login`(`OnboardingCompletion`)이 부른다.
 
 ### 세션 리플레이 (`replay/` — Microsoft Clarity)
 테스트가 없어 SDK 바이트코드·에뮬 실측에 근거한 제약은 이 절이 유일한 출처다. 구현 국소 사항은 `ClaritySessionRecorder` KDoc.
@@ -77,7 +77,7 @@
 - **수집 거부 게이트는 `SessionRecordingPreference`** — 바인딩은 `feature:settings`가 채우고 그쪽은 Clarity를 모른다. 스위치가 끄는 것은 세션 리플레이 하나 — **GA4·Crashlytics·Performance는 대상이 아니다**.
 - **꺼져 있으면 `pause()`가 아니라 초기화 자체를 건너뛴다.** 일시정지는 SDK 동작 흔적(세션 생성·fetch·업로드 잡)을 남기지만, 초기화 안 한 프로세스는 Clarity 잡이 0이다(에뮬 실측). 그래서 저장값을 동기로 읽는다 — 근거·타임아웃 fail-closed 규칙은 `ClaritySessionRecorder.start()` KDoc.
 - **알려진 비대칭**: 꺼진 채로 시작해 다시 켜면 초기화는 즉시 일어나도 캡처는 **다음 포그라운드 진입부터** 붙는다(에뮬 실측, UI 문구 없음). **끄기 전에 수집된 세션은 남는다** — SDK에 회수 API가 없고, 설정 화면 캡션이 이 사실을 밝힌다.
-- 화면 이름은 `core:ui` `TrackScreenViewEvent`가 두 seam에 함께 넘기고(목록은 `app` `MainActivity.analyticsScreenName()` 하나), user id는 `app/MainActivityViewModel`이 `TokenManager.userId`를 `AnalyticsHelper`와 **같은 지점에서** 넘긴다. UUID라 PII가 아니며, Clarity엔 해제 API가 없어 세션 소실(null)은 다음 값이 덮을 때까지 남는다.
+- 화면 이름은 `core:ui` `TrackScreenViewEvent`가 두 seam에 함께 넘기고(목록은 `app` `ui/UntangleApp`의 `analyticsScreenName()` 하나), user id는 `app/MainActivityViewModel`이 `TokenManager.userId`를 `AnalyticsHelper`와 **같은 지점에서** 넘긴다. UUID라 PII가 아니며, Clarity엔 해제 API가 없어 세션 소실(null)은 다음 값이 덮을 때까지 남는다.
 - **dev flavor에는 SDK 자체가 없어** 대시보드에 개발 세션이 섞이지 않는다 — project id는 하나고 구분 태그를 달지 않는다.
 - **`src/prod`는 prodRelease에서만 컴파일된다** — `LOG_LEVEL`의 `BuildConfig.DEBUG` 분기는 도달할 수 없어, 초기화를 들여다보려면 그 상수를 직접 고친다. `buildConfig = true`는 이 분기와 `AIRBRIDGE_APP_TOKEN` 필드 때문이다.
 - **API 19~28 기기는 빌드·실행은 되지만 데이터를 보내지 못한다**(SDK 제약). `minSdk = 28`이라 Android 9 사용자 세션은 잡히지 않는다.

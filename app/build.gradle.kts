@@ -35,8 +35,8 @@ android {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 18 // release 17 + 1
-        versionName = "2.2.8" // iOS 마케팅 버전과 정렬
+        versionCode = 19 // release 18 + 1
+        versionName = "2.2.9" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -97,17 +97,24 @@ baselineProfile {
 }
 
 dependencies {
-    implementation(projects.feature.splash)
-    implementation(projects.feature.login)
-    implementation(projects.feature.chat)
-    implementation(projects.feature.todo)
-    implementation(projects.feature.settings)
-    implementation(projects.feature.timer)
-    implementation(projects.feature.plan)
+    implementation(libs.androidx.core.splashscreen)
+    implementation(projects.feature.login.api)
+    implementation(projects.feature.login.impl)
+    implementation(projects.feature.chat.api)
+    implementation(projects.feature.chat.impl)
+    implementation(projects.feature.todo.api)
+    implementation(projects.feature.todo.impl)
+    implementation(projects.feature.settings.api)
+    implementation(projects.feature.settings.impl)
+    implementation(projects.feature.timer.api)
+    implementation(projects.feature.timer.impl)
+    implementation(projects.feature.plan.api)
+    implementation(projects.feature.plan.impl)
 
     // 프로세스 시작 시 알림 재동기화 관찰을 켠다 — app 은 시작점만 부르고 Room 을 읽지 않는다.
     implementation(projects.feature.notification)
-    implementation(projects.feature.notice)
+    implementation(projects.feature.notice.api)
+    implementation(projects.feature.notice.impl)
 
     // 프로세스 시작 시 위젯 갱신 관찰을 켠다 — 여기서도 app 은 시작점만 부른다.
     implementation(projects.feature.widget)
@@ -115,8 +122,8 @@ dependencies {
     // 프로세스 시작 시 서버 동기화 신호를 켠다. `:sync` 는 피처가 아닌 별도 층이고 app 만 의존한다.
     implementation(projects.sync)
 
-    // 루트 전용 — 하이드레이션·계측 신원·제품 백스택의 세션 소실 이동 판정(core:auth)과
-    // 설치 유입 마커(core:datastore)만 읽는다. 시작 화면의 세션 판정은 feature:splash 몫이다.
+    // 루트 전용 — 하이드레이션·시작 및 세션 소실 이동·계측 신원(core:auth)과
+    // 설치 유입 마커 파일(untangle_entry_point)을 core:datastore 팩토리로 만든다.
     implementation(projects.core.auth)
     implementation(projects.core.datastore)
 
@@ -128,7 +135,6 @@ dependencies {
 
     implementation(libs.androidx.navigation3.runtime)
     implementation(libs.androidx.navigation3.ui)
-    implementation(libs.androidx.lifecycle.viewmodel.navigation3)
 
     // Meta 앱 설치 광고 어트리뷰션(#214). 초기화는 SDK 의 FacebookInitProvider 가 하고 구성은
     // 매니페스트 meta-data 로 준다 — 우리 코드에 com.facebook 참조는 0건이다.
@@ -145,6 +151,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.robolectric)
     testImplementation(libs.hilt.android.testing)
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    testImplementation(libs.androidx.lifecycle.viewmodel.compose)
     kspTest(libs.hilt.compiler)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

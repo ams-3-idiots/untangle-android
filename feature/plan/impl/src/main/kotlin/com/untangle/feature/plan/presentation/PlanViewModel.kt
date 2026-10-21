@@ -1,0 +1,651 @@
+package com.untangle.feature.plan.presentation
+
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.ui.uiText
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.domain.model.DroppedAtWrite
+import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanSubtask
+import com.untangle.feature.plan.domain.model.PlanTask
+import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.ReminderMove
+import com.untangle.feature.plan.domain.repository.PlanRepository
+import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
+import com.untangle.feature.plan.logPlanEntry
+import com.untangle.feature.plan.logPlanReminderChanged
+import com.untangle.feature.plan.logPlanSubtaskCreated
+import com.untangle.feature.plan.logPlanTaskCreated
+import com.untangle.feature.plan.logPlanTaskDetailViewed
+import com.untangle.feature.plan.logPlanTaskEdited
+import com.untangle.feature.plan.logPlanTaskStatusChanged
+import com.untangle.feature.plan.logPlanTodoEditOpened
+import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
+import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
+import com.untangle.feature.plan.presentation.util.blockMinutes
+import com.untangle.feature.plan.presentation.util.weekOf
+import com.untangle.feature.plan.presentation.util.updateSchedule
+import dagger.hilt.android.lifecycle.HiltViewModel
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalTime
+import java.util.UUID
+import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+internal class PlanViewModel @Inject constructor(
+    private val planRepository: PlanRepository,
+    private val savePlanEditUseCase: SavePlanEditUseCase,
+    private val analyticsHelper: AnalyticsHelper,
+    private val crashReporter: CrashReporter,
+    private val savedStateHandle: SavedStateHandle,
+) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
+    PlanContract.State(today = planRepository.today()),
+) {
+
+    private val requestedDay = MutableStateFlow(currentState.selectedDay)
+    private var openJob: Job? = null
+    private var addInFlight = false
+    private var dropSeq = 0L
+    private var lastDrop: LastDrop? = null
+
+    init {
+        viewModelScope.launch {
+            requestedDay
+                .flatMapLatest { day ->
+                    planRepository.observeDay(day).map { tasks -> PlanContract.Event.DayLoaded(day, tasks) }
+                }
+                .collect { dispatch(it) }
+        }
+        viewModelScope.launch {
+            uiState
+                .map { weekOf(it.selectedDay).first() }
+                .distinctUntilChanged()
+                .flatMapLatest { monday ->
+                    planRepository.observeDaysWithTasks(monday.minusWeeks(1), monday.plusDays(13))
+                        .map { dates -> PlanContract.Event.DatesWithTasksLoaded(dates) }
+                }
+                .collect { dispatch(it) }
+        }
+        viewModelScope.launch {
+            planRepository.observeAnytimeCollapsed().collect {
+                dispatch(PlanContract.Event.AnytimeCollapsedLoaded(it))
+            }
+        }
+    }
+
+    override fun handleIntent(intent: PlanContract.Intent) {
+        when (intent) {
+            PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
+            is PlanContract.Intent.SelectDay -> selectDay(intent.day)
+            is PlanContract.Intent.ShowWeek -> showWeek(intent.monday)
+            is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
+            is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
+            is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
+            is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
+            is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
+            PlanContract.Intent.NavigateToNotice -> setSideEffect(PlanContract.SideEffect.NavigateToNotice)
+            PlanContract.Intent.NavigateToSettings -> setSideEffect(PlanContract.SideEffect.NavigateToSettings)
+            PlanContract.Intent.OpenAdd -> openAdd()
+            PlanContract.Intent.OpenToday -> openToday()
+            PlanContract.Intent.OpenAddToday -> {
+                openToday()
+                openAdd()
+            }
+            PlanContract.Intent.CloseAdd -> dispatch(PlanContract.Event.AddClosed)
+            is PlanContract.Intent.ChangeAddMinutes -> dispatch(PlanContract.Event.AddMinutesChanged(intent.minutes))
+            is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
+            is PlanContract.Intent.ConfirmAddSchedule ->
+                dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
+            PlanContract.Intent.ToggleAnytime -> toggleAnytime()
+            is PlanContract.Intent.OpenTask -> openTask(intent.id)
+
+            is PlanContract.Intent.DraftTitleChanged ->
+                updateDraft { it.copy(title = intent.title) }
+
+            is PlanContract.Intent.DraftMemoChanged ->
+                updateDraft { it.copy(memo = intent.memo.ifEmpty { null }) }
+
+            is PlanContract.Intent.DraftMinutesChanged ->
+                updateDraft { it.copy(estimatedMinutes = intent.minutes) }
+
+            is PlanContract.Intent.DraftScheduleChanged ->
+                updateDraft { draft ->
+                    draft.updateSchedule { it.withSchedule(intent.day, intent.startTime, intent.remindBeforeMinutes) }
+                }
+
+            is PlanContract.Intent.DraftReminderBeforeChanged ->
+                updateDraft { draft -> draft.updateSchedule { it.withReminderBefore(intent.minutes) } }
+
+            PlanContract.Intent.DraftToggleDone ->
+                updateDraft { it.copy(isDone = !it.isDone) }
+
+            is PlanContract.Intent.DraftAddSubtask -> {
+                val title = intent.title.trim()
+                if (title.isNotEmpty()) {
+                    // id는 저장 전까지 목록 키로만 쓰는 임시 값이다 — 저장할 때 Repository가 새 id를 발급한다.
+                    val row = PlanSubtask(id = UUID.randomUUID().toString(), title = title, isDone = false, estimatedMinutes = null)
+                    updateDraft { it.copy(subtasks = it.subtasks + row) }
+                }
+            }
+
+            is PlanContract.Intent.DraftUpdateSubtaskTitle ->
+                updateDraft { draft -> draft.mapSubtask(intent.id) { it.copy(title = intent.title) } }
+
+            is PlanContract.Intent.DraftToggleSubtask ->
+                updateDraft { draft -> draft.mapSubtask(intent.id) { it.copy(isDone = !it.isDone) } }
+
+            is PlanContract.Intent.DraftDeleteSubtask ->
+                updateDraft { draft -> draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id }) }
+
+            PlanContract.Intent.SaveEdit -> commitEditAndClose()
+
+            PlanContract.Intent.RequestCloseEdit ->
+                if (currentState.edit?.isDirty == true) {
+                    dispatch(PlanContract.Event.DiscardPromptOpened)
+                } else {
+                    closeEdit()
+                }
+
+            PlanContract.Intent.ConfirmDiscard, PlanContract.Intent.CloseEdit -> closeEdit()
+
+            PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
+
+            PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
+                // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
+                val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
+                val chat = if (edit.origin.isSample) {
+                    PlanContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                } else {
+                    PlanContract.SideEffect.NavigateToChat(source = source, itemId = edit.origin.id)
+                }
+                setSideEffect(chat)
+            }
+
+            PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
+                setSideEffect(PlanContract.SideEffect.NavigateToTimer(taskId = edit.origin.id))
+            }
+
+            PlanContract.Intent.DeleteFromEdit -> {
+                val id = currentState.edit?.origin?.id
+                closeEdit()
+                id?.let {
+                    viewModelScope.launch {
+                        withContext(NonCancellable) {
+                            if (planRepository.getTaskDetail(it) != null) planRepository.delete(it)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    fun onExternalRequest(request: PlanRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
+        when (request) {
+            is PlanRequest.ShowToday -> {
+                handleIntent(PlanContract.Intent.OpenToday)
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
+            is PlanRequest.AddToday -> {
+                handleIntent(PlanContract.Intent.OpenAddToday)
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
+            // 읽는 중에 프로세스가 종료되면 복원 때 다시 처리하도록 읽기가 끝난 뒤 기록한다.
+            is PlanRequest.OpenTask ->
+                openTask(request.taskId, fromReminder = true, entry = request, onRead = markHandled)
+            is PlanRequest.ShowDay -> {
+                openDay(LocalDate.parse(request.date))
+                markHandled()
+                analyticsHelper.logPlanEntry(request)
+            }
+        }
+    }
+
+    override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
+        when (event) {
+            is PlanContract.Event.DayLoaded ->
+                state.copy(
+                    day = event.day,
+                    tasks = event.tasks,
+                    pendingStarts = state.stillPending(event),
+                    pendingResizes = state.stillResizing(event),
+                )
+            is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
+            is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
+            is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
+            is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
+            is PlanContract.Event.AddOpened -> state.copy(add = event.add)
+            PlanContract.Event.AddClosed -> state.copy(add = null, addSheetKey = state.addSheetKey + 1)
+            is PlanContract.Event.AddMinutesChanged -> state.copy(add = state.add?.copy(estimatedMinutes = event.minutes))
+            is PlanContract.Event.AddScheduleChanged ->
+                state.copy(
+                    add = state.add?.copy(
+                        day = event.day,
+                        startTime = event.startTime,
+                        remindBeforeMinutes = event.remindBeforeMinutes,
+                    ),
+                )
+            is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
+            // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
+            is PlanContract.Event.TaskDropped ->
+                state.copy(
+                    pendingStarts = state.pendingStarts + (event.taskId to event.startTime),
+                    pendingResizes = state.pendingResizes - event.taskId,
+                )
+            // 대기 값이 그 놓기의 값일 때만 지워, 같은 할 일을 다른 시각으로 다시 놓았으면 뒤의 놓기를 남긴다.
+            is PlanContract.Event.DropReverted ->
+                if (state.pendingStarts.containsKey(event.taskId) && state.pendingStarts[event.taskId] == event.startTime) {
+                    state.copy(pendingStarts = state.pendingStarts - event.taskId)
+                } else {
+                    state
+                }
+            is PlanContract.Event.TaskResized ->
+                state.copy(
+                    pendingStarts = state.pendingStarts - event.taskId,
+                    pendingResizes = state.pendingResizes + (event.taskId to event.resize),
+                )
+            is PlanContract.Event.ResizeReverted ->
+                if (state.pendingResizes[event.taskId] == event.resize) {
+                    state.copy(pendingResizes = state.pendingResizes - event.taskId)
+                } else {
+                    state
+                }
+            is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
+            PlanContract.Event.EditClosed -> state.copy(edit = null)
+            is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
+            PlanContract.Event.DiscardPromptOpened -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = true))
+            PlanContract.Event.DiscardPromptClosed -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = false))
+        }
+
+    private fun PlanContract.State.stillPending(event: PlanContract.Event.DayLoaded): Map<String, LocalTime?> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.tasks.associateBy { it.id }
+        return pendingStarts.filter { (id, start) -> emitted[id]?.let { it.startTime != start } == true }
+    }
+
+    // 아래쪽 점은 시작이 그대로라 시작만 비교하면 새 길이가 방출되기 전에 대기 값이 지워진다 — 둘 다 같아야 뺀다.
+    private fun PlanContract.State.stillResizing(event: PlanContract.Event.DayLoaded): Map<String, PlanContract.PendingResize> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.tasks.associateBy { it.id }
+        return pendingResizes.filter { (id, resize) ->
+            emitted[id]?.let { it.startTime != resize.startTime || it.estimatedMinutes != resize.minutes } == true
+        }
+    }
+
+    private fun selectDay(day: LocalDate) {
+        if (day == currentState.selectedDay) return
+        dispatch(PlanContract.Event.DaySelected(day))
+        requestedDay.value = day
+    }
+
+    // 페이저가 상태를 따라가 멈춘 경우의 에코는 이미 그 주를 고른 상태라 건너뛴다.
+    private fun showWeek(monday: LocalDate) {
+        if (weekOf(currentState.selectedDay).first() == monday) return
+        selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
+    }
+
+    private fun openTask(
+        id: String,
+        fromReminder: Boolean = false,
+        entry: PlanRequest? = null,
+        onRead: () -> Unit = {},
+    ) {
+        openJob?.cancel()
+        // 이미 열린 블록을 다시 누르면 다시 읽지 않는다 — 읽으면 편집 중인 초안을 저장된 값으로 덮는다.
+        if (currentState.edit?.origin?.id == id) {
+            onRead()
+            entry?.let(analyticsHelper::logPlanEntry)
+            return
+        }
+        openJob = viewModelScope.launch {
+            val task = planRepository.getTaskDetail(id)
+            onRead()
+            if (task == null) return@launch
+            if (fromReminder) {
+                dispatch(PlanContract.Event.AddClosed)
+                task.plannedFor?.let(::selectDay)
+            }
+            dispatch(PlanContract.Event.EditOpened(PlanEditUiState(origin = task, draft = task)))
+            entry?.let(analyticsHelper::logPlanEntry)
+            val isSplit = task.subtasks.isNotEmpty()
+            analyticsHelper.logPlanTaskDetailViewed(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
+            analyticsHelper.logPlanTodoEditOpened(taskId = task.id, isSample = task.isSample, isSplit = isSplit)
+        }
+    }
+
+    private fun closeEdit() {
+        openJob?.cancel()
+        dispatch(PlanContract.Event.EditClosed)
+    }
+
+    private fun updateDraft(transform: (PlanTaskDetail) -> PlanTaskDetail) {
+        val draft = currentState.edit?.draft ?: return
+        dispatch(PlanContract.Event.DraftChanged(transform(draft)))
+    }
+
+    private fun PlanTaskDetail.mapSubtask(subtaskId: String, transform: (PlanSubtask) -> PlanSubtask) =
+        copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
+
+    /**
+     * 시트는 바로 닫고(열린 ModalBottomSheet은 자체 window라 챗 오버레이를 덮는다) [afterCommit]은 쓰기가 끝난 뒤에 부른다 —
+     * 챗은 진입 때 제목을 한 번만 읽고, AI가 붙인 하위 할 일을 낡은 초안이 덮으면 안 된다.
+     * 저장 직전 재확인에서 할 일이 사라졌으면 사라진 id로 이동하지 않도록 부르지 않는다.
+     */
+    private fun commitEditAndClose(afterCommit: (PlanEditUiState) -> Unit = {}) {
+        val edit = currentState.edit ?: return
+        closeEdit()
+        viewModelScope.launch {
+            if (edit.isDirty && !commitEdit(edit)) return@launch
+            afterCommit(edit)
+        }
+    }
+
+    /** 할 일이 그새 사라져 쓰지 못했으면 false. */
+    private suspend fun commitEdit(edit: PlanEditUiState): Boolean {
+        // 시트에서 저장한 값을 실행 취소가 놓기 전 값으로 덮지 않게 한다.
+        invalidateUndo()
+        // 순차 쓰기를 NonCancellable로 끝내 VM이 지워져도 반쯤 남기지 않는다.
+        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return false
+        val saved = result.task
+        val origin = edit.origin
+        val existingIds = origin.subtasks.mapTo(mutableSetOf()) { it.id }
+        saved.subtasks.filter { it.id !in existingIds }.forEach { row ->
+            analyticsHelper.logPlanSubtaskCreated(
+                taskId = row.id,
+                parentId = saved.id,
+                isSample = origin.isSample,
+                sizeAtCreation = row.estimatedMinutes,
+                titleLength = row.title.length,
+            )
+            if (row.isDone) {
+                analyticsHelper.logPlanTaskStatusChanged(
+                    taskId = row.id,
+                    isSample = origin.isSample,
+                    toDone = true,
+                    sizeAtCreation = row.estimatedMinutes,
+                    subtaskCount = 0,
+                    completedSubtasks = 0,
+                    parentId = saved.id,
+                )
+            }
+        }
+        logEditTransitions(origin, saved)
+        analyticsHelper.logPlanTaskEdited(
+            origin = origin,
+            saved = saved,
+            elapsedMs = edit.openedAt.elapsedNow().inWholeMilliseconds,
+        )
+        // 거절돼도 기록한다 — 거절은 열 때 있던 알림까지 지운다.
+        analyticsHelper.logPlanReminderChanged(
+            taskId = origin.id,
+            isSample = origin.isSample,
+            before = origin.remindAt,
+            after = saved.remindAt,
+        )
+        if (result.isReminderRejected) {
+            setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+        }
+        return true
+    }
+
+    /** 조건은 [SavePlanEditUseCase]의 쓰기 분기와 같아야 한다. */
+    private fun logEditTransitions(origin: PlanTaskDetail, saved: PlanTaskDetail) {
+        if (saved.isDone != origin.isDone) {
+            analyticsHelper.logPlanTaskStatusChanged(
+                taskId = origin.id,
+                isSample = origin.isSample,
+                toDone = saved.isDone,
+                sizeAtCreation = origin.estimatedMinutes,
+                subtaskCount = origin.subtasks.size,
+                completedSubtasks = origin.subtasks.count { it.isDone },
+            )
+        }
+        val stored = origin.subtasks.associateBy { it.id }
+        saved.subtasks.forEach { row ->
+            val before = stored[row.id] ?: return@forEach
+            if (row.isDone != before.isDone) {
+                analyticsHelper.logPlanTaskStatusChanged(
+                    taskId = before.id,
+                    isSample = origin.isSample,
+                    toDone = row.isDone,
+                    sizeAtCreation = before.estimatedMinutes,
+                    subtaskCount = 0,
+                    completedSubtasks = 0,
+                    parentId = origin.id,
+                )
+            }
+        }
+    }
+
+    private fun toggleDone(taskId: String) {
+        // 스냅샷은 쓰기 전에 뜬다. Room 재방출이 먼저 도착하면 완료된 행에서 읽어 from이 뒤집힌다.
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        val toDone = !task.isDone
+        viewModelScope.launch {
+            runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
+                .onSuccess { changed ->
+                    if (changed) {
+                        analyticsHelper.logPlanTaskStatusChanged(
+                            taskId = task.id,
+                            isSample = task.isSample,
+                            toDone = toDone,
+                            sizeAtCreation = task.estimatedMinutes,
+                            subtaskCount = task.subtaskCount,
+                            completedSubtasks = task.completedSubtaskCount,
+                        )
+                    }
+                }
+                .onFailure {
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+                }
+        }
+    }
+
+    private fun dropTask(taskId: String, startTime: LocalTime?) {
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        dispatch(PlanContract.Event.TaskDropped(task.id, startTime))
+        // 길이를 알 수 없어 기본 길이로 그려지는 할 일은 그 길이를 소요시간으로 남긴다 — 시트와 블록이 같은 값을 보인다.
+        val isDefaultLength = (task.estimatedMinutes ?: 0) <= 0 && task.subtaskMinutesSum <= 0
+        writePlacement(
+            task,
+            startTime,
+            if (startTime != null && isDefaultLength) {
+                EstimatedMinutesWrite.Set(DEFAULT_BLOCK_MINUTES)
+            } else {
+                EstimatedMinutesWrite.Keep
+            },
+            if (startTime == null) DroppedAtWrite.Keep else DroppedAtWrite.Stamp,
+            revert = PlanContract.Event.DropReverted(task.id, startTime),
+            failed = PlanContract.SideEffect.DropFailed(task.id),
+        ) { placed ->
+            when {
+                startTime == null -> PlanContract.UndoMessage.ToAnytime
+                placed.startTimeBefore == null -> PlanContract.UndoMessage.Placed(task.title, startTime)
+                else -> PlanContract.UndoMessage.Moved(startTime)
+            }
+        }
+    }
+
+    private fun resizeTask(taskId: String, startTime: LocalTime, minutes: Int) {
+        val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
+        val resize = PlanContract.PendingResize(startTime, minutes)
+        dispatch(PlanContract.Event.TaskResized(task.id, resize))
+        writePlacement(
+            task,
+            startTime,
+            EstimatedMinutesWrite.Set(minutes),
+            DroppedAtWrite.Keep,
+            revert = PlanContract.Event.ResizeReverted(task.id, resize),
+            failed = PlanContract.SideEffect.ResizeFailed(task.id),
+        ) { placed ->
+            val fromTop = startTime != placed.startTimeBefore
+            PlanContract.UndoMessage.Resized(
+                minutesDelta = minutes - blockMinutes(placed.estimatedMinutesBefore, task.subtaskMinutesSum),
+                edge = if (fromTop) startTime else startTime.plusMinutes(minutes.toLong()),
+                fromTop = fromTop,
+            )
+        }
+    }
+
+    private fun writePlacement(
+        task: PlanTask,
+        startTime: LocalTime?,
+        minutes: EstimatedMinutesWrite,
+        droppedAt: DroppedAtWrite,
+        revert: PlanContract.Event,
+        failed: PlanContract.SideEffect,
+        message: (PlacedPlanTask) -> PlanContract.UndoMessage,
+    ) {
+        val dropId = ++dropSeq
+        invalidateUndo()
+        viewModelScope.launch {
+            runCatchingCancellable {
+                planRepository.placeTask(task.id, task.plannedFor, startTime, minutes, ReminderMove.Shift, droppedAt)
+            }
+                .onSuccess { placed ->
+                    when {
+                        placed == null -> revertPlacement(revert, failed)
+                        // 저장 완료 순서가 뒤집혀도 마지막 의도의 놓기만 되돌릴 기록으로 남긴다.
+                        dropId == dropSeq -> {
+                            lastDrop = LastDrop(dropId, task.id, task.plannedFor, placed)
+                            setSideEffect(PlanContract.SideEffect.ShowUndo(dropId, message(placed)))
+                        }
+                    }
+                }
+                .onFailure {
+                    crashReporter.recordException(it)
+                    revertPlacement(revert, failed)
+                }
+        }
+    }
+
+    private fun revertPlacement(revert: PlanContract.Event, failed: PlanContract.SideEffect) {
+        dispatch(revert)
+        setSideEffect(failed)
+    }
+
+    private fun undoDrop(dropId: Long) {
+        val drop = lastDrop?.takeIf { it.id == dropId } ?: return
+        lastDrop = null
+        val before = drop.placed
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                runCatchingCancellable {
+                    planRepository.placeTask(
+                        drop.taskId,
+                        drop.day,
+                        before.startTimeBefore,
+                        EstimatedMinutesWrite.Set(before.estimatedMinutesBefore),
+                        ReminderMove.Set(before.remindAtBefore),
+                        DroppedAtWrite.Set(before.droppedAtBefore),
+                    )
+                }
+                    .onSuccess { if (it == null) setSideEffect(PlanContract.SideEffect.UndoFailed) }
+                    .onFailure {
+                        crashReporter.recordException(it)
+                        setSideEffect(PlanContract.SideEffect.UndoFailed)
+                    }
+            }
+        }
+    }
+
+    private fun invalidateUndo() {
+        if (lastDrop == null) return
+        lastDrop = null
+        setSideEffect(PlanContract.SideEffect.DismissUndo)
+    }
+
+    // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 접힘 상태는 그대로 남는다.
+    private fun toggleAnytime() {
+        val collapsed = !currentState.anytimeCollapsed
+        viewModelScope.launch {
+            runCatchingCancellable { planRepository.setAnytimeCollapsed(collapsed) }
+                .onFailure { crashReporter.recordException(it) }
+        }
+    }
+
+    // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
+    private fun openToday() = openDay(planRepository.today())
+
+    private fun openDay(day: LocalDate) {
+        dispatch(PlanContract.Event.AddClosed)
+        closeEdit()
+        selectDay(day)
+    }
+
+    private fun openAdd() {
+        if (currentState.add != null) return
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = planRepository.today())))
+    }
+
+    private fun submitAdd(title: String, memo: String?) {
+        val add = currentState.add ?: return
+        if (title.isBlank() || addInFlight) return
+        addInFlight = true
+        val day = add.day
+        val start = add.startTime
+        val before = add.remindBeforeMinutes
+        val remindAt = if (day != null && start != null && before != null) {
+            day.atWallClock(start).minus(Duration.ofMinutes(before.toLong()))
+        } else {
+            null
+        }
+        viewModelScope.launch {
+            try {
+                runCatchingCancellable {
+                    planRepository.addTask(title, memo, add.day, add.startTime, add.estimatedMinutes, remindAt)
+                }
+                    .onSuccess { added ->
+                        analyticsHelper.logPlanTaskCreated(
+                            taskId = added.id,
+                            sizeAtCreation = add.estimatedMinutes,
+                            titleLength = title.trim().length,
+                            memoLength = memo.orEmpty().trim().length,
+                            isToday = planRepository.today() == add.day,
+                            hasStartTime = add.startTime != null,
+                        )
+                        dispatch(PlanContract.Event.AddClosed)
+                        if (added.isReminderRejected) {
+                            setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_reminder_past)))
+                        } else {
+                            analyticsHelper.logPlanReminderChanged(added.id, isSample = false, before = null, after = remindAt)
+                        }
+                    }
+                    .onFailure {
+                        crashReporter.recordException(it)
+                        dispatch(PlanContract.Event.AddClosed)
+                        setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_add_failed)))
+                    }
+            } finally {
+                addInFlight = false
+            }
+        }
+    }
+
+    private data class LastDrop(val id: Long, val taskId: String, val day: LocalDate, val placed: PlacedPlanTask)
+}

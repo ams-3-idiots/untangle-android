@@ -71,10 +71,11 @@ class JankReporter @Inject constructor(
     }
 
     @Synchronized
-    fun onPageExit(page: String) {
+    fun onPageExit(page: String): String? {
         flush(JankSnapshot.Reason.PAGE_EXIT)
         val index = pageStack.lastIndexOf(page)
         if (index >= 0) pageStack.removeAt(index)
+        return pageStack.lastOrNull()
     }
 
     /** 진행 중인 *idle* 세그먼트를 끊어 스크롤 구간이 따로 측정되게 한다. */

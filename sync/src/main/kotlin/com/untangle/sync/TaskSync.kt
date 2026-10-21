@@ -10,9 +10,9 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskSyncStateDao
-import com.untangle.core.datastore.user.UserPreferencesDataSource
 import com.untangle.sync.data.SyncRunResult
 import com.untangle.sync.data.TaskSyncEngine
+import com.untangle.sync.data.local.SyncPreferencesDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,7 +34,7 @@ import javax.inject.Singleton
 class TaskSync internal constructor(
     private val engine: TaskSyncEngine,
     private val tokenManager: TokenManager,
-    private val prefs: UserPreferencesDataSource,
+    private val prefs: SyncPreferencesDataSource,
     private val syncStateDao: TaskSyncStateDao,
     private val context: Context,
     private val scope: CoroutineScope,
@@ -45,7 +45,7 @@ class TaskSync internal constructor(
     internal constructor(
         engine: TaskSyncEngine,
         tokenManager: TokenManager,
-        prefs: UserPreferencesDataSource,
+        prefs: SyncPreferencesDataSource,
         syncStateDao: TaskSyncStateDao,
         @ApplicationContext context: Context,
     ) : this(
@@ -134,7 +134,7 @@ class TaskSync internal constructor(
         val accountId = tokenManager.userId.value ?: return
 
         // 이전 계정의 revision 을 새 계정에 보내면 그 행은 영영 올라가지 못한다. 할 일 행은
-        // 지우지 않는다 — 지우는 결정은 초기화 화면의 것이다.
+        // 지우지 않는다 — 지우는 것은 세션 폐기의 등록된 삭제다.
         val lastAccount = prefs.lastSyncedAccountId.first()
         if (lastAccount != null && lastAccount != accountId) syncStateDao.deleteAll()
 

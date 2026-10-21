@@ -302,12 +302,15 @@ fun EditSheet(
                 // 하위 행 위에 겹쳐 뜬다. 편집 중에 필요한 버튼도 아니다.
                 if (!WindowInsets.isImeVisible) {
                     if (onDelete != null) {
-                        DeleteButton(
+                        UntangleDeleteButton(
                             onClick = {
                                 dismissKeyboard()
                                 confirmDelete = true
                             },
-                            modifier = Modifier.align(Alignment.BottomStart),
+                            contentDescription = stringResource(R.string.ui_edit_sheet_delete),
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .padding(start = UntangleTheme.dimens.space7, bottom = UntangleTheme.dimens.space5),
                         )
                     }
                     if (onStartTimer != null) {
@@ -1037,10 +1040,11 @@ private fun MemoCard(
     }
 }
 
-/** 스크롤과 무관하게 좌하단에 뜬다 — 스크롤 콘텐츠가 아니라 시트 Box의 형제다. */
+/** 흰 원 바탕에 빨간 휴지통 글리프를 얹은 삭제 버튼이다. 수정 시트와 채팅 녹음 바가 같은 모양을 쓴다. */
 @Composable
-private fun DeleteButton(
+fun UntangleDeleteButton(
     onClick: () -> Unit,
+    contentDescription: String?,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -1048,7 +1052,6 @@ private fun DeleteButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .padding(start = dimens.space7, bottom = dimens.space5)
             .pressScaleClickable(onClick = onClick)
             .size(CircleButtonSize)
             .shadow(dimens.cardElevation, CircleShape)
@@ -1057,7 +1060,7 @@ private fun DeleteButton(
     ) {
         Icon(
             imageVector = UntangleIcons.Trash,
-            contentDescription = stringResource(R.string.ui_edit_sheet_delete),
+            contentDescription = contentDescription,
             tint = colors.priorityHigh.strong,
             modifier = Modifier.size(UntangleIconSize.medium),
         )

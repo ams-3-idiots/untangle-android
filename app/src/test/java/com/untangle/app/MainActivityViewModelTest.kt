@@ -24,6 +24,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class MainActivityViewModelTest {
     private val store = ViewModelStore()
+    private val savedStateHandle = SavedStateHandle()
     private val tokenManager = mockk<TokenManager>(relaxed = true)
     private val authState = MutableStateFlow<AuthState>(AuthState.Loading)
     private val installAttribution = mockk<InstallAttribution>(relaxed = true)
@@ -35,7 +36,7 @@ class MainActivityViewModelTest {
         every { tokenManager.authState } returns authState
         every { tokenManager.userId } returns MutableStateFlow(null)
         viewModel = MainActivityViewModel(
-            SavedStateHandle(), tokenManager,
+            savedStateHandle, tokenManager,
             mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), installAttribution,
         )
         store.put("root", viewModel)
@@ -52,6 +53,22 @@ class MainActivityViewModelTest {
         verify(exactly = 1) { tokenManager.start() }
         assertThat(viewModel.authState).isSameInstanceAs(authState)
         coVerify(exactly = 1) { installAttribution.captureOnce() }
+    }
+
+    @Test
+    fun restoredOwner_keepsPendingLinkUntilItIsConsumed() {
+        viewModel.replacePendingDeepLink("untangle://plan")
+        val restoredHandle = SavedStateHandle(savedStateHandle.keys().associateWith { savedStateHandle.get<Any?>(it) })
+        store.clear()
+        val restored = MainActivityViewModel(
+            restoredHandle, tokenManager,
+            mockk(relaxed = true), mockk(relaxed = true), mockk(relaxed = true), installAttribution,
+        )
+        store.put("restored", restored)
+
+        assertThat(restored.pendingDeepLink.value).isEqualTo("untangle://plan")
+        restored.consumePendingDeepLink("untangle://plan")
+        assertThat(restored.pendingDeepLink.value).isNull()
     }
 
     @Test

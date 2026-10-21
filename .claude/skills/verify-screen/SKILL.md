@@ -67,22 +67,23 @@ esac
 
 - 시작 화면·탭 구성·오버레이(시트) 구조는 코드가 바뀌면 달라진다. 정본은 `core/navigation/CLAUDE.md`(백스택 목적지·오버레이), `app/CLAUDE.md`(오버레이 조립), `navigation-conventions` 스킬이다. 실행 직후 화면을 먼저 캡처해 실제 구성을 확인한 뒤 조작한다.
 - long-press는 `input swipe x y x y 800`(같은 좌표로 800ms)로 시뮬레이션. 시트/오버레이 닫기는 `input keyevent 4`(back) 또는 시트 밖 탭.
-- 좌표 찾기: **먼저 스크린샷을 찍어 Read로 보고 좌표를 추정**하라. `uiautomator dump`에 resource-id가 잡히는 노드는 `testTagsAsResourceId`가 켜진 루트 아래의 testTag뿐이다(켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`). 그 밖의 노드도 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
+- 좌표 찾기: **먼저 스크린샷을 찍어 §5의 축소본을 Read로 보고 좌표를 추정**하라. `uiautomator dump`에 resource-id가 잡히는 노드는 `testTagsAsResourceId`가 켜진 루트 아래의 testTag뿐이다(켜진 곳은 `grep -rn testTagsAsResourceId app core feature --include='*.kt'`). 그 밖의 노드도 텍스트·버튼·스크롤 컨테이너의 `bounds`는 잡히므로 배치 디버깅에는 쓴다("고쳤는데 화면이 그대로일 때").
 
 ## 5. 스크린샷 캡처 → 비교
 
 ```bash
 "$ADB" exec-out screencap -p > <스크래치패드>/screen_today.png
+sips -Z 1000 <스크래치패드>/screen_today.png --out <스크래치패드>/screen_today_small.png
 ```
 
-캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
+캡처는 항상 세션 스크래치패드 디렉토리에 저장(프로젝트 트리 오염 금지). **전체 화면은 축소본(`_small`)만 Read한다** — 원본 전체 캡처(1080x2400)를 읽은 세션에서만 2분 넘는 응답 정체가 몰렸다(2026-10-18 실측: 정체 32건 중 31건). 축소본에서 잡은 좌표는 원본 너비 ÷ 축소본 너비(1080x2400이면 2.4)를 곱해 `input tap`과 자르기에 쓴다. 원본은 아래 영역 자르기에만 쓴다. 구현 캡처와 디자인 레퍼런스를 **둘 다 Read**한 뒤 다음 순서로 비교한다:
 
 1. **구조** — 컴포넌트 유무/배치
 2. **색/타이포** — 배경·강조색·글꼴·글자 크기(토큰 정본: `core/designsystem/CLAUDE.md`)
 3. **간격/정렬** — 패딩, 모서리 반경, 리스트 간격
 4. **상태** — 체크·선택·시트 열림·입력 중 같은 변형
 
-2·3은 전체 화면 한 장으로 판정하지 않는다 — 글자 크기·1~2dp 간격·아이콘 정렬 차이가 묻힌다. 전체 캡처에서 영역 좌표를 잡고, 구현 캡처와 레퍼런스를 같은 영역으로 잘라 둘 다 Read한다. `sips`는 macOS 기본 도구이고 `--cropOffset`은 **y가 먼저**다.
+2·3은 전체 화면 한 장으로 판정하지 않는다 — 글자 크기·1~2dp 간격·아이콘 정렬 차이가 묻힌다. 축소본에서 영역 좌표를 잡고, 구현 캡처 원본과 레퍼런스를 같은 영역으로 잘라 둘 다 Read한다. `sips`는 macOS 기본 도구이고 `--cropOffset`은 **y가 먼저**다.
 
 ```bash
 sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today.png --out <스크래치패드>/screen_today_header.png
@@ -108,7 +109,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-09-28 -->
 ## 날짜를 옮겨 재현할 때
 
-날짜 조건이 있는 기능은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("기능이 안 뜬다"는 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401이 되고 `core:auth`가 세션을 끊는다(동작 정본: `core/auth/CLAUDE.md`). 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공 등)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다. 파일 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/di/DatabaseModule.kt`와 `core/datastore/src/main/kotlin/com/untangle/core/datastore/di/DataStoreModule.kt`다.
+날짜 조건이 있는 기능은 `adb root` → `adb shell settings put global auto_time 0` → `adb shell date MMDDhhmmYYYY` 순서로 옮긴다. `auto_time`을 끄지 않으면 시계가 곧 실시간으로 돌아가 "그날 첫 생성" 같은 판정이 조용히 어긋난다("기능이 안 뜬다"는 오보고 원인). 날짜를 옮기면 액세스·refresh 토큰이 만료돼 첫 서버 호출이 401이 되고 `core:auth`가 세션을 끊는다(동작 정본: `core/auth/CLAUDE.md`). 그래서 옮긴 에뮬에서는 로컬 판정만 확인하고, 서버 왕복이 필요한 장면(전송 성공 등)은 실기기에서 본다. 끝나면 `auto_time 1`과 실시간으로 복구한다. 앱 상태는 `adb exec-out run-as untangle.ai.kr.dev cat databases/untangle-database{,-wal}`와 `files/datastore/untangle_user.preferences_pb`(strings로 읽힌다)로 확인한다. 파일 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/di/DatabaseModule.kt`, 공용 prefs는 `core/datastore/src/main/kotlin/com/untangle/core/datastore/di/DataStoreModule.kt`, 피처 prefs는 `core/datastore/CLAUDE.md`의 파일 표다(각 피처 `data/local/*PreferencesDataSource`).
 
 <!-- learn-eval 2026-09-28 -->
 ## 글자 크기를 비교할 때
@@ -118,7 +119,7 @@ sips -c <높이> <너비> --cropOffset <y> <x> <스크래치패드>/screen_today
 <!-- learn-eval 2026-10-06 -->
 ## 위젯 진입·구성 변경을 재현할 때
 
-- 딥 링크 진입은 위젯·알림을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 위 URI는 예시다. 경로와 파라미터의 정본은 `feature/plan/src/main/kotlin/com/untangle/feature/plan/entry/PlanEntryLinks.kt`이므로 코드가 바뀌었으면 거기서 다시 읽는다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 진입 뒤 이동의 기대 동작은 `core/navigation/CLAUDE.md`와 목적지 피처 `CLAUDE.md`가 정본이다.
+- 딥 링크 진입은 위젯·알림을 홈 화면에 두지 않고 `"$ADB" shell 'am start -a android.intent.action.VIEW -d "untangle://plan?source=widget&remaining=1" -n untangle.ai.kr.dev/com.untangle.app.MainActivity'`로 재현한다(원격 명령 전체를 작은따옴표로 감싸야 기기 셸이 `&`에서 끊지 않는다). 위 URI는 예시다. 경로와 파라미터의 정본은 `feature/plan/impl/src/main/kotlin/com/untangle/feature/plan/PlanEntryLinks.kt`이므로 코드가 바뀌었으면 거기서 다시 읽는다. 앱이 떠 있으면 웜 경로(`onNewIntent`)를 탄다. 진입 뒤 이동의 기대 동작은 `core/navigation/CLAUDE.md`와 목적지 피처 `CLAUDE.md`가 정본이다.
 - Activity 재생성은 회전 대신 `"$ADB" shell cmd uimode night yes`를 실행해 확인하고 `night no`로 되돌린다. 매니페스트에 `configChanges`가 선언되지 않은 동안 Activity가 다시 만들어지며, 자동 회전 설정의 영향을 받지 않는다.
 - 이 둘로 `isChangingConfigurations` 분기의 두 갈래를 가른다: uimode 토글은 구성 변경이고, 딥 링크 재진입은 구성 변경이 아니다. 각 갈래에서 어떤 상태가 남고 정리돼야 하는지는 그 분기를 가진 화면의 코드와 테스트가 정본이다(`grep -rn isChangingConfigurations app core feature --include='*.kt'`).
 - 저장 결과는 화면이 아니라 DB로 판정한다. WAL을 빼고 받으면 막 쓴 행이 보이지 않는다. 테이블·컬럼 이름의 정본은 `core/database/src/main/kotlin/com/untangle/core/database/model/*Entity.kt`다.

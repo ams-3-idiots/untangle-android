@@ -3,7 +3,6 @@ package com.untangle.app.attribution
 import com.untangle.core.analytics.attribution.InstallReferrer
 import com.untangle.core.analytics.attribution.InstallReferrerResult
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.datastore.install.InstallPreferencesDataSource
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import javax.inject.Inject
@@ -15,19 +14,19 @@ import javax.inject.Inject
  */
 internal class InstallAttribution @Inject constructor(
     private val referrer: InstallReferrer,
-    private val prefs: InstallPreferencesDataSource,
+    private val prefs: EntryPointPreferencesDataSource,
     private val analytics: AnalyticsHelper,
 ) {
 
     suspend fun captureOnce() {
-        val state = prefs.entryPointCapture.first()
+        val state = prefs.capture.first()
         if (state.captured) return
 
         val entryPoint = when (val result = referrer.fetch()) {
             is InstallReferrerResult.Available -> EntryPoint.from(result.referrer)
             is InstallReferrerResult.Terminal -> EntryPoint.Unknown
             is InstallReferrerResult.Transient -> {
-                writeQuietly { prefs.recordEntryPointAttempt() }
+                writeQuietly { prefs.recordAttempt() }
                 if (state.attempts + 1 < MAX_ATTEMPTS) return
                 EntryPoint.Unknown
             }
@@ -36,7 +35,7 @@ internal class InstallAttribution @Inject constructor(
         // 마커보다 먼저 — 마커가 먼저 서고 쓰기가 죽으면 그 설치는 영영 property 없이 남는다.
         analytics.setUserProperty(EntryPoint.PROP_MEDIUM, entryPoint.medium)
         analytics.setUserProperty(EntryPoint.PROP_SOURCE, entryPoint.source)
-        writeQuietly { prefs.markEntryPointCaptured() }
+        writeQuietly { prefs.markCaptured() }
     }
 
     /** 쓰기 실패는 다음 콜드스타트가 같은 절차를 밟아 흡수한다 — 여기서 던지면 루트 스코프가 죽는다. */

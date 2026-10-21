@@ -4,9 +4,7 @@ import android.content.Context
 import android.text.format.DateFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import java.time.Instant
-import java.time.LocalDateTime
-import java.time.ZoneId
+import java.time.LocalTime
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -45,6 +43,5 @@ class WidgetTimeLabelTest {
         assertThat(context.widgetTimeLabel(at(23, 59))).isEqualTo("오후 11:59")
     }
 
-    private fun at(hour: Int, minute: Int): Instant =
-        LocalDateTime.of(2026, 6, 1, hour, minute).atZone(ZoneId.systemDefault()).toInstant()
+    private fun at(hour: Int, minute: Int): LocalTime = LocalTime.of(hour, minute)
 }

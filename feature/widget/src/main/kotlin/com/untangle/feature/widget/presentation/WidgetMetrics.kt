@@ -141,7 +141,7 @@ internal fun WidgetMetrics.fittingRowCount(listHeight: Dp, rows: List<WidgetTask
     var used = 0.dp
     var count = 0
     for (task in rows.take(WIDGET_MAX_ROWS)) {
-        val height = rowHeight(hasTime = task.remindAt != null)
+        val height = rowHeight(hasTime = task.startTime != null)
         val next = if (count == 0) height else used + rowSeparator + height
         if (next > listHeight) break
         used = next

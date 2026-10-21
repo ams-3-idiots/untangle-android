@@ -26,6 +26,9 @@ dependencies {
     // 마지막으로 동기화한 계정과 마지막 성공 시각.
     implementation(projects.core.datastore)
 
+    // 동기화 기록 파일을 세션 폐기의 삭제에 등록한다.
+    implementation(projects.core.cache)
+
     // 앱이 전면으로 돌아오는 신호.
     implementation(libs.androidx.lifecycle.process)
 

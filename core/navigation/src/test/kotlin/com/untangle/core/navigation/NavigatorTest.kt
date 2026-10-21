@@ -3,291 +3,206 @@ package com.untangle.core.navigation
 import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
-import androidx.navigation3.runtime.serialization.NavBackStackSerializer
-import androidx.navigation3.runtime.serialization.NavKeySerializer
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.deeplink.Source
-import com.untangle.core.navigation.key.ChatRoute
-import com.untangle.core.navigation.key.LoginRoute
-import com.untangle.core.navigation.key.NoticeRoute
-import com.untangle.core.navigation.key.PlanRoute
-import com.untangle.core.navigation.key.SettingsRoute
-import com.untangle.core.navigation.key.SplashRoute
-import com.untangle.core.navigation.key.TodoRoute
-import com.untangle.core.navigation.request.PlanRequest
-import kotlinx.serialization.encodeToString
-import kotlinx.serialization.json.Json
+import com.untangle.core.navigation.request.RequestKey
+import com.untangle.core.navigation.request.NavRequest
 import org.junit.Test
+import kotlin.reflect.KClass
 
 class NavigatorTest {
 
-    @Test
-    fun restoredNoticeDetail_returnsToItsListAndOriginalTab() {
-        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
-        val restored = Json.decodeFromString(
-            serializer,
-            """[
-                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.PlanRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"notice-1"}}
-            ]""",
-        )
-
-        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute(), NoticeRoute).inOrder()
-        navigator.goBack()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-    }
+    private data object Home : NavKey
+    private data class TopLevel(override val request: NavRequest? = null) : RequestKey
+    private data class Request(override val id: String) : NavRequest
+    private data object Screen : NavKey
+    private data object Timer : NavKey
+    private data class Overlay(val id: String = "") : NavKey
+    private data object Splash : NavKey
+    private data object Login : NavKey
 
     @Test
-    fun restoredNoticeDetail_fromTodo_returnsToTodoInOneBack() {
-        val serializer = NavBackStackSerializer(elementSerializer = NavKeySerializer<NavKey>())
-        val restored = Json.decodeFromString(
-            serializer,
-            """[
-                {"type":"com.untangle.core.navigation.key.TodoRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeRoute","value":{}},
-                {"type":"com.untangle.core.navigation.key.NoticeDetailRoute","value":{"noticeId":"removed"}}
-            ]""",
-        )
-
-        val navigator = Navigator(NavigationState(restored, mutableStateOf(null)))
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, NoticeRoute).inOrder()
-        navigator.goBack()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-    }
-
-    @Test
-    fun chatEntrySource_survivesSerializationAndNavigation() {
-        val route = ChatRoute(itemId = "task", source = "detail_split_more")
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
+    fun screenOnStartTopLevel_isStillThereAfterVisitingTheOtherTopLevel() {
         val navigator = navigator()
+        navigator.navigate(Screen)
 
-        navigator.navigate(restored)
+        navigator.navigate(TopLevel())
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen, TopLevel()).inOrder()
+        navigator.navigate(Home)
 
-        assertThat(navigator.state.chatOverlay).isEqualTo(route)
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
     }
 
     @Test
-    fun olderSavedChatRoute_canStillBeRestored() {
-        val restored = Json.decodeFromString<ChatRoute>("""{"itemId":"task"}""")
+    fun screenOpenedOnTopLevel_stacksOnThatTopLevelOnly() {
+        val navigator = navigatorOnTopLevel()
 
-        assertThat(restored.itemId).isEqualTo("task")
-        assertThat(restored.source).isEqualTo("unknown")
-        assertThat(restored.splitIntro).isFalse()
+        navigator.navigate(Screen)
+
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Screen).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
     }
 
     @Test
-    fun splitIntro_survivesSerialization() {
-        val route = ChatRoute(splitIntro = true)
-
-        val restored = Json.decodeFromString<ChatRoute>(Json.encodeToString(route))
-
-        assertThat(restored).isEqualTo(route)
-        assertThat(restored.splitIntro).isTrue()
-    }
-
-    @Test
-    fun planRouteRequest_survivesSerialization_andOlderPlanRouteRestoresWithoutRequest() {
-        val route = PlanRoute(PlanRequest.OpenTask(taskId = "task", id = "a"))
-
-        val restored = Json.decodeFromString<PlanRoute>(Json.encodeToString(route))
-        val older = Json.decodeFromString(PlanRoute.serializer(), "{}")
-
-        assertThat(restored).isEqualTo(route)
-        assertThat(older).isEqualTo(PlanRoute(null))
-    }
-
-    @Test
-    fun planRequestOrigin_survivesSerialization_andOlderRequestRestoresWithoutIt() {
-        val routes = listOf(
-            PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = true, source = Source.Reminder("rid:1"))),
-            PlanRoute(PlanRequest.ShowToday("r2", source = Source.Widget(3))),
-            PlanRoute(PlanRequest.AddToday("r3")),
-            PlanRoute(PlanRequest.ShowDay("2026-10-16", "r4")),
-        )
-
-        val restored = routes.map { Json.decodeFromString<PlanRoute>(Json.encodeToString(it)) }
-        val older = Json.decodeFromString<PlanRoute>(
-            """{"request":{"type":"com.untangle.core.navigation.request.PlanRequest.OpenTask","taskId":"t1","id":"r1"}}""",
-        )
-
-        assertThat(restored).isEqualTo(routes)
-        assertThat(older).isEqualTo(PlanRoute(PlanRequest.OpenTask("t1", "r1", isSample = false, source = null)))
-    }
-
-    private fun navigator() = Navigator(
-        NavigationState(
-            backStack = NavBackStack<NavKey>(TodoRoute),
-            chatOverlayState = mutableStateOf(null),
-        ),
-    )
-
-    @Test
-    fun navigateToPlan_fromTodo_pushesOnTopOfTodo() {
-        val navigator = navigator()
-
-        navigator.navigate(PlanRoute())
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-    }
-
-    @Test
-    fun navigateToPlan_whenOnPlan_keepsSingleEntry() {
-        val navigator = navigatorOnPlan()
-
-        navigator.navigate(PlanRoute())
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-    }
-
-    @Test
-    fun navigateToTodo_fromPlan_popsBackToTodo() {
-        val navigator = navigatorOnPlan()
-
-        navigator.navigate(TodoRoute)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-    }
-
-    @Test
-    fun goBack_fromPlan_returnsToTodo() {
-        val navigator = navigatorOnPlan()
+    fun goBack_fromTopLevelRoot_switchesToStartTopLevelAndKeepsItsStack() {
+        val navigator = navigator(home = listOf(Home, Screen))
+        navigator.navigate(TopLevel())
 
         navigator.goBack()
 
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
     }
 
     @Test
-    fun navigateToChat_fromPlan_opensOverlayAndKeepsBackStack() {
-        val navigator = navigatorOnPlan()
-        val chat = ChatRoute(source = "fab")
-
-        navigator.navigate(chat)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, PlanRoute()).inOrder()
-        assertThat(navigator.state.chatOverlay).isEqualTo(chat)
-    }
-
-    @Test
-    fun navigateToPlan_fromSettings_keepsSettingsAndClosesChat() {
-        val navigator = navigatorOnPlan()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-
-        navigator.navigate(PlanRoute())
-
-        assertThat(navigator.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun replaceAll_withLogin_leavesOnlyLoginAndClosesChat() {
-        val navigator = navigatorOnPlan()
-        navigator.navigate(SettingsRoute)
-        navigator.navigate(ChatRoute("chat-task"))
-
-        navigator.replaceAll(LoginRoute)
-
-        assertThat(navigator.state.backStack).containsExactly(LoginRoute)
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun replaceAll_withTodo_leavesOnlyTodo() {
-        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute, PlanRoute())
-
-        navigator.replaceAll(TodoRoute)
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-    }
-
-    @Test
-    fun removePreStartRoutes_removesAllSplashAndLoginEntriesAndClosesChat() {
-        val navigator = navigatorWithBackStack(
-            SplashRoute,
-            TodoRoute,
-            LoginRoute,
-            SettingsRoute,
-            SplashRoute,
-            PlanRoute(),
-        )
-        navigator.navigate(ChatRoute("chat-task"))
-
-        navigator.removePreStartRoutes()
-
-        assertThat(navigator.state.backStack)
-            .containsExactly(TodoRoute, SettingsRoute, PlanRoute()).inOrder()
-        assertThat(navigator.state.chatOverlay).isNull()
-    }
-
-    @Test
-    fun removePreStartRoutes_whenOnlyPreStartRoutesRemain_addsTodo() {
-        val navigator = navigatorWithBackStack(SplashRoute, LoginRoute)
-
-        navigator.removePreStartRoutes()
-
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute)
-    }
-
-    @Test
-    fun navigateToTab_withoutRequest_keepsTheStackedKeysRequest() {
+    fun goBack_fromStartTopLevelRoot_changesNothing() {
         val navigator = navigator()
-        val target = PlanRoute(PlanRequest.AddToday("a"))
+
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun goBack_withOverlayOpen_closesOnlyTheOverlay() {
+        val navigator = navigatorOnTopLevel()
+        navigator.navigate(Overlay())
+
+        navigator.goBack()
+
+        assertThat(navigator.state.overlay).isNull()
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
+    }
+
+    @Test
+    fun navigateToCurrentTopLevel_withoutRequest_leavesItsStackAndRequest() {
+        val target = TopLevel(Request("a"))
+        val navigator = navigator(topLevel = listOf(target, Screen))
+        navigator.navigate(TopLevel())
+
+        navigator.navigate(TopLevel())
+
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target, Screen).inOrder()
+    }
+
+    @Test
+    fun navigateToTopLevel_withRequest_replacesOnlyThatTopLevelsStack() {
+        val navigator = navigator(home = listOf(Home, Screen), topLevel = listOf(TopLevel(), Timer))
+        val target = TopLevel(Request("a"))
+
         navigator.navigate(target)
-        navigator.navigate(SettingsRoute)
 
-        navigator.navigate(PlanRoute())
-
-        assertThat(navigator.state.backStack.last()).isEqualTo(target)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(target)
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.state.backStack).containsExactly(Home, Screen, target).inOrder()
+        assertThat(navigator.state.topLevelStack).containsExactly(Home, TopLevel()).inOrder()
     }
 
     @Test
-    fun sameTab_staysSingleInTheBackStack() {
+    fun screenInAnotherTopLevelsStack_movesToTheCurrentTopLevelsStack() {
+        val navigator = navigator(home = listOf(Home, Timer))
+        navigator.navigate(TopLevel())
+
+        navigator.navigate(Timer)
+
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel(), Timer).inOrder()
+        assertThat(navigator.state.backStack).containsNoDuplicates()
+    }
+
+    @Test
+    fun navigateToOverlay_opensOverlayAndLeavesTheStacks() {
+        val navigator = navigatorOnTopLevel()
+        navigator.navigate(Screen)
+        val overlay = Overlay("fab")
+
+        navigator.navigate(overlay)
+
+        assertThat(navigator.state.overlay).isEqualTo(overlay)
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
+    }
+
+    @Test
+    fun navigateToNonOverlayKey_withOverlayOpen_closesOverlay() {
         val navigator = navigator()
-        navigator.navigate(PlanRoute(PlanRequest.ShowToday("a")))
-        val second = PlanRoute(PlanRequest.ShowToday("b"))
-        navigator.navigate(second)
+        navigator.navigate(Overlay())
 
-        navigator.navigate(PlanRoute())
+        navigator.navigate(TopLevel())
 
-        assertThat(navigator.state.backStack.filterIsInstance<PlanRoute>()).containsExactly(second)
+        assertThat(navigator.state.overlay).isNull()
     }
 
     @Test
-    fun navigateToNonChatKey_withChatOpen_closesChat() {
-        val navigator = navigator()
-        navigator.navigate(ChatRoute("chat-task"))
+    fun preStartStack_isTheOnlyThingDrawnAndNotAProductScreen() {
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
 
-        navigator.navigate(SettingsRoute)
-
-        assertThat(navigator.state.chatOverlay).isNull()
-        assertThat(navigator.state.backStack).containsExactly(TodoRoute, SettingsRoute).inOrder()
+        assertThat(navigator.state.isPreStart).isTrue()
+        assertThat(navigator.state.backStack).containsExactly(Splash)
     }
 
     @Test
-    fun navigateToChat_leavesTheBackStackUnchanged() {
-        val navigator = navigatorOnPlan()
-        navigator.navigate(SettingsRoute)
+    fun removePreStartRoutes_emptiesPreStartStackAndFillsTopLevelRoots() {
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
+        navigator.navigate(Overlay())
 
-        navigator.navigate(ChatRoute("chat-task"))
+        navigator.removePreStartRoutes()
 
-        assertThat(navigator.state.backStack)
-            .containsExactly(TodoRoute, PlanRoute(), SettingsRoute).inOrder()
+        assertThat(navigator.state.isPreStart).isFalse()
+        assertThat(navigator.state.overlay).isNull()
+        assertThat(navigator.state.preStartStack).isEmpty()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home)
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
+        assertThat(navigator.state.backStack).containsExactly(Home)
     }
 
-    private fun navigatorWithBackStack(vararg keys: NavKey) = Navigator(
+    @Test
+    fun replaceAll_withPreStartKey_emptiesTopLevelStacksAndClosesOverlay() {
+        val navigator = navigator(home = listOf(Home, Screen), topLevel = listOf(TopLevel(Request("a")), Timer))
+        navigator.navigate(TopLevel())
+        navigator.navigate(Overlay())
+
+        navigator.replaceAll(Login)
+
+        assertThat(navigator.state.preStartStack).containsExactly(Login)
+        assertThat(navigator.subStack(Home::class)).isEmpty()
+        assertThat(navigator.subStack(TopLevel::class)).isEmpty()
+        assertThat(navigator.state.topLevelStack).isEmpty()
+        assertThat(navigator.state.overlay).isNull()
+        navigator.removePreStartRoutes()
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun replaceAll_withProductKey_leavesTopLevelRootsAndThatKey() {
+        val navigator = navigator(preStart = listOf(Login), home = emptyList(), topLevel = emptyList())
+
+        navigator.replaceAll(Screen)
+
+        assertThat(navigator.state.isPreStart).isFalse()
+        assertThat(navigator.subStack(Home::class)).containsExactly(Home, Screen).inOrder()
+        assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
+    }
+
+    private fun navigator(
+        preStart: List<NavKey> = emptyList(),
+        home: List<NavKey> = listOf(Home),
+        topLevel: List<NavKey> = listOf(TopLevel()),
+    ) = Navigator(
         NavigationState(
-            backStack = NavBackStack(*keys),
-            chatOverlayState = mutableStateOf(null),
+            preStartStack = NavBackStack(*preStart.toTypedArray()),
+            topLevelStack = if (preStart.isEmpty()) NavBackStack(Home) else NavBackStack(),
+            subStacks = mapOf(
+                Home::class to NavBackStack(*home.toTypedArray()),
+                TopLevel::class to NavBackStack(*topLevel.toTypedArray()),
+            ),
+            overlayState = mutableStateOf(null),
+            topLevelRoots = listOf(Home, TopLevel()),
+            overlayKeys = setOf(Overlay::class),
+            preStartKeys = setOf(Splash::class, Login::class),
         ),
     )
 
-    private fun navigatorOnPlan() = navigator().also { it.navigate(PlanRoute()) }
+    private fun navigatorOnTopLevel() = navigator().also { it.navigate(TopLevel()) }
+
+    private fun Navigator.subStack(key: KClass<out NavKey>) = state.subStacks.getValue(key)
 }

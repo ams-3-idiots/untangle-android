@@ -27,13 +27,12 @@ import androidx.glance.layout.size
 import androidx.glance.layout.width
 import androidx.glance.layout.wrapContentHeight
 import androidx.glance.text.Text
-import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
-import java.time.Instant
+import java.time.LocalTime
 
 private val WIDGET_CORNER_RADIUS = 25.dp
 
@@ -309,9 +308,9 @@ private fun CompactTaskRow(
         ) {
             TaskTitle(task.title)
             // 시각이 없는 행은 그 자리를 비우고 제목만 그린다 — 대체 문구를 넣지 않는다.
-            task.remindAt?.let { at ->
+            task.startTime?.let { time ->
                 Spacer(GlanceModifier.height(textGap))
-                TaskTime(at = at)
+                TaskTime(time = time)
             }
         }
     }
@@ -348,9 +347,9 @@ private fun WideTaskRow(
         ) {
             TaskTitle(task.title)
         }
-        task.remindAt?.let { at ->
+        task.startTime?.let { time ->
             Spacer(GlanceModifier.width(WIDGET_SPACE3))
-            TaskTime(at = at)
+            TaskTime(time = time)
         }
     }
 }
@@ -364,11 +363,11 @@ private fun TaskTitle(title: String) {
     )
 }
 
-/** 행에 싣는 시각은 사용자가 정한 알림 시각이다 — 위젯의 읽기 계약에 마감 축도 기한 상태도 없다. */
+/** 행에 싣는 시각은 시작 시각이다 — 위젯의 읽기 계약에 알림 시각도 마감 축도 기한 상태도 없다. */
 @Composable
-private fun TaskTime(at: Instant) {
+private fun TaskTime(time: LocalTime) {
     Text(
-        text = LocalContext.current.widgetTimeLabel(at),
+        text = LocalContext.current.widgetTimeLabel(time),
         maxLines = 1,
         style = WidgetTypography.taskTime,
     )
@@ -378,8 +377,7 @@ private fun TaskTime(at: Instant) {
  * 오전·오후를 앞에 붙인 12시간 표기. 기기의 24시간 설정을 따르지 않는 것은 앱 안의 알림 칩이 같은
  * 표기를 쓰기 때문이다 — 같은 할 일의 시각이 두 자리에서 다르게 읽히면 안 된다.
  */
-internal fun Context.widgetTimeLabel(at: Instant): String {
-    val time = at.toWallClockTime()
+internal fun Context.widgetTimeLabel(time: LocalTime): String {
     val hour = (time.hour % NOON).let { if (it == 0) NOON else it }
     return getString(if (time.hour < NOON) R.string.widget_time_am else R.string.widget_time_pm, hour, time.minute)
 }

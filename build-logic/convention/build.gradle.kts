@@ -32,6 +32,10 @@ gradlePlugin {
             id = "untangle.android.feature"
             implementationClass = "AndroidFeatureConventionPlugin"
         }
+        register("androidFeatureApi") {
+            id = "untangle.android.feature.api"
+            implementationClass = "AndroidFeatureApiConventionPlugin"
+        }
         register("androidApplication") {
             id = "untangle.android.application"
             implementationClass = "AndroidApplicationConventionPlugin"

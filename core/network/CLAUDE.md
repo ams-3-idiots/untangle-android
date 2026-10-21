@@ -20,15 +20,17 @@
 
 ## 의존성
 
-- 의존 가능: `core:common`뿐(+ retrofit · okhttp · kotlinx-serialization).
+- 내부 모듈 의존 **0**(retrofit · okhttp · kotlinx-serialization만).
 - 소비자: `:core:auth`(seam 실 바인더) · `:sync` · `feature:` login · chat · todo · settings · notice. 피처는 주입된 `Retrofit`으로 자기 service를 만들므로 그 피처 build에 `retrofit`도 함께 넣는다(애너테이션 선언용).
 
 ## 함정
+
+- HTTP 로그는 OkHttp의 `HttpLoggingInterceptor`를 사용하며 `BuildConfig.DEBUG`이면 `BODY`, 그 외에는 `NONE`이다. 개발용 헤더·쿼리·요청·응답은 토큰을 포함해 마스킹하지 않는다. 본문 출력·생략·분할은 라이브러리 기본 동작을 따른다.
 
 - **seam에 기본 바인딩을 두지 않는다.** `TokenProvider`/`TokenRefresher` 바인딩은 `:core:auth`만 제공한다 — 여기에 no-op 기본값을 되살리면 Hilt 중복 바인딩이 된다. 이 모듈은 라이브러리로 단독 컴파일되므로 바인딩 누락은 app 빌드에서만 드러난다.
 - **두 seam은 non-suspend여야 한다.** `TokenProvider`는 동기 `Interceptor`가 읽고, `TokenRefresher`는 `Authenticator`(메인스레드 밖 실행이라 블로킹 허용)가 읽는다.
 - **sentinel이 달린 요청은 refresh를 타면 안 된다.** `:core:auth`의 refresh는 mutex를 쥔 채 블로킹하므로 재귀 = 데드락. 그래서 `AuthSkipStripInterceptor`는 `.addNetworkInterceptor`로만 설치한다 — application 인터셉터 자리에서 지우면 `TokenAuthenticator`가 보는 요청에서 sentinel이 사라져 가드가 무장 해제된다.
 - **재시도 요청의 `Authorization`은 `TokenAuthenticator`가 직접 세팅한다.** `AuthInterceptor`는 application 인터셉터라 Authenticator가 만든 follow-up에는 다시 돌지 않는다(맡기면 재시도가 옛 토큰으로 나간다).
 - **`Json`에 naming strategy가 없다 — DTO 프로퍼티명이 곧 wire 키다.** `@SerialName` 없는 프로퍼티 리네임은 전 피처 공통으로 wire 계약을 깬다.
-- **`BuildConfig.BASE_URL`은 `defaultConfig` 단일 필드라 모든 variant가 같은 주소를 쓴다.** flavor가 주소를 가르지 않아 dev 빌드도 운영 백엔드(`api.gbstudio.kr`)와 통신한다 — dev APK QA가 운영 데이터를 바꾼다. 값은 root `local.properties`의 `BASE_URL`(따옴표 포함 리터럴, `/api/v1/`로 끝남)에서 읽고 없으면 폴백. 끝의 `/` 때문에 피처 service 경로는 **앞슬래시 없는 상대경로**(`@POST("reports")`).
+- **`BuildConfig.BASE_URL`은 prod flavor에서 운영 주소(`api.gbstudio.kr`)로 고정된다.** prod는 스토어 빌드(prodRelease)뿐이라 `local.properties`를 읽지 않는다. dev flavor는 root `local.properties`의 `BASE_URL`(따옴표 포함 리터럴, `/api/v1/`로 끝남)을 읽고, 없으면 운영 주소로 폴백한다 — 그때 dev APK QA가 운영 데이터를 바꾼다. 끝의 `/` 때문에 피처 service 경로는 **앞슬래시 없는 상대경로**(`@POST("reports")`).
 - OkHttp timeout(connect 15 / read 60 / write 30 / call 60s)은 느린 AI 엔드포인트 기준 — 낮추면 chat이 먼저 끊긴다.

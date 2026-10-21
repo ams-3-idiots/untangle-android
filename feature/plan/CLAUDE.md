@@ -1,16 +1,16 @@
-# :feature:plan — 계획 탭 vertical slice
+# :feature:plan:api · :impl — 계획 탭 vertical slice
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 하단 바의 **계획 탭 화면**. `PlanRoute`(`core:navigation`)는 `TodoRoute` 위에 push되는 백스택 목적지이고, 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
-- `app → feature:plan` — **다른 feature 모듈을 모른다.** 다른 피처 화면으로는 NavKey로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
+- 하단 바의 **계획 탭 화면**. api는 계획 탭 스택의 바닥에 놓이는 탭 키 `PlanNavKey(request: PlanRequest?)`와 요청 `PlanRequest`(`ShowToday`·`AddToday`·`OpenTask`·`ShowDay`)를 내놓는다. 요청 `id`는 진입마다 `newRequestId()`로 새로 만든다. 하단 바와 탭 전환 배선은 app 소관이다(`app/CLAUDE.md`).
+- `app → feature:plan:impl` — **다른 feature의 impl을 모른다.** 다른 feature 화면으로는 `planEntry`가 그 api의 키로만 나가고, 할 일 데이터는 `core:database`를 직접 읽는다. 도메인 모델은 이 모듈이 소유하며 `feature:todo`의 타입에 기대지 않는다.
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `planEntry` 하나**, 나머지는 전부 `internal`. 스낵바 호스트와 화면 이동(`onNavigate(NavKey)`)은 app이 소유하므로 피처에 두지 않고 콜백으로 받는다.
-- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(`feature ↛ feature`) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
-- **`PlanViewModel`은 `LocalActivity`를 owner로 받아 Activity 범위로 만든다** — 탭 전환이 `PlanRoute` 엔트리를 pop하므로 엔트리 범위 owner면 탭을 오갈 때마다 ViewModel이 새로 만들어져 화면 상태가 사라진다.
+- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 파일 아래 private `Navigator` 확장 함수에 잇는다.
+- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(다른 feature의 impl을 의존할 수 없다) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
+- **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 빠지며 그때 정리된다.
 
 ## 데이터
 - `PlanRepositoryImpl`은 하루 목록을 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
@@ -23,14 +23,14 @@
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않아 끌고 있는 사이 동기화가 바꾼 값을 호출자의 옛 값이 덮지 않는다. `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
-- 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `PlanAddSheet` 안 `rememberSaveable`이 쥔다. 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
+- 열림 상태와 날짜·시작 시각·알림 간격·소요시간 값은 `PlanContract.State.add`(`PlanAddUiState`)가 쥐고, 제목·메모 초안은 `core:ui` `AddTaskSheet` 안 `rememberSaveable`이 쥔다(할 일 탭과 같은 시트). 시트가 닫히면 초안이 사라지는 것이 의도라 State로 올리지 않고, `AddClosed`가 `addSheetKey`를 올려 시트를 새로 만든다.
 - 저장 결과 문구(`ShowMessage`)는 시트를 닫은 뒤에 낸다 — 시트는 별도 window라 먼저 내면 app의 스낵바가 그 뒤에 깔린다.
-- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고, 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
+- 날짜 칩은 입력 시트를 닫지 않고 그 위에 `core:ui`의 `DateSheet`를 띄운다. 열림은 `PlanAddSheet`의 `dateSheetOpen`(`rememberSaveable`)이 쥐고 `AddTaskSheet`의 `overlay`로 그리며, 확정(✓·빠른 선택)만 `Intent.ConfirmAddSchedule`로 `State.add`에 반영된다. 날짜 시트의 "없음"은 `ConfirmAddSchedule(null, null, null)`이고 날짜 없는 할 일을 만든다.
 - 고른 알림 간격은 `State.add.remindBeforeMinutes`에 담기고 `submitAdd`가 `remindAt`으로 바꾼다. 저장소가 거절하지 않았을 때만 `reminder_set`을 남긴다.
 
 ## 언제든지 줄
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
-- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`UserPreferencesDataSource`).
+- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
 
 ## 수정 시트
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. 하위 할 일 순서(미완료 → 최근 완료)는 `PlanScreen`이 정한다.
@@ -38,8 +38,7 @@
 - `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·날짜 없음·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
 - 일정 초안 규칙은 `core:ui`의 `ScheduleDraft`이고 `presentation/util/EditSchedule.kt`는 `PlanTaskDetail`과 그 값을 오가는 어댑터다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아서, 거기서 알림 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기가 끝난 뒤에 낸다.
-- `PlanRoute`가 컴포지션을 떠날 때 `Intent.CloseAdd`와 `Intent.CloseEdit`(확인 없이 초안 폐기)을 보낸다(회전은 제외). 안 닫으면 Activity 범위 ViewModel의 `state.edit`이 남아 다시 열 때 낡은 시트가 뜬다.
-- 외부 진입(알림·위젯·채팅 저장 안내)은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
+- 외부 진입(알림·위젯·채팅 저장 안내)은 `PlanRoute` 컴포저블의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로, ViewModel이 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거르고, `OpenTask`는 읽기가 끝난 뒤 기록한다.
 - `OpenToday`·`OpenAddToday`·`ShowDay`는 열린 시트를 초안 저장 없이 닫고 날짜(앞의 둘은 처리 순간의 오늘)를 고른다. `OpenTask`는 `getTaskDetail`이 null이면 아무것도 하지 않고 할 일 탭으로도 넘기지 않으며, 찾은 경우에만 입력 시트를 닫고 그 날짜로 옮겨 수정 시트를 연다.
 
 ## 블록 끌기
@@ -51,7 +50,7 @@
 - 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정해 타임라인 화면 위치를 지킨다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않는다. 되돌림도 보정하도록 `PlanRoute`가 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소(`UndoDrop` 전)에서 표시를 켠다.
 - 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(dropId, UndoMessage)`를 낸다(놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않는다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값은 넣지 않으며, 실패하거나 행이 없으면 `SideEffect.UndoFailed`를 낸다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
 
-## 외부 진입 링크 (`entry/`)
+## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`가 잠그고 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
 - `patterns`는 새 셋(`untangle://plan`·`untangle://plan/tasks/add`·`untangle://plan/tasks/{taskId}`)이 앞, 옛 넷(`untangle-widget`·`untangle-reminder` scheme)이 뒤다. 게시된 알림과 그려진 위젯이 들고 있어 받기만 하고 만들지 않는다.
 - `source`와 진입 값(`remaining`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다(빠진 링크가 맞지 않게 된다). 이 이름들은 서로, 그리고 패턴 변수와 겹치지 않게 짓는다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
@@ -62,11 +61,11 @@
 - 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`)만 예외로, 요청을 처리한 이 모듈이 `logPlanEntry`로 요청당 한 번 기록한다 — 할 일 열기는 `task_detail_viewed`·`todo_edit_opened`보다 앞이다.
 
 ## Route·화면 상태
-- 고른 날짜는 Activity 범위 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
+- 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
 - 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
 - 배치·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 
 ## 의존성
-- `core:database`·`core:datastore`·`core:deeplink`(외부 진입 링크, `entry/`)를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity`)뿐이다.
-- 금지: 다른 `feature:*`, `app`.
+- 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api와 `core:database`·`core:datastore`·`core:cache`(`untangle_plan`을 세션 폐기의 삭제로 등록)·`core:deeplink`(외부 진입 링크, `PlanEntryLinks`)를 쓴다. api도 `Source` 때문에 `core:deeplink`를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity` — 스낵바를 entry보다 오래 띄우는 `lifecycleScope`)뿐이다.
+- 금지: 위 api 외 `feature:*`, `app`.

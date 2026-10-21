@@ -7,7 +7,6 @@ import com.untangle.core.network.di.TokenProvider
 import com.untangle.core.network.di.buildUntangleOkHttpClient
 import okhttp3.OkHttpClient
 import okhttp3.Request
-import okhttp3.logging.HttpLoggingInterceptor
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -119,7 +118,6 @@ class AuthChainTest {
         buildUntangleOkHttpClient(
             tokenProvider = TokenProvider { token },
             authenticator = TokenAuthenticator(refresher),
-            loggingLevel = HttpLoggingInterceptor.Level.NONE,
         )
 
     private fun OkHttpClient.execute(vararg headers: Pair<String, String>): Int {

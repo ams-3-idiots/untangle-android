@@ -11,7 +11,7 @@ import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.Clock
-import java.time.Instant
+import java.time.LocalTime
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -73,9 +73,9 @@ private fun TaskEntity.toWidgetTask() =
     WidgetTask(
         id = id,
         title = title,
-        remindAt = remindAt?.toInstantOrNull(),
+        startTime = plannedTime?.toLocalTimeOrNull(),
         isSample = isSample,
     )
 
 /** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */
-private fun String.toInstantOrNull(): Instant? = runCatching { Instant.parse(this) }.getOrNull()
+private fun String.toLocalTimeOrNull(): LocalTime? = runCatching { LocalTime.parse(this) }.getOrNull()

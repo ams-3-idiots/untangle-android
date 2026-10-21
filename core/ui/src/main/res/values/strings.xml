@@ -59,7 +59,8 @@
     <string name="ui_reminder_day_before">하루 일찍</string>
     <string name="ui_reminder_custom">사용자 설정</string>
 
-    <string name="ui_input_bar_cd_add">추가</string>
+    <string name="ui_cd_add">추가</string>
+    <string name="ui_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
     <string name="ui_input_bar_cd_send">보내기</string>
 
     <string name="ui_report_sheet_type_label">어떤 유형의 문제를 보고하시겠습니까?</string>

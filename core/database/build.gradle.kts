@@ -17,6 +17,8 @@ android {
 
 dependencies {
     implementation(projects.core.common)
+    // 할 일·집중 기록을 세션 폐기의 삭제에 등록한다.
+    implementation(projects.core.cache)
     implementation(libs.kotlinx.coroutines.android)
 
     // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — Robolectric 테스트 클래스에

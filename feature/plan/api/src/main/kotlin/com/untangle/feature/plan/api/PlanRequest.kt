@@ -1,0 +1,40 @@
+package com.untangle.feature.plan.api
+
+import com.untangle.core.deeplink.Source
+import com.untangle.core.navigation.request.NavRequest
+import kotlinx.serialization.Serializable
+
+@Serializable
+sealed interface PlanRequest : NavRequest {
+    /** null이면 진입 이벤트를 기록하지 않는다. */
+    val source: Source?
+
+    @Serializable
+    data class ShowToday(
+        override val id: String,
+        override val source: Source? = null,
+    ) : PlanRequest
+
+    @Serializable
+    data class AddToday(
+        override val id: String,
+        override val source: Source? = null,
+    ) : PlanRequest
+
+    @Serializable
+    data class OpenTask(
+        val taskId: String,
+        override val id: String,
+        val isSample: Boolean = false,
+        override val source: Source? = null,
+    ) : PlanRequest
+
+    /** [date]는 `YYYY-MM-DD`다. 생성자에 [Source]를 두지 않아 `core:deeplink`를 모르는 모듈도 만든다. */
+    @Serializable
+    data class ShowDay(
+        val date: String,
+        override val id: String,
+    ) : PlanRequest {
+        override val source: Source? get() = null
+    }
+}

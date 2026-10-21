@@ -216,7 +216,8 @@ def report_time(mains, subs):
     for _, ents in mains:
         for a, b, dt in gaps(ents):
             if b['type'] == 'assistant':
-                cat['모델 응답'] += dt
+                # 2분 넘는 응답은 출력이 수백 토큰뿐인 API 정체였다(2026-10-18 실측)
+                cat['응답 정체(2분 초과 응답)' if dt > 120 else '모델 응답'] += dt
             elif is_tool_result(b):
                 names = tool_names(a)
                 if 'AskUserQuestion' in names:
@@ -229,6 +230,8 @@ def report_time(mains, subs):
                 t = text_of(b)
                 if 'task-notification' in t:
                     cat['백그라운드 서브에이전트 대기'] += dt
+                elif 'Another Claude session sent a message' in t[:200] or 'Cross-session idle notice' in t[:200]:
+                    cat['교차 세션 대기'] += dt
                 elif b.get('isMeta') or '<system-reminder>' in t[:200] or 'command-name' in t:
                     cat['시스템 이벤트'] += dt
                 else:
