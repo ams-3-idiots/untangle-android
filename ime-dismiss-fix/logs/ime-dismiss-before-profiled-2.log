@@ -1,0 +1,5 @@
+Traceback (most recent call last):
+  File "/tmp/untangle-perf-20261020/ime_dismiss_capture.py", line 14, in <module>
+    t=xml();assert node(t,'chat_sheet') is not None
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+AssertionError

@@ -1,0 +1,24 @@
+{
+  "before": {
+    "source_sha": "dd8d59f07d74781ca9dc6c758d6f3e1e879f0efa",
+    "apk_sha256": "22cc00e0371acabc451914fc38dd6ffdd8606e35b9c162b0a02958eac7352950"
+  },
+  "after": {
+    "source_sha": "b0b79d976f064abbff38c05d45a9d9c0344a8166",
+    "apk_sha256": "df9246e0585023de7107ba977e800e1d398ff1710ce812bfb66593ff2ee20b1e",
+    "installed_sha256": "df9246e0585023de7107ba977e800e1d398ff1710ce812bfb66593ff2ee20b1e",
+    "application_id": "untangle.ai.kr.dev"
+  },
+  "profile": {
+    "raw_rules": 53688,
+    "canonical_rules": 26965,
+    "merge": "identical descriptors merge observed H/S/P flags by set union; no descriptors added or dropped",
+    "sha256": "6b1c225b66156f59e434f04fac3294a7e3ca0bc9781775d40b09459fd18dcc10"
+  },
+  "chat_tests": {
+    "tests": 160,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

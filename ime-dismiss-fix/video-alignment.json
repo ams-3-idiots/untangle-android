@@ -1,0 +1,12 @@
+{
+  "source": [
+    "/tmp/untangle-perf-20261020/ime-dismiss-before-profiled-1/dismiss.mp4",
+    "/tmp/untangle-perf-20261020/ime-dismiss-after-profiled-1/dismiss.mp4"
+  ],
+  "trim_start_seconds": [
+    0.293778,
+    0.264156
+  ],
+  "speed": "0.25x",
+  "alignment": "first visible sheet-header change (ROI threshold), not input time"
+}

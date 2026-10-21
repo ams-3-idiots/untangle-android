@@ -1,0 +1,6 @@
+{
+  "region": "x=0..1079,y=227..1523 (chat above IME)",
+  "exact_pixel_match_percent": 99.97858305491305,
+  "within_2_rgb_percent": 99.97858305491305,
+  "max_rgb_delta": 127
+}

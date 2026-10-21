@@ -1,0 +1,17 @@
+
+com.untangle.baselineprofile.ChatSheetInteractionTest:
+Error in backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal(com.untangle.baselineprofile.ChatSheetInteractionTest):
+java.lang.IllegalStateException: IME가 시트 바깥 크기를 바꿨습니다: Rect(0, 227 - 1080, 2274) → Rect(0, 227 - 1080, 1524)
+	at com.untangle.baselineprofile.ChatSheetInteractionTest.backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal(ChatSheetInteractionTest.kt:69)
+
+
+Time: 10.709
+There was 1 failure:
+1) backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal(com.untangle.baselineprofile.ChatSheetInteractionTest)
+java.lang.IllegalStateException: IME가 시트 바깥 크기를 바꿨습니다: Rect(0, 227 - 1080, 2274) → Rect(0, 227 - 1080, 1524)
+	at com.untangle.baselineprofile.ChatSheetInteractionTest.backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal(ChatSheetInteractionTest.kt:69)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+

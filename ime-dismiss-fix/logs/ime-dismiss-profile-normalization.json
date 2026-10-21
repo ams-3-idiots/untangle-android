@@ -1,0 +1,6 @@
+{
+  "raw_rules": 53688,
+  "canonical_rules": 26965,
+  "merge": "identical descriptors merge observed H/S/P flags by set union; no descriptors added or dropped",
+  "sha256": "6b1c225b66156f59e434f04fac3294a7e3ca0bc9781775d40b09459fd18dcc10"
+}

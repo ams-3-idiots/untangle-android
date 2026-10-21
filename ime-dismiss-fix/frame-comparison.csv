@@ -1,0 +1,7 @@
+phase,trial,label,max_main_frame_ms,frames,over_16_67ms,thermal_status
+before,1,ime-dismiss-before-profiled-1,9.57,54,0,0
+before,2,ime-dismiss-before-profiled-4,17.8,54,1,0
+before,3,ime-dismiss-before-profiled-5,17.8,54,1,0
+after,1,ime-dismiss-after-profiled-1,13.05,41,0,0
+after,2,ime-dismiss-after-profiled-2,11.64,40,0,0
+after,3,ime-dismiss-after-profiled-3,8.8,39,0,0

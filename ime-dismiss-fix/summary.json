@@ -1,0 +1,56 @@
+[
+  {
+    "phase": "before",
+    "trial": 1,
+    "label": "ime-dismiss-before-profiled-1",
+    "max_main_frame_ms": 9.57,
+    "frames": 54,
+    "over_16_67ms": 0,
+    "thermal_status": 0
+  },
+  {
+    "phase": "before",
+    "trial": 2,
+    "label": "ime-dismiss-before-profiled-4",
+    "max_main_frame_ms": 17.8,
+    "frames": 54,
+    "over_16_67ms": 1,
+    "thermal_status": 0
+  },
+  {
+    "phase": "before",
+    "trial": 3,
+    "label": "ime-dismiss-before-profiled-5",
+    "max_main_frame_ms": 17.8,
+    "frames": 54,
+    "over_16_67ms": 1,
+    "thermal_status": 0
+  },
+  {
+    "phase": "after",
+    "trial": 1,
+    "label": "ime-dismiss-after-profiled-1",
+    "max_main_frame_ms": 13.05,
+    "frames": 41,
+    "over_16_67ms": 0,
+    "thermal_status": 0
+  },
+  {
+    "phase": "after",
+    "trial": 2,
+    "label": "ime-dismiss-after-profiled-2",
+    "max_main_frame_ms": 11.64,
+    "frames": 40,
+    "over_16_67ms": 0,
+    "thermal_status": 0
+  },
+  {
+    "phase": "after",
+    "trial": 3,
+    "label": "ime-dismiss-after-profiled-3",
+    "max_main_frame_ms": 8.8,
+    "frames": 39,
+    "over_16_67ms": 0,
+    "thermal_status": 0
+  }
+]

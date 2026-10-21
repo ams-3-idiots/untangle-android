@@ -1,0 +1,10 @@
+{
+  "label": "ime-dismiss-after-profiled-1",
+  "max_main_frame_ms": 13.05,
+  "frames": 41,
+  "over_16ms": 0,
+  "bounds": {
+    "normal": "[0,227][1080,2274]",
+    "ime": "[0,227][1080,2274]"
+  }
+}

@@ -1,0 +1,18 @@
+install -r /tmp/untangle-perf-20261020/ime-dismiss-release.apk
+Performing Streamed Install
+Success
+
+shell am force-stop untangle.ai.kr.dev
+
+shell cmd package compile --reset untangle.ai.kr.dev
+Success
+
+shell pm art clear-app-profiles untangle.ai.kr.dev
+Profiles cleared
+
+shell am broadcast -a androidx.profileinstaller.action.INSTALL_PROFILE -n untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+
+shell cmd package compile -f -m speed-profile untangle.ai.kr.dev
+Success
