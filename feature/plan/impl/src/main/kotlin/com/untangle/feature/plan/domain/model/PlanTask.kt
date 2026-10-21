@@ -21,7 +21,6 @@ internal data class PlanTask(
     // 저장된 sort_order 순이다.
     val subtasks: List<PlanSubtask>,
 ) {
-    // 체크 계측이 이 두 값을 보내므로 화면에 보이는 하위 작업과 같은 목록에서 센다.
     val subtaskCount: Int get() = subtasks.size
     val completedSubtaskCount: Int get() = subtasks.count { it.isDone }
 }

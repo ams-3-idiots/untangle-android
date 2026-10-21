@@ -25,7 +25,7 @@ internal data class ClockRange(val start: LocalTime, val end: LocalTime)
 
 internal data class SubtaskProgress(val completed: Int, val total: Int)
 
-// 아무 때나는 언제든지 줄, 완료됨은 하루 스트림이 이미 놓은 순서를 그대로 쓴다.
+// 아무 때나·완료됨은 toPlanTasks()가 낸 순서(언제든지 줄과 같은 순서·최근에 끝낸 순)를 그대로 쓴다.
 internal fun planListUiState(day: LocalDate, tasks: List<PlanTask>): PlanListUiState {
     val shown = tasks.filter { it.isAnytimeOn(day) || it.isPlacedOn(day) }
     val (done, remaining) = shown.partition { it.isDone }
