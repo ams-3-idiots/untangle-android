@@ -89,6 +89,20 @@ class TaskDaoActiveParentsTest {
     }
 
     @Test
+    fun observeActiveParents_ordersByStartTimeFirst_withTimelessRowsLast() = runTest {
+        seed(
+            task(id = "none-i1", importance = 1),
+            task(id = "t1500", plannedTime = "15:00", importance = 1),
+            task(id = "t0900-i3", plannedTime = "09:00", importance = 3),
+            task(id = "t0900-i1", plannedTime = "09:00", importance = 1),
+            task(id = "t1030", plannedTime = "10:30", importance = 2),
+        )
+
+        assertThat(dao.observeActiveParents(DAY).first().map { it.id })
+            .containsExactly("t0900-i1", "t0900-i3", "t1030", "t1500", "none-i1").inOrder()
+    }
+
+    @Test
     fun observeActiveParents_isNotCapped_soItsLengthIsTheRemainingCount() = runTest {
         // 상한을 두면 그 길이를 개수로 읽는 소비자의 헤더 숫자가 상한에서 멈춘다.
         val many = (1..40).map { task(id = "t$it", sortOrder = it * 1024L) }
@@ -116,6 +130,7 @@ class TaskDaoActiveParentsTest {
         sortOrder: Long = 1024,
         deletedAt: String? = null,
         remindAt: String? = null,
+        plannedTime: String? = null,
     ) = TaskEntity(
         id = id,
         title = title,
@@ -128,6 +143,7 @@ class TaskDaoActiveParentsTest {
         updatedAt = T0,
         deletedAt = deletedAt,
         remindAt = remindAt,
+        plannedTime = plannedTime,
     )
 
     private companion object {
