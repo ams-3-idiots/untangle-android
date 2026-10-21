@@ -1,5 +1,12 @@
 package com.untangle.feature.plan.presentation.component
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -22,6 +29,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
@@ -30,21 +38,27 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
+import com.untangle.core.designsystem.component.UntangleHeaderActionIcon
 import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import java.time.LocalDate
 
 // UntangleHeaderActionButton의 한 변과 같아야 한다 — 연월 줄의 최소 높이와 메뉴 오프셋 계산에 쓴다.
 private val ActionButtonSize = 44.dp
 private val MenuWidth = 240.dp
+private const val ICON_SWAP_MS = 200
+private const val ICON_SWAP_DEGREES = 90f
 
 @Composable
 internal fun PlanHeader(
     selectedDay: LocalDate,
+    viewMode: PlanViewMode?,
     onYearMonthClick: () -> Unit,
+    onChangeViewMode: (PlanViewMode) -> Unit,
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onOpenAdd: () -> Unit,
@@ -75,6 +89,7 @@ internal fun PlanHeader(
                 .align(Alignment.TopEnd)
                 .padding(top = dimens.space2, end = dimens.space5),
         ) {
+            ViewModeButton(viewMode = viewMode, onChangeViewMode = onChangeViewMode)
             // 드롭다운은 이 Box를 앵커로 삼으므로 트리거 버튼과 같은 Box 안에 둔다.
             Box {
                 UntangleHeaderActionButton(
@@ -99,6 +114,42 @@ internal fun PlanHeader(
                 icon = UntangleIcons.Plus,
                 contentDescription = stringResource(R.string.plan_header_cd_add),
                 onClick = onOpenAdd,
+            )
+        }
+    }
+}
+
+// 아이콘은 누르면 열릴 보기를 가리킨다. 읽기 전(null)에는 원만 그려 버튼 자리가 밀리지 않고, 읽은 첫 아이콘은 돌지 않는다.
+@Composable
+private fun ViewModeButton(viewMode: PlanViewMode?, onChangeViewMode: (PlanViewMode) -> Unit) {
+    val next = viewMode?.let { if (it == PlanViewMode.CALENDAR) PlanViewMode.LIST else PlanViewMode.CALENDAR }
+    UntangleHeaderActionButton(
+        contentDescription = when (next) {
+            PlanViewMode.LIST -> stringResource(R.string.plan_header_cd_show_list)
+            PlanViewMode.CALENDAR -> stringResource(R.string.plan_header_cd_show_calendar)
+            null -> ""
+        },
+        onClick = { next?.let(onChangeViewMode) },
+    ) {
+        if (next == null) return@UntangleHeaderActionButton
+        AnimatedContent(
+            targetState = next,
+            transitionSpec = { fadeIn(tween(ICON_SWAP_MS)) togetherWith fadeOut(tween(ICON_SWAP_MS)) },
+            label = "planViewModeIcon",
+        ) { shown ->
+            val rotation by transition.animateFloat(
+                transitionSpec = { tween(ICON_SWAP_MS) },
+                label = "planViewModeIconRotation",
+            ) { phase ->
+                when (phase) {
+                    EnterExitState.PreEnter -> -ICON_SWAP_DEGREES
+                    EnterExitState.Visible -> 0f
+                    EnterExitState.PostExit -> ICON_SWAP_DEGREES
+                }
+            }
+            UntangleHeaderActionIcon(
+                icon = if (shown == PlanViewMode.LIST) UntangleIcons.Menu else UntangleIcons.Calendar,
+                modifier = Modifier.graphicsLayer { rotationZ = rotation },
             )
         }
     }
@@ -184,7 +235,9 @@ private fun PlanHeaderPreview() {
     UntangleTheme {
         PlanHeader(
             selectedDay = LocalDate.of(2026, 10, 1),
+            viewMode = PlanViewMode.CALENDAR,
             onYearMonthClick = {},
+            onChangeViewMode = {},
             onNavigateToNotice = {},
             onNavigateToSettings = {},
             onOpenAdd = {},

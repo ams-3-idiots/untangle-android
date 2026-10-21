@@ -19,6 +19,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -131,38 +132,42 @@ internal fun AnytimeRow(
                     )
                 }
             } else {
+                val cardViewport = rememberPlanCardViewport()
                 Column(
                     verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
                     modifier = Modifier
                         .weight(1f)
                         .heightIn(max = CardListMaxHeight)
+                        .then(cardViewport.modifier)
                         .verticalScroll(rememberScrollState()),
                 ) {
-                    anytime.tasks.forEach { task ->
-                        key(task.id) {
-                            AnytimeCard(
-                                title = task.title,
-                                isDone = task.isDone,
-                                onToggleDone = { onToggleDone(task.id) },
-                                onClick = { onOpenTask(task.id) },
-                                modifier = Modifier.graphicsLayer {
-                                    alpha = if (drag.placedStartMinute == null && drag.lifted?.block?.taskId == task.id) {
-                                        DRAG_SOURCE_ALPHA
+                    CompositionLocalProvider(LocalPlanCardViewport provides cardViewport) {
+                        anytime.tasks.forEach { task ->
+                            key(task.id) {
+                                AnytimeCard(
+                                    title = task.title,
+                                    isDone = task.isDone,
+                                    onToggleDone = { onToggleDone(task.id) },
+                                    onClick = { onOpenTask(task.id) },
+                                    modifier = planCardBounds(task.id).graphicsLayer {
+                                        alpha = if (drag.placedStartMinute == null && drag.lifted?.block?.taskId == task.id) {
+                                            DRAG_SOURCE_ALPHA
+                                        } else {
+                                            1f
+                                        }
+                                    },
+                                    dragModifier = if (task.isDone) {
+                                        Modifier
                                     } else {
-                                        1f
-                                    }
-                                },
-                                dragModifier = if (task.isDone) {
-                                    Modifier
-                                } else {
-                                    Modifier.blockDragGesture(
-                                        block = remember(task) { task.toLiftedBlock() },
-                                        drag = drag,
-                                        onDrop = { startTime -> startTime?.let { onDropTask(task.id, it) } },
-                                        fromAnytime = true,
-                                    )
-                                },
-                            )
+                                        Modifier.blockDragGesture(
+                                            block = remember(task) { task.toLiftedBlock() },
+                                            drag = drag,
+                                            onDrop = { startTime -> startTime?.let { onDropTask(task.id, it) } },
+                                            fromAnytime = true,
+                                        )
+                                    },
+                                )
+                            }
                         }
                     }
                 }

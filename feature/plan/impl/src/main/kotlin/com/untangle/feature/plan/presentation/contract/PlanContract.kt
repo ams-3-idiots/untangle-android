@@ -182,7 +182,8 @@ internal interface PlanContract {
         ) : Intent
         data object ToggleAnytime : Intent
 
-        data class ChangeViewMode(val mode: PlanViewMode) : Intent
+        // 끌기 상태는 PlanRoute가 쥐므로 누른 순간의 값을 싣는다.
+        data class ChangeViewMode(val mode: PlanViewMode, val isDragging: Boolean) : Intent
 
         data class ToggleListSection(val section: PlanListSection) : Intent
 
