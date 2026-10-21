@@ -54,7 +54,7 @@ class NavigationState internal constructor(
 }
 
 /**
- * [initialKey]는 시작 전 목적지다. 탭 스택은 시작 전 화면을 떠날 때 루트로 채운다. 첫 최상위 루트가 시작 탭이다.
+ * [initialKey]는 시작 전 목적지 또는 최상위 제품 목적지다. 첫 최상위 루트가 시작 탭이다.
  * 저장된 상태를 하나라도 읽지 못하면 전부 버리고 [initialKey]부터 시작한다.
  */
 @Composable
@@ -64,15 +64,28 @@ fun rememberNavigationState(
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState = rememberSaveable(saver = navigationStateSaver(topLevelRoots, overlayKeys, preStartKeys)) {
-    NavigationState(
-        preStartStack = NavBackStack(initialKey),
+    createNavigationState(initialKey, topLevelRoots, overlayKeys, preStartKeys)
+}
+
+internal fun createNavigationState(
+    initialKey: NavKey,
+    topLevelRoots: List<NavKey>,
+    overlayKeys: Set<KClass<out NavKey>>,
+    preStartKeys: Set<KClass<out NavKey>>,
+): NavigationState {
+    require(topLevelRoots.isNotEmpty()) { "At least one top-level root is required" }
+    require(initialKey::class in preStartKeys || topLevelRoots.any { it::class == initialKey::class }) {
+        "The initial key must be a pre-start or top-level destination: $initialKey"
+    }
+    return NavigationState(
+        preStartStack = NavBackStack(),
         topLevelStack = NavBackStack(),
         subStacks = topLevelRoots.associate { it::class to NavBackStack() },
         overlayState = mutableStateOf(null),
         topLevelRoots = topLevelRoots,
         overlayKeys = overlayKeys,
         preStartKeys = preStartKeys,
-    )
+    ).also { Navigator(it).replaceAll(initialKey) }
 }
 
 // 스택마다 따로 저장하면 하나만 읽지 못했을 때 나머지와 어긋난 상태가 남는다.
