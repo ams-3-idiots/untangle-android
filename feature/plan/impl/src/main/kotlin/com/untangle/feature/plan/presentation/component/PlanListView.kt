@@ -1,0 +1,365 @@
+package com.untangle.feature.plan.presentation.component
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleCheckboxSize
+import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleIconSize
+import com.untangle.core.designsystem.icon.UntangleIcons
+import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.ExpandChevron
+import com.untangle.core.ui.component.clockRangeLabel
+import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanSubtask
+import com.untangle.feature.plan.presentation.contract.state.PlanListCard
+import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
+
+private val SingleLineCardHeight = 48.dp
+private val TwoLineCardHeight = 62.dp
+private val SubtaskRowHeight = 40.dp
+private const val SUBTASK_EXPAND_MS = 200
+
+@Composable
+internal fun PlanListView(
+    list: PlanListUiState,
+    onToggleSection: (PlanListSection) -> Unit,
+    onToggleDone: (String) -> Unit,
+    onOpenTask: (String) -> Unit,
+    onToggleExpanded: (String) -> Unit,
+    onCheckSubtask: (taskId: String, subtaskId: String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (list.isEmptyDay) {
+        PlanListEmptyDay(modifier = modifier)
+        return
+    }
+    val dimens = UntangleTheme.dimens
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = dimens.space5, end = dimens.space5, bottom = dimens.space5),
+    ) {
+        list.sections.forEach { section ->
+            item(key = section.section) {
+                SectionHeader(
+                    section = section.section,
+                    isCollapsed = section.isCollapsed,
+                    onToggle = { onToggleSection(section.section) },
+                )
+            }
+            if (!section.isCollapsed) {
+                items(section.cards, key = { it.task.id }) { card ->
+                    ListCard(
+                        card = card,
+                        completingSubtaskIds = list.completingSubtaskIds,
+                        onToggleDone = { onToggleDone(card.task.id) },
+                        onOpen = { onOpenTask(card.task.id) },
+                        onToggleExpanded = { onToggleExpanded(card.task.id) },
+                        onCheckSubtask = { subtaskId -> onCheckSubtask(card.task.id, subtaskId) },
+                        modifier = Modifier.padding(bottom = dimens.space2),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(section: PlanListSection, isCollapsed: Boolean, onToggle: () -> Unit) {
+    val name = stringResource(section.nameRes)
+    val action = if (isCollapsed) {
+        stringResource(R.string.plan_list_section_cd_expand, name)
+    } else {
+        stringResource(R.string.plan_list_section_cd_collapse, name)
+    }
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
+            .padding(
+                start = UntangleTheme.dimens.space1,
+                end = UntangleTheme.dimens.space1,
+                top = UntangleTheme.dimens.space4,
+                bottom = UntangleTheme.dimens.space2,
+            ),
+    ) {
+        Text(
+            text = name,
+            style = UntangleTheme.typography.subtitle2,
+            color = UntangleTheme.colors.label.neutral,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(
+            imageVector = if (isCollapsed) UntangleIcons.ArrowDown else UntangleIcons.ArrowUp,
+            contentDescription = null,
+            tint = UntangleTheme.colors.label.assistive,
+            modifier = Modifier.size(UntangleIconSize.small),
+        )
+    }
+}
+
+private val PlanListSection.nameRes: Int
+    get() = when (this) {
+        PlanListSection.ANYTIME -> R.string.plan_list_section_anytime
+        PlanListSection.PLANNED -> R.string.plan_list_section_planned
+        PlanListSection.DONE -> R.string.plan_list_section_done
+    }
+
+@Composable
+private fun ListCard(
+    card: PlanListCard,
+    completingSubtaskIds: Set<String>,
+    onToggleDone: () -> Unit,
+    onOpen: () -> Unit,
+    onToggleExpanded: () -> Unit,
+    onCheckSubtask: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val isDone = card.task.isDone
+    val metaLine = card.metaLine()
+    // 하위 작업이 있으면 다 끝내 상위가 완료되기 전까지 꺾쇠를 둔다.
+    val expandable = !isDone && card.task.subtaskCount > 0
+    UntangleCard(
+        onClick = onOpen,
+        shape = UntangleTheme.shapes.lg,
+        backgroundColor = if (isDone) colors.background.darkgray else colors.background.basic,
+        contentPadding = PaddingValues(horizontal = dimens.space4),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.heightIn(min = if (metaLine == null) SingleLineCardHeight else TwoLineCardHeight),
+        ) {
+            BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = UntangleCheckboxSize.medium)
+            Spacer(Modifier.width(dimens.space2))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = card.task.title,
+                    style = if (isDone) UntangleTheme.typography.body1 else UntangleTheme.typography.subtitle1,
+                    color = if (isDone) colors.label.alternative else colors.label.strong,
+                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                metaLine?.let { text ->
+                    Text(
+                        text = text,
+                        style = UntangleTheme.typography.caption1.copy(fontWeight = FontWeight.SemiBold),
+                        color = if (isDone) colors.label.assistive else colors.primary.strong,
+                        maxLines = 1,
+                    )
+                }
+            }
+            if (expandable) {
+                Spacer(Modifier.width(dimens.space2))
+                ExpandChevron(
+                    expanded = card.isExpanded,
+                    onToggle = onToggleExpanded,
+                    contentDescription = if (card.isExpanded) {
+                        stringResource(R.string.plan_list_card_cd_collapse_subtasks)
+                    } else {
+                        stringResource(R.string.plan_list_card_cd_expand_subtasks)
+                    },
+                    size = UntangleIconSize.medium,
+                    collapsedTint = colors.label.assistive,
+                    expandedTint = colors.label.neutral,
+                )
+            }
+        }
+        if (expandable) {
+            AnimatedVisibility(
+                visible = card.isExpanded,
+                enter = expandVertically(tween(durationMillis = SUBTASK_EXPAND_MS, easing = FastOutSlowInEasing)),
+                exit = ExitTransition.None,
+            ) {
+                SubtaskRows(
+                    subtasks = card.remainingSubtasks,
+                    completingIds = completingSubtaskIds,
+                    onCheck = onCheckSubtask,
+                    modifier = Modifier.padding(start = UntangleCheckboxSize.medium + dimens.space2),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PlanListCard.metaLine(): String? {
+    val context = LocalContext.current
+    val range = timeRange?.let { context.clockRangeLabel(it.start, it.end) }
+    val progress = progress
+    return when {
+        range != null && progress != null ->
+            stringResource(R.string.plan_list_card_time_with_progress, range, progress.completed, progress.total)
+        range != null -> range
+        progress != null -> stringResource(R.string.plan_block_subtask_progress, progress.completed, progress.total)
+        else -> null
+    }
+}
+
+// 저장소가 완료한 행을 빼도 접히는 동안은 그 자리에 체크된 채 그린다. 행은 완료로만 목록을 떠난다고 본다.
+@Composable
+private fun SubtaskRows(
+    subtasks: List<PlanSubtask>,
+    completingIds: Set<String>,
+    onCheck: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var rendered by remember { mutableStateOf(subtasks) }
+    val currentIds = subtasks.mapTo(HashSet()) { it.id }
+    val rows = withDepartedRows(rendered, subtasks)
+    SideEffect { if (rendered != rows) rendered = rows }
+
+    Column(modifier = modifier) {
+        rows.forEach { subtask ->
+            key(subtask.id) {
+                val present = subtask.id in currentIds
+                val checked = !present || subtask.id in completingIds
+                val visibility = remember { MutableTransitionState(true) }
+                visibility.targetState = present
+                AnimatedVisibility(
+                    visibleState = visibility,
+                    enter = EnterTransition.None,
+                    exit = shrinkVertically(),
+                ) {
+                    SubtaskRow(subtask = subtask, checked = checked, onCheck = { if (present) onCheck(subtask.id) })
+                }
+                if (!present) {
+                    LaunchedEffect(visibility.isIdle) {
+                        if (visibility.isIdle && !visibility.currentState) {
+                            rendered = rendered.filterNot { it.id == subtask.id }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 떠난 행은 이전 목록에서 바로 앞에 있던 행 뒤에 끼운다.
+private fun withDepartedRows(previous: List<PlanSubtask>, current: List<PlanSubtask>): List<PlanSubtask> {
+    val currentIds = current.mapTo(HashSet()) { it.id }
+    if (previous.all { it.id in currentIds }) return current
+    val merged = current.toMutableList()
+    previous.forEachIndexed { index, row ->
+        if (row.id in currentIds) return@forEachIndexed
+        val anchor = previous.subList(0, index).lastOrNull { before -> merged.any { it.id == before.id } }
+        val at = anchor?.let { before -> merged.indexOfFirst { it.id == before.id } + 1 } ?: 0
+        merged.add(at, row)
+    }
+    return merged
+}
+
+@Composable
+private fun SubtaskRow(subtask: PlanSubtask, checked: Boolean, onCheck: () -> Unit) {
+    val colors = UntangleTheme.colors
+    Column {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(UntangleTheme.dimens.hairline)
+                .background(colors.line.light),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(SubtaskRowHeight),
+        ) {
+            BlockCheckbox(checked = checked, onToggle = onCheck, size = UntangleCheckboxSize.small)
+            Spacer(Modifier.width(UntangleTheme.dimens.space3))
+            Text(
+                text = subtask.title,
+                style = UntangleTheme.typography.body3,
+                color = colors.label.normal,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlanListEmptyDay(modifier: Modifier = Modifier) {
+    val dimens = UntangleTheme.dimens
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = modifier
+            .fillMaxSize()
+            .padding(horizontal = dimens.space6),
+    ) {
+        UntangleIconCircle(
+            size = dimens.space16,
+            backgroundColor = UntangleTheme.colors.background.lightViolet,
+            contentColor = UntangleTheme.colors.primary.strong,
+        ) {
+            Icon(
+                imageVector = UntangleIcons.Menu,
+                contentDescription = null,
+                modifier = Modifier.size(UntangleIconSize.large),
+            )
+        }
+        Spacer(Modifier.height(dimens.space4))
+        Text(
+            text = stringResource(R.string.plan_list_empty_title),
+            style = UntangleTheme.typography.subtitle1,
+            color = UntangleTheme.colors.label.normal,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(Modifier.height(dimens.space1))
+        Text(
+            text = stringResource(R.string.plan_list_empty_description),
+            style = UntangleTheme.typography.body4,
+            color = UntangleTheme.colors.label.alternative,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
