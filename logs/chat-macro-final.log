@@ -1,0 +1,51 @@
+
+com.untangle.baselineprofile.ChatEntryBenchmarks:INSTRUMENTATION_STATUS: additionalTestOutputFile_ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace=/storage/emulated/0/Android/media/com.untangle.baselineprofile/ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter001_2026-10-20-15-49-09.perfetto-trace=/storage/emulated/0/Android/media/com.untangle.baselineprofile/ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter001_2026-10-20-15-49-09.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace=/storage/emulated/0/Android/media/com.untangle.baselineprofile/ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter003_2026-10-20-15-49-23.perfetto-trace=/storage/emulated/0/Android/media/com.untangle.baselineprofile/ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter003_2026-10-20-15-49-23.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: additionalTestOutputFile_ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter004_2026-10-20-15-49-31.perfetto-trace=/storage/emulated/0/Android/media/com.untangle.baselineprofile/ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter004_2026-10-20-15-49-31.perfetto-trace
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: android.studio.display.benchmark=ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile
+  frameCount           [min 64.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [median 66.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [max 68.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace)
+  frameDurationCpuMs   P50   5.4,   P90   7.4,   P95  10.1,   P99  20.8
+  frameOverrunMs       P50   2.9,   P90   6.7,   P95   8.5,   P99  15.0
+    Traces: Iteration [0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace) [1](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter001_2026-10-20-15-49-09.perfetto-trace) [2](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace) [3](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter003_2026-10-20-15-49-23.perfetto-trace) [4](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter004_2026-10-20-15-49-31.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark=ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile
+  frameCount           [min 64.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [median 66.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [max 68.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace)
+  frameDurationCpuMs   P50   5.4,   P90   7.4,   P95  10.1,   P99  20.8
+  frameOverrunMs       P50   2.9,   P90   6.7,   P95   8.5,   P99  15.0
+    Traces: Iteration [0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace) [1](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter001_2026-10-20-15-49-09.perfetto-trace) [2](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace) [3](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter003_2026-10-20-15-49-23.perfetto-trace) [4](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter004_2026-10-20-15-49-31.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v2display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.untangle.baselineprofile
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark=ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile
+  frameCount           [min 64.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [median 66.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace),   [max 68.0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace)
+  frameDurationCpuMs   P50   5.4,   P90   7.4,   P95  10.1,   P99  20.8
+  frameOverrunMs       P50   2.9,   P90   6.7,   P95   8.5,   P99  15.0
+    Traces: Iteration [0](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter000_2026-10-20-15-49-01.perfetto-trace) [1](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter001_2026-10-20-15-49-09.perfetto-trace) [2](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter002_2026-10-20-15-49-16.perfetto-trace) [3](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter003_2026-10-20-15-49-23.perfetto-trace) [4](file://ChatEntryBenchmarks_firstChatEntryCompilationBaselineProfile_iter004_2026-10-20-15-49-31.perfetto-trace)
+
+INSTRUMENTATION_STATUS: android.studio.v3display.benchmark.outputDirPath=/storage/emulated/0/Android/media/com.untangle.baselineprofile
+INSTRUMENTATION_STATUS: frame_count_max=68.0
+INSTRUMENTATION_STATUS: frame_count_median=66.0
+INSTRUMENTATION_STATUS: frame_count_min=64.0
+INSTRUMENTATION_STATUS: frame_count_stddev=1.4832396974191324
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p50=5.393231
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p90=7.420231
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p95=10.105019500000001
+INSTRUMENTATION_STATUS: frame_duration_cpu_millis_p99=20.76379249999998
+INSTRUMENTATION_STATUS: frame_overrun_millis_p50=2.897077
+INSTRUMENTATION_STATUS: frame_overrun_millis_p90=6.674465
+INSTRUMENTATION_STATUS: frame_overrun_millis_p95=8.515536
+INSTRUMENTATION_STATUS: frame_overrun_millis_p99=15.034656299999996
+INSTRUMENTATION_STATUS_CODE: 2
+.
+
+Time: 42.451
+
+OK (1 test)
+
+

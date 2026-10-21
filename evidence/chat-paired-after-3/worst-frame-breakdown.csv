@@ -1,0 +1,14 @@
+"name","depth","ms"
+"traversal",1,15.450000
+"measure",2,11.440000
+"AndroidOwner:onMeasure",3,11.380000
+"animation",1,7.980000
+"Compose:recompose",4,7.790000
+"Recomposer:recompose",2,7.580000
+"Compose:recompose",3,5.210000
+"draw-VRI[MainActivity]@7921443",2,2.360000
+"TextLayout:initLayout",5,1.970000
+"Constructing StaticLayout",6,1.910000
+"binder transaction",4,1.890000
+"Record View#draw()",3,1.660000
+"AndroidOwner:draw",4,1.220000

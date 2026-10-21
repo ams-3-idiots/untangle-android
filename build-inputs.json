@@ -1,0 +1,19 @@
+{
+  "before_apk": {
+    "sha256": "48386b07751930796b72a30b0af0248625182a31ec8b1f76866f4e55a242cc0d",
+    "bytes": 11363084
+  },
+  "after_apk": {
+    "sha256": "6abdbf9a455efbbade1dce90ed2fa6f73f70b9d21e99b870093239f7d3db0072",
+    "bytes": 11379892
+  },
+  "baseline_profile": {
+    "sha256": "240d664d583ad2bbcce246859f25aaf7af9916f85686aaea6698f329fb6cb00d",
+    "bytes": 3170413
+  },
+  "startup_profile": {
+    "sha256": "240d664d583ad2bbcce246859f25aaf7af9916f85686aaea6698f329fb6cb00d",
+    "bytes": 3170413
+  },
+  "profile_rules": 26723
+}

@@ -1,0 +1,13 @@
+Performing Streamed Install
+Success
+
+
+Success
+
+Profiles cleared
+
+Broadcasting: Intent { act=androidx.profileinstaller.action.INSTALL_PROFILE flg=0x400000 cmp=untangle.ai.kr.dev/androidx.profileinstaller.ProfileInstallReceiver }
+Broadcast completed: result=1
+
+Success
+

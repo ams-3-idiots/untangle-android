@@ -1,0 +1,21 @@
+"name","depth","ms"
+"traversal",1,27.480000
+"animation",1,22.110000
+"Recomposer:recompose",2,21.780000
+"Compose:onRemembered",3,14.890000
+"binder transaction",4,11.910000
+"measure",2,7.810000
+"AndroidOwner:onMeasure",3,7.750000
+"VRI[MainActivity]@e7480b5-relayoutWindow#first=true/resize=true/vis=false/params=true/force=false",2,7.220000
+"Compose:recompose",3,5.830000
+"binder transaction",3,4.930000
+"Compose:recompose",4,4.280000
+"draw-VRI[MainActivity]@e7480b5",2,3.600000
+"Compose:recompose",2,3.040000
+"Record View#draw()",3,1.990000
+"binder transaction",3,1.500000
+"TextLayout:initLayout",5,1.090000
+"TextStringSimpleNode::measure",4,1.080000
+"AndroidOwner:draw",4,1.060000
+"Constructing StaticLayout",6,1.050000
+"TextStringSimpleNode::measure",4,1.020000

@@ -1,0 +1,9 @@
+# Android 성능 수정의 실기기 증거
+
+- [수정 및 측정 결과](results.md)
+- [계측 방법과 재실행 안내](measurement-method.md)
+- [이전 Splash·계획 결과](previous-results.md)
+- [채팅 전후 영상](chat-entry-before-after.mp4)
+- [Splash 전후 영상](splash-before-after.mp4)
+
+이 브랜치는 PR용 캡처·측정 자료 보관 전용이며 main에 병합하지 않는다. APK는 올리지 않았다. build-inputs.json에는 비교한 빌드의 SHA-256을 보관했다.
