@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toPlannedTimeKey
@@ -17,14 +18,21 @@ import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -185,6 +193,41 @@ internal class PlanRepositoryImpl internal constructor(
 
     override suspend fun setAnytimeCollapsed(collapsed: Boolean) =
         preferences.setAnytimeCollapsed(collapsed)
+
+    override fun observeViewMode(): Flow<PlanViewMode> = preferences.viewMode
+
+    override suspend fun setViewMode(mode: PlanViewMode) = preferences.setViewMode(mode)
+
+    override fun observeCollapsedListSections(): Flow<Set<PlanListSection>> = preferences.collapsedListSections
+
+    override suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean) =
+        preferences.setListSectionCollapsed(section, collapsed)
+
+    // 지우는 경로(계획·할 일 탭, 동기화)와 완료하는 경로(위젯, 타이머, 하위 작업 완료로 끝난 부모)가 모두 tasks 쓰기라
+    // 테이블 관찰 한 곳에서 거른다. 빼는 쓰기가 실패해도 화면에는 거른 집합을 낸다.
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeExpandedTaskIds(): Flow<Set<String>> =
+        preferences.expandedTaskIds
+            .flatMapLatest { stored ->
+                if (stored.isEmpty()) {
+                    flowOf(emptySet())
+                } else {
+                    taskDao.observeActiveIdsAmong(stored.toList())
+                        .retryOnError(crashReporter::recordException)
+                        .map { it.toSet() }
+                        .onEach { active -> removeExpanded(stored - active) }
+                }
+            }
+            .distinctUntilChanged()
+
+    private suspend fun removeExpanded(gone: Set<String>) {
+        if (gone.isEmpty()) return
+        runCatchingCancellable { preferences.removeExpandedTaskIds(gone) }
+            .onFailure(crashReporter::recordException)
+    }
+
+    override suspend fun setTaskExpanded(taskId: String, expanded: Boolean) =
+        preferences.setTaskExpanded(taskId, expanded)
 
     override suspend fun getTaskDetail(id: String): PlanTaskDetail? {
         val row = taskDao.getTask(id) ?: return null

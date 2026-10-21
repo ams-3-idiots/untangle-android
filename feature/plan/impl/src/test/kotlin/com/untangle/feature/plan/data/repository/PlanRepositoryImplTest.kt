@@ -1,13 +1,17 @@
 package com.untangle.feature.plan.data.repository
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.ReminderMove
 import io.mockk.coEvery
@@ -26,9 +30,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -42,7 +48,8 @@ class PlanRepositoryImplTest {
     private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), crashReporter, clock)
+    private val preferences: PlanPreferencesDataSource = mockk(relaxed = true)
+    private val repository = PlanRepositoryImpl(dao, transactions, preferences, crashReporter, clock)
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()
@@ -804,6 +811,82 @@ class PlanRepositoryImplTest {
         dropped: DroppedAtWrite = DroppedAtWrite.Keep,
         id: String = "a",
     ) = repository.placeTask(id, day, start, minutes, reminder, dropped)
+
+    // 저장된 펼친 id를 실제 파일처럼 들고, 빼기 호출이 그 값을 바꾼다.
+    private fun storedExpanded(vararg ids: String): MutableStateFlow<Set<String>> {
+        val stored = MutableStateFlow(ids.toSet())
+        every { preferences.expandedTaskIds } returns stored
+        coEvery { preferences.removeExpandedTaskIds(any()) } answers { stored.value -= firstArg<Set<String>>() }
+        return stored
+    }
+
+    @Test
+    fun `펼친 카드가 없으면 tasks를 조회하지 않고 빈 집합을 낸다`() = runTest {
+        storedExpanded()
+
+        assertThat(repository.observeExpandedTaskIds().first()).isEmpty()
+        verify(exactly = 0) { dao.observeActiveIdsAmong(any()) }
+    }
+
+    @Test
+    fun `지워졌거나 완료된 id는 내지 않고 저장에서도 뺀다`() = runTest {
+        val stored = storedExpanded("a", "deleted", "done")
+        every { dao.observeActiveIdsAmong(any()) } answers { flowOf(firstArg<List<String>>().filter { it == "a" }) }
+
+        assertThat(repository.observeExpandedTaskIds().first()).containsExactly("a")
+        coVerify(exactly = 1) { preferences.removeExpandedTaskIds(setOf("deleted", "done")) }
+        assertThat(stored.value).containsExactly("a")
+    }
+
+    @Test
+    fun `관찰 중에 tasks에서 지워지거나 완료된 할 일은 그때 집합에서 빠지고 완료를 취소해도 돌아오지 않는다`() = runTest {
+        val stored = storedExpanded("a", "b")
+        val active = MutableStateFlow(setOf("a", "b"))
+        every { dao.observeActiveIdsAmong(any()) } answers {
+            val asked = firstArg<List<String>>()
+            active.map { ids -> asked.filter { it in ids } }
+        }
+
+        repository.observeExpandedTaskIds().test {
+            assertThat(awaitItem()).containsExactly("a", "b")
+
+            // 서버 동기화나 다른 탭의 삭제도 같은 tasks 쓰기라 이 방출로 온다.
+            active.value = setOf("b")
+            assertThat(awaitItem()).containsExactly("b")
+            assertThat(stored.value).containsExactly("b")
+
+            active.value = emptySet()
+            assertThat(awaitItem()).isEmpty()
+            assertThat(stored.value).isEmpty()
+
+            active.value = setOf("a", "b")
+            expectNoEvents()
+        }
+        assertThat(stored.value).isEmpty()
+    }
+
+    @Test
+    fun `저장에서 빼기가 실패해도 기록하고 거른 집합을 낸다`() = runTest {
+        val failure = IOException("disk")
+        every { preferences.expandedTaskIds } returns flowOf(setOf("a", "gone"))
+        coEvery { preferences.removeExpandedTaskIds(any()) } throws failure
+        every { dao.observeActiveIdsAmong(any()) } returns flowOf(listOf("a"))
+
+        assertThat(repository.observeExpandedTaskIds().first()).containsExactly("a")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `펼침 쓰기와 보기·섹션 접힘은 기기 저장에 그대로 맡긴다`() = runTest {
+        repository.setTaskExpanded("a", true)
+        repository.setViewMode(PlanViewMode.LIST)
+        repository.setListSectionCollapsed(PlanListSection.DONE, false)
+
+        coVerify(exactly = 1) { preferences.setTaskExpanded("a", true) }
+        coVerify(exactly = 1) { preferences.setViewMode(PlanViewMode.LIST) }
+        coVerify(exactly = 1) { preferences.setListSectionCollapsed(PlanListSection.DONE, false) }
+        confirmVerified(dao)
+    }
 
     private fun row(
         id: String,
