@@ -13,6 +13,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -28,12 +30,26 @@ fun UntangleHeaderActionButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    UntangleHeaderActionButton(contentDescription = contentDescription, onClick = onClick, modifier = modifier) {
+        UntangleHeaderActionIcon(icon)
+    }
+}
+
+/** 글리프를 애니메이션으로 바꾸는 버튼용이다. [content]에는 [UntangleHeaderActionIcon]을 두고, 라벨은 버튼이 읽는다. */
+@Composable
+fun UntangleHeaderActionButton(
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
     val colors = UntangleTheme.colors
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(HeaderActionButtonSize)
             .pressScaleClickable(onClick = onClick)
+            .semantics { this.contentDescription = contentDescription }
             .shadow(
                 elevation = UntangleTheme.dimens.popElevation,
                 shape = CircleShape,
@@ -42,13 +58,18 @@ fun UntangleHeaderActionButton(
             )
             .background(colors.background.basic, CircleShape),
     ) {
-        Icon(
-            imageVector = icon,
-            contentDescription = contentDescription,
-            tint = colors.label.strong,
-            modifier = Modifier.size(UntangleIconSize.large),
-        )
+        content()
     }
+}
+
+@Composable
+fun UntangleHeaderActionIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Icon(
+        imageVector = icon,
+        contentDescription = null,
+        tint = UntangleTheme.colors.label.strong,
+        modifier = modifier.size(UntangleIconSize.large),
+    )
 }
 
 @Preview(showBackground = true)
