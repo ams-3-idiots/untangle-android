@@ -41,7 +41,7 @@
 | `:feature:notice` | `authState` — `Authenticated`가 아닐 때는 저장을 건너뛴다 |
 | `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화, 서버 행을 쓰는 트랜잭션 안에서 다시 확인)·`userId` — 계정 전환 감지 |
 | `:feature:splash` | `authState` — 시작 전 세션 판정의 읽기 전용 신호 |
-| `:feature:login` | `ensureGuestSession()` — 발급·토큰 파일 읽기 실패를 `LoginFailure`로 분류 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
+| `:feature:login` | `ensureGuestSession(beforeCommit)` — 로컬 정리·게스트 응답 검증 뒤, 토큰 공개·저장 전에 로그인 소유의 샘플 시드를 실행한다. 훅은 세션 mutex 안에서 실행되므로 토큰 변이·인증 요청으로 재진입하지 않는다. 취소는 커밋 전에 전파하고, 발급·토큰 파일 읽기 실패는 `LoginFailure`로 분류한다 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
 | `:feature:settings` | 계정 삭제(`DELETE me`) 성공 뒤 `forgetSession(accountDeleted = true)`, 로컬 삭제 재시도는 `retryDeletedAccountCleanup()` |
 | `:core:cache` | `CacheCleaner` — 세션 폐기와 세션 없는 콜드스타트에서 등록된 구현을 모두 실행한다 |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |

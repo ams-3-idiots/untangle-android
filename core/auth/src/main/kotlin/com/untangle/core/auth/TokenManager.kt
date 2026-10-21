@@ -15,7 +15,9 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -126,8 +128,8 @@ class TokenManager internal constructor(
      */
     val userId: StateFlow<String?> get() = cache.userId
 
-    /** 저장된 세션과 로컬 삭제 완료를 확인한 뒤에만 새 게스트를 발급한다. */
-    suspend fun ensureGuestSession(): Result<Boolean> = mutex.withLock {
+    /** beforeCommit은 세션 mutex 안에서 실행되므로 토큰 변이·인증 요청으로 재진입하면 안 된다. */
+    suspend fun ensureGuestSession(beforeCommit: suspend () -> Unit = {}): Result<Boolean> = mutex.withLock {
         runCatchingCancellable {
             initializeLocked()
             if (cleanupPending) finishCleanupLocked()
@@ -136,6 +138,8 @@ class TokenManager internal constructor(
             val access = dto.accessToken
             val refresh = dto.refreshToken
             check(!access.isNullOrBlank() && !refresh.isNullOrBlank()) { "empty token" }
+            beforeCommit()
+            currentCoroutineContext().ensureActive()
             save(admitLocked(AuthTokens(accessToken = access, refreshToken = refresh, userId = dto.userId)))
             true
         }

@@ -481,9 +481,12 @@ class TokenManagerTest {
         persisted.value = storedSession(userId = USER_ID)
         val manager = tokenManager()
 
-        assertThat(manager.ensureGuestSession().getOrNull()).isFalse()
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrNull()).isFalse()
 
         coVerify(exactly = 0) { remote.guest(any()) }
+        coVerify(exactly = 0) { beforeCommit() }
         assertThat(cache.userId()).isEqualTo(USER_ID)
     }
 
@@ -637,10 +640,128 @@ class TokenManagerTest {
         val manager = tokenManager()
         coEvery { remote.guest(any()) } returns tokens(refresh = null)
 
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
         // access만 있는 세션은 만료 즉시 되살릴 방법이 없다 — 저장하면 조용히 죽은 세션이 된다.
-        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        assertThat(manager.ensureGuestSession(beforeCommit).isFailure).isTrue()
+
+        coVerify(exactly = 0) { beforeCommit() }
+        assertThat(cache.token()).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+    }
+
+    @Test
+    fun `guest - 정리와 발급 뒤 훅이 끝나기 전에는 세션을 공개하거나 저장하지 않는다`() = runTest {
+        val steps = mutableListOf<String>()
+        val cleaner = mockk<CacheCleaner>()
+        coEvery { cleaner.clear() } answers { steps += "cleanup" }
+        coEvery { remote.guest(any()) } answers {
+            steps += "guest"
+            tokens(userId = USER_ID)
+        }
+        val manager = tokenManager(setOf(cleaner))
+        val entered = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val first = async {
+            manager.ensureGuestSession {
+                steps += "beforeCommit"
+                entered.complete(Unit)
+                release.await()
+            }
+        }
+        entered.await()
+        val secondHook: suspend () -> Unit = mockk(relaxed = true)
+        val second = async { manager.ensureGuestSession(secondHook) }
+        runCurrent()
+
+        assertThat(steps).containsExactly("cleanup", "guest", "beforeCommit").inOrder()
+        assertThat(second.isCompleted).isFalse()
+        assertThat(cache.token()).isNull()
+        assertThat(manager.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(manager.userId.value).isNull()
+        assertThat(persisted.value).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        release.complete(Unit)
+        assertThat(first.await().getOrThrow()).isTrue()
+        assertThat(second.await().getOrThrow()).isFalse()
+        coVerify(exactly = 1) { remote.guest(any()) }
+        coVerify(exactly = 0) { secondHook() }
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+        assertThat(persistedSession().userId).isEqualTo(USER_ID)
+    }
+
+    @Test
+    fun `guest - 훅 실패는 세션을 커밋하지 않고 다음 시작에서 다시 실행한다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } returns tokens()
+        val error = IOException("before commit failed")
+
+        assertThat(manager.ensureGuestSession { throw error }.exceptionOrNull()).isSameInstanceAs(error)
 
         assertThat(cache.token()).isNull()
+        assertThat(persisted.value).isNull()
+        coVerify(exactly = 0) { store.write(any(), any()) }
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
+    }
+
+    @Test
+    fun `guest - 훅 도중 취소되면 토큰 없이 남은 샘플을 다음 콜드 시작에서 정리한다`() = runTest {
+        val samples = mutableListOf<String>()
+        val cleaner = mockk<CacheCleaner>()
+        coEvery { cleaner.clear() } answers { samples.clear() }
+        coEvery { remote.guest(any()) } returns tokens()
+        val manager = tokenManager(setOf(cleaner))
+        val entered = CompletableDeferred<Unit>()
+        val guest = async {
+            manager.ensureGuestSession {
+                samples += "partial"
+                entered.complete(Unit)
+                awaitCancellation()
+            }
+        }
+        entered.await()
+        guest.cancel()
+        guest.join()
+
+        assertThat(runCatching { guest.await() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+        assertThat(cache.token()).isNull()
+        assertThat(persisted.value).isNull()
+        assertThat(samples).containsExactly("partial")
+        coVerify(exactly = 0) { store.write(any(), any()) }
+
+        val restarted = TokenManager(
+            cache = TokenMemoryCache(),
+            store = store,
+            remote = remote,
+            cleaners = setOf(cleaner),
+            scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
+        )
+        restarted.start()
+
+        assertThat(restarted.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(samples).isEmpty()
+        coVerify(exactly = 2) { cleaner.clear() }
+        assertThat(restarted.ensureGuestSession { samples += "complete" }.getOrThrow()).isTrue()
+        assertThat(samples).containsExactly("complete")
+        assertThat(restarted.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `guest - 훅이 취소된 채 정상 반환해도 토큰을 커밋하지 않는다`() = runTest {
+        val manager = tokenManager()
+        coEvery { remote.guest(any()) } returns tokens()
+        val guest = async {
+            manager.ensureGuestSession {
+                checkNotNull(currentCoroutineContext()[Job]).cancel()
+            }
+        }
+
+        assertThat(runCatching { guest.await() }.exceptionOrNull()).isInstanceOf(CancellationException::class.java)
+        assertThat(cache.token()).isNull()
+        assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
+        assertThat(persisted.value).isNull()
         coVerify(exactly = 0) { store.write(any(), any()) }
     }
 
@@ -872,15 +993,18 @@ class TokenManagerTest {
         val manager = tokenManager(setOf(cleaner))
         coEvery { remote.guest(any()) } returns tokens()
 
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
         assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
-        assertThat(manager.ensureGuestSession().isFailure).isTrue()
+        assertThat(manager.ensureGuestSession(beforeCommit).isFailure).isTrue()
         assertThat(runCatching { manager.persist(storedSession()) }.isFailure).isTrue()
         assertThat(cache.authState.value).isEqualTo(AuthState.Unauthenticated)
         coVerify(exactly = 0) { remote.guest(any()) }
+        coVerify(exactly = 0) { beforeCommit() }
         coVerify(exactly = 0) { store.write(any(), any()) }
 
         fail = false
-        assertThat(manager.ensureGuestSession().getOrThrow()).isTrue()
+        assertThat(manager.ensureGuestSession(beforeCommit).getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
         coVerify(exactly = 1) { remote.guest(any()) }
         assertThat(cache.authState.value).isEqualTo(AuthState.Authenticated)
     }
@@ -913,14 +1037,18 @@ class TokenManagerTest {
         coEvery { remote.guest(any()) } returns tokens()
         val forget = async { manager.forgetSession() }
         runCurrent()
-        val guest = async { manager.ensureGuestSession() }
+        val beforeCommit: suspend () -> Unit = mockk(relaxed = true)
+        val guest = async { manager.ensureGuestSession(beforeCommit) }
         runCurrent()
         val issuedEarly = guest.isCompleted
+        coVerify(exactly = 0) { beforeCommit() }
+        coVerify(exactly = 0) { remote.guest(any()) }
         release.complete(Unit)
         forget.await()
 
         assertThat(issuedEarly).isFalse()
         assertThat(guest.await().getOrThrow()).isTrue()
+        coVerify(exactly = 1) { beforeCommit() }
     }
 
     @Test
