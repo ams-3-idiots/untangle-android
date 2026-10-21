@@ -13,7 +13,8 @@
 - **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 빠지며 그때 정리된다.
 
 ## 데이터
-- `PlanRepositoryImpl`은 하루 목록을 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`와 `anytimeUiState`가 한다.
+- `PlanRepositoryImpl`은 하루 목록을 `TaskDao.observePlanDay`(`PlanDayRow`) 한 스트림을 `toPlanTasks()`로 `PlanTask`에 옮긴다. 부모와 자식을 따로 관찰해 합치지 않는다. 스트림이 전날 배정 행도 싣고, 날짜로 거르는 일은 `placeBlocks`·`anytimeUiState`·`planListUiState`가 한다.
+- 하위 작업은 같은 스트림의 자식 행을 `PlanTask.subtasks`에 `sort_order` 순으로 담는다. 스트림은 행을 만든 순서로 내므로 그대로 담으면 수정 시트와 순서가 갈린다. `subtaskCount`·`completedSubtaskCount`는 이 목록에서 센다 — 체크 계측(`task_status_changed`)이 보내는 값이라 화면과 다른 행에서 세면 어긋난다.
 - 날짜 줄의 점은 하루 목록과 다른 스트림이다. `observeDaysWithTasks`(`TaskDao.observeDaysWithParents`)가 고른 날이 속한 주의 앞뒤 한 주에서 상위 할 일(active·done, 완료만 있어도)이 있는 날짜만 낸다.
 - 화면을 그리려고 정하는 값은 domain에 두지 않는다. `PlanTask`는 블록 길이를 모르고 `estimatedMinutes`와 `subtaskMinutesSum`만 싣는다.
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
@@ -64,7 +65,8 @@
 - 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
 - 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
-- 배치·언제든지 줄(`anytime`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
+- 배치·언제든지 줄(`anytime`)·목록 섹션(`list`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
+- 목록 섹션(`planListUiState`)은 할 일을 언제든지 줄·타임라인 배치와 같은 판정(`isAnytimeOn`·`isPlacedOn`)으로 고르고, 계획됨 카드의 끝 시각은 `blockMinutes`로 정한다. 목록용 판정·길이를 따로 두면 같은 날 두 보기가 다른 할 일과 다른 끝을 보인다. 아무 때나·완료됨은 `toPlanTasks()`가 낸 순서를 그대로 쓰고, 계획됨만 시작 시각 순으로 다시 놓는다(알림 시각은 넣지 않는다).
 
 ## 의존성
 - 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api와 `core:database`·`core:datastore`·`core:cache`(`untangle_plan`을 세션 폐기의 삭제로 등록)·`core:deeplink`(외부 진입 링크, `PlanEntryLinks`)를 쓴다. api도 `Source` 때문에 `core:deeplink`를 쓴다. 링크 타입이 `@Serializable`이라 kotlin serialization 플러그인을 쓴다. 그 밖의 명시 선언은 `androidx.activity.compose`(`LocalActivity` — 스낵바를 entry보다 오래 띄우는 `lifecycleScope`)뿐이다.
