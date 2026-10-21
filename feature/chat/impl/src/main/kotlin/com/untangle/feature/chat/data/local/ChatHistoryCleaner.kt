@@ -1,6 +1,5 @@
 package com.untangle.feature.chat.data.local
 
-import android.util.Log
 import com.untangle.core.cache.CacheCleaner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -10,11 +9,6 @@ import javax.inject.Inject
 internal class ChatHistoryCleaner @Inject constructor(private val db: ChatDatabase) : CacheCleaner {
 
     override suspend fun clear() {
-        runCatching { withContext(Dispatchers.IO) { db.clearAllTables() } }
-            .onFailure { Log.w(TAG, "chat history wipe failed", it) }
-    }
-
-    private companion object {
-        const val TAG = "UntangleChat"
+        withContext(Dispatchers.IO) { db.clearAllTables() }
     }
 }

@@ -38,7 +38,7 @@ class AccountRepositoryImplTest {
     @Before
     fun stubAndroidLog() {
         mockkStatic(Log::class)
-        every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
+        every { Log.w(any<String>(), any<String>()) } returns 0
     }
 
     @After
@@ -52,16 +52,46 @@ class AccountRepositoryImplTest {
 
         assertThat(repo.deleteAccount()).isTrue()
 
-        coVerify(exactly = 1) { tokenManager.forgetSession() }
+        coVerify(exactly = 1) { tokenManager.forgetSession(accountDeleted = true) }
     }
 
     @Test
-    fun `deleteAccount still returns true when forgetting the session fails`() = runTest {
+    fun `deleteAccount reports local cleanup failure`() = runTest {
         // 서버 계정은 이미 사라진 뒤라 되돌릴 수 없다 — 예외가 호출자까지 올라가 크래시가 되어선 안 된다.
         coEvery { remote.deleteAccount() } just Runs
-        coEvery { tokenManager.forgetSession() } throws IOException("disk full")
+        coEvery { tokenManager.forgetSession(accountDeleted = true) } throws IOException("disk full")
+
+        assertThat(repo.deleteAccount()).isFalse()
+    }
+
+    @Test
+    fun `pending local cleanup retries without another server delete`() = runTest {
+        coEvery { tokenManager.retryDeletedAccountCleanup() } returns true
 
         assertThat(repo.deleteAccount()).isTrue()
+
+        coVerify(exactly = 0) { remote.deleteAccount() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(accountDeleted = true) }
+    }
+
+    @Test
+    fun `unconfirmed cleanup still requires successful server deletion`() = runTest {
+        coEvery { tokenManager.retryDeletedAccountCleanup() } returns false
+        coEvery { remote.deleteAccount() } throws httpError(HttpResponseStatus.Unauthorized)
+
+        assertThat(repo.deleteAccount()).isFalse()
+
+        coVerify(exactly = 1) { remote.deleteAccount() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(any()) }
+    }
+
+    @Test
+    fun `failed local retry reports failure without another server delete`() = runTest {
+        coEvery { tokenManager.retryDeletedAccountCleanup() } throws IllegalStateException("wipe")
+
+        assertThat(repo.deleteAccount()).isFalse()
+
+        coVerify(exactly = 0) { remote.deleteAccount() }
     }
 
     @Test
@@ -70,7 +100,7 @@ class AccountRepositoryImplTest {
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        coVerify(exactly = 0) { tokenManager.forgetSession() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(accountDeleted = true) }
     }
 
     @Test
@@ -79,7 +109,7 @@ class AccountRepositoryImplTest {
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        coVerify(exactly = 0) { tokenManager.forgetSession() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(accountDeleted = true) }
     }
 
     @Test
@@ -88,7 +118,7 @@ class AccountRepositoryImplTest {
 
         assertThat(repo.deleteAccount()).isFalse()
 
-        coVerify(exactly = 0) { tokenManager.forgetSession() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(accountDeleted = true) }
     }
 
     @Test
@@ -100,7 +130,7 @@ class AccountRepositoryImplTest {
         val thrown = runCatching { repo.deleteAccount() }.exceptionOrNull()
 
         assertThat(thrown).isInstanceOf(CancellationException::class.java)
-        coVerify(exactly = 0) { tokenManager.forgetSession() }
+        coVerify(exactly = 0) { tokenManager.forgetSession(accountDeleted = true) }
     }
 
     private fun httpError(

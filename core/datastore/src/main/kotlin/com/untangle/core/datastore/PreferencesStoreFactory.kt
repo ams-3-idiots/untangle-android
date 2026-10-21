@@ -6,15 +6,16 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.preferencesDataStoreFile
 import com.untangle.core.datastore.di.DataStoreModule
 import com.untangle.core.datastore.di.InstallDataStore
 import com.untangle.core.datastore.di.SettingsDataStore
 import com.untangle.core.datastore.di.UserDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.flow.first
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.flow.first
 
 /** 키를 피처 파일로 넘겨주는 공용 파일. 공용 파일의 `DataStore`는 피처에 노출하지 않는다. */
 enum class SharedStore { User, Settings, Install }
@@ -34,9 +35,13 @@ class PreferencesStoreFactory @Inject internal constructor(
     @InstallDataStore private val install: DataStore<Preferences>,
 ) {
 
-    fun create(name: String, handoff: KeyHandoff? = null): DataStore<Preferences> =
+    fun create(
+        name: String,
+        handoff: KeyHandoff? = null,
+        corruptionReplacement: Preferences = emptyPreferences(),
+    ): DataStore<Preferences> =
         PreferenceDataStoreFactory.create(
-            corruptionHandler = DataStoreModule.replaceCorruptedStore(),
+            corruptionHandler = DataStoreModule.replaceCorruptedStore(corruptionReplacement),
             migrations = listOfNotNull(handoff?.let { keyHandoff(sourceOf(it.from), it.keys) }),
         ) {
             context.preferencesDataStoreFile(name)

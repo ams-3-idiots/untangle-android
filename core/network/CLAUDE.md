@@ -25,6 +25,8 @@
 
 ## 함정
 
+- HTTP 로그는 OkHttp의 `HttpLoggingInterceptor`를 사용하며 `BuildConfig.DEBUG`이면 `BODY`, 그 외에는 `NONE`이다. 개발용 헤더·쿼리·요청·응답은 토큰을 포함해 마스킹하지 않는다. 본문 출력·생략·분할은 라이브러리 기본 동작을 따른다.
+
 - **seam에 기본 바인딩을 두지 않는다.** `TokenProvider`/`TokenRefresher` 바인딩은 `:core:auth`만 제공한다 — 여기에 no-op 기본값을 되살리면 Hilt 중복 바인딩이 된다. 이 모듈은 라이브러리로 단독 컴파일되므로 바인딩 누락은 app 빌드에서만 드러난다.
 - **두 seam은 non-suspend여야 한다.** `TokenProvider`는 동기 `Interceptor`가 읽고, `TokenRefresher`는 `Authenticator`(메인스레드 밖 실행이라 블로킹 허용)가 읽는다.
 - **sentinel이 달린 요청은 refresh를 타면 안 된다.** `:core:auth`의 refresh는 mutex를 쥔 채 블로킹하므로 재귀 = 데드락. 그래서 `AuthSkipStripInterceptor`는 `.addNetworkInterceptor`로만 설치한다 — application 인터셉터 자리에서 지우면 `TokenAuthenticator`가 보는 요청에서 sentinel이 사라져 가드가 무장 해제된다.

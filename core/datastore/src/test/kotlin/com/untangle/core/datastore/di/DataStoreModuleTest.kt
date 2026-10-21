@@ -2,6 +2,7 @@ package com.untangle.core.datastore.di
 
 import androidx.datastore.core.CorruptionException
 import androidx.datastore.preferences.core.PreferencesSerializer
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.preferencesOf
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -24,6 +25,15 @@ class DataStoreModuleTest {
         assertThat(corruption.cause?.cause).isNull()
         assertThat(DataStoreModule.replaceCorruptedStore().handleCorruption(corruption))
             .isEqualTo(emptyPreferences())
+    }
+
+    @Test
+    fun corruptBytes_useTheOwnersSafeReplacement() = runTest {
+        val replacement = preferencesOf(booleanPreferencesKey("sessionRecordingEnabled") to false)
+        val corruption = corruptionFrom(Buffer().write(ByteArray(32) { 0xFF.toByte() }))
+
+        assertThat(DataStoreModule.replaceCorruptedStore(replacement).handleCorruption(corruption))
+            .isEqualTo(replacement)
     }
 
     @Test

@@ -38,10 +38,21 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
     }
 
     @Test
-    fun clear_doesNotThrowWhenTheWipeFails() = runTest {
-        // 닫힌 DB는 Room이 실제로 던지는 실패다.
-        db.close()
+    fun clear_reportsFailureAndRollsBackBothTables() = runTest {
+        seed(task(id = "p1"))
+        db.focusRecordDao().insert(
+            FocusRecordEntity(
+                id = "r1", taskId = "p1", rootTaskId = "p1", startedAt = T0,
+                endedAt = T1, seconds = 300, mode = "focus", sessionId = "session", createdAt = T1,
+            ),
+        )
+        db.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER reject_focus_cleanup BEFORE DELETE ON focus_records " +
+                "BEGIN SELECT RAISE(ABORT, 'wipe denied'); END",
+        )
 
-        TaskDataCleaner(db).clear()
+        assertThat(runCatching { TaskDataCleaner(db).clear() }.isFailure).isTrue()
+        assertThat(dao.getAllIds()).containsExactly("p1")
+        assertThat(db.focusRecordDao().getByTask("p1")).hasSize(1)
     }
 }

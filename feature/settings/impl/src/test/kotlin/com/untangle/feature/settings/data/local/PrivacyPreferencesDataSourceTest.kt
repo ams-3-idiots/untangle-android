@@ -1,11 +1,17 @@
 package com.untangle.feature.settings.data.local
 
 import androidx.datastore.core.DataStore
+import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.preferencesOf
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.datastore.PreferencesStoreFactory
+import io.mockk.every
+import io.mockk.mockk
+import java.io.File
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -21,8 +27,6 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
-import java.io.IOException
 
 /** 저장 키는 wire 이름을 고정하려고 의도적으로 복제한다(바뀌면 기존 설치의 값이 조용히 사라진다). */
 class PrivacyPreferencesDataSourceTest {
@@ -68,13 +72,38 @@ class PrivacyPreferencesDataSourceTest {
         assertThat(source.sessionRecordingEnabled.first()).isTrue()
     }
 
-    /** 손상된 스토어는 거부 기록이 없는 신규 설치와 구분되지 않는다 — `false`로 내려가면 알아채지 못하는 수집 중단이 된다. */
     @Test
-    fun readFailure_degradesToTrue_andLaterOptOutStillArrives() = runTest {
+    fun corruptFile_usesDisabledRecordingReplacementFromFactory() = runTest {
+        val factory = mockk<PreferencesStoreFactory>()
+        val file = File(tempFolder.root, "corrupt.preferences_pb")
+        file.writeBytes(ByteArray(32) { 0xFF.toByte() })
+        every { factory.create(any(), any(), any()) } answers {
+            val replacement = thirdArg<Preferences>()
+            PreferenceDataStoreFactory.create(
+                corruptionHandler = ReplaceFileCorruptionHandler { replacement },
+                scope = storeScope,
+            ) { file }
+        }
+
+        val source = PrivacyPreferencesDataSource(factory)
+        assertThat(source.sessionRecordingEnabled.first()).isFalse()
+        source.setSessionRecordingEnabled(true)
+        assertThat(source.sessionRecordingEnabled.first()).isTrue()
+    }
+
+    @Test
+    fun readFailure_disablesRecording_andLaterOptOutStillArrives() = runTest {
         val store = failingOnceThen(preferencesOf(SESSION_RECORDING_ENABLED to false))
 
         assertThat(PrivacyPreferencesDataSource(store).sessionRecordingEnabled.take(2).toList())
-            .containsExactly(true, false).inOrder()
+            .containsExactly(false, false).inOrder()
+    }
+
+    @Test
+    fun readFailure_disablesRecording_untilSavedOptInIsReadable() = runTest {
+        val store = failingOnceThen(preferencesOf(SESSION_RECORDING_ENABLED to true))
+        assertThat(PrivacyPreferencesDataSource(store).sessionRecordingEnabled.take(2).toList())
+            .containsExactly(false, true).inOrder()
     }
 }
 

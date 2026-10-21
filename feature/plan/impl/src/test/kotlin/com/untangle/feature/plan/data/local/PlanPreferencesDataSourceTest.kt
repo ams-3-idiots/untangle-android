@@ -80,7 +80,7 @@ class PlanPreferencesDataSourceTest {
     }
 
     @Test
-    fun `clear는 쓰기가 실패해도 던지지 않는다`() = runTest {
+    fun `clear는 쓰기 실패를 호출자에게 전달한다`() = runTest {
         mockkStatic(Log::class)
         every { Log.w(any(), any<String>(), any()) } returns 0
         val failing: DataStore<Preferences> = mockk {
@@ -89,7 +89,7 @@ class PlanPreferencesDataSourceTest {
         }
 
         try {
-            PlanPreferencesDataSource(failing).clear()
+            assertThat(runCatching { PlanPreferencesDataSource(failing).clear() }.isFailure).isTrue()
         } finally {
             unmockkStatic(Log::class)
         }

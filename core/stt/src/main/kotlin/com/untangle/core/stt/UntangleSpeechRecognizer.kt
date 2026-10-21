@@ -5,7 +5,6 @@ import android.content.Intent
 import android.os.Bundle
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer as PlatformSpeechRecognizer
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import javax.inject.Inject
@@ -15,15 +14,15 @@ internal class UntangleSpeechRecognizer @Inject constructor(
     @ApplicationContext private val context: Context,
 ) : SpeechRecognizer {
 
-    private var active: PlatformSpeechRecognizer? = null
+    private var active: android.speech.SpeechRecognizer? = null
     private var stopRequested = false
 
     override val isAvailable: Boolean
-        get() = PlatformSpeechRecognizer.isRecognitionAvailable(context)
+        get() = android.speech.SpeechRecognizer.isRecognitionAvailable(context)
 
     override suspend fun listen(onLevel: (Float) -> Unit, onText: (String) -> Unit): VoiceResult = suspendCancellableCoroutine { cont ->
         // 기본 엔진만 쓴다 — 온디바이스 인식기는 만들지 않는다.
-        val recognizer = PlatformSpeechRecognizer.createSpeechRecognizer(context)
+        val recognizer = android.speech.SpeechRecognizer.createSpeechRecognizer(context)
         active = recognizer
         stopRequested = false
 
@@ -74,14 +73,14 @@ internal class UntangleSpeechRecognizer @Inject constructor(
         active?.stopListening()
     }
 
-    private fun release(recognizer: PlatformSpeechRecognizer) {
+    private fun release(recognizer: android.speech.SpeechRecognizer) {
         recognizer.destroy()
         if (active === recognizer) active = null
     }
 }
 
 private fun topResult(results: Bundle?): String? =
-    results?.getStringArrayList(PlatformSpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
+    results?.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()?.trim()?.takeIf { it.isNotEmpty() }
 
 /** onRmsChanged의 dB는 대략 -2(조용함)~10(큰 목소리)으로 온다. */
 private fun levelOf(rmsdB: Float): Float = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
@@ -90,9 +89,9 @@ private fun levelOf(rmsdB: Float): Float = ((rmsdB + 2f) / 12f).coerceIn(0f, 1f)
 private const val LANGUAGE = "ko-KR"
 
 internal fun voiceFailureOf(error: Int): VoiceFailure = when (error) {
-    PlatformSpeechRecognizer.ERROR_NO_MATCH, PlatformSpeechRecognizer.ERROR_SPEECH_TIMEOUT -> VoiceFailure.NoSpeech
-    PlatformSpeechRecognizer.ERROR_NETWORK, PlatformSpeechRecognizer.ERROR_NETWORK_TIMEOUT, PlatformSpeechRecognizer.ERROR_SERVER ->
+    android.speech.SpeechRecognizer.ERROR_NO_MATCH, android.speech.SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> VoiceFailure.NoSpeech
+    android.speech.SpeechRecognizer.ERROR_NETWORK, android.speech.SpeechRecognizer.ERROR_NETWORK_TIMEOUT, android.speech.SpeechRecognizer.ERROR_SERVER ->
         VoiceFailure.Network
-    PlatformSpeechRecognizer.ERROR_RECOGNIZER_BUSY -> VoiceFailure.Busy
+    android.speech.SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> VoiceFailure.Busy
     else -> VoiceFailure.Other
 }
