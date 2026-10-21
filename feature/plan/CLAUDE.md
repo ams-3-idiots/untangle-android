@@ -21,6 +21,7 @@
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. `Set`은 받은 값을 계산 없이 쓰고 지난 시각은 `ReminderMove.Set` KDoc의 규칙을 따른다 — 실행 취소가 그 사이 지난 알림을 되살리지 않는다.
+- 목록 보기의 펼친 카드는 `untangle_plan`의 할 일 id 집합(`planExpandedTaskIds`)이다. `observeExpandedTaskIds`가 저장된 id를 `TaskDao.observeActiveIdsAmong`으로 관찰해 active이고 지워지지 않은 id만 내고, 나머지는 그 자리에서 저장에서 뺀다 — 지우고 완료하는 쓰기가 plan·todo·chat·timer·widget·`:sync`에 흩어져 있어 경로마다 빼면 하나를 놓친다. 빼기(`removeExpandedTaskIds`)는 키가 없으면 쓰지 않는다: 세션 폐기가 파일을 비운 뒤 늦게 온 관찰 결과가 옛 계정의 id를 되살리지 않는다. 관찰은 계획 탭 화면이 구독하는 동안만 돌고, 꺼져 있던 사이의 변화는 다음 구독의 첫 방출에서 걸러진다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않아 끌고 있는 사이 동기화가 바꾼 값을 호출자의 옛 값이 덮지 않는다. `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
@@ -63,6 +64,9 @@
 
 ## Route·화면 상태
 - 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다(제품 결정).
+- 마지막에 본 보기(`viewMode`)·목록 섹션 접힘(`collapsedListSections`)·펼친 카드(`expandedTaskIds`)는 `untangle_plan`에 저장하고(서버로 보내지 않는다) 화면 상태는 스토어 관찰로만 바뀐다 — 토글은 쓰기만 하고 실패하면 상태가 그대로다. `viewMode`가 null이면 아직 읽지 않은 것이라 캘린더로 그리지 않는다. 저장값이 없으면 캘린더, 완료됨만 접힘(`PlanListSection.DEFAULT_COLLAPSED`)이다. 섹션 접힘과 펼침은 날짜·보기와 무관한 값 하나씩이다.
+- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`)은 타임라인 언제든지 줄의 접힘(`planAnytimeCollapsed`)과 다른 키다 — 한쪽을 접어도 다른 쪽은 그대로다.
+- 완료한 할 일은 펼침 집합에 넣지 않고(`ToggleTaskExpanded` 무시) 목록 카드도 접힌다(`PlanListCard.isExpanded`). 완료를 취소하면 접힌 채로 돌아온다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
 - 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
 - 배치·언제든지 줄(`anytime`)·목록 섹션(`list`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
