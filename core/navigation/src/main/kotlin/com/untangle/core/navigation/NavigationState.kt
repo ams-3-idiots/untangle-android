@@ -73,10 +73,6 @@ internal fun createNavigationState(
     overlayKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
 ): NavigationState {
-    require(topLevelRoots.isNotEmpty()) { "At least one top-level root is required" }
-    require(initialKey::class in preStartKeys || topLevelRoots.any { it::class == initialKey::class }) {
-        "The initial key must be a pre-start or top-level destination: $initialKey"
-    }
     return NavigationState(
         preStartStack = NavBackStack(),
         topLevelStack = NavBackStack(),

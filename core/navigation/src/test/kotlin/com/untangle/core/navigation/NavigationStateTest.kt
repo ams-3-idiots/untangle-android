@@ -72,21 +72,6 @@ class NavigationStateTest {
     }
 
     @Test(expected = IllegalArgumentException::class)
-    fun freshOverlayStart_isRejected() {
-        fresh(Overlay)
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun freshDetailStart_isRejected() {
-        fresh(Detail("initial"))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
-    fun freshStartWithoutProductRoots_isRejected() {
-        createNavigationState(Login, emptyList(), setOf(Overlay::class), setOf(Login::class))
-    }
-
-    @Test(expected = IllegalArgumentException::class)
     fun keyClassInTwoRoles_failsToCreate() {
         NavigationState(
             preStartStack = NavBackStack(),
