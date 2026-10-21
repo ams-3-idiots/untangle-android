@@ -23,7 +23,7 @@ import com.untangle.feature.widget.domain.model.WidgetTask
 import io.mockk.every
 import io.mockk.mockk
 import java.io.File
-import java.time.Instant
+import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,7 +64,7 @@ class WidgetRemoteViewsRenderingTest {
             WidgetTask(
                 id = "render-$index",
                 title = "할 일 $index",
-                remindAt = if (index <= timedCount) Instant.parse("2026-10-07T05:00:00Z") else null,
+                startTime = if (index <= timedCount) LocalTime.of(14, 0) else null,
             )
         }
         val planLinks = mockk<PlanLinks> {
