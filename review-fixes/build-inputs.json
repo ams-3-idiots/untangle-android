@@ -1,0 +1,39 @@
+{
+  "source_sha": "e3a553adc330be392efcb8fb6379c50afceedd5d",
+  "apk_sha256": "499dad97a2814137a298761c581503c2537ae7dc806ee504d3a9893a182fb40e",
+  "variant": "devRelease",
+  "installed_on_device": false,
+  "device_testing": "stopped at user request; final artifact has no new physical-device validation",
+  "unit_tests": {
+    "core/ui": {
+      "tests": 30,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core/auth": {
+      "tests": 87,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature/login/impl": {
+      "tests": 44,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core/navigation": {
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app": {
+      "tests": 35,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  }
+}

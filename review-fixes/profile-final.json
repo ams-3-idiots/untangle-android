@@ -1,0 +1,15 @@
+{
+  "baseline_inputs": [
+    "contaminated-BaselineProfileGenerator_generate-baseline-prof.txt"
+  ],
+  "baseline": {
+    "raw_rules": 53253,
+    "rules": 26975,
+    "sha256": "56594c58145c54f1f0cbd5b4220ec05c04a94262f736e6b70fea66a566267fed"
+  },
+  "startup": {
+    "included": false,
+    "reason": "startup-only capture contained pre-existing chat rules; recollection stopped at user request"
+  },
+  "normalization": "union only observed H/S/P flags for identical descriptors"
+}
