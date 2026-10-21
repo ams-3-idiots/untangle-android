@@ -1,6 +1,8 @@
 package com.untangle.app.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -9,14 +11,17 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
+import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
@@ -55,16 +60,34 @@ internal fun UntangleApp(
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
+    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it) },
 ) {
-    AppStartup(
-        authState = authState,
-        isStartupComplete = isStartupComplete,
-        onReady = onReady,
-        entryLinkHandlers = entryLinkHandlers,
-        pendingDeepLink = pendingDeepLink,
-        onPendingDeepLinkTaken = onPendingDeepLinkTaken,
-    ) { appState ->
-        UntangleAppContent(appState)
+    if (authState == AuthState.Loading) return
+    val isSessionMissing = authState == AuthState.Unauthenticated
+    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey)
+    val navigator = appState.navigator
+    val isProductScreen = !navigator.state.isPreStart
+    val destination = remember(pendingDeepLink, authState, isProductScreen, entryLinkHandlers) {
+        pendingDeepLink?.takeIf { !isSessionMissing && isProductScreen }?.toUri()?.let { uri ->
+            entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }
+        }
+    }
+    LaunchedEffect(isSessionMissing, isProductScreen, pendingDeepLink, destination) {
+        if (isSessionMissing && isProductScreen) {
+            navigator.replaceAll(LoginNavKey)
+        } else if (destination != null) {
+            navigator.navigate(destination)
+            pendingDeepLink?.let(onPendingDeepLinkTaken)
+        }
+    }
+    if (isSessionMissing && isProductScreen) return
+    if (!isStartupComplete && destination != null) return
+
+    // 스플래시가 pre-draw를 막으므로 onDraw에서 준비 완료를 알리면 해제되지 않는다.
+    Box(
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { onReady() },
+    ) {
+        content(appState)
     }
 }
 

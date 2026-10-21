@@ -32,7 +32,7 @@ import org.robolectric.annotation.LooperMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 @LooperMode(LooperMode.Mode.PAUSED)
-class AppStartupTest {
+class UntangleAppStartupTest {
     @get:Rule val compose = createEmptyComposeRule()
 
     @Test
@@ -189,7 +189,7 @@ class AppStartupTest {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                AppStartup(
+                UntangleApp(
                     authState = authState,
                     isStartupComplete = startupComplete,
                     onReady = { startupComplete = true },
