@@ -1,0 +1,3 @@
+feature/chat/impl/src/main/kotlin/com/untangle/feature/chat/presentation/ChatScreen.kt:245 [comment] // 투명한 상단 영역의 끌기는 대화 스크롤 대신 시트에 전달한다.
+
+1줄. internal/private 심볼의 KDOC은 삭제가 기본이다. 남기는 줄은 현재형 제약·근거 1~2줄이어야 한다.

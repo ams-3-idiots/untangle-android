@@ -1,0 +1,18 @@
+{
+  "base_source": "b0b79d976f064abbff38c05d45a9d9c0344a8166",
+  "source_patch_sha256": "d242c36f75eccdaa1782a6dc99f473f2f4fbc5d54c6ca5ca7f8195a9c654d440",
+  "variant": "devRelease",
+  "package": "untangle.ai.kr.dev",
+  "apk_sha256": "7c90e726eff55ece3a62c510825330c9269e18610e53c6b4c65d50037b67b6a9",
+  "installed_apk_sha256": "7c90e726eff55ece3a62c510825330c9269e18610e53c6b4c65d50037b67b6a9",
+  "device": "Galaxy S21 SM-G991N",
+  "serial": "R3CRC0WF54H",
+  "api": 35,
+  "source_sha": "380278e3532978eb6a1594b8f0a87c15507ca2c8",
+  "unit_tests": {
+    "tests": 160,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  }
+}

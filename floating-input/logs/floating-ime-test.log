@@ -1,0 +1,23 @@
+INSTRUMENTATION_STATUS: class=com.untangle.baselineprofile.ChatSheetInteractionTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+com.untangle.baselineprofile.ChatSheetInteractionTest:
+INSTRUMENTATION_STATUS: test=backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=com.untangle.baselineprofile.ChatSheetInteractionTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=backHidesImeFirst_andCloseWithImeKeepsSheetBoundsUntilDismissal
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 9.778
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

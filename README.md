@@ -13,3 +13,5 @@
 공개 ChatRoute를 피처 루트에 두고 내부 ChatBottomSheet로 시트 UI를 분리했다. [새 구조·Splash 수정 위치·실기기 재측정·검증 한계](chat-route-refactor/results.md)를 별도로 기록했다. 이 문서의 이전 측정 수치는 당시 코드에 대한 기록이다.
 
 - [키보드를 연 채 채팅 닫기 수정·측정](ime-dismiss-fix/results.md)
+
+- [채팅 손잡이 숨김·입력창 떠 있는 배치](floating-input/results.md)
