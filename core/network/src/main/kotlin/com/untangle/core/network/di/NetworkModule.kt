@@ -1,12 +1,10 @@
 package com.untangle.core.network.di
 
-import android.util.Log
 import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.authenticator.TokenAuthenticator
 import com.untangle.core.network.authenticator.TokenRefresher
 import com.untangle.core.network.interceptor.AuthInterceptor
 import com.untangle.core.network.interceptor.AuthSkipStripInterceptor
-import com.untangle.core.network.interceptor.DebugHttpLoggingInterceptor
 import com.untangle.core.network.interceptor.HeaderInterceptor
 import dagger.Lazy
 import dagger.Module
@@ -18,6 +16,7 @@ import okhttp3.Authenticator
 import okhttp3.Call
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
 import retrofit2.Retrofit
 import retrofit2.converter.kotlinx.serialization.asConverterFactory
 import java.util.concurrent.TimeUnit
@@ -66,8 +65,12 @@ internal object NetworkModule {
 internal fun buildUntangleOkHttpClient(
     tokenProvider: TokenProvider,
     authenticator: Authenticator,
-    httpLoggingEnabled: Boolean = BuildConfig.DEBUG,
-    httpLogger: (String) -> Unit = { Log.d("UntangleHttp", it) },
+    loggingLevel: HttpLoggingInterceptor.Level = if (BuildConfig.DEBUG) {
+        HttpLoggingInterceptor.Level.BODY
+    } else {
+        HttpLoggingInterceptor.Level.NONE
+    },
+    httpLogger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
 ): OkHttpClient = OkHttpClient.Builder()
     .connectTimeout(15, TimeUnit.SECONDS)
     .readTimeout(60, TimeUnit.SECONDS)
@@ -75,9 +78,7 @@ internal fun buildUntangleOkHttpClient(
     .callTimeout(60, TimeUnit.SECONDS)
     .addInterceptor(HeaderInterceptor())
     .addInterceptor(AuthInterceptor(tokenProvider))
-    .apply {
-        if (httpLoggingEnabled) addInterceptor(DebugHttpLoggingInterceptor(httpLogger))
-    }
+    .addInterceptor(HttpLoggingInterceptor(httpLogger).apply { level = loggingLevel })
     // NETWORK 인터셉터여야 한다 — `RetryAndFollowUpInterceptor` 아래에서 돌아야 401 시
     // authenticator가 보는 요청엔 AUTH_SKIP_HEADER가 남고 wire 요청에선 사라진다. application
     // 인터셉터 자리면 재귀 가드가 무장 해제된다.
