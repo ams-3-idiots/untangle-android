@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.feature.chat.api.ChatNavKey
@@ -13,7 +14,6 @@ import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
-import com.untangle.feature.splash.api.SplashNavKey
 import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.todo.api.TodoNavKey
 import org.junit.Test
@@ -31,14 +31,56 @@ import org.robolectric.annotation.LooperMode
 class UntangleAppStateTest {
 
     @Test
-    fun freshActivity_startsWithSplashOnly() {
+    fun freshActivity_startsWithHome() {
         val controller = startActivity()
         val appState = controller.get().appState
 
-        assertThat(appState.navigator.state.backStack).containsExactly(SplashNavKey)
-        assertThat(appState.currentTopLevel).isNull()
-        assertThat(appState.showBottomBar).isFalse()
+        assertThat(appState.navigator.state.backStack).containsExactly(TodoNavKey)
+        assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
+        assertThat(appState.showBottomBar).isTrue()
+        assertThat(appState.navigator.state.isPreStart).isFalse()
+        assertThat(appState.navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
+    }
+
+    @Test
+    fun freshSelectedTab_keepsStartRootAndRequestWhenSwitchingTabs() {
+        val selected = PlanNavKey(PlanRequest.ShowToday(id = "initial"))
+        val controller = startActivity(initialKey = selected)
+        try {
+            val navigator = controller.get().appState.navigator
+            assertThat(navigator.state.isPreStart).isFalse()
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey, selected).inOrder()
+            assertThat(navigator.state.overlay).isNull()
+
+            navigator.navigate(TodoNavKey)
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+            navigator.navigate(PlanNavKey())
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey, selected).inOrder()
+            navigator.goBack()
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun freshLogin_keepsProductScreensOutUntilLeavingPreStart() {
+        val controller = startActivity(initialKey = LoginNavKey)
+        try {
+            val navigator = controller.get().appState.navigator
+            assertThat(navigator.state.isPreStart).isTrue()
+            assertThat(navigator.state.backStack).containsExactly(LoginNavKey)
+            assertThat(navigator.state.overlay).isNull()
+
+            navigator.removePreStartRoutes()
+            assertThat(navigator.state.isPreStart).isFalse()
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+            navigator.navigate(PlanNavKey())
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
+        } finally {
+            controller.pause().stop().destroy()
+        }
     }
 
     @Test
@@ -79,26 +121,26 @@ class UntangleAppStateTest {
     }
 
     @Test
-    fun restoredState_whenSplashIsTop_doesNotDuplicateSplash() {
+    fun restoredState_whenHomeIsTop_doesNotDuplicateHome() {
         val controller = startActivity()
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
 
         val restored = startActivity(savedState)
 
-        assertThat(restored.get().appState.navigator.state.backStack).containsExactly(SplashNavKey)
+        assertThat(restored.get().appState.navigator.state.backStack).containsExactly(TodoNavKey)
         restored.pause().stop().destroy()
     }
 
     @Test
-    fun explicitReset_inSameActivity_replacesStackWithSplashAndClosesChat() {
+    fun explicitReset_inSameActivity_replacesStackWithLoginAndClosesChat() {
         val controller = startActivity()
         val navigator = controller.get().appState.navigator
         openProductScreen(navigator)
 
-        navigator.replaceAll(SplashNavKey)
+        navigator.replaceAll(LoginNavKey)
 
-        assertThat(navigator.state.backStack).containsExactly(SplashNavKey)
+        assertThat(navigator.state.backStack).containsExactly(LoginNavKey)
         assertThat(navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
     }
@@ -196,8 +238,12 @@ class UntangleAppStateTest {
         controller.pause().stop().destroy()
     }
 
-    private fun startActivity(savedState: Bundle? = null): ActivityController<AppStateTestActivity> {
+    private fun startActivity(
+        savedState: Bundle? = null,
+        initialKey: NavKey = TodoNavKey,
+    ): ActivityController<AppStateTestActivity> {
         val controller = Robolectric.buildActivity(AppStateTestActivity::class.java)
+            .apply { get().initialKey = initialKey }
             .create(savedState).start().resume().visible()
         shadowOf(Looper.getMainLooper()).idle()
         return controller
@@ -211,11 +257,12 @@ class UntangleAppStateTest {
 
     class AppStateTestActivity : ComponentActivity() {
         internal lateinit var appState: UntangleAppState
+        internal var initialKey: NavKey = TodoNavKey
 
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                appState = rememberUntangleAppState()
+                appState = rememberUntangleAppState(initialKey)
             }
         }
     }

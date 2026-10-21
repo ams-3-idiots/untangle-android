@@ -12,7 +12,7 @@
 | 구분 | 값 | 쓰이는 곳 | 근거 |
 |---|---|---|---|
 | 짧은 전환 | 180ms | 다이얼로그 등장 | 기존 `UntangleExpandVisibility` 접힘 180ms 승계 — 그 래퍼는 삭제돼 `TodoCard`가 `AnimatedVisibility`로 인라인하며, 펼침만 200ms tween이고 접힘은 애니메이션하지 않는다 |
-| 화면 단위 전환 | 250ms | **화면 전환**, 게이트 교체(스플래시→로그인→홈), 할 일 화면의 목록 교체, 카드 밀기 스냅 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
+| 화면 단위 전환 | 250ms | **화면 전환**, 할 일 화면의 목록 교체, 카드 밀기 스냅 | Material shared-axis 권장 대역(200~400ms)의 짧은 쪽 — ADHD 사용자 대상이라 대기감을 최소화 |
 | 진행률 칸 채움 | 320ms | (소비처 없음) | 기존 `TodayProgressSegments` 320ms 승계. 소비처가 없어 삭제(2026-10-06) |
 | 이징 | `FastOutSlowIn` | 위 전부 | `tween`의 기본 이징이라 소비처가 따로 적지 않는다. 기존 `UntangleExpandVisibility` 승계(지금은 그 래퍼 대신 `TodoCard`의 인라인 `AnimatedVisibility`가 같은 이징을 쓴다) |
 

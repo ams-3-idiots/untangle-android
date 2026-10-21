@@ -53,7 +53,7 @@ import kotlinx.coroutines.flow.first
 
 /**
  * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
- * `BaselineProfileGenerator.kt`가 이 문자열들을 하드코딩으로 복제한다 — 리네임 시 동반 수정.
+ * `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 today_list를 하드코딩으로 복제한다 — 리네임 시 동반 수정.
  */
 internal const val TODAY_LIST_TEST_TAG = "today_list"
 internal const val TODO_ITEM_TEST_TAG = "todo_item"

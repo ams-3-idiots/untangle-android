@@ -7,7 +7,7 @@ import org.junit.Test
 class MainActivityRootContractTest {
 
     @Test
-    fun `MainActivity는 루트 게이트 없이 앱 셸을 부르기만 한다`() {
+    fun `MainActivity는 시스템 시작 화면과 앱 셸을 조립한다`() {
         val source = File(repoRoot(), MAIN_ACTIVITY_FILE).readText()
 
         assertThat(source).doesNotContain("MainActivityUiState")

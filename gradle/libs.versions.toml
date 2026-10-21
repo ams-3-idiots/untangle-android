@@ -3,6 +3,7 @@ lottie = "6.7.1"
 agp = "9.1.1"
 # Held at 1.18.0 on purpose; compileSdk 37 would allow 1.19.0+.
 coreKtx = "1.18.0"
+coreSplashscreen = "1.2.0"
 # androidx.annotation (@StringRes) — core-ktx already exposes it transitively; pinned to the
 # version that train resolves so the explicit declaration in core:common changes no resolution.
 androidxAnnotation = "1.10.0"
@@ -106,6 +107,7 @@ robolectric = "4.14.1"
 
 [libraries]
 lottie-compose = { group = "com.airbnb.android", name = "lottie-compose", version.ref = "lottie" }
+androidx-core-splashscreen = { group = "androidx.core", name = "core-splashscreen", version.ref = "coreSplashscreen" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }

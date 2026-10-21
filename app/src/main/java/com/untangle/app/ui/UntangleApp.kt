@@ -2,7 +2,7 @@ package com.untangle.app.ui
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Scaffold
@@ -15,27 +15,26 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.hideFromAccessibility
+import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.navigation3.ui.NavDisplay
 import com.untangle.app.navigation.TOP_LEVEL_NAV_ITEMS
+import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
 import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.navigation.rememberStackEntries
-import com.untangle.core.navigation.util.popTransition
-import com.untangle.core.navigation.util.predictivePopTransition
-import com.untangle.core.navigation.util.pushTransition
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
-import com.untangle.feature.chat.ChatOverlay
+import com.untangle.feature.chat.ChatRoute
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.loginEntry
@@ -47,8 +46,6 @@ import com.untangle.feature.settings.api.NotificationSettingsNavKey
 import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
 import com.untangle.feature.settings.settingsEntry
-import com.untangle.feature.splash.api.SplashNavKey
-import com.untangle.feature.splash.splashEntry
 import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
@@ -57,29 +54,50 @@ import untangle.ai.kr.R
 
 @Composable
 internal fun UntangleApp(
-    isSessionMissing: Boolean,
+    authState: AuthState,
+    isStartupComplete: Boolean,
+    onReady: () -> Unit,
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
+    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it) },
 ) {
-    val appState = rememberUntangleAppState()
+    if (authState == AuthState.Loading) return
+    val isSessionMissing = authState == AuthState.Unauthenticated
+    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey)
     val navigator = appState.navigator
     val isProductScreen = !navigator.state.isPreStart
-
-    LaunchedEffect(isSessionMissing, isProductScreen) {
-        if (isSessionMissing && isProductScreen) {
-            navigator.replaceAll(LoginNavKey)
+    val shouldExitRestoredLogin = !isStartupComplete && !isSessionMissing && !isProductScreen
+    val destination = remember(pendingDeepLink, authState, isProductScreen, entryLinkHandlers) {
+        pendingDeepLink?.takeIf { !isSessionMissing && isProductScreen }?.toUri()?.let { uri ->
+            entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }
         }
     }
-    LaunchedEffect(pendingDeepLink, isProductScreen) {
-        openPendingDeepLinkIfReady(
-            pendingDeepLink = pendingDeepLink,
-            isProductScreen = isProductScreen,
-            entryLinkHandlers = entryLinkHandlers,
-            navigate = navigator::navigate,
-            onPendingDeepLinkTaken = onPendingDeepLinkTaken,
-        )
+    LaunchedEffect(isSessionMissing, isProductScreen, shouldExitRestoredLogin, pendingDeepLink, destination) {
+        if (isSessionMissing && isProductScreen) {
+            navigator.replaceAll(LoginNavKey)
+        } else if (shouldExitRestoredLogin) {
+            navigator.removePreStartRoutes()
+        } else if (destination != null) {
+            navigator.navigate(destination)
+            pendingDeepLink?.let(onPendingDeepLinkTaken)
+        }
     }
+    if (isSessionMissing && isProductScreen) return
+    if (shouldExitRestoredLogin) return
+    if (!isStartupComplete && destination != null) return
+
+    // 스플래시가 pre-draw를 막으므로 onDraw에서 준비 완료를 알리면 해제되지 않는다.
+    Box(
+        modifier = Modifier.fillMaxSize().onGloballyPositioned { onReady() },
+    ) {
+        content(appState)
+    }
+}
+
+@Composable
+private fun UntangleAppContent(appState: UntangleAppState) {
+    val navigator = appState.navigator
     val snackbarHostState = remember { SnackbarHostState() }
 
     val onShowSnackbar: suspend (String, String?) -> Boolean = { message, actionLabel ->
@@ -100,7 +118,6 @@ internal fun UntangleApp(
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
     val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
     val entryProvider = entryProvider {
-        splashEntry(navigator)
         loginEntry(navigator)
         todoEntry(
             navigator = navigator,
@@ -115,6 +132,9 @@ internal fun UntangleApp(
     }
 
     Scaffold(
+        modifier = Modifier.semantics {
+            if (navigator.state.overlay is ChatNavKey) hideFromAccessibility()
+        },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -148,34 +168,14 @@ internal fun UntangleApp(
             )
         },
     ) { padding ->
-        // consume이 없으면 하단 바가 이미 차지한 내비 영역을 안쪽 화면의 navigationBarsPadding()이 한 번 더 받는다.
-        Box(modifier = Modifier.padding(padding).consumeWindowInsets(padding)) {
-            NavDisplay(
-                entries = rememberStackEntries(navigator.state, entryProvider),
-                onBack = navigator::goBack,
-                transitionSpec = pushTransition(),
-                popTransitionSpec = popTransition(),
-                predictivePopTransitionSpec = predictivePopTransition(),
-            )
-        }
+        AppNavDisplay(
+            navigator = navigator,
+            entryProvider = entryProvider,
+            padding = padding,
+        )
     }
 
-    ChatOverlay(navigator)
-}
-
-internal fun openPendingDeepLinkIfReady(
-    pendingDeepLink: String?,
-    isProductScreen: Boolean,
-    entryLinkHandlers: Iterable<EntryLinkHandler>,
-    navigate: (NavKey) -> Unit,
-    onPendingDeepLinkTaken: (String) -> Unit,
-) {
-    val encoded = pendingDeepLink ?: return
-    if (!isProductScreen) return
-    val uri = encoded.toUri()
-    val destination = entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) } ?: return
-    navigate(destination)
-    onPendingDeepLinkTaken(encoded)
+    ChatRoute(navigator)
 }
 
 /**
@@ -184,7 +184,6 @@ internal fun openPendingDeepLinkIfReady(
  * 빠지면 `unknown`으로 뭉친다.
  */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
-    SplashNavKey -> "splash"
     LoginNavKey -> "login"
     is TodoNavKey -> "home"
     is PlanNavKey -> "plan"
@@ -196,6 +195,6 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     else -> "unknown"
 }
 
-/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+/** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 

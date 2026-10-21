@@ -4,22 +4,24 @@ import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.viewModels
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.metrics.performance.JankStats
 import com.untangle.app.ui.UntangleApp
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.replay.api.SessionRecorder
-import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.LocalAnalyticsHelper
@@ -50,8 +52,12 @@ class MainActivity : ComponentActivity() {
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
 
+    private var isAppReady by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
+        val splashScreen = installSplashScreen()
         super.onCreate(savedInstanceState)
+        splashScreen.setKeepOnScreenCondition { !isAppReady }
         enableEdgeToEdge()
 
         sessionRecorder.start()
@@ -73,7 +79,9 @@ class MainActivity : ComponentActivity() {
                         val authState by viewModel.authState.collectAsStateWithLifecycle()
                         val pendingDeepLink by viewModel.pendingDeepLink.collectAsStateWithLifecycle()
                         UntangleApp(
-                            isSessionMissing = authState == AuthState.Unauthenticated,
+                            authState = authState,
+                            isStartupComplete = isAppReady,
+                            onReady = { isAppReady = true },
                             entryLinkHandlers = entryLinkHandlers,
                             pendingDeepLink = pendingDeepLink,
                             onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,

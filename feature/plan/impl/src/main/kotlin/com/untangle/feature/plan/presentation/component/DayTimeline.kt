@@ -11,12 +11,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +29,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -42,10 +42,18 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -64,6 +72,7 @@ import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.hasBottomHandle
 import com.untangle.feature.plan.presentation.util.minutesToDp
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
+import com.untangle.feature.plan.presentation.util.visibleHourMarks
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -122,6 +131,17 @@ internal fun DayTimeline(
             // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
             // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
             val scrollState = remember { ScrollState(initialScroll) }
+            val visibleHours = remember(scrollState, viewportPx, density, timelineVerticalPadding) {
+                derivedStateOf {
+                    with(density) {
+                        visibleHourMarks(
+                            scrollDp = scrollState.value.toDp().value,
+                            viewportDp = viewportPx.toDp().value,
+                            paddingDp = timelineVerticalPadding.value,
+                        )
+                    }
+                }
+            }
 
             LaunchedEffect(scrollState) {
                 snapshotFlow { scrollState.isScrollInProgress }
@@ -205,6 +225,7 @@ internal fun DayTimeline(
             ) {
                 DayTimelineBody(
                     blocks = blocks,
+                    visibleHours = { visibleHours.value },
                     nowMinute = nowMinute,
                     drag = drag,
                     onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
@@ -253,6 +274,7 @@ private fun DayTimelineBody(
     onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
     onOpenTask: (String) -> Unit,
     modifier: Modifier = Modifier,
+    visibleHours: () -> IntRange = { 0..HOURS_PER_DAY },
 ) {
     // 블록의 clickable이 up을 소비하므로 이 탭은 블록 밖을 눌렀을 때만 선택을 푼다.
     Box(
@@ -262,7 +284,7 @@ private fun DayTimelineBody(
             .padding(horizontal = UntangleTheme.dimens.gutter, vertical = UntangleTheme.dimens.space4)
             .height(TimelineHeight),
     ) {
-        for (hour in 0..HOURS_PER_DAY) HourMark(hour)
+        HourGrid(visibleHours = visibleHours, modifier = Modifier.matchParentSize())
 
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
             DropZone(drag)
@@ -437,26 +459,58 @@ private fun DropZone(drag: BlockDragState) {
 }
 
 @Composable
-private fun HourMark(hour: Int) {
-    val y = minutesToDp(hour * 60).dp
+private fun HourGrid(
+    visibleHours: () -> IntRange,
+    modifier: Modifier = Modifier,
+) {
+    val labels = (0..HOURS_PER_DAY).map { AnnotatedString(hourLabel(it)) }
+    val textMeasurer = rememberTextMeasurer(cacheSize = HOURS_PER_DAY + 1)
+    val textStyle = UntangleTheme.typography.caption2
+    val textColor = UntangleTheme.colors.label.time
+    val lineColor = UntangleTheme.colors.line.grid
+    val lineThickness = UntangleTheme.dimens.hairline
     Box(
-        modifier = Modifier
-            .offset(y = y)
-            .padding(start = GridLineStart)
-            .fillMaxWidth()
-            .height(UntangleTheme.dimens.hairline)
-            .background(UntangleTheme.colors.line.grid),
-    )
-    Text(
-        text = hourLabel(hour),
-        style = UntangleTheme.typography.caption2,
-        color = UntangleTheme.colors.label.time,
-        modifier = Modifier
-            .offset(y = y - HourLabelHeight / 2)
-            .width(HourLabelWidth)
-            .height(HourLabelHeight)
-            .wrapContentHeight(Alignment.CenterVertically, unbounded = true),
-    )
+        modifier = modifier.drawWithCache {
+            val labelWidth = HourLabelWidth.roundToPx()
+            val labelHeight = HourLabelHeight.roundToPx()
+            val lineStart = GridLineStart.roundToPx().toFloat()
+            val lineSize = Size((size.width - lineStart).coerceAtLeast(0f), lineThickness.roundToPx().toFloat())
+            val labelX = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width - labelWidth
+            val lineX = if (layoutDirection == LayoutDirection.Ltr) lineStart else 0f
+            val layouts = arrayOfNulls<TextLayoutResult>(labels.size)
+            val linePositions = labels.indices.map { hour ->
+                Offset(lineX, minutesToDp(hour * 60).dp.roundToPx().toFloat())
+            }
+            val labelTops = labels.indices.map { hour ->
+                (minutesToDp(hour * 60).dp - HourLabelHeight / 2).roundToPx()
+            }
+            onDrawBehind {
+                for (hour in visibleHours()) {
+                    val result = layouts[hour] ?: textMeasurer.measure(
+                        text = labels[hour],
+                        style = textStyle,
+                        constraints = Constraints.fixedWidth(labelWidth),
+                        density = this,
+                        layoutDirection = layoutDirection,
+                    ).also { layouts[hour] = it }
+                    // offset과 wrapContentHeight의 픽셀 반올림을 각각 유지한다.
+                    val centered = Alignment.CenterVertically.align(result.size.height, labelHeight)
+                    val labelPosition = Offset(labelX, (labelTops[hour] + centered).toFloat())
+                    drawRect(lineColor, topLeft = linePositions[hour], size = lineSize)
+                    drawText(result, color = textColor, topLeft = labelPosition)
+                }
+            }
+        },
+    ) {
+        labels.forEachIndexed { hour, label ->
+            Box(
+                modifier = Modifier
+                    .offset(y = minutesToDp(hour * 60).dp - HourLabelHeight / 2)
+                    .size(HourLabelWidth, HourLabelHeight)
+                    .semantics { text = label },
+            )
+        }
+    }
 }
 
 @Composable

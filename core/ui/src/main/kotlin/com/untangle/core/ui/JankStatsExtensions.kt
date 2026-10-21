@@ -49,10 +49,6 @@ fun TrackScrollJank(scrollableState: ScrollableState, stateName: String) {
     }
 }
 
-/**
- * 챗 오버레이 시트는 **자체 window**라 `putState`가 Activity window의 JankStats가 아니라 시트
- * 계층 holder에 꽂힌다 — 버킷의 페이지는 상태 태그가 아니라 페이지 스택이 정하므로 귀속은 성립.
- */
 @Composable
 fun TrackPageJank(pageName: String) {
     val jankReporter = LocalJankReporter.current
@@ -60,10 +56,14 @@ fun TrackPageJank(pageName: String) {
         metricsHolder.state?.putState("page", pageName)
         jankReporter.onPageEnter(pageName)
         onDispose {
-            jankReporter.onPageExit(pageName)
-            // enter-before-dispose 순서에서는 들어오는 페이지의 태그를 지울 수 있다. 현재
-            // 지금 위상(NavDisplay 목적지 + 별도 window 오버레이)에서는 무해.
-            metricsHolder.state?.removeState("page")
+            val currentPage = jankReporter.onPageExit(pageName)
+            metricsHolder.state?.apply {
+                if (currentPage == null) {
+                    removeState("page")
+                } else {
+                    putState("page", currentPage)
+                }
+            }
         }
     }
 }

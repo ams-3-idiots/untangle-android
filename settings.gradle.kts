@@ -62,8 +62,6 @@ include(":feature:timer:impl")
 include(":feature:widget")
 include(":feature:plan:api")
 include(":feature:plan:impl")
-include(":feature:splash:api")
-include(":feature:splash:impl")
 
 include(":sync")
 
