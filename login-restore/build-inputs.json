@@ -1,0 +1,40 @@
+{
+  "source_sha": "ebd9f05c40f88973d8814cc470da668cf7e9dc1f",
+  "apk_sha256": "ac1d6e4b6cb7443234493b4cdc88b01a76ed4b9ef35ab7a808db1e830e059329",
+  "variant": "devRelease",
+  "installed_on_device": false,
+  "unit_tests": {
+    "core/ui": {
+      "tests": 30,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core/auth": {
+      "tests": 87,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "feature/login/impl": {
+      "tests": 44,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "core/navigation": {
+      "tests": 24,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "app": {
+      "tests": 37,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "profile_collection_source": "e3a553adc330be392efcb8fb6379c50afceedd5d",
+  "profile_regenerated_after_login_restore_fix": false
+}
