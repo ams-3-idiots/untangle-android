@@ -631,7 +631,6 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 바로 쓰면 재방출이 같은 프레임에 체크와 행 접힘을 겹쳐 체크가 보이지 않는다.
-    // 마지막 하위 작업을 끝내면 저장소가 상위 할 일도 완료한다.
     private fun checkSubtask(taskId: String, subtaskId: String) {
         subtaskCompletionJobs.remove(subtaskId)?.let { pending ->
             pending.cancel()

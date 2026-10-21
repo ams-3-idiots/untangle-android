@@ -164,7 +164,6 @@ private fun ListCard(
     val dimens = UntangleTheme.dimens
     val isDone = card.task.isDone
     val metaLine = card.metaLine()
-    // 하위 작업이 있으면 다 끝내 상위가 완료되기 전까지 꺾쇠를 둔다.
     val expandable = !isDone && card.task.subtaskCount > 0
     UntangleCard(
         onClick = onOpen,
@@ -283,7 +282,6 @@ private fun SubtaskRows(
     }
 }
 
-// 떠난 행은 이전 목록에서 바로 앞에 있던 행 뒤에 끼운다.
 private fun withDepartedRows(previous: List<PlanSubtask>, current: List<PlanSubtask>): List<PlanSubtask> {
     val currentIds = current.mapTo(HashSet()) { it.id }
     if (previous.all { it.id in currentIds }) return current

@@ -15,7 +15,6 @@ internal data class PlanListUiState(
     val collapsedSections: Set<PlanListSection>,
     val completingSubtaskIds: Set<String> = emptySet(),
 ) {
-    // 빈 섹션은 머리줄까지 숨긴다.
     val sections: List<PlanListSectionUiState>
         get() = listOf(
             PlanListSection.ANYTIME to anytime,
@@ -25,7 +24,6 @@ internal data class PlanListUiState(
             .filter { (_, cards) -> cards.isNotEmpty() }
             .map { (section, cards) -> PlanListSectionUiState(section, cards, isCollapsed = section in collapsedSections) }
 
-    // 섹션이 접혀 있어도 할 일이 하나라도 있으면 빈 날이 아니다.
     val isEmptyDay: Boolean get() = anytime.isEmpty() && planned.isEmpty() && done.isEmpty()
 }
 
