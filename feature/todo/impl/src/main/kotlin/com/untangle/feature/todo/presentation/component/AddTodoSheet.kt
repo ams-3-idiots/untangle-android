@@ -18,6 +18,5 @@ internal fun AddTodoSheet(
         onMinutesChange = { minutesDraft = it },
         onSubmit = { title, memo -> onSubmit(title, minutesDraft, memo) },
         onDismiss = onDismiss,
-        showSubmitButton = false,
     )
 }

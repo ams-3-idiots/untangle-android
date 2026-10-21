@@ -68,7 +68,6 @@ fun AddTaskSheet(
     onMinutesChange: (Int?) -> Unit,
     onSubmit: (title: String, memo: String) -> Unit,
     onDismiss: () -> Unit,
-    showSubmitButton: Boolean,
     leadingChip: (@Composable () -> Unit)? = null,
     overlay: @Composable (refocusTitle: () -> Unit) -> Unit = {},
 ) {
@@ -163,7 +162,6 @@ fun AddTaskSheet(
             memoFocus = memoFocus,
             minutes = minutes,
             onMinutesChange = onMinutesChange,
-            showSubmitButton = showSubmitButton,
             leadingChip = leadingChip,
             onSubmit = submit,
         )
@@ -224,7 +222,6 @@ private fun AddTaskSheetContent(
     memoFocus: FocusRequester,
     minutes: Int?,
     onMinutesChange: (Int?) -> Unit,
-    showSubmitButton: Boolean,
     leadingChip: (@Composable () -> Unit)?,
     onSubmit: () -> Unit,
 ) {
@@ -282,15 +279,13 @@ private fun AddTaskSheetContent(
                     MemoToggleChip(hasMemo = memoVisible || memo.text.isNotBlank(), onClick = onMemoToggle)
                 }
             }
-            if (showSubmitButton) {
-                UntangleIconButton(
-                    icon = UntangleIcons.Send,
-                    onClick = onSubmit,
-                    contentDescription = stringResource(R.string.ui_cd_add),
-                    style = UntangleIconButtonStyle.Solid,
-                    enabled = title.text.isNotBlank(),
-                )
-            }
+            UntangleIconButton(
+                icon = UntangleIcons.Send,
+                onClick = onSubmit,
+                contentDescription = stringResource(R.string.ui_cd_add),
+                style = UntangleIconButtonStyle.Solid,
+                enabled = title.text.isNotBlank(),
+            )
         }
     }
 }
@@ -311,7 +306,6 @@ private fun AddTaskSheetEmptyPreview() {
                 memoFocus = remember { FocusRequester() },
                 minutes = null,
                 onMinutesChange = {},
-                showSubmitButton = false,
                 leadingChip = null,
                 onSubmit = {},
             )
@@ -335,7 +329,6 @@ private fun AddTaskSheetFilledPreview() {
                 memoFocus = remember { FocusRequester() },
                 minutes = 30,
                 onMinutesChange = {},
-                showSubmitButton = true,
                 leadingChip = {
                     AttributeChip(
                         label = "오늘 오후 2:00",

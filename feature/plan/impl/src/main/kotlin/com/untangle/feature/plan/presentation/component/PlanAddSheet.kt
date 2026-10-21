@@ -36,7 +36,6 @@ internal fun PlanAddSheet(
         onMinutesChange = onMinutesChange,
         onSubmit = onSubmit,
         onDismiss = onDismiss,
-        showSubmitButton = true,
         leadingChip = {
             val keyboard = LocalSoftwareKeyboardController.current
             val focusManager = LocalFocusManager.current
