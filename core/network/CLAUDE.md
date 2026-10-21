@@ -25,7 +25,8 @@
 
 ## 함정
 
-- 개발 빌드를 포함해 HTTP 요청·응답을 로깅하지 않는다. 인증 헤더와 인증 응답·대화 본문이 같은 전송 경로를 사용한다.
+- HTTP 진단 로그는 `BuildConfig.DEBUG`에서만 `UntangleHttp` 태그로 출력한다. JSON 요청·응답과 폼 요청의 일반 필드는 보존하되 토큰·비밀번호·비밀 키 필드는 중첩 구조에서도 가리고, 헤더 값은 Content-Type·Content-Length·Accept만 허용한다. 마스킹은 로그 사본에만 적용한다. 새 인증 필드가 추가되면 로그 마스킹 정책도 함께 확인한다.
+- 구조를 해석할 수 없는 본문·64 KiB 초과 본문·스트리밍·재전송 불가능한 요청은 원문 대신 생략 표시만 남긴다. 본문이나 예외를 원문으로 출력하는 폴백은 두지 않는다.
 
 - **seam에 기본 바인딩을 두지 않는다.** `TokenProvider`/`TokenRefresher` 바인딩은 `:core:auth`만 제공한다 — 여기에 no-op 기본값을 되살리면 Hilt 중복 바인딩이 된다. 이 모듈은 라이브러리로 단독 컴파일되므로 바인딩 누락은 app 빌드에서만 드러난다.
 - **두 seam은 non-suspend여야 한다.** `TokenProvider`는 동기 `Interceptor`가 읽고, `TokenRefresher`는 `Authenticator`(메인스레드 밖 실행이라 블로킹 허용)가 읽는다.
