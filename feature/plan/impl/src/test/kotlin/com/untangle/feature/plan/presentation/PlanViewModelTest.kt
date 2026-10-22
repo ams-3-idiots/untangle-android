@@ -4188,6 +4188,35 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `미루는 사이 다른 경로가 하위 작업을 끝내거나 지우면 쓰지 않고 계측하지 않는다`() = runTest {
+        val viewModel = viewModel(task("a", subtasks = 3))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
+        // a-s0은 다른 경로가 끝냈고 a-s1은 지워졌다.
+        dayFlow(DAY).value = listOf(
+            task("a", subtasks = 3, completedSubtasks = 1).let { it.copy(subtasks = it.subtasks.filterNot { s -> s.id == "a-s1" }) },
+        )
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `미루는 사이 상위가 완료되면 하위 작업을 쓰지 않는다`() = runTest {
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        dayFlow(DAY).value = listOf(task("a", isDone = true, subtasks = 2))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+    }
+
+    @Test
     fun `하위 작업 체크는 상위 id를 실어 시트와 같은 키로 계측한다`() = runTest {
         val viewModel = viewModel(task("a", subtasks = 2, isSample = true))
 

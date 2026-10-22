@@ -36,9 +36,9 @@
 
 ## 목록 보기
 - `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
-- 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠는 펼침(`ToggleTaskExpanded`)이다. 꺾쇠는 `core:ui`의 `ExpandChevron`을 20dp·`label.assistive`→`label.neutral`로 쓰고, 섹션 머리줄은 이 모듈이 그린다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
+- 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠는 펼침(`ToggleTaskExpanded`)이다. 꺾쇠는 `core:ui`의 `ExpandChevron`을 20dp·`label.strong` 한 색으로 쓰고, 섹션 머리줄은 이 모듈이 그린다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
 - 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
-- 펼친 카드는 남은 하위 작업만 보인다. 펼칠 때만 0.2초 펼침 애니메이션을 쓰고 접을 때는 바로 접는다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS`(0.5초) 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 저장소가 그 행을 완료로 내보내면 `DayLoaded`가 id를 빼고, `PlanListView`가 떠난 행을 접히는 동안 체크된 채 그린다. 마지막 하위 작업을 끝내면 저장소가 상위도 완료해 카드가 완료됨으로 간다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+- 펼친 카드는 남은 하위 작업만 보인다. 펼칠 때만 0.2초 펼침 애니메이션을 쓰고 접을 때는 바로 접는다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS`(0.5초) 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 그 사이 다른 경로가 행이나 상위를 끝내거나 지웠으면 쓰지 않는다. 저장소가 그 행을 완료로 내보내면 `DayLoaded`가 id를 빼고, `PlanListView`는 체크한 채 떠난 행만 체크된 채 접는다(지운 행은 체크 없이 접힌다). 마지막 하위 작업을 끝내면 저장소가 상위도 완료해 카드가 완료됨으로 간다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
 
 ## 수정 시트
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. 하위 할 일 순서(미완료 → 최근 완료)는 `PlanScreen`이 정한다.

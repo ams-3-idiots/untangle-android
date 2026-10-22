@@ -301,7 +301,7 @@ private fun MetaLine(meta: CardMeta, isDone: Boolean) {
     }
 }
 
-// 저장소가 완료한 행을 빼도 접히는 동안은 그 자리에 체크된 채 그린다. 행은 완료로만 목록을 떠난다고 본다.
+// 저장소가 뺀 행은 접히는 동안 그 자리에 남긴다. 체크한 채 떠난 행만 체크를 유지한다 — 수정 시트에서 지웠거나 동기화로 빠진 행은 체크 없이 접힌다.
 @Composable
 private fun SubtaskRows(
     subtasks: List<PlanSubtask>,
@@ -318,7 +318,11 @@ private fun SubtaskRows(
         rows.forEach { subtask ->
             key(subtask.id) {
                 val present = subtask.id in currentIds
-                val checked = !present || subtask.id in completingIds
+                val completing = subtask.id in completingIds
+                // 완료 쓰기가 남긴 방출은 행과 completingIds를 함께 빼므로 떠나기 직전 값을 기억한다.
+                var leftChecked by remember { mutableStateOf(false) }
+                if (present) SideEffect { leftChecked = completing }
+                val checked = if (present) completing else leftChecked
                 val visibility = remember { MutableTransitionState(true) }
                 visibility.targetState = present
                 AnimatedVisibility(
