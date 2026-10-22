@@ -35,9 +35,10 @@ import java.time.DayOfWeek
 fun TodoRoute(
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean, taskIds: List<String>) -> Unit,
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    onShowMessage: (String) -> Unit,
     homeUncovered: Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
@@ -111,14 +112,13 @@ fun TodoRoute(
             when (effect) {
                 TodoContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
                 TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
-                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToChat ->
+                    onNavigateToChat(effect.source, effect.itemId, effect.splitIntro, effect.taskIds)
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
                 // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
-                // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
-                is TodoContract.SideEffect.ShowMessage ->
-                    launch { onShowSnackbar(effect.message.resolve(context), null) }
+                is TodoContract.SideEffect.ShowMessage -> onShowMessage(effect.message.resolve(context))
                 // 호스트가 스낵바를 줄 세우므로 앞 undoJob을 취소해 닫아야 새 안내가 바로 뜬다. 취소돼도 finally가
                 // 닫힘을 ViewModel에 알린다.
                 is TodoContract.SideEffect.ShowUndo -> {

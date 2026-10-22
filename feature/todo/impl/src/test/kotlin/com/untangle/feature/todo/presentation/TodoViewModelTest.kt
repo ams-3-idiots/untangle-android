@@ -1417,6 +1417,58 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `채팅은 고른 순서와 무관하게 목록 순서로 샘플 없이 넘기고 선택 모드를 먼저 끝낸다`() = runTest {
+        val done = todo(id = "d", status = TaskStatus.DONE, completedAt = remindedAt)
+        val vm = viewModel(home = flowOf(listOf(todo(id = "a"), todo(id = "s", isSample = true), todo(id = "b"), done)))
+        vm.sideEffect.test {
+            vm.select("d", "b", "s", "a")
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(vm.uiState.value.selectedIds).isNull()
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = listOf("a", "b", "d")),
+            )
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `채팅은 10개를 넘으면 목록 순서로 앞의 10개만 넘기고 안내를 띄운다`() = runTest {
+        val ids = (1..11).map { "t%02d".format(it) }
+        val vm = viewModel(home = flowOf(listOf(todo(id = "s", isSample = true)) + ids.map { todo(id = it) }))
+        vm.sideEffect.test {
+            vm.select(*(ids + "s").reversed().toTypedArray())
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = ids.take(10)),
+            )
+            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+        }
+    }
+
+    @Test
+    fun `넘길 할 일이 없으면 채팅을 누를 수 없고 눌러도 선택 모드에 머문다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(todo(id = "s", isSample = true), todo(id = "p2"))))
+        vm.sideEffect.test {
+            vm.select()
+            awaitDismissUndo()
+            assertThat(vm.uiState.value.selectionChatIds).isEmpty()
+
+            vm.handleIntent(TodoContract.Intent.ToggleSelected("s"))
+            assertThat(vm.uiState.value.selectionChatIds).isEmpty()
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(vm.uiState.value.selectedIds).containsExactly("s")
+            expectNoEvents()
+        }
+    }
+
+    @Test
     fun `하나만 골라 옮기거나 지우면 개수 1로 알려 단건 문구가 나간다`() = runTest {
         val vm = viewModel()
         vm.sideEffect.test {

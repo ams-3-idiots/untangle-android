@@ -424,6 +424,16 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.SelectionEnded)
                 startDelete(ids) { todoRepository.deleteAll(ids) }
             }
+
+            TodoContract.Intent.SendSelectedToChat -> {
+                val ids = currentState.selectionChatIds
+                if (ids.isEmpty()) return
+                dispatch(TodoContract.Event.SelectionEnded)
+                setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = ids.take(CHAT_TASK_LIMIT)))
+                if (ids.size > CHAT_TASK_LIMIT) {
+                    setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_chat_task_limit)))
+                }
+            }
         }
     }
 
@@ -923,6 +933,9 @@ internal class TodoViewModel @Inject constructor(
 
         /** 되돌린 행이 홈에 돌아오길 기다리는 상한 — 동기화가 먼저 지웠으면 끝내 돌아오지 않는다. */
         const val UNDO_REAPPEAR_TIMEOUT_MS = 2_000L
+
+        /** 채팅 한 메시지에 담을 수 있는 할 일 토큰 수. */
+        const val CHAT_TASK_LIMIT = 10
     }
 }
 
