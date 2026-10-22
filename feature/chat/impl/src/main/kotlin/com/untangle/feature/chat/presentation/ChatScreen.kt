@@ -1,19 +1,21 @@
 package com.untangle.feature.chat.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -26,6 +28,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +45,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -80,7 +84,6 @@ internal fun ChatScreen(
     val listState = rememberLazyListState()
     val messages = state.messages
     val disclosureFloatOffset = UntangleTheme.dimens.space2
-    val topBarHeight = UntangleTheme.dimens.space3 + UntangleTheme.dimens.space12
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -137,6 +140,7 @@ internal fun ChatScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
+            ChatHeader(state = state, onIntent = onIntent)
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
                 // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
@@ -148,7 +152,7 @@ internal fun ChatScreen(
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
-                        top = topBarHeight,
+                        top = UntangleTheme.dimens.space4,
                         bottom = UntangleTheme.dimens.space2 +
                             (if (disclosureVisible) disclosureFloatOffset else 0.dp) +
                             if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
@@ -196,7 +200,6 @@ internal fun ChatScreen(
                         ) {
                             ChatMessageItem(
                                 message = message,
-                                previous = previous,
                                 // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
                                 turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
                                     (messages.subList(0, index).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id
@@ -208,22 +211,6 @@ internal fun ChatScreen(
                                 onEditCard = { editingCardId = it },
                             )
                         }
-                    }
-                }
-
-                Box(modifier = Modifier.fillMaxWidth().height(topBarHeight)) {
-                    if (state.undoVisible) {
-                        UntangleIconButton(
-                            icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
-                            onClick = { onIntent(ChatContract.Intent.RequestRestart) },
-                            modifier = Modifier
-                                .align(Alignment.TopStart)
-                                .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
-                            contentDescription = stringResource(R.string.chat_cd_refresh),
-                            style = UntangleIconButtonStyle.Plain,
-                            size = UntangleTheme.dimens.space12,
-                            enabled = !state.loading,
-                        )
                     }
                 }
 
@@ -304,6 +291,50 @@ internal fun ChatScreen(
     }
 }
 
+// 목록 밖에 두어야 스크롤해도 자리를 지킨다. 탱글 얼굴과 이름에는 클릭을 붙이지 않는다.
+@Composable
+private fun ChatHeader(state: ChatContract.State, onIntent: (ChatContract.Intent) -> Unit) {
+    val colors = UntangleTheme.colors
+    Box(modifier = Modifier.fillMaxWidth()) {
+        if (state.undoVisible) {
+            UntangleIconButton(
+                icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
+                onClick = { onIntent(ChatContract.Intent.RequestRestart) },
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space1),
+                contentDescription = stringResource(R.string.chat_cd_refresh),
+                style = UntangleIconButtonStyle.Plain,
+                size = UntangleTheme.dimens.space12,
+                enabled = !state.loading,
+            )
+        }
+        Column(
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = UntangleTheme.dimens.space1),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+        ) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(UntangleTheme.dimens.space10)
+                    .clip(CircleShape)
+                    .background(colors.background.basic)
+                    .border(UntangleTheme.dimens.hairline, colors.line.grid, CircleShape),
+            ) {
+                TangleFace(eyesUp = true, modifier = Modifier.clip(CircleShape), size = UntangleTheme.dimens.space7)
+            }
+            Text(
+                text = stringResource(R.string.chat_header_name),
+                style = UntangleTheme.typography.caption1,
+                color = colors.label.neutral,
+            )
+        }
+    }
+}
+
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 화면을 다시 만들어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
 
@@ -326,8 +357,7 @@ private fun TrailingAction(content: @Composable () -> Unit) {
 }
 
 /**
- * 한 턴의 시작인가 — 아바타 하나 아래 묶이는 연속 AI 발화와 그 턴에 딸린 카드·피드백은 이어지는
- * 것으로 본다.
+ * 한 턴의 시작인가 — 연속 AI 발화와 그 턴에 딸린 카드·피드백은 이어지는 것으로 본다.
  */
 private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
     is MessageUiState.Ai -> previous !is MessageUiState.Ai
