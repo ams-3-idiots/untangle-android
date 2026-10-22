@@ -269,15 +269,13 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `완료 전에는 답하기 옮기기 접기 닫기 다시 열기 어느 것도 요청을 만들지 않는다`() {
+    fun `완료 전에는 답하기 옮기기 닫기 다시 열기 어느 것도 요청을 만들지 않는다`() {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
 
         viewModel.answer(BundleAnswer.Skipped)
         viewModel.answer(BundleAnswer.Written("오후에"))
         viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(0))
-        viewModel.panel(BundlePanel.FOLDED)
-        viewModel.panel(BundlePanel.OPEN)
         viewModel.panel(BundlePanel.CLOSED)
         viewModel.panel(BundlePanel.OPEN)
 
@@ -286,14 +284,11 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `접었다 펴고 닫았다 다시 열어도 보던 질문과 고른 답이 남고 shown은 한 번 closed는 닫을 때만 나간다`() {
+    fun `닫았다 다시 열어도 보던 질문과 고른 답이 남고 shown은 한 번 closed는 닫을 때만 나간다`() {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
         viewModel.answer(BundleAnswer.Skipped)
 
-        viewModel.panel(BundlePanel.FOLDED)
-        assertThat(viewModel.uiState.value.bundlePanelVisible).isTrue()
-        viewModel.panel(BundlePanel.OPEN)
         viewModel.panel(BundlePanel.CLOSED)
         assertThat(viewModel.uiState.value.bundlePanelVisible).isFalse()
         assertThat(viewModel.uiState.value.bundleReopenVisible).isTrue()

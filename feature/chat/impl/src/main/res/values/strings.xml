@@ -81,11 +81,8 @@
     <string name="chat_bundle_write">직접 작성</string>
     <string name="chat_bundle_skip">건너뛰기</string>
     <string name="chat_bundle_done">완료</string>
-    <string name="chat_bundle_folded">질문 %1$d개 중 %2$d개에 답했어요</string>
-    <string name="chat_bundle_expand">펼치기</string>
     <string name="chat_bundle_reopen">질문 %1$d개 다시 보기</string>
     <string name="chat_bundle_cd_previous">이전 질문</string>
     <string name="chat_bundle_cd_next">다음 질문</string>
-    <string name="chat_bundle_cd_fold">질문 접기</string>
     <string name="chat_bundle_cd_close">질문 닫기</string>
 </resources>

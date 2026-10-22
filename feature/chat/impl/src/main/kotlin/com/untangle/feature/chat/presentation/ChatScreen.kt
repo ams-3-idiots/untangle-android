@@ -132,7 +132,7 @@ internal fun ChatScreen(
         keyboardController?.hide()
         focusManager.clearFocus(force = true)
     }
-    // 묶음이 오거나 다시 열리면 키보드를 내린다. 접힘↔펼침은 이 값이 바뀌지 않는다.
+    // 묶음이 오거나 다시 열리면 키보드를 내린다.
     LaunchedEffect(state.bundlePanelVisible) {
         if (state.bundlePanelVisible) dismissKeyboard()
     }

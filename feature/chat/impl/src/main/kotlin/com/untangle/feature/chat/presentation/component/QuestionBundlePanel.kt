@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -30,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
@@ -51,29 +52,9 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.answerText
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 
-/** Figma Ask/Panel `2415:61104` — 입력바 자리에 서며, 접히면 한 줄(`2415:61098`)이 된다. */
+/** Figma Ask/Panel `2415:61104` — 입력바 자리에 서고, ✕로 닫으면 대화 꼬리의 다시 보기로 다시 연다. */
 @Composable
 internal fun QuestionBundlePanel(
-    questions: List<QuestionUiState>,
-    progress: BundleProgressUiState,
-    onIntent: (ChatContract.Intent) -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    if (progress.panel == BundlePanel.FOLDED) {
-        FoldedBundle(
-            count = questions.size,
-            answered = progress.answers.values.count { it.answerText() != null },
-            onExpand = { onIntent(ChatContract.Intent.ChangeBundlePanel(BundlePanel.OPEN)) },
-            modifier = modifier,
-        )
-    } else {
-        ExpandedBundle(questions, progress, onIntent, onDone, modifier)
-    }
-}
-
-@Composable
-private fun ExpandedBundle(
     questions: List<QuestionUiState>,
     progress: BundleProgressUiState,
     onIntent: (ChatContract.Intent) -> Unit,
@@ -88,6 +69,8 @@ private fun ExpandedBundle(
     val answer = progress.answers[index]
     val multiple = questions.size > 1
     val last = index == questions.lastIndex
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
     Column(
         verticalArrangement = Arrangement.spacedBy(dimens.space1),
         modifier = modifier
@@ -111,9 +94,6 @@ private fun ExpandedBundle(
                 }
             }
             Spacer(Modifier.weight(1f))
-            HeaderButton(UntangleIcons.ArrowDown, R.string.chat_bundle_cd_fold) {
-                onIntent(ChatContract.Intent.ChangeBundlePanel(BundlePanel.FOLDED))
-            }
             HeaderButton(UntangleIcons.X, R.string.chat_bundle_cd_close) {
                 onIntent(ChatContract.Intent.ChangeBundlePanel(BundlePanel.CLOSED))
             }
@@ -139,7 +119,14 @@ private fun ExpandedBundle(
                     WriteChip(
                         answer = answer,
                         onWrite = { onIntent(ChatContract.Intent.AnswerBundleQuestion(BundleAnswer.Written(it))) },
-                        onImeDone = { if (!last) onIntent(ChatContract.Intent.ShowBundleQuestion(index + 1)) },
+                        onImeDone = {
+                            if (last) {
+                                keyboardController?.hide()
+                                focusManager.clearFocus()
+                            } else {
+                                onIntent(ChatContract.Intent.ShowBundleQuestion(index + 1))
+                            }
+                        },
                     )
                 }
             }
@@ -187,7 +174,7 @@ private fun HeaderButton(
     )
 }
 
-/** 답한 질문은 진하게, 지금 질문은 연하게, 나머지(건너뜀 포함)는 회색이다. */
+/** 지나간 질문(답함·건너뜀)은 진하게, 지금 질문은 연하게, 나머지는 회색이다. */
 @Composable
 private fun BundleProgressBar(count: Int, progress: BundleProgressUiState) {
     val colors = UntangleTheme.colors
@@ -199,7 +186,7 @@ private fun BundleProgressBar(count: Int, progress: BundleProgressUiState) {
     ) {
         repeat(count) { i ->
             val color = when {
-                progress.answers[i].answerText() != null -> colors.primary.strong
+                progress.answers[i].let { it == BundleAnswer.Skipped || it.answerText() != null } -> colors.primary.strong
                 i == progress.index -> colors.primary.light
                 else -> colors.line.normal
             }
@@ -215,7 +202,7 @@ private fun BundleProgressBar(count: Int, progress: BundleProgressUiState) {
 
 /**
  * Figma Chip/Choice 직접 작성 `2414:60188`. 글은 IME 조합이 끊기지 않게 이 칸이 들고, 바뀔 때마다 VM에
- * 올려 접기·닫기를 지나도 남긴다. 선택지를 고르면 적던 글을 비운다.
+ * 올려 닫았다 다시 열어도 남긴다. 선택지를 고르거나 건너뛰면 적던 글을 비운다.
  */
 @Composable
 private fun WriteChip(
@@ -227,7 +214,7 @@ private fun WriteChip(
     val shape = UntangleTheme.shapes.pill
     var value by remember { mutableStateOf(TextFieldValue((answer as? BundleAnswer.Written)?.text.orEmpty())) }
     LaunchedEffect(answer) {
-        if (answer is BundleAnswer.Option) value = TextFieldValue()
+        if (answer !is BundleAnswer.Written) value = TextFieldValue()
     }
     val filled = answer is BundleAnswer.Written && answer.answerText() != null
     BasicTextField(
@@ -263,53 +250,6 @@ private fun WriteChip(
             }
         },
     )
-}
-
-@Composable
-private fun FoldedBundle(
-    count: Int,
-    answered: Int,
-    onExpand: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = UntangleTheme.colors
-    val shape = UntangleTheme.shapes.pill
-    Row(
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier
-            .height(UntangleTheme.dimens.space10)
-            .clip(shape)
-            .background(colors.background.basic)
-            .border(UntangleTheme.dimens.hairline, colors.primary.light, shape)
-            .padding(start = UntangleTheme.dimens.space5, end = UntangleTheme.dimens.space2),
-    ) {
-        Text(
-            text = stringResource(R.string.chat_bundle_folded, count, answered),
-            style = UntangleTheme.typography.body3,
-            color = colors.label.strong,
-        )
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .fillMaxHeight()
-                .pressScaleClickable(onClick = onExpand)
-                .padding(horizontal = UntangleTheme.dimens.space3),
-        ) {
-            Text(
-                text = stringResource(R.string.chat_bundle_expand),
-                style = UntangleTheme.typography.caption1,
-                color = colors.primary.strong,
-            )
-            Icon(
-                imageVector = UntangleIcons.ArrowUp,
-                contentDescription = null,
-                tint = colors.primary.strong,
-                modifier = Modifier.size(UntangleIconSize.medium),
-            )
-        }
-    }
 }
 
 /** Figma `2397:59665` — 닫은 묶음을 AI 말풍선 열 아래에서 다시 연다. */
@@ -364,13 +304,6 @@ private fun QuestionBundlePanelPreview() {
                 ),
                 onIntent = {},
                 onDone = {},
-            )
-            QuestionBundlePanel(
-                questions = PreviewQuestions,
-                progress = BundleProgressUiState(key = "c" to "a", panel = BundlePanel.FOLDED),
-                onIntent = {},
-                onDone = {},
-                modifier = Modifier.fillMaxWidth(),
             )
         }
     }

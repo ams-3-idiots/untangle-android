@@ -228,7 +228,7 @@ internal sealed interface BundleAnswer {
     data class Written(val text: String) : BundleAnswer
 }
 
-internal enum class BundlePanel { OPEN, FOLDED, CLOSED }
+internal enum class BundlePanel { OPEN, CLOSED }
 
 /** 묶음 답에 실릴 답 — 건너뛰었거나 비어 있으면 null. 직접 작성은 한 줄이어야 형식이 깨지지 않는다. */
 internal fun BundleAnswer?.answerText(): String? = when (this) {
