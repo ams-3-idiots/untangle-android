@@ -3,12 +3,14 @@ package com.untangle.core.ui.component
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
@@ -22,12 +24,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
+import com.untangle.core.designsystem.component.UntangleTaskMentionChip
+import com.untangle.core.designsystem.component.UntangleTaskMentionSurface
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
@@ -60,6 +71,10 @@ fun UntangleInputBar(
     maxLines: Int = 1,
     /** 필드가 비었을 때 전송 버튼 대신 그 자리에 그린다. null이면 빈 필드에도 비활성 전송 버튼이 보인다. */
     emptyAction: (@Composable () -> Unit)? = null,
+    /** 글 앞에 놓인 할 일 칩의 제목, 순서대로. 칩이 있으면 글이 비어도 보낼 수 있다. */
+    taskChips: List<String> = emptyList(),
+    /** 커서가 글 맨 앞일 때 지우기를 누르면 마지막 칩을 지운다. */
+    onRemoveLastChip: () -> Unit = {},
 ) {
     require((value == null) == (onValueChange == null)) {
         "UntangleInputBar controlled mode requires both value and onValueChange (or neither)."
@@ -71,7 +86,7 @@ fun UntangleInputBar(
 
     val submit: () -> Unit = {
         val trimmed = field.text.trim()
-        if (trimmed.isNotEmpty()) {
+        if (trimmed.isNotEmpty() || taskChips.isNotEmpty()) {
             onSend(trimmed)
             field = TextFieldValue()
             onValueChange?.invoke("")
@@ -113,34 +128,51 @@ fun UntangleInputBar(
                 )
                 .padding(end = UntangleTheme.dimens.space2, top = UntangleTheme.dimens.space2, bottom = UntangleTheme.dimens.space2),
         ) {
-            UntangleTextField(
-                value = field,
-                onValueChange = {
-                    field = it
-                    onValueChange?.invoke(it.text)
-                },
+            // 칩이 없어도 같은 FlowRow에 둔다 — 칩 유무로 필드의 자리가 바뀌면 필드가 다시 만들어져 포커스와 키보드를 잃는다.
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
                 modifier = Modifier
                     .weight(1f)
-                    .align(Alignment.CenterVertically),
-                placeholder = placeholder,
-                backgroundColor = Color.Transparent,
-                contentPadding = PaddingValues(
-                    start = UntangleTheme.dimens.space5,
-                    end = UntangleTheme.dimens.space2,
-                    top = UntangleTheme.dimens.space2,
-                    bottom = UntangleTheme.dimens.space2,
-                ),
-                keyboardOptions = KeyboardOptions(
-                    imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
-                ),
-                keyboardActions = KeyboardActions(onSend = { submit() }),
-                singleLine = maxLines == 1,
-                maxLines = maxLines,
-                enabled = enabled,
-                focusRequester = focusRequester,
-            )
+                    .align(Alignment.CenterVertically)
+                    .padding(start = UntangleTheme.dimens.space5),
+            ) {
+                taskChips.forEach { UntangleTaskMentionChip(it, UntangleTaskMentionSurface.Input, Modifier.align(Alignment.CenterVertically)) }
+                UntangleTextField(
+                    value = field,
+                    onValueChange = {
+                        field = it
+                        onValueChange?.invoke(it.text)
+                    },
+                    modifier = Modifier
+                        .widthIn(min = FIELD_MIN_WIDTH_AFTER_CHIPS)
+                        .weight(1f)
+                        .onPreviewKeyEvent {
+                            val removesChip = taskChips.isNotEmpty() && it.type == KeyEventType.KeyDown &&
+                                it.key == Key.Backspace && field.selection == TextRange.Zero
+                            if (removesChip) onRemoveLastChip()
+                            removesChip
+                        },
+                    placeholder = placeholder,
+                    backgroundColor = Color.Transparent,
+                    contentPadding = PaddingValues(
+                        start = 0.dp,
+                        end = UntangleTheme.dimens.space2,
+                        top = UntangleTheme.dimens.space2,
+                        bottom = UntangleTheme.dimens.space2,
+                    ),
+                    keyboardOptions = KeyboardOptions(
+                        imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
+                    ),
+                    keyboardActions = KeyboardActions(onSend = { submit() }),
+                    singleLine = maxLines == 1,
+                    maxLines = maxLines,
+                    enabled = enabled,
+                    focusRequester = focusRequester,
+                )
+            }
 
-            if (emptyAction != null && field.text.isEmpty()) {
+            if (emptyAction != null && field.text.isEmpty() && taskChips.isEmpty()) {
                 emptyAction()
             } else {
                 UntangleIconButton(
@@ -149,10 +181,28 @@ fun UntangleInputBar(
                     contentDescription = stringResource(R.string.ui_input_bar_cd_send),
                     style = UntangleIconButtonStyle.Solid,
                     size = UntangleTheme.dimens.space10,
-                    enabled = enabled && field.text.isNotBlank(),
+                    enabled = enabled && (field.text.isNotBlank() || taskChips.isNotEmpty()),
+                    // 칩이 있으면 첫 줄(칩 줄) 옆에 둔다(Figma TF/Aichat · 할 일 칩).
+                    modifier = if (taskChips.isEmpty()) Modifier else Modifier.align(Alignment.Top),
                 )
             }
         }
+    }
+}
+
+/** 칩 뒤 같은 줄에 남은 폭이 이보다 좁으면 글은 다음 줄로 내려간다(Figma TF/Aichat · 할 일 칩의 Hint 폭). */
+private val FIELD_MIN_WIDTH_AFTER_CHIPS = 210.dp
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleInputBarChipsPreview() {
+    UntangleTheme {
+        UntangleInputBar(
+            onSend = {},
+            placeholder = "부탁할 말을 이어서 적어 보세요",
+            taskChips = listOf("보고서 쓰기", "장보기"),
+            modifier = Modifier.padding(UntangleTheme.dimens.space4),
+        )
     }
 }
 
