@@ -32,6 +32,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
@@ -120,10 +121,12 @@ internal fun PlanHeader(
 }
 
 // 아이콘은 누르면 열릴 보기를 가리킨다. 읽기 전(null)에는 원만 그려 버튼 자리가 밀리지 않고, 읽은 첫 아이콘은 돌지 않는다.
+// 읽기 전 원은 TalkBack에 이름 없는 버튼으로 잡히지 않게 시맨틱을 지운다.
 @Composable
 private fun ViewModeButton(viewMode: PlanViewMode?, onChangeViewMode: (PlanViewMode) -> Unit) {
     val next = viewMode?.let { if (it == PlanViewMode.CALENDAR) PlanViewMode.LIST else PlanViewMode.CALENDAR }
     UntangleHeaderActionButton(
+        modifier = if (next == null) Modifier.clearAndSetSemantics {} else Modifier,
         contentDescription = when (next) {
             PlanViewMode.LIST -> stringResource(R.string.plan_header_cd_show_list)
             PlanViewMode.CALENDAR -> stringResource(R.string.plan_header_cd_show_calendar)
