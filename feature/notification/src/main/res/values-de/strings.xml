@@ -5,9 +5,6 @@
 
     <string name="notification_reminder_body_ahead">Start in %1$s · %2$s</string>
     <string name="notification_reminder_time_tomorrow">Morgen %1$s</string>
-    <string name="notification_reminder_lead_minutes">%1$d Min.</string>
-    <string name="notification_reminder_lead_hours">%1$d Std.</string>
-    <string name="notification_reminder_lead_hours_minutes">%1$d Std. %2$d Min.</string>
     <string name="notification_reminder_lead_day">1 Tag</string>
 
 </resources>

@@ -9,6 +9,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.common.time.appLocale
 import com.untangle.core.common.time.formatClock
+import com.untangle.core.common.time.formatDuration
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
@@ -19,7 +20,6 @@ import javax.inject.Inject
 
 private const val CHANNEL_ID = "task_reminder"
 
-private const val MINUTES_PER_HOUR = 60
 internal const val MINUTES_PER_DAY = 1440
 
 /**
@@ -95,18 +95,10 @@ internal class SystemReminderNotifier @Inject constructor(
         return context.getString(R.string.notification_reminder_body_ahead, leadLabel(start.leadMinutes), startLabel)
     }
 
-    /** `core:ui`의 `reminderLabel`을 의존 없이 복제한 분기와 문자열이다 — 한쪽을 고치면 다른 쪽도 고친다. */
-    private fun leadLabel(minutes: Int): String = when {
-        minutes == MINUTES_PER_DAY -> context.getString(R.string.notification_reminder_lead_day)
-        minutes % MINUTES_PER_HOUR == 0 ->
-            context.getString(R.string.notification_reminder_lead_hours, minutes / MINUTES_PER_HOUR)
-        minutes < MINUTES_PER_HOUR -> context.getString(R.string.notification_reminder_lead_minutes, minutes)
-        else -> context.getString(
-            R.string.notification_reminder_lead_hours_minutes,
-            minutes / MINUTES_PER_HOUR,
-            minutes % MINUTES_PER_HOUR,
-        )
-    }
+    /** `core:ui`의 `reminderLabel`을 의존 없이 복제한 분기다 — 한쪽을 고치면 다른 쪽도 고친다. 소요시간은 같은 `formatDuration`이다. */
+    private fun leadLabel(minutes: Int): String =
+        if (minutes == MINUTES_PER_DAY) context.getString(R.string.notification_reminder_lead_day)
+        else formatDuration(minutes, context.appLocale())
 
     private fun clockLabel(time: LocalTime): String = formatClock(time, context.appLocale())
 

@@ -5,9 +5,6 @@
 
     <string name="notification_reminder_body_ahead">%1$s 뒤 시작 · %2$s</string>
     <string name="notification_reminder_time_tomorrow">내일 %1$s</string>
-    <string name="notification_reminder_lead_minutes">%1$d분</string>
-    <string name="notification_reminder_lead_hours">%1$d시간</string>
-    <string name="notification_reminder_lead_hours_minutes">%1$d시간 %2$d분</string>
     <string name="notification_reminder_lead_day">하루</string>
 
 </resources>

@@ -5,9 +5,6 @@
 
     <string name="notification_reminder_body_ahead">Empieza en %1$s · %2$s</string>
     <string name="notification_reminder_time_tomorrow">Mañana %1$s</string>
-    <string name="notification_reminder_lead_minutes">%1$d min</string>
-    <string name="notification_reminder_lead_hours">%1$d h</string>
-    <string name="notification_reminder_lead_hours_minutes">%1$d h %2$d min</string>
     <string name="notification_reminder_lead_day">1 día</string>
 
 </resources>
