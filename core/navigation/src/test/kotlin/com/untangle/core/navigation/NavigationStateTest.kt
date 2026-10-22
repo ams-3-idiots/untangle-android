@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.SaverScope
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
@@ -15,8 +14,8 @@ class NavigationStateTest {
     private data object Key : NavKey
 
     private val saver = navigationStateSaver(
-        topLevelRoots = listOf(Home, ProductTab()),
-        overlayKeys = setOf(Overlay::class),
+        topLevelRoots = listOf(Home, Chat, ProductTab()),
+        backToOriginKeys = setOf(Chat::class),
         preStartKeys = setOf(Login::class),
     )
 
@@ -26,15 +25,26 @@ class NavigationStateTest {
             preStartStack = NavBackStack(),
             topLevelStack = NavBackStack(),
             subStacks = mapOf(Key::class to NavBackStack(Key)),
-            overlayState = mutableStateOf(null),
             topLevelRoots = listOf(Key),
-            overlayKeys = setOf(Key::class),
+            backToOriginKeys = emptySet(),
+            preStartKeys = setOf(Key::class),
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun startTabReturningToOrigin_failsToCreate() {
+        NavigationState(
+            preStartStack = NavBackStack(),
+            topLevelStack = NavBackStack(),
+            subStacks = mapOf(Key::class to NavBackStack(Key)),
+            topLevelRoots = listOf(Key),
+            backToOriginKeys = setOf(Key::class),
             preStartKeys = emptySet(),
         )
     }
 
     @Test
-    fun savedState_restoresEveryStackTopLevelAndOverlay() {
+    fun savedState_restoresEveryStackAndTopLevel() {
         val restored = saver.restore(save(onSecondTopLevel()))
 
         assertThat(restored?.isPreStart).isFalse()
@@ -46,10 +56,31 @@ class NavigationStateTest {
             .isEqualTo(
                 mapOf(
                     Home::class to listOf(Home, Detail("home")),
+                    Chat::class to listOf(Chat),
                     ProductTab::class to listOf(ProductTab(NavigationRequest("saved")), Detail("tab")),
                 ),
             )
-        assertThat(restored?.overlay).isEqualTo(Overlay)
+    }
+
+    @Test
+    fun savedStateOnBackToOriginTab_goesBackToTheTabItWasEnteredFrom() {
+        val onChat = onSecondTopLevel().also { Navigator(it).navigate(Chat) }
+        val restored = checkNotNull(saver.restore(save(onChat)))
+
+        assertThat(restored.backStack.last()).isEqualTo(Chat)
+        Navigator(restored).goBack()
+
+        assertThat(restored.backStack)
+            .containsExactly(Home, Detail("home"), ProductTab(NavigationRequest("saved")), Detail("tab")).inOrder()
+    }
+
+    @Test
+    fun savedStateOnBackToOriginTabWithoutOrigin_goesBackToStartTab() {
+        val restored = checkNotNull(saver.restore(save(fresh(Chat))))
+
+        Navigator(restored).goBack()
+
+        assertThat(restored.backStack).containsExactly(Home)
     }
 
     @Test
@@ -58,13 +89,11 @@ class NavigationStateTest {
         val navigator = Navigator(restored)
 
         assertThat(restored.isPreStart).isFalse()
-        assertThat(restored.overlay).isEqualTo(Overlay)
         navigator.navigate(Home)
 
         assertThat(restored.backStack).containsExactly(Home, Detail("home")).inOrder()
         assertThat(restored.subStacks.getValue(ProductTab::class))
             .containsExactly(ProductTab(NavigationRequest("saved")), Detail("tab")).inOrder()
-        assertThat(restored.overlay).isNull()
         navigator.navigate(ProductTab())
         assertThat(restored.backStack)
             .containsExactly(Home, Detail("home"), ProductTab(NavigationRequest("saved")), Detail("tab")).inOrder()
@@ -91,18 +120,16 @@ class NavigationStateTest {
         assertThat(restored.backStack).containsExactly(Home, ProductTab()).inOrder()
         assertThat(restored.subStacks.getValue(Home::class)).containsExactly(Home)
         assertThat(restored.subStacks.getValue(ProductTab::class)).containsExactly(ProductTab())
-        assertThat(restored.overlay).isNull()
     }
 
     @Test
-    fun unreadableSavedState_fallsBackToFreshLoginWithoutProductStacksOrOverlay() {
+    fun unreadableSavedState_fallsBackToFreshLoginWithoutProductStacks() {
         val restored = saver.restore("invalid json") ?: fresh(Login)
 
         assertThat(restored.isPreStart).isTrue()
         assertThat(restored.backStack).containsExactly(Login)
         assertThat(restored.topLevelStack).isEmpty()
         restored.subStacks.values.forEach { assertThat(it).isEmpty() }
-        assertThat(restored.overlay).isNull()
     }
 
     @Test
@@ -114,14 +141,22 @@ class NavigationStateTest {
 
     @Test
     fun savedWithAnotherTopLevelCount_restoresNothing() {
-        val otherSaver = navigationStateSaver(listOf(Home), setOf(Overlay::class), setOf(Login::class))
+        val olderSaver = navigationStateSaver(listOf(Home, ProductTab()), emptySet(), setOf(Login::class))
+        val olderState = NavigationState(
+            preStartStack = NavBackStack(),
+            topLevelStack = NavBackStack(Home),
+            subStacks = mapOf(Home::class to NavBackStack(Home), ProductTab::class to NavBackStack(ProductTab())),
+            topLevelRoots = listOf(Home, ProductTab()),
+            backToOriginKeys = emptySet(),
+            preStartKeys = setOf(Login::class),
+        )
 
-        assertThat(otherSaver.restore(save(onSecondTopLevel()))).isNull()
+        assertThat(saver.restore(with(olderSaver) { SaverScope { true }.save(olderState) } as String)).isNull()
     }
 
     @Test
     fun savedWithAnotherTopLevelRoot_restoresNothing() {
-        val otherSaver = navigationStateSaver(listOf(Home, Overlay), emptySet(), setOf(Login::class))
+        val otherSaver = navigationStateSaver(listOf(Home, Chat, Detail("tab")), emptySet(), setOf(Login::class))
 
         assertThat(otherSaver.restore(save(onSecondTopLevel()))).isNull()
     }
@@ -136,10 +171,9 @@ class NavigationStateTest {
     private fun fresh(initialKey: NavKey) = NavigationState(
         preStartStack = NavBackStack(),
         topLevelStack = NavBackStack(),
-        subStacks = mapOf(Home::class to NavBackStack(), ProductTab::class to NavBackStack()),
-        overlayState = mutableStateOf(null),
-        topLevelRoots = listOf(Home, ProductTab()),
-        overlayKeys = setOf(Overlay::class),
+        subStacks = mapOf(Home::class to NavBackStack(), Chat::class to NavBackStack(), ProductTab::class to NavBackStack()),
+        topLevelRoots = listOf(Home, Chat, ProductTab()),
+        backToOriginKeys = setOf(Chat::class),
         preStartKeys = setOf(Login::class),
     ).also { Navigator(it).replaceAll(initialKey) }
 
@@ -148,7 +182,6 @@ class NavigationStateTest {
             navigate(Detail("home"))
             navigate(ProductTab(NavigationRequest("saved")))
             navigate(Detail("tab"))
-            navigate(Overlay)
         }
     }
 }
@@ -170,4 +203,4 @@ internal data class NavigationRequest(override val id: String) : NavRequest
 internal data class Detail(val id: String) : NavKey
 
 @Serializable
-internal data object Overlay : NavKey
+internal data object Chat : NavKey
