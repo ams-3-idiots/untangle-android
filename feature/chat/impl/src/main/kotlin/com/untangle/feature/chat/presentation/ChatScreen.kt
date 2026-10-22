@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,8 +29,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -87,8 +86,8 @@ internal fun ChatScreen(
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    // AI 고지는 프로세스 수명 동안 단 1회만 보인다 — `aiDisclosureConsumed`가 top-level 변수라
-    // 탭을 떠났다 돌아와도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
+    // AI 고지는 프로세스 수명 동안 고지를 누를 때까지 보인다 — `aiDisclosureConsumed`가 top-level 변수라
+    // 탭을 떠났다 돌아와도 되살아나지 않는다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 
@@ -125,14 +124,7 @@ internal fun ChatScreen(
             .fillMaxSize()
             .background(UntangleTheme.colors.background.gray)
             .statusBarsPadding()
-            .testTag(CHAT_SCREEN_TEST_TAG)
-            // 첫 포인터 이벤트에서 AI 고지를 끈다 — Initial 패스에서 관찰만 하고 소비하지
-            // 않아야 탭·스크롤·드래그·입력 전부가 그 이벤트를 그대로 받는다.
-            .pointerInput(Unit) {
-                awaitPointerEventScope { awaitPointerEvent(PointerEventPass.Initial) }
-                disclosureVisible = false
-                aiDisclosureConsumed = true
-            },
+            .testTag(CHAT_SCREEN_TEST_TAG),
     ) {
         val density = LocalDensity.current
         Column(
@@ -153,7 +145,6 @@ internal fun ChatScreen(
                         end = UntangleTheme.dimens.gutter,
                         top = topBarHeight,
                         bottom = UntangleTheme.dimens.space2 +
-                            (if (disclosureVisible) disclosureFloatOffset else 0.dp) +
                             if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
                     ),
                     // 한 턴 안(연속 AI 버블·버블→카드)은 8dp로 붙고, 턴이 바뀌는 자리만 위 여백을 더해
@@ -252,15 +243,13 @@ internal fun ChatScreen(
                     onDump = { onIntent(ChatContract.Intent.TapDumpChip()) },
                     onSplit = { onIntent(ChatContract.Intent.TapSplitChip) },
                     onSchedule = { onIntent(ChatContract.Intent.TapScheduleChip) },
-                    // 대화 목록처럼 AI 고지가 떠 있는 동안만 그 자리를 비운다.
-                    modifier = Modifier.padding(bottom = if (disclosureVisible) disclosureFloatOffset else 0.dp),
                 )
             }
             Box(modifier = Modifier.fillMaxWidth()) {
                 ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick, focusRequester = inputFocus)
-                // AI 고지(Play·App Store 생성형 AI 정책 C3)는 프로세스 수명 동안 첫 상호작용
-                // 전까지만, 레이아웃 높이를 뺏지 않는 floating 라벨로 뜬다.
-                if (disclosureVisible) {
+                // AI 고지(Play·App Store 생성형 AI 정책 C3)는 대화가 시작된 뒤에만, 레이아웃 높이를 뺏지 않고
+                // 대화가 비쳐 보이는 floating 라벨로 뜬다 — 빈 대화에서는 칩 줄과 겹친다.
+                if (disclosureVisible && !state.emptyConversation) {
                     Text(
                         text = stringResource(R.string.chat_ai_disclosure),
                         style = UntangleTheme.typography.caption2,
@@ -270,7 +259,11 @@ internal fun ChatScreen(
                             .align(Alignment.TopCenter)
                             .offset(y = -disclosureFloatOffset)
                             .fillMaxWidth()
-                            .padding(horizontal = UntangleTheme.dimens.gutter),
+                            .padding(horizontal = UntangleTheme.dimens.gutter)
+                            .clickable(interactionSource = null, indication = null) {
+                                disclosureVisible = false
+                                aiDisclosureConsumed = true
+                            },
                     )
                 }
             }

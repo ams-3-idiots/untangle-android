@@ -10,7 +10,7 @@
     <string name="chat_split_card_save">이대로 저장하기</string>
     <!-- 빈 대화의 가운데 인사 두 줄 — 저장하지 않고 행이 하나도 없을 때만 그린다. -->
     <string name="chat_greeting_title">안녕하세요!</string>
-    <string name="chat_greeting_body">오늘 무엇을 함께 계획해볼까요?</string>
+    <string name="chat_greeting_body">오늘 해야하는 일은 무엇인가요?</string>
     <!-- 빈 대화에서 입력바 위에 가로로 놓는 네모 칩 3개(쏟아내기 · 쪼개기 · 날짜·시각)와 그 위 라벨. -->
     <string name="chat_chip_label">✨ 탱글에게 이렇게 맡겨 보세요</string>
     <string name="chat_chip_dump">할 일 쏟아내기</string>
