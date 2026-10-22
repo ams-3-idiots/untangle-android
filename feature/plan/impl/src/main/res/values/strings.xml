@@ -38,7 +38,6 @@
     <string name="plan_list_section_done">완료됨</string>
     <string name="plan_list_section_cd_collapse">%1$s 접기</string>
     <string name="plan_list_section_cd_expand">%1$s 펼치기</string>
-    <string name="plan_list_card_time_with_progress">%1$s · %2$d/%3$d</string>
     <string name="plan_list_card_cd_expand_subtasks">하위 작업 펼치기</string>
     <string name="plan_list_card_cd_collapse_subtasks">하위 작업 접기</string>
     <string name="plan_list_empty_title">이 날은 활용할 시간이 많아요!</string>

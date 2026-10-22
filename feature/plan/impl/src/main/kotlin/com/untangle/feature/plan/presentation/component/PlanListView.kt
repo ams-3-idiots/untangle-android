@@ -37,6 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,6 +63,8 @@ import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
 private val SingleLineCardHeight = 48.dp
 private val TwoLineCardHeight = 62.dp
 private val SubtaskRowHeight = 40.dp
+private val SubtaskIconSize = 14.dp
+private val SubtaskIconGap = 3.dp
 private const val SUBTASK_EXPAND_MS = 200
 
 @Composable
@@ -165,12 +168,15 @@ private fun ListCard(
     val isDone = card.task.isDone
     val metaLine = card.metaLine()
     val expandable = !isDone && card.task.subtaskCount > 0
+    val shape = UntangleTheme.shapes.lg
     UntangleCard(
         onClick = onOpen,
-        shape = UntangleTheme.shapes.lg,
+        shape = shape,
         backgroundColor = if (isDone) colors.background.darkgray else colors.background.basic,
         contentPadding = PaddingValues(horizontal = dimens.space4),
-        modifier = modifier.fillMaxWidth(),
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (isDone) Modifier else Modifier.shadow(dimens.cardElevation, shape)),
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -187,14 +193,7 @@ private fun ListCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                metaLine?.let { text ->
-                    Text(
-                        text = text,
-                        style = UntangleTheme.typography.caption1.copy(fontWeight = FontWeight.SemiBold),
-                        color = if (isDone) colors.label.assistive else colors.primary.strong,
-                        maxLines = 1,
-                    )
-                }
+                if (metaLine != null) MetaLine(metaLine, isDone)
             }
             if (expandable) {
                 Spacer(Modifier.width(dimens.space2))
@@ -207,8 +206,8 @@ private fun ListCard(
                         stringResource(R.string.plan_list_card_cd_expand_subtasks)
                     },
                     size = UntangleIconSize.medium,
-                    collapsedTint = colors.label.assistive,
-                    expandedTint = colors.label.neutral,
+                    collapsedTint = colors.label.strong,
+                    expandedTint = colors.label.strong,
                 )
             }
         }
@@ -229,17 +228,42 @@ private fun ListCard(
     }
 }
 
+private class CardMeta(val range: String?, val progress: String?)
+
 @Composable
-private fun PlanListCard.metaLine(): String? {
+private fun PlanListCard.metaLine(): CardMeta? {
     val context = LocalContext.current
     val range = timeRange?.let { context.clockRangeLabel(it.start, it.end) }
-    val progress = progress
-    return when {
-        range != null && progress != null ->
-            stringResource(R.string.plan_list_card_time_with_progress, range, progress.completed, progress.total)
-        range != null -> range
-        progress != null -> stringResource(R.string.plan_block_subtask_progress, progress.completed, progress.total)
-        else -> null
+    val progress = progress?.let { stringResource(R.string.plan_block_subtask_progress, it.completed, it.total) }
+    return if (range == null && progress == null) null else CardMeta(range, progress)
+}
+
+@Composable
+private fun MetaLine(meta: CardMeta, isDone: Boolean) {
+    val colors = UntangleTheme.colors
+    val typography = UntangleTheme.typography
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        meta.range?.let {
+            Text(
+                text = it,
+                style = typography.caption1.copy(fontWeight = FontWeight.SemiBold),
+                color = if (isDone) colors.label.assistive else colors.primary.normal,
+                maxLines = 1,
+            )
+        }
+        meta.progress?.let {
+            if (meta.range != null) Spacer(Modifier.width(UntangleTheme.dimens.space2))
+            // 완료한 카드는 진행 숫자를 싣지 않는다.
+            val tint = colors.label.secondary
+            Icon(
+                imageVector = UntangleIcons.Link,
+                contentDescription = null,
+                tint = tint,
+                modifier = Modifier.size(SubtaskIconSize),
+            )
+            Spacer(Modifier.width(SubtaskIconGap))
+            Text(text = it, style = typography.caption2, color = tint, maxLines = 1)
+        }
     }
 }
 
