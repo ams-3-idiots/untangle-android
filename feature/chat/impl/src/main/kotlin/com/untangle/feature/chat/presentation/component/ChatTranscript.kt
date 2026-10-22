@@ -346,7 +346,7 @@ private fun FeedbackRow(
 }
 
 @Composable
-internal fun UserMessage(text: String, taskTitles: Map<String, String>) {
+internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
     val colors = UntangleTheme.colors
     val segments = remember(text) { taskTokenSegments(text) }
     val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
@@ -377,7 +377,11 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String>) {
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )
                             is MessageSegment.TaskRef -> ChatTaskChip(
-                                title = taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted),
+                                // 읽기 전에는 빈 칩으로 자리만 잡는다 — 지워진 할 일로 잠깐 보였다가 바뀌지 않게 한다.
+                                title = when {
+                                    segment.taskId !in taskTitles -> ""
+                                    else -> taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted)
+                                },
                                 surface = ChatTaskChipSurface.Bubble,
                                 modifier = Modifier.align(Alignment.CenterVertically),
                             )

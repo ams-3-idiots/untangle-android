@@ -192,7 +192,7 @@ internal class ChatViewModel @Inject constructor(
 
         uiState.map { state -> (state.taskChipIds + state.sessionHistory.history.userTaskIds()).distinct() }
             .distinctUntilChanged()
-            .flatMapLatest(chatRepository::observeTaskTitles)
+            .flatMapLatest { ids -> chatRepository.observeTaskTitles(ids).map { found -> ids.associateWith(found::get) } }
             .map(ChatContract.Event::TaskTitlesLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
@@ -655,7 +655,7 @@ internal class ChatViewModel @Inject constructor(
     ) {
         val state = currentState
         // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
-        val referenced = taskIds.filter { it in state.taskTitles }
+        val referenced = taskIds.filter { state.taskTitles[it] != null }
         if ((text.isBlank() && referenced.isEmpty()) || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.

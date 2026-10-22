@@ -609,14 +609,14 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `보낸 말풍선의 토큰은 입력바 칩과 같은 조회로 지금 제목을 읽고, 지워진 할 일은 제목이 없다`() {
+    fun `보낸 말풍선의 토큰은 입력바 칩과 같은 조회로 지금 제목을 읽고, 지워진 할 일은 읽은 뒤 제목이 null이다`() {
         val viewModel = enteredViewModel(MessageUiState.User("{{task:a}} {{task:gone}} 이거 먼저"))
 
         viewModel.showChips(listOf("b"))
         liveTitles.value = mapOf("a" to "보고서 새 제목", "b" to "장보기")
 
         verify { chatRepository.observeTaskTitles(listOf("b", "a", "gone")) }
-        assertThat(viewModel.uiState.value.taskTitles).containsExactly("a", "보고서 새 제목", "b", "장보기")
+        assertThat(viewModel.uiState.value.taskTitles).containsExactly("a", "보고서 새 제목", "b", "장보기", "gone", null)
     }
 }
 
