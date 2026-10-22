@@ -54,6 +54,7 @@ import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
 import com.untangle.feature.chat.presentation.contract.state.baselineTask
@@ -690,6 +691,7 @@ internal class ChatViewModel @Inject constructor(
                 text = text,
                 sessionId = sessionId,
                 turnIndex = turnSeq,
+                questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { QuestionUiState(it.text, it.options) },
             ).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return

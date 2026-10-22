@@ -53,6 +53,14 @@ internal interface ChatContract {
         val splitIntroAtTail: Boolean
             get() = sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
                 .let { it is MessageUiState.Ai && it.id == SplitIntro.id }
+
+        /**
+         * 지금 답할 질문 묶음 — 마지막 발화(AI·사용자)가 묶음을 가진 AI 메시지일 때만. 기록에서 매번 파생하고
+         * 따로 저장하지 않는다: 사용자 메시지(직접 보낸 글·묶음 답)가 붙으면 그 묶음은 더 이상 활성이 아니다.
+         */
+        val activeBundle: MessageUiState.Ai?
+            get() = (sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
+                as? MessageUiState.Ai)?.takeIf { it.questions.isNotEmpty() }
     }
 
     sealed interface Intent : BaseContract.Intent {

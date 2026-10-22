@@ -29,6 +29,11 @@ internal sealed interface MessageUiState {
         val text: String,
         val sessionId: String? = null,
         val turnIndex: Int? = null,
+        /**
+         * 이 턴의 질문 묶음 — 있으면 [text]는 도입 문장이다. 기록이 묶음의 정본이라 다시 열어도 남는다.
+         * 키가 없는 옛 행은 빈 목록으로 읽힌다.
+         */
+        val questions: List<QuestionUiState> = emptyList(),
     ) : MessageUiState
 
     @Serializable
@@ -97,6 +102,10 @@ internal sealed interface MessageUiState {
         val estimatedMinutes: Int? = null,
     ) : MessageUiState
 }
+
+/** 질문 묶음의 질문 하나 — 저장 행 payload의 일부라 프로퍼티 이름이 곧 저장 계약이다. */
+@Serializable
+internal data class QuestionUiState(val text: String, val options: List<String> = emptyList())
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun MessageUiState.SplitCard.toTask(): Task =
