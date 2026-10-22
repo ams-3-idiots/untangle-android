@@ -649,15 +649,13 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private fun toggleListSection(section: PlanListSection) {
-        val collapsed = section !in currentState.collapsedListSections
-        writePreference { planRepository.setListSectionCollapsed(section, collapsed) }
+        writePreference { planRepository.toggleListSectionCollapsed(section) }
     }
 
     private fun toggleTaskExpanded(taskId: String) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         if (task.isDone) return
-        val expanded = taskId !in currentState.expandedTaskIds
-        writePreference { planRepository.setTaskExpanded(taskId, expanded) }
+        writePreference { planRepository.toggleTaskExpanded(taskId) }
     }
 
     // 바로 쓰면 재방출이 같은 프레임에 체크와 행 접힘을 겹쳐 체크가 보이지 않는다.
@@ -674,8 +672,14 @@ internal class PlanViewModel @Inject constructor(
         dispatch(PlanContract.Event.SubtaskCompletionStarted(subtaskId))
         subtaskCompletionJobs[subtaskId] = viewModelScope.launch {
             delay(SUBTASK_COMPLETION_HOLD_MS)
-            // 하위 행과 상위 완료는 두 번에 나눠 쓰므로 중간에 끊으면 상위가 완료되지 않는다.
             subtaskCompletionJobs -= subtaskId
+            // 미루는 사이 동기화·수정 시트가 이 행을 끝내거나 지웠으면 DayLoaded가 이미 빼 두었다. 낡은 값으로 덮지 않는다.
+            val parentStillOpen = currentState.tasks.any { it.id == taskId && !it.isDone }
+            if (subtaskId !in currentState.completingSubtaskIds || !parentStillOpen) {
+                dispatch(PlanContract.Event.SubtaskCompletionCancelled(subtaskId))
+                return@launch
+            }
+            // 하위 행과 상위 완료는 두 번에 나눠 쓰므로 중간에 끊으면 상위가 완료되지 않는다.
             withContext(NonCancellable) {
                 runCatchingCancellable { planRepository.setSubtaskDone(subtaskId, true) }
                     .onSuccess {

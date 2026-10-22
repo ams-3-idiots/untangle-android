@@ -878,13 +878,13 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `펼침 쓰기와 보기·섹션 접힘은 기기 저장에 그대로 맡긴다`() = runTest {
-        repository.setTaskExpanded("a", true)
+        repository.toggleTaskExpanded("a")
         repository.setViewMode(PlanViewMode.LIST)
-        repository.setListSectionCollapsed(PlanListSection.DONE, false)
+        repository.toggleListSectionCollapsed(PlanListSection.DONE)
 
-        coVerify(exactly = 1) { preferences.setTaskExpanded("a", true) }
+        coVerify(exactly = 1) { preferences.toggleTaskExpanded("a") }
         coVerify(exactly = 1) { preferences.setViewMode(PlanViewMode.LIST) }
-        coVerify(exactly = 1) { preferences.setListSectionCollapsed(PlanListSection.DONE, false) }
+        coVerify(exactly = 1) { preferences.toggleListSectionCollapsed(PlanListSection.DONE) }
         confirmVerified(dao)
     }
 

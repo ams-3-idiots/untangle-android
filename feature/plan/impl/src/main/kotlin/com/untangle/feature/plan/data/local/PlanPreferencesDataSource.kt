@@ -57,18 +57,22 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
         }
         .distinctUntilChanged()
 
-    suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean) {
-        dataStore.edit { prefs -> prefs[section.collapsedKey()] = collapsed }
+    // 뒤집기는 edit 안에서 읽는다 — 관찰이 반영되기 전에 두 번 눌러도 두 번 뒤집힌다.
+    suspend fun toggleListSectionCollapsed(section: PlanListSection) {
+        dataStore.edit { prefs ->
+            val key = section.collapsedKey()
+            prefs[key] = !(prefs[key] ?: (section in PlanListSection.DEFAULT_COLLAPSED))
+        }
     }
 
     val expandedTaskIds: Flow<Set<String>> = dataStore.dataOrEmpty()
         .map { prefs -> prefs[EXPANDED_TASK_IDS].orEmpty() }
         .distinctUntilChanged()
 
-    suspend fun setTaskExpanded(taskId: String, expanded: Boolean) {
+    suspend fun toggleTaskExpanded(taskId: String) {
         dataStore.edit { prefs ->
             val ids = prefs[EXPANDED_TASK_IDS].orEmpty()
-            prefs.writeExpanded(if (expanded) ids + taskId else ids - taskId)
+            prefs.writeExpanded(if (taskId in ids) ids - taskId else ids + taskId)
         }
     }
 
