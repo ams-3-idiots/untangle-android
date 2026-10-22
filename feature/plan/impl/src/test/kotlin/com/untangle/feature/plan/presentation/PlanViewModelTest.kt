@@ -17,9 +17,11 @@ import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
@@ -76,6 +78,9 @@ class PlanViewModelTest {
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
     private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
     private val collapsedFlow = MutableStateFlow(false)
+    private val viewModeFlow = MutableStateFlow(PlanViewMode.CALENDAR)
+    private val listSectionsFlow = MutableStateFlow(PlanListSection.DEFAULT_COLLAPSED)
+    private val expandedFlow = MutableStateFlow(emptySet<String>())
 
     private val parent = detail(
         id = "p1",
@@ -91,6 +96,9 @@ class PlanViewModelTest {
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
         every { repository.observeAnytimeCollapsed() } returns collapsedFlow
         coEvery { repository.setAnytimeCollapsed(any()) } just Runs
+        every { repository.observeViewMode() } returns viewModeFlow
+        every { repository.observeCollapsedListSections() } returns listSectionsFlow
+        every { repository.observeExpandedTaskIds() } returns expandedFlow
         every { analytics.logEvent(any(), any()) } answers { events += firstArg<String>() to secondArg<Map<String, Any?>>() }
     }
 
@@ -3867,6 +3875,155 @@ class PlanViewModelTest {
         assertThat(anytimeIds).containsExactly("b", "a").inOrder()
         assertThat(anytimeIds).isEqualTo(viewModel.anytimeRow.tasks.filterNot { it.isDone }.map { it.id })
         assertThat(viewModel.list.anytime.map { it.timeRange }).containsExactly(null, null)
+    }
+
+    @Test
+    fun `저장된 보기를 읽기 전에는 보기가 없고 읽으면 그 보기다`() {
+        val stored = MutableSharedFlow<PlanViewMode>(extraBufferCapacity = 1)
+        every { repository.observeViewMode() } returns stored
+        val viewModel = viewModel()
+
+        assertThat(viewModel.state.viewMode).isNull()
+
+        stored.tryEmit(PlanViewMode.LIST)
+
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.LIST)
+    }
+
+    @Test
+    fun `보기를 바꾸면 저장하고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST))
+
+        coVerify(exactly = 1) { repository.setViewMode(PlanViewMode.LIST) }
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+
+        viewModeFlow.value = PlanViewMode.LIST
+
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.LIST)
+    }
+
+    @Test
+    fun `지금 보기와 같은 보기로 바꾸면 쓰지 않는다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.CALENDAR))
+
+        coVerify(exactly = 0) { repository.setViewMode(any()) }
+    }
+
+    @Test
+    fun `처음에는 목록의 완료됨 섹션만 접혀 있다`() {
+        val viewModel = viewModel(task("a"))
+
+        assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.DONE)
+    }
+
+    @Test
+    fun `섹션 머리 토글은 그 섹션의 반대 값을 쓰고 스토어가 방출하면 목록에 반영된다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.DONE))
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.PLANNED))
+
+        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.DONE, false) }
+        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.PLANNED, true) }
+        assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.DONE)
+
+        listSectionsFlow.value = setOf(PlanListSection.PLANNED)
+
+        assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.PLANNED)
+    }
+
+    @Test
+    fun `목록 아무 때나 섹션 토글과 언제든지 줄 토글은 서로의 값을 쓰지 않는다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.ANYTIME))
+        listSectionsFlow.value = setOf(PlanListSection.ANYTIME, PlanListSection.DONE)
+
+        coVerify(exactly = 0) { repository.setAnytimeCollapsed(any()) }
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+        collapsedFlow.value = true
+
+        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.ANYTIME, true) }
+        assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.ANYTIME, PlanListSection.DONE)
+    }
+
+    @Test
+    fun `꺾쇠 토글은 접힌 카드의 id를 더하고 펼친 카드의 id를 뺀다`() {
+        val viewModel = viewModel(task("a", subtasks = 2), task("b", subtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+
+        coVerify(exactly = 1) { repository.setTaskExpanded("a", true) }
+        assertThat(viewModel.list.anytime.first { it.task.id == "a" }.isExpanded).isFalse()
+
+        expandedFlow.value = setOf("a")
+
+        assertThat(viewModel.list.anytime.associate { it.task.id to it.isExpanded })
+            .containsExactly("a", true, "b", false)
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+
+        coVerify(exactly = 1) { repository.setTaskExpanded("a", false) }
+    }
+
+    @Test
+    fun `완료한 할 일과 모르는 id는 펼치지 않는다`() {
+        val viewModel = viewModel(task("done", isDone = true, subtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("done"))
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("missing"))
+
+        coVerify(exactly = 0) { repository.setTaskExpanded(any(), any()) }
+    }
+
+    @Test
+    fun `집합에 남은 id라도 완료한 카드는 접혀 있다`() {
+        expandedFlow.value = setOf("a")
+        val viewModel = viewModel(task("a", isDone = true, subtasks = 1))
+
+        assertThat(viewModel.list.done.single().isExpanded).isFalse()
+    }
+
+    @Test
+    fun `펼친 카드는 날짜를 바꿔도 펼친 채이고 집합을 쓰지 않는다`() {
+        expandedFlow.value = setOf("a", "c")
+        val viewModel = viewModel(task("a", subtasks = 1))
+        val tuesday = DAY.plusDays(1)
+        dayFlow(tuesday).value = listOf(task("c", plannedFor = tuesday, start = "09:00", subtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
+
+        assertThat(viewModel.state.expandedTaskIds).containsExactly("a", "c")
+        assertThat(viewModel.list.planned.single().isExpanded).isTrue()
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.list.anytime.single().isExpanded).isTrue()
+        coVerify(exactly = 0) { repository.setTaskExpanded(any(), any()) }
+    }
+
+    @Test
+    fun `보기·섹션·펼침 쓰기가 실패하면 크래시 리포트만 남기고 state는 그대로다`() {
+        val failure = IllegalStateException("disk")
+        coEvery { repository.setViewMode(any()) } throws failure
+        coEvery { repository.setListSectionCollapsed(any(), any()) } throws failure
+        coEvery { repository.setTaskExpanded(any(), any()) } throws failure
+        val viewModel = viewModel(task("a", subtasks = 1))
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST))
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.DONE))
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+
+        verify(exactly = 3) { crashReporter.recordException(failure) }
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(viewModel.state.collapsedListSections).containsExactly(PlanListSection.DONE)
+        assertThat(viewModel.state.expandedTaskIds).isEmpty()
     }
 
     private val PlanViewModel.list get() = state.list
