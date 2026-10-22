@@ -52,6 +52,7 @@ internal interface PlanContract {
         val collapsedListSections: Set<PlanListSection> = PlanListSection.DEFAULT_COLLAPSED,
         val expandedTaskIds: Set<String> = emptySet(),
         val completingSubtaskIds: Set<String> = emptySet(),
+        val completingTaskIds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
@@ -78,7 +79,14 @@ internal interface PlanContract {
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
         val list: PlanListUiState
-            get() = planListUiState(day, shownTasks, collapsedListSections, expandedTaskIds, completingSubtaskIds)
+            get() = planListUiState(
+                day,
+                shownTasks,
+                collapsedListSections,
+                expandedTaskIds,
+                completingSubtaskIds,
+                completingTaskIds,
+            )
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
@@ -259,6 +267,10 @@ internal interface PlanContract {
         data class SubtaskCompletionStarted(val subtaskId: String) : Event
 
         data class SubtaskCompletionCancelled(val subtaskId: String) : Event
+
+        data class TaskCompletionStarted(val taskId: String) : Event
+
+        data class TaskCompletionCancelled(val taskId: String) : Event
 
         data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
 

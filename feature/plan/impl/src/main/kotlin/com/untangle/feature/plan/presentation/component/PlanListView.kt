@@ -3,8 +3,12 @@ package com.untangle.feature.plan.presentation.component
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.shrinkVertically
@@ -23,6 +27,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -43,6 +48,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckboxSize
@@ -88,6 +94,7 @@ internal fun PlanListView(
                     section = section.section,
                     isCollapsed = section.isCollapsed,
                     onToggle = { onToggleSection(section.section) },
+                    modifier = animateListItem(),
                 )
             }
             if (!section.isCollapsed) {
@@ -99,7 +106,7 @@ internal fun PlanListView(
                         onOpen = { onOpenTask(card.task.id) },
                         onToggleExpanded = { onToggleExpanded(card.task.id) },
                         onCheckSubtask = { subtaskId -> onCheckSubtask(card.task.id, subtaskId) },
-                        modifier = Modifier.padding(bottom = dimens.space2),
+                        modifier = animateListItem().padding(bottom = dimens.space2),
                     )
                 }
             }
@@ -107,8 +114,21 @@ internal fun PlanListView(
     }
 }
 
+// 완료됨 섹션으로의 이동은 할 일 탭 목록(HomeList)과 같은 스프링으로 움직인다. 기본 tween은 눈에 잘 띄지 않는다.
+private fun LazyItemScope.animateListItem(): Modifier = Modifier.animateItem(
+    placementSpec = spring(
+        stiffness = Spring.StiffnessMediumLow,
+        visibilityThreshold = IntOffset.VisibilityThreshold,
+    ),
+)
+
 @Composable
-private fun SectionHeader(section: PlanListSection, isCollapsed: Boolean, onToggle: () -> Unit) {
+private fun SectionHeader(
+    section: PlanListSection,
+    isCollapsed: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val name = stringResource(section.nameRes)
     val action = if (isCollapsed) {
         stringResource(R.string.plan_list_section_cd_expand, name)
@@ -117,7 +137,7 @@ private fun SectionHeader(section: PlanListSection, isCollapsed: Boolean, onTogg
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clickable(
                 interactionSource = null,
@@ -168,13 +188,22 @@ private fun ListCard(
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
     val isDone = card.task.isDone
+    val looksDone = isDone || card.isCompleting
     val metaLine = card.metaLine()
     val expandable = !isDone && card.task.subtaskCount > 0
+    val backgroundColor by animateColorAsState(
+        targetValue = if (isDone) colors.background.darkgray else colors.background.basic,
+        label = "planListCardBackground",
+    )
+    val titleColor by animateColorAsState(
+        targetValue = if (looksDone) colors.label.alternative else colors.label.strong,
+        label = "planListCardTitle",
+    )
     // 그림자·padding·누름 효과는 할 일 탭 카드와 같다.
     UntangleCard(
         onClick = onOpen,
         shape = UntangleTheme.shapes.lg,
-        backgroundColor = if (isDone) colors.background.darkgray else colors.background.basic,
+        backgroundColor = backgroundColor,
         contentPadding = PaddingValues(
             start = dimens.space4,
             end = dimens.space4,
@@ -184,14 +213,14 @@ private fun ListCard(
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = UntangleCheckboxSize.medium)
+            BlockCheckbox(checked = looksDone, onToggle = onToggleDone, size = UntangleCheckboxSize.medium)
             Spacer(Modifier.width(dimens.space2))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = card.task.title,
                     style = if (isDone) UntangleTheme.typography.body1 else UntangleTheme.typography.subtitle1,
-                    color = if (isDone) colors.label.alternative else colors.label.strong,
-                    textDecoration = if (isDone) TextDecoration.LineThrough else null,
+                    color = titleColor,
+                    textDecoration = if (looksDone) TextDecoration.LineThrough else null,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

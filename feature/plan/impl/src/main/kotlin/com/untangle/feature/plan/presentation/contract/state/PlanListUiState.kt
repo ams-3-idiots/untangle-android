@@ -39,6 +39,8 @@ internal data class PlanListCard(
     val progress: SubtaskProgress?,
     val remainingSubtasks: List<PlanSubtask>,
     val isExpanded: Boolean,
+    // 체크했지만 아직 쓰기 전이다. 섹션은 그대로 두고 제자리에서 완료 모양으로만 바뀐다.
+    val isCompleting: Boolean = false,
 )
 
 // 자정을 넘기면 end가 start보다 이르다 — 다음 날의 시각이다.
@@ -53,14 +55,15 @@ internal fun planListUiState(
     collapsedSections: Set<PlanListSection>,
     expandedTaskIds: Set<String>,
     completingSubtaskIds: Set<String> = emptySet(),
+    completingTaskIds: Set<String> = emptySet(),
 ): PlanListUiState {
     val shown = tasks.filter { it.isAnytimeOn(day) || it.isPlacedOn(day) }
     val (done, remaining) = shown.partition { it.isDone }
     val (anytime, planned) = remaining.partition { it.startTime == null }
     return PlanListUiState(
-        anytime = anytime.map { it.toListCard(expandedTaskIds) },
-        planned = planned.sortedWith(plannedOrder(day)).map { it.toListCard(expandedTaskIds) },
-        done = done.map { it.toListCard(expandedTaskIds) },
+        anytime = anytime.map { it.toListCard(expandedTaskIds, completingTaskIds) },
+        planned = planned.sortedWith(plannedOrder(day)).map { it.toListCard(expandedTaskIds, completingTaskIds) },
+        done = done.map { it.toListCard(expandedTaskIds, completingTaskIds) },
         collapsedSections = collapsedSections,
         completingSubtaskIds = completingSubtaskIds,
     )
@@ -75,7 +78,7 @@ private fun plannedOrder(day: LocalDate): Comparator<PlanTask> =
         .thenBy { it.id }
 
 // 완료한 카드는 진행 숫자를 싣지 않고 펼치지 않는다 — 저장소가 완료된 id를 집합에서 빼기 전의 방출에서도 접혀 있다.
-private fun PlanTask.toListCard(expandedTaskIds: Set<String>): PlanListCard = PlanListCard(
+private fun PlanTask.toListCard(expandedTaskIds: Set<String>, completingTaskIds: Set<String>): PlanListCard = PlanListCard(
     task = this,
     timeRange = startTime?.let { start ->
         ClockRange(start, start.plusMinutes(blockMinutes(estimatedMinutes, subtaskMinutesSum).toLong()))
@@ -83,4 +86,5 @@ private fun PlanTask.toListCard(expandedTaskIds: Set<String>): PlanListCard = Pl
     progress = if (subtaskCount > 0 && !isDone) SubtaskProgress(completedSubtaskCount, subtaskCount) else null,
     remainingSubtasks = subtasks.filterNot { it.isDone },
     isExpanded = !isDone && id in expandedTaskIds,
+    isCompleting = !isDone && id in completingTaskIds,
 )

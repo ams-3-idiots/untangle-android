@@ -4078,6 +4078,72 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `목록에서 할 일을 체크하면 미루는 동안 제자리에 완료 모양으로 남고 그 뒤에 한 번 쓴다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", start = "10:00"))
+        coEvery { repository.setDone("a", DAY, true) } returns true
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        assertThat(viewModel.list.planned.single().isCompleting).isTrue()
+        assertThat(viewModel.list.done).isEmpty()
+        advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS - 1)
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+
+        advanceTimeBy(2)
+        coVerify(exactly = 1) { repository.setDone("a", DAY, true) }
+        assertThat(eventsOf("task_status_changed")).hasSize(1)
+
+        dayFlow(DAY).value = listOf(task("a", start = "10:00", isDone = true))
+
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+        assertThat(viewModel.list.planned).isEmpty()
+        assertThat(viewModel.list.done.single().isCompleting).isFalse()
+    }
+
+    @Test
+    fun `목록에서 미루는 동안 같은 할 일을 다시 누르면 쓰지 않고 체크를 푼다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.list.anytime.single().isCompleting).isFalse()
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
+    fun `목록에서 할 일 체크 쓰기가 실패하면 완료 모양을 풀고 메시지를 낸다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone(any(), any(), any()) } throws IllegalStateException("disk")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+            advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS + 1)
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+    }
+
+    @Test
+    fun `목록에서도 완료를 되돌리는 체크는 미루지 않고 바로 쓴다`() {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", isDone = true))
+        coEvery { repository.setDone("a", DAY, false) } returns true
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        coVerify(exactly = 1) { repository.setDone("a", DAY, false) }
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+    }
+
+    @Test
     fun `섹션 접기와 카드 펼침·접기는 계측하지 않는다`() {
         val viewModel = viewModel(task("a", subtasks = 2))
 

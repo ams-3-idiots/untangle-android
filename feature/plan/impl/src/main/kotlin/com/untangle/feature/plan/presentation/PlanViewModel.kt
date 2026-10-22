@@ -73,6 +73,7 @@ internal class PlanViewModel @Inject constructor(
     private var dropSeq = 0L
     private var lastDrop: LastDrop? = null
     private val subtaskCompletionJobs = mutableMapOf<String, Job>()
+    private val taskCompletionJobs = mutableMapOf<String, Job>()
 
     init {
         viewModelScope.launch {
@@ -255,6 +256,7 @@ internal class PlanViewModel @Inject constructor(
                     pendingResizes = state.stillResizing(event),
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
                     completingSubtaskIds = state.completingSubtaskIds.intersect(event.tasks.remainingSubtaskIds()),
+                    completingTaskIds = state.completingTaskIds.intersect(event.tasks.remainingTaskIds()),
                 )
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
@@ -279,6 +281,10 @@ internal class PlanViewModel @Inject constructor(
                 state.copy(completingSubtaskIds = state.completingSubtaskIds + event.subtaskId)
             is PlanContract.Event.SubtaskCompletionCancelled ->
                 state.copy(completingSubtaskIds = state.completingSubtaskIds - event.subtaskId)
+            is PlanContract.Event.TaskCompletionStarted ->
+                state.copy(completingTaskIds = state.completingTaskIds + event.taskId)
+            is PlanContract.Event.TaskCompletionCancelled ->
+                state.copy(completingTaskIds = state.completingTaskIds - event.taskId)
             // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
             is PlanContract.Event.TaskDropped ->
                 state.copy(
@@ -472,26 +478,45 @@ internal class PlanViewModel @Inject constructor(
 
     private fun toggleDone(taskId: String) {
         // 스냅샷은 쓰기 전에 뜬다. Room 재방출이 먼저 도착하면 완료된 행에서 읽어 from이 뒤집힌다.
+        taskCompletionJobs.remove(taskId)?.let { pending ->
+            pending.cancel()
+            dispatch(PlanContract.Event.TaskCompletionCancelled(taskId))
+            return
+        }
+        if (taskId in currentState.completingTaskIds) return
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         val toDone = !task.isDone
-        viewModelScope.launch {
-            runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
-                .onSuccess { changed ->
-                    if (changed) {
-                        analyticsHelper.logPlanTaskStatusChanged(
-                            taskId = task.id,
-                            isSample = task.isSample,
-                            toDone = toDone,
-                            sizeAtCreation = task.estimatedMinutes,
-                            subtaskCount = task.subtaskCount,
-                            completedSubtasks = task.completedSubtaskCount,
-                        )
-                    }
-                }
-                .onFailure {
-                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
-                }
+        // 목록만 할 일 탭처럼 체크를 제자리에 잠깐 보인 뒤 쓴다. 바로 쓰면 체크와 완료됨 섹션으로의 이동이 한 프레임에 겹친다.
+        if (toDone && currentState.viewMode == PlanViewMode.LIST) {
+            dispatch(PlanContract.Event.TaskCompletionStarted(taskId))
+            taskCompletionJobs[taskId] = viewModelScope.launch {
+                delay(TASK_COMPLETION_HOLD_MS)
+                taskCompletionJobs -= taskId
+                withContext(NonCancellable) { writeDone(task, toDone = true) }
+            }
+            return
         }
+        viewModelScope.launch { writeDone(task, toDone) }
+    }
+
+    private suspend fun writeDone(task: PlanTask, toDone: Boolean) {
+        runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
+            .onSuccess { changed ->
+                if (changed) {
+                    analyticsHelper.logPlanTaskStatusChanged(
+                        taskId = task.id,
+                        isSample = task.isSample,
+                        toDone = toDone,
+                        sizeAtCreation = task.estimatedMinutes,
+                        subtaskCount = task.subtaskCount,
+                        completedSubtasks = task.completedSubtaskCount,
+                    )
+                }
+            }
+            .onFailure {
+                dispatch(PlanContract.Event.TaskCompletionCancelled(task.id))
+                setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_snackbar_check_failed)))
+            }
     }
 
     private fun dropTask(taskId: String, startTime: LocalTime?) {
@@ -737,8 +762,13 @@ internal class PlanViewModel @Inject constructor(
 
     companion object {
         const val SUBTASK_COMPLETION_HOLD_MS = 500L
+
+        // 할 일 탭(TodoViewModel.COMPLETION_HOLD_MS)과 같은 값이다.
+        const val TASK_COMPLETION_HOLD_MS = 200L
     }
 }
 
 private fun List<PlanTask>.remainingSubtaskIds(): Set<String> =
     flatMapTo(mutableSetOf()) { task -> task.subtasks.filterNot { it.isDone }.map { it.id } }
+
+private fun List<PlanTask>.remainingTaskIds(): Set<String> = filterNot { it.isDone }.mapTo(mutableSetOf()) { it.id }

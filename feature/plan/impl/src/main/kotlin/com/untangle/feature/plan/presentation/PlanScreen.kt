@@ -85,6 +85,7 @@ internal fun PlanScreen(
                         state.collapsedListSections,
                         state.expandedTaskIds,
                         state.completingSubtaskIds,
+                        state.completingTaskIds,
                         state.pendingStarts,
                         state.pendingResizes,
                     ) { state.list }
