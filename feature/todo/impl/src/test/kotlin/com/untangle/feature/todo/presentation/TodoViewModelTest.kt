@@ -101,7 +101,6 @@ class TodoViewModelTest {
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
             feedbackRepository = feedbackRepository,
-            chatAutoOpenGate = ChatAutoOpenGate(),
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
         )
@@ -495,67 +494,6 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `빈 할 일 탭에 오늘 할 일도 없으면 챗을 auto_empty 출처로 자동 연다`() = runTest {
-        coEvery { todoRepository.hasTodayTodos() } returns false
-        val vm = viewModel(home = flowOf(emptyList()))
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
-        }
-    }
-
-    @Test
-    fun `오늘 할 일이 있으면 빈 할 일 탭에서도 챗을 자동으로 열지 않는다`() = runTest {
-        coEvery { todoRepository.hasTodayTodos() } returns true
-        val vm = viewModel(home = flowOf(emptyList()))
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-        }
-    }
-
-    @Test
-    fun `오늘 할 일이 있어 열지 않은 판정은 게이트를 소비하지 않아 다음 판정이 연다`() = runTest {
-        coEvery { todoRepository.hasTodayTodos() } returnsMany listOf(true, false)
-        val vm = viewModel(home = flowOf(emptyList()))
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            expectNoEvents()
-
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
-        }
-    }
-
-    @Test
-    fun `오늘 할 일을 조회하는 사이 할 일 탭이 채워지면 챗을 열지 않고 게이트도 남긴다`() = runTest {
-        val home = MutableStateFlow(emptyList<Todo>())
-        val lookup = CompletableDeferred<Boolean>()
-        coEvery { todoRepository.hasTodayTodos() } coAnswers { lookup.await() }
-        val vm = viewModel(home = home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            home.value = listOf(parent)
-            lookup.complete(false)
-            expectNoEvents()
-
-            home.value = emptyList()
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
-        }
-    }
-
-    @Test
-    fun `할 일 탭을 처음 읽는 중에는 오늘 할 일을 묻지 않는다`() = runTest {
-        val vm = viewModel(home = MutableSharedFlow<List<Todo>>())
-
-        vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-        coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
-    }
-
-    @Test
     fun `상세 챗은 실제 버튼 문구를 정한 초안의 하위 유무로 출처를 나눈다`() = runTest {
         val vm = viewModel()
         vm.sideEffect.test {
@@ -658,30 +596,6 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `추가 시트 열기 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
-        val vm = viewModel(home = flowOf(emptyList()))
-
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.OpenAddSheet)
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-        }
-    }
-
-    @Test
-    fun `떠날 때의 시트 닫기 뒤 빈 홈의 챗 자동 오픈을 억제한다`() = runTest {
-        val vm = viewModel(home = flowOf(emptyList()))
-
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.DismissSheets)
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-        }
-    }
-
-    @Test
     fun `진입하면 로딩이 끝난 첫 상태에서 task_list_viewed를 진입당 한 번 찍는다`() = runTest {
         val home = MutableSharedFlow<List<Todo>>()
         val vm = viewModel(home)
@@ -756,20 +670,6 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.Enter)
 
         assertThat(analytics.single("task_list_viewed")["visible_count"]).isEqualTo(2)
-    }
-
-    @Test
-    fun `완료한 할 일만 남은 목록을 숨겨도 챗을 자동으로 열지 않는다`() = runTest {
-        val vm = viewModel(
-            home = flowOf(listOf(todo(id = "d1", status = TaskStatus.DONE))),
-            doneHidden = flowOf(true),
-        )
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-        }
-        coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
     }
 
     private suspend fun ReceiveTurbine<TodoContract.SideEffect>.awaitUndo(): TodoContract.SideEffect.ShowUndo =
@@ -912,27 +812,8 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `실행 취소 스낵바가 떠 있는 동안에는 빈 홈이어도 챗을 자동으로 열지 않는다`() = runTest {
+    fun `되돌린 할 일이 홈에 다시 보일 때까지 실행 취소 동작을 남긴다`() = runTest {
         val home = MutableStateFlow(listOf(parent))
-        coEvery { todoRepository.hasTodayTodos() } returns false
-        val vm = viewModel(home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
-            awaitUndo()
-            home.value = emptyList()
-            yield()
-
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-            coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
-        }
-    }
-
-    @Test
-    fun `되돌린 할 일이 홈에 다시 보이기 전에는 챗을 자동으로 열지 않는다`() = runTest {
-        val home = MutableStateFlow(listOf(parent))
-        coEvery { todoRepository.hasTodayTodos() } returns false
         val vm = viewModel(home)
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
@@ -941,7 +822,6 @@ class TodoViewModelTest {
             yield()
 
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
             expectNoEvents()
             assertThat(vm.uiState.value.undoActionId).isEqualTo(actionId)
@@ -954,7 +834,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `되돌린 할 일이 끝내 돌아오지 않아도 상한이 지나면 챗 자동 열기를 다시 허용한다`() = runTest {
+    fun `되돌린 할 일이 끝내 돌아오지 않아도 상한이 지나면 실행 취소 동작을 비운다`() = runTest {
         val home = MutableStateFlow(listOf(parent))
         val vm = viewModel(home)
         vm.sideEffect.test {
@@ -1074,24 +954,6 @@ class TodoViewModelTest {
             coVerify(exactly = 0) { todoRepository.delete(any()) }
             vm.handleIntent(TodoContract.Intent.Undo(actionId))
             coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p1", "p2"), deletedAt) }
-        }
-    }
-
-    @Test
-    fun `실행 취소 없이 스낵바가 닫히면 챗 자동 열기 조건을 다시 본다`() = runTest {
-        val home = MutableStateFlow(listOf(parent))
-        coEvery { todoRepository.hasTodayTodos() } returns false
-        val vm = viewModel(home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
-            val actionId = awaitUndo().actionId
-            home.value = emptyList()
-            yield()
-
-            vm.handleIntent(TodoContract.Intent.UndoClosed(actionId))
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
         }
     }
 
@@ -1453,27 +1315,6 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.Undo(awaitUndo().actionId))
 
             coVerify(exactly = 1) { todoRepository.restoreAll(listOf("p1", "p2"), deletedAt) }
-        }
-    }
-
-    @Test
-    fun `모두 지워 목록이 비어도 실행 취소 스낵바 동안 챗을 자동으로 열지 않는다`() = runTest {
-        val home = MutableStateFlow(listOf(parent, todo(id = "p2")))
-        coEvery { todoRepository.hasTodayTodos() } returns false
-        val vm = viewModel(home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.StartSelection)
-            awaitDismissUndo()
-            vm.handleIntent(TodoContract.Intent.ToggleSelectAll)
-            vm.handleIntent(TodoContract.Intent.DeleteSelected)
-            awaitUndo()
-            home.value = emptyList()
-            yield()
-
-            vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-
-            expectNoEvents()
-            coVerify(exactly = 0) { todoRepository.hasTodayTodos() }
         }
     }
 

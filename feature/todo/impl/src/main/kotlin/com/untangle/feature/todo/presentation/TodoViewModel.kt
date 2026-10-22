@@ -59,7 +59,6 @@ internal class TodoViewModel @Inject constructor(
     private val todoRepository: TodoRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
     private val feedbackRepository: FeedbackRepository,
-    private val chatAutoOpenGate: ChatAutoOpenGate,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -132,13 +131,11 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.OpenAddSheet -> {
                 cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.AddSheetOpened)
             }
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -190,18 +187,6 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.NavigateToSettings -> {
                 dispatch(TodoContract.Event.MenuClosed)
                 setSideEffect(TodoContract.SideEffect.NavigateToSettings)
-            }
-
-            TodoContract.Intent.ConsiderAutoOpenChat -> {
-                if (!currentState.isChatAutoOpenable()) return
-                viewModelScope.launch {
-                    if (todoRepository.hasTodayTodos()) return@launch
-                    // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
-                    // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
-                    if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
-                        setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
-                    }
-                }
             }
 
             is TodoContract.Intent.ToggleExpand ->
@@ -897,9 +882,6 @@ internal class TodoViewModel @Inject constructor(
             isSelectionDateSheetVisible = isSelectionDateSheetVisible && pruned.isNotEmpty(),
         )
     }
-
-    private fun TodoContract.State.isChatAutoOpenable(): Boolean =
-        home is TodoHomeUiState.Empty && undoActionId == null
 
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,

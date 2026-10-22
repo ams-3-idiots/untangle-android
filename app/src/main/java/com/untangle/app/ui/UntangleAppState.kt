@@ -20,10 +20,18 @@ import com.untangle.feature.todo.api.TodoNavKey
 internal class UntangleAppState(
     val navigator: Navigator,
     todoSelectingState: MutableState<Boolean>,
+    startTabPending: Boolean,
 ) {
     // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
     // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
     var todoSelecting by todoSelectingState
+
+    /** 시작 탭 판정을 기다린다. 그동안 콜드 스타트는 스플래시를, 로그인 직후는 로그인 화면을 그대로 둔다. */
+    var isStartTabPending by mutableStateOf(startTabPending)
+
+    fun onLoginCompleted() {
+        isStartTabPending = true
+    }
 
     val topKey: NavKey? get() = navigator.state.backStack.lastOrNull()
 
@@ -44,5 +52,9 @@ internal fun rememberUntangleAppState(initialKey: NavKey): UntangleAppState {
         preStartKeys = setOf(LoginNavKey::class),
     )
     val todoSelecting = rememberSaveable { mutableStateOf(false) }
-    return remember(navigationState) { UntangleAppState(Navigator(navigationState), todoSelecting) }
+    return remember(navigationState) {
+        // 되살린 상태는 사용자가 보던 화면이라 판정하지 않는다. 읽지 못해 버린 상태는 처음 여는 앱과 같다.
+        val startTabPending = !navigationState.isRestored && !navigationState.isPreStart
+        UntangleAppState(Navigator(navigationState), todoSelecting, startTabPending)
+    }
 }

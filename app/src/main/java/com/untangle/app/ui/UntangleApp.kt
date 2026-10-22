@@ -19,6 +19,7 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -37,10 +38,12 @@ import com.untangle.core.designsystem.component.UntangleBottomBarItem
 import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
 import com.untangle.feature.chat.chatEntry
 import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.loginEntry
 import com.untangle.feature.notice.api.NoticeNavKey
@@ -55,6 +58,8 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 
 @Composable
 internal fun UntangleApp(
@@ -64,6 +69,7 @@ internal fun UntangleApp(
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
+    todayTodosExist: suspend () -> Boolean,
     content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it) },
 ) {
     if (authState == AuthState.Loading) return
@@ -72,10 +78,23 @@ internal fun UntangleApp(
     val navigator = appState.navigator
     val isProductScreen = !navigator.state.isPreStart
     val shouldExitRestoredLogin = !isStartupComplete && !isSessionMissing && !isProductScreen
-    val destination = remember(pendingDeepLink, authState, isProductScreen, entryLinkHandlers) {
-        pendingDeepLink?.takeIf { !isSessionMissing && isProductScreen }?.toUri()?.let { uri ->
+    // 판정 중에 온 링크는 판정이 끝난 뒤에 적용해야 시작 탭 키에 덮이지 않는다.
+    val destination = remember(pendingDeepLink, authState, isProductScreen, entryLinkHandlers, appState.isStartTabPending) {
+        pendingDeepLink?.takeIf { !isSessionMissing && isProductScreen && !appState.isStartTabPending }?.toUri()?.let { uri ->
             entryLinkHandlers.firstNotNullOfOrNull { it.match(uri) }
         }
+    }
+    val currentPendingDeepLink by rememberUpdatedState(pendingDeepLink)
+    val currentSessionMissing by rememberUpdatedState(isSessionMissing)
+    LaunchedEffect(appState.isStartTabPending) {
+        if (!appState.isStartTabPending) return@LaunchedEffect
+        // 외부 진입 링크가 있으면 링크 목적지가 판정보다 앞선다.
+        val startKey = if (currentPendingDeepLink == null) startTabKey(todayTodosExist) else null
+        if (!currentSessionMissing) {
+            navigator.removePreStartRoutes()
+            if (currentPendingDeepLink == null) startKey?.let(navigator::navigate)
+        }
+        appState.isStartTabPending = false
     }
     LaunchedEffect(isSessionMissing, isProductScreen, shouldExitRestoredLogin, pendingDeepLink, destination) {
         if (isSessionMissing && isProductScreen) {
@@ -90,6 +109,7 @@ internal fun UntangleApp(
     if (isSessionMissing && isProductScreen) return
     if (shouldExitRestoredLogin) return
     if (!isStartupComplete && destination != null) return
+    if (!isStartupComplete && appState.isStartTabPending) return
 
     // 스플래시가 pre-draw를 막으므로 onDraw에서 준비 완료를 알리면 해제되지 않는다.
     Box(
@@ -120,15 +140,11 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
-    // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey)
     val entryProvider = entryProvider {
-        loginEntry(navigator)
+        loginEntry(onLoginCompleted = appState::onLoginCompleted)
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )
         settingsEntry(navigator, onShowSnackbar)
@@ -225,6 +241,22 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     is ChatNavKey -> "chat"
     else -> "unknown"
 }
+
+// 시간을 넘긴 읽기는 취소되므로 늦게 끝나도 할 일 탭에서 시작한 화면을 바꾸지 않는다.
+internal suspend fun startTabKey(todayTodosExist: suspend () -> Boolean): NavKey? {
+    val exist = try {
+        withTimeoutOrNull(START_TAB_TIMEOUT_MS) { todayTodosExist() }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        null
+    }
+    return if (exist == false) ChatNavKey(ChatRequest(newRequestId(), source = SOURCE_AUTO_EMPTY)) else null
+}
+
+internal const val START_TAB_TIMEOUT_MS = 1_000L
+
+private const val SOURCE_AUTO_EMPTY = "auto_empty"
 
 /** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"

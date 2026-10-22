@@ -21,6 +21,9 @@ import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
 import com.untangle.feature.todo.api.TodoNavKey
 import io.mockk.every
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.runTest
 import io.mockk.mockk
 import org.junit.Rule
 import org.junit.Test
@@ -72,10 +75,11 @@ class UntangleAppStartupTest {
             assertThat(activity.appState.topKey).isEqualTo(LoginNavKey)
             assertThat(activity.pending).isEqualTo(LINK)
             assertThat(activity.consumed).isEmpty()
-            compose.runOnIdle { activity.appState.navigator.removePreStartRoutes() }
+            compose.runOnIdle { activity.appState.onLoginCompleted() }
             compose.waitForIdle()
             assertThat(activity.appState.topKey).isEqualTo(PlanNavKey())
             assertThat(activity.consumed).containsExactly(LINK)
+            assertThat(activity.todayTodosReads).isEqualTo(0)
         } finally {
             controller.pause().stop().destroy()
         }
@@ -94,6 +98,7 @@ class UntangleAppStartupTest {
             assertThat(activity.drawn).containsExactly(PlanNavKey())
             assertThat(activity.consumed).containsExactly(LINK)
             assertThat(activity.startupComplete).isTrue()
+            assertThat(activity.todayTodosReads).isEqualTo(0)
             val token = activity.contentToken
             compose.runOnIdle { activity.pending = SECOND_LINK }
             compose.waitForIdle()
@@ -111,6 +116,7 @@ class UntangleAppStartupTest {
         val controller = Robolectric.buildActivity(StartupActivity::class.java)
             .create(saved).start().resume().visible()
         val activity = controller.get()
+        activity.todayTodosExist = { false }
         try {
             compose.waitForIdle()
             assertThat(activity.drawn).isEmpty()
@@ -118,6 +124,7 @@ class UntangleAppStartupTest {
             compose.waitForIdle()
             assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
             assertThat(activity.drawn).containsExactly(CHAT)
+            assertThat(activity.todayTodosReads).isEqualTo(0)
         } finally {
             controller.pause().stop().destroy()
         }
@@ -199,6 +206,119 @@ class UntangleAppStartupTest {
         }
     }
 
+    @Test
+    fun `오늘 할 일이 없으면 할 일 탭을 거치지 않고 채팅 탭에서 시작하고 뒤로 가면 할 일 탭이다`() {
+        val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
+        val activity = controller.get()
+        activity.todayTodosExist = { false }
+        try {
+            compose.runOnIdle { activity.authState = AuthState.Authenticated }
+            compose.waitForIdle()
+            assertThat(activity.drawn.single().isAutoEmptyChat()).isTrue()
+            assertThat(activity.todayTodosReads).isEqualTo(1)
+            val navigator = activity.appState.navigator
+            assertThat(navigator.state.backStack.map { it::class }).containsExactly(TodoNavKey::class, ChatNavKey::class).inOrder()
+            compose.runOnIdle { navigator.goBack() }
+            compose.waitForIdle()
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+            compose.runOnIdle { navigator.goBack() }
+            assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `오늘 할 일을 읽는 동안 스플래시를 유지하고 읽기가 실패하면 할 일 탭에서 시작한다`() {
+        val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val lookup = CompletableDeferred<Boolean>()
+        activity.todayTodosExist = { lookup.await() }
+        try {
+            compose.runOnIdle { activity.authState = AuthState.Authenticated }
+            compose.waitForIdle()
+            assertThat(activity.drawn).isEmpty()
+            assertThat(activity.startupComplete).isFalse()
+            compose.runOnIdle { lookup.completeExceptionally(IllegalStateException("db")) }
+            compose.waitForIdle()
+            assertThat(activity.drawn).containsExactly(TodoNavKey)
+            assertThat(activity.startupComplete).isTrue()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `오늘 할 일을 읽는 동안 온 링크는 판정이 끝난 뒤 채팅 탭 대신 링크 목적지로 간다`() {
+        val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val lookup = CompletableDeferred<Boolean>()
+        activity.todayTodosExist = { lookup.await() }
+        try {
+            compose.runOnIdle { activity.authState = AuthState.Authenticated }
+            compose.waitForIdle()
+            compose.runOnIdle { activity.pending = LINK }
+            compose.waitForIdle()
+            assertThat(activity.consumed).isEmpty()
+            compose.runOnIdle { lookup.complete(false) }
+            compose.waitForIdle()
+            assertThat(activity.drawn).containsExactly(PlanNavKey())
+            assertThat(activity.consumed).containsExactly(LINK)
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `로그인을 마치면 판정이 끝날 때까지 로그인 화면을 두고 오늘 할 일이 없으면 채팅 탭으로 간다`() {
+        val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
+        val activity = controller.get()
+        val lookup = CompletableDeferred<Boolean>()
+        activity.todayTodosExist = { lookup.await() }
+        try {
+            compose.runOnIdle { activity.authState = AuthState.Unauthenticated }
+            compose.waitForIdle()
+            assertThat(activity.todayTodosReads).isEqualTo(0)
+            compose.runOnIdle {
+                activity.authState = AuthState.Authenticated
+                activity.appState.onLoginCompleted()
+            }
+            compose.waitForIdle()
+            assertThat(activity.appState.topKey).isEqualTo(LoginNavKey)
+            compose.runOnIdle { lookup.complete(false) }
+            compose.waitForIdle()
+            assertThat(activity.drawn.toList()).hasSize(2)
+            assertThat(activity.drawn.first()).isEqualTo(LoginNavKey)
+            assertThat(activity.drawn.last().isAutoEmptyChat()).isTrue()
+            assertThat(activity.appState.navigator.state.backStack.first()).isEqualTo(TodoNavKey)
+        } finally {
+            controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun `시작 탭 판정은 오늘 할 일이 없을 때만 auto_empty 채팅 키를 낸다`() = runTest {
+        assertThat(startTabKey { false }.isAutoEmptyChat()).isTrue()
+        assertThat(startTabKey { true }).isNull()
+        assertThat(startTabKey { throw IllegalStateException("db") }).isNull()
+    }
+
+    @Test
+    fun `시작 탭 판정은 1초 안에 읽지 못하면 할 일 탭으로 두고 늦게 끝난 읽기를 쓰지 않는다`() = runTest {
+        var finished = false
+        val key = startTabKey {
+            delay(START_TAB_TIMEOUT_MS + 1)
+            finished = true
+            false
+        }
+        assertThat(key).isNull()
+        assertThat(finished).isFalse()
+        assertThat(startTabKey { delay(START_TAB_TIMEOUT_MS - 1); false }.isAutoEmptyChat()).isTrue()
+    }
+
+    private fun Any?.isAutoEmptyChat() = (this as? ChatNavKey)?.request?.source == "auto_empty"
+
     private fun savedLoginState(): Bundle {
         val controller = Robolectric.buildActivity(StartupActivity::class.java).setup().visible()
         val activity = controller.get()
@@ -232,6 +352,8 @@ class UntangleAppStartupTest {
         val drawn = linkedSetOf<Any?>()
         val consumed = mutableListOf<String>()
         var contentToken: Any? = null
+        var todayTodosExist: suspend () -> Boolean = { true }
+        var todayTodosReads = 0
         private val handler = mockk<EntryLinkHandler> {
             every { match(any<android.net.Uri>()) } returns PlanNavKey()
         }
@@ -246,6 +368,7 @@ class UntangleAppStartupTest {
                     entryLinkHandlers = setOf(handler),
                     pendingDeepLink = pending,
                     onPendingDeepLinkTaken = { consumed += it; if (pending == it) pending = null },
+                    todayTodosExist = { todayTodosReads++; todayTodosExist() },
                 ) {
                     appState = it
                     val token = remember { Any() }
