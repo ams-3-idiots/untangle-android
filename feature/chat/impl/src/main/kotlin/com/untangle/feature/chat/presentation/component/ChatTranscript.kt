@@ -384,6 +384,7 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
                                 },
                                 surface = ChatTaskChipSurface.Bubble,
                                 modifier = Modifier.align(Alignment.CenterVertically),
+                                dimmed = segment.taskId in taskTitles && taskTitles[segment.taskId] == null,
                             )
                         }
                     }

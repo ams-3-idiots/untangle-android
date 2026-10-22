@@ -371,7 +371,8 @@ internal class ChatViewModel @Inject constructor(
                     taskChipIds = if (event.clearsChips) emptyList() else state.taskChipIds,
                 )
 
-            is ChatContract.Event.TaskTitlesLoaded -> state.copy(taskTitles = event.titles)
+            // 칩을 비운 직후의 빈 조회가 방금 보낸 말풍선의 제목을 지우지 않게 합친다.
+            is ChatContract.Event.TaskTitlesLoaded -> state.copy(taskTitles = state.taskTitles + event.titles)
 
             is ChatContract.Event.TurnReceived ->
                 state.copy(

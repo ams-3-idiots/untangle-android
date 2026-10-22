@@ -39,6 +39,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -618,5 +620,17 @@ class ChatViewModelTest {
         verify { chatRepository.observeTaskTitles(listOf("b", "a", "gone")) }
         assertThat(viewModel.uiState.value.taskTitles).containsExactly("a", "보고서 새 제목", "b", "장보기", "gone", null)
     }
-}
 
+    @Test
+    fun `칩을 실어 보내는 동안 읽어 둔 칩 제목은 한 번도 비지 않는다`() = runTest {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        liveTitles.value = mapOf("a" to "보고서 쓰기")
+        val seen = mutableListOf<ChatContract.State>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.toList(seen) }
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("이거 먼저", taskIds = listOf("a")))
+
+        assertThat(seen.map { it.taskTitles["a"] }.distinct()).containsExactly("보고서 쓰기")
+    }
+}
