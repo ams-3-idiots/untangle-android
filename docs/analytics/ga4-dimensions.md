@@ -42,7 +42,7 @@
 |---|---|---|---|---|
 | `source` | Source | 이벤트 | 미확인 | 이벤트별 어휘: 챗 진입 · 피드백 경로 · 권한 요청 경로 · 작업 생성/복원 경로 |
 | `card_type` | Card type | 이벤트 | 미확인 | `dump` · `split`(현재 편집은 `split`만) |
-| `chip` | Chat chip | 이벤트 | 미확인 | `dump` · `split` |
+| `chip` | Chat chip | 이벤트 | 미확인 | `dump` · `split` · `schedule` |
 | `choice` | Onboarding choice | 이벤트 | 미확인 | `room` · `mail` · `trip` · `custom` — `onboarding_pick`이 싣던 값이고, 그 이벤트는 새 버전에서 전송되지 않는다(폐기) |
 | `type` | Response or feedback type | 이벤트 | 미확인 | `chat_turn_received`는 `chat` · `question` · `tasks` · `unknown`, 피드백은 해당 신고 유형 |
 | `report_type` | AI report type | 이벤트 | 미확인 | `INACCURATE` · `INCOMPLETE_RESPONSE` · `CONTENT_REPORT` · `OTHER` |
