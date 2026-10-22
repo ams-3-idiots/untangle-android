@@ -106,7 +106,9 @@ internal fun PlanListView(
                         onOpen = { onOpenTask(card.task.id) },
                         onToggleExpanded = { onToggleExpanded(card.task.id) },
                         onCheckSubtask = { subtaskId -> onCheckSubtask(card.task.id, subtaskId) },
-                        modifier = animateListItem().padding(bottom = dimens.space2),
+                        modifier = animateListItem()
+                            .padding(bottom = dimens.space2)
+                            .then(planCardBounds(card.task.id)),
                     )
                 }
             }

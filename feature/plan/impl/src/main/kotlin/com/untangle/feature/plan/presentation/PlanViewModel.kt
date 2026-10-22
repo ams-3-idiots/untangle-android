@@ -29,6 +29,7 @@ import com.untangle.feature.plan.logPlanTaskDetailViewed
 import com.untangle.feature.plan.logPlanTaskEdited
 import com.untangle.feature.plan.logPlanTaskStatusChanged
 import com.untangle.feature.plan.logPlanTodoEditOpened
+import com.untangle.feature.plan.logPlanViewChanged
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
@@ -135,7 +136,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ConfirmAddSchedule ->
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
             PlanContract.Intent.ToggleAnytime -> toggleAnytime()
-            is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode)
+            is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode, intent.isDragging)
             is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
             is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
             is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
@@ -638,9 +639,13 @@ internal class PlanViewModel @Inject constructor(
         writePreference { planRepository.setAnytimeCollapsed(collapsed) }
     }
 
-    private fun changeViewMode(mode: PlanViewMode) {
-        if (mode == currentState.viewMode) return
-        writePreference { planRepository.setViewMode(mode) }
+    // 끄는 도중 캘린더가 빠지면 끌던 블록과 놓을 자리가 함께 사라진다. 읽기 전(null)에는 바꿀 보기가 없다.
+    private fun changeViewMode(mode: PlanViewMode, isDragging: Boolean) {
+        if (isDragging || currentState.viewMode == null || mode == currentState.viewMode) return
+        writePreference {
+            planRepository.setViewMode(mode)
+            analyticsHelper.logPlanViewChanged(mode)
+        }
     }
 
     private fun toggleListSection(section: PlanListSection) {
