@@ -1,16 +1,21 @@
 package com.untangle.feature.chat.presentation.util
 
+import android.icu.text.ListFormatter
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SAVED
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_MORE
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
 import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import java.util.Locale
 
 // 저장·전송 본문은 보존하고, 알려진 로컬 발화만 표시할 때 해석한다.
 internal fun MessageUiState.Ai.displayText(): UiText = when {
@@ -27,12 +32,11 @@ internal fun MessageUiState.Ai.displayText(): UiText = when {
 internal fun MessageUiState.System.displayText(): UiText =
     if (text == RestartNotice.text) uiText(R.string.chat_preset_restart_notice) else UiText.Raw(text)
 
-internal fun MessageUiState.User.displayText(): UiText {
-    val argument = arguments.singleOrNull() ?: return UiText.Raw(text)
-    return when (preset) {
-        "saved" -> uiText(R.string.chat_preset_saved, argument)
-        "split_request" -> uiText(R.string.chat_preset_split_request, argument)
-        "split_more" -> uiText(R.string.chat_preset_split_more, argument)
-        else -> UiText.Raw(text)
-    }
-}
+// 저장한 제목은 목록으로 남겨 표시 언어의 구분자로 합친다. 옛 행은 ", "로 합친 한 개짜리 목록이다.
+internal fun MessageUiState.User.displayText(locale: Locale): UiText = when (preset) {
+    PRESET_SAVED -> arguments.takeIf { it.isNotEmpty() }
+        ?.let { uiText(R.string.chat_preset_saved, ListFormatter.getInstance(locale).format(it)) }
+    PRESET_SPLIT_REQUEST -> arguments.singleOrNull()?.let { uiText(R.string.chat_preset_split_request, it) }
+    PRESET_SPLIT_MORE -> arguments.singleOrNull()?.let { uiText(R.string.chat_preset_split_more, it) }
+    else -> null
+} ?: UiText.Raw(text)

@@ -39,6 +39,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.util.displayText
+import com.untangle.core.ui.component.appLocale
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -66,7 +67,7 @@ internal fun ChatMessageItem(
 ) {
     when (message) {
         is MessageUiState.Ai -> AiMessage(message.displayText().asString(), showAvatar = previous !is MessageUiState.Ai)
-        is MessageUiState.User -> UserMessage(message.displayText().asString())
+        is MessageUiState.User -> UserMessage(message.displayText(appLocale()).asString())
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(

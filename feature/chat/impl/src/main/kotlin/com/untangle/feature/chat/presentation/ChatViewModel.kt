@@ -46,6 +46,9 @@ import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SAVED
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_MORE
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
 import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
@@ -437,7 +440,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             entryRestoreJob?.join()
             val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
-            onSendTurn(splitRequestText(title), targetId = itemId, preset = "split_request", arguments = listOf(title))
+            onSendTurn(splitRequestText(title), targetId = itemId, preset = PRESET_SPLIT_REQUEST, arguments = listOf(title))
         }
     }
 
@@ -479,7 +482,7 @@ internal class ChatViewModel @Inject constructor(
                 savedCount = picked.size,
             )
 
-            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime, preset = "saved", arguments = listOf(picked.joinToString(", ") { it.title }))
+            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime, preset = PRESET_SAVED, arguments = picked.map { it.title })
         }
     }
 
@@ -490,7 +493,7 @@ internal class ChatViewModel @Inject constructor(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id, preset = "split_more", arguments = listOf(card.parent.title))
+        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id, preset = PRESET_SPLIT_MORE, arguments = listOf(card.parent.title))
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -530,7 +533,7 @@ internal class ChatViewModel @Inject constructor(
                 chatRepository.appendMessage(conversationId, notice.toStored())
             }
 
-            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime, preset = "saved", arguments = listOf(parent.title))
+            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime, preset = PRESET_SAVED, arguments = listOf(parent.title))
         }
     }
 
