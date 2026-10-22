@@ -31,6 +31,8 @@ class NavigationState internal constructor(
     /** 루트에서 뒤로 가면 시작 탭이 아니라 들어오기 직전의 탭으로 돌아가는 탭. */
     internal val backToOriginKeys: Set<KClass<out NavKey>>,
     internal val preStartKeys: Set<KClass<out NavKey>>,
+    /** 저장된 상태를 되살렸는가. 저장 상태가 없거나 읽지 못해 버리고 새로 만들었으면 false다. */
+    val isRestored: Boolean = false,
 ) {
     init {
         val rootClasses = topLevelRoots.map { it::class }
@@ -98,6 +100,7 @@ internal fun navigationStateSaver(
                 topLevelRoots = topLevelRoots,
                 backToOriginKeys = backToOriginKeys,
                 preStartKeys = preStartKeys,
+                isRestored = true,
             )
         } catch (e: Exception) {
             null

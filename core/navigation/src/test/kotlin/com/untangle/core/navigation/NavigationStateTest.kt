@@ -47,6 +47,7 @@ class NavigationStateTest {
     fun savedState_restoresEveryStackAndTopLevel() {
         val restored = saver.restore(save(onSecondTopLevel()))
 
+        assertThat(restored?.isRestored).isTrue()
         assertThat(restored?.isPreStart).isFalse()
         assertThat(restored?.preStartStack).isEmpty()
         assertThat(restored?.backStack)
