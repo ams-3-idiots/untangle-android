@@ -31,7 +31,7 @@ internal interface ChatContract {
         val voiceBar: VoiceBarUiState? = null,
         /** 입력바 칩이 가리키는 할 일, 넘겨받은 순서대로. 제목을 찾지 못한 id는 칩이 되지 않는다([inputChipIds]). */
         val taskChipIds: List<String> = emptyList(),
-        /** 칩과 말풍선 토큰이 가리키는 할 일 중 지워지지 않은 것의 지금 제목. */
+        /** 입력바 칩과 보낸 말풍선 토큰이 가리키는 할 일 중 지워지지 않은 것의 지금 제목. 없는 id는 지워진 할 일이다. */
         val taskTitles: Map<String, String> = emptyMap(),
     ) : BaseContract.State {
 

@@ -8,6 +8,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,6 +40,8 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.domain.model.MessageSegment
+import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
@@ -64,7 +67,7 @@ internal fun ChatMessageItem(
 ) {
     when (message) {
         is MessageUiState.Ai -> AiMessage(message.text, showAvatar = previous !is MessageUiState.Ai)
-        is MessageUiState.User -> UserMessage(message.text)
+        is MessageUiState.User -> UserMessage(message.text, state.taskTitles)
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
@@ -343,8 +346,9 @@ private fun FeedbackRow(
 }
 
 @Composable
-internal fun UserMessage(text: String) {
+internal fun UserMessage(text: String, taskTitles: Map<String, String>) {
     val colors = UntangleTheme.colors
+    val segments = remember(text) { taskTokenSegments(text) }
     val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -357,7 +361,30 @@ internal fun UserMessage(text: String) {
                 .background(colors.primary.normal)
                 .padding(UntangleTheme.dimens.space3),
         ) {
-            Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
+            if (segments.none { it is MessageSegment.TaskRef }) {
+                Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                    verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                ) {
+                    segments.forEach { segment ->
+                        when (segment) {
+                            is MessageSegment.Text -> Text(
+                                text = segment.text,
+                                style = UntangleTheme.typography.body4,
+                                color = colors.staticWhite,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
+                            is MessageSegment.TaskRef -> ChatTaskChip(
+                                title = taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted),
+                                surface = ChatTaskChipSurface.Bubble,
+                                modifier = Modifier.align(Alignment.CenterVertically),
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }

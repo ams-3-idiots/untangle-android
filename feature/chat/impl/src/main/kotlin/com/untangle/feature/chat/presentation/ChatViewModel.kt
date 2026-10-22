@@ -20,11 +20,13 @@ import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.model.taskTokenMessage
+import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.logChatAiFailed
@@ -188,7 +190,7 @@ internal class ChatViewModel @Inject constructor(
                 }
         }
 
-        uiState.map { it.taskChipIds }
+        uiState.map { state -> (state.taskChipIds + state.sessionHistory.history.userTaskIds()).distinct() }
             .distinctUntilChanged()
             .flatMapLatest(chatRepository::observeTaskTitles)
             .map(ChatContract.Event::TaskTitlesLoaded)
@@ -805,3 +807,8 @@ private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.Ai -> text
     else -> null
 }
+
+private fun List<MessageUiState>.userTaskIds(): List<String> =
+    filterIsInstance<MessageUiState.User>().flatMap { user ->
+        taskTokenSegments(user.text).filterIsInstance<MessageSegment.TaskRef>().map { it.taskId }
+    }
