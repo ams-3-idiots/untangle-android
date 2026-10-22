@@ -121,9 +121,9 @@ class PlanPreferencesDataSourceTest {
     }
 
     @Test
-    fun `섹션 접힘은 섹션마다 wire 키로 저장되고 다시 시작해도 남는다`() = runTest {
-        source.setListSectionCollapsed(PlanListSection.ANYTIME, true)
-        source.setListSectionCollapsed(PlanListSection.DONE, false)
+    fun `섹션 접힘 뒤집기는 기본값에서 뒤집어 섹션마다 wire 키로 저장되고 다시 시작해도 남는다`() = runTest {
+        source.toggleListSectionCollapsed(PlanListSection.ANYTIME)
+        source.toggleListSectionCollapsed(PlanListSection.DONE)
 
         restart()
 
@@ -133,20 +133,31 @@ class PlanPreferencesDataSourceTest {
         assertThat(prefs[PLAN_LIST_PLANNED_COLLAPSED]).isNull()
         assertThat(prefs[PLAN_LIST_DONE_COLLAPSED]).isFalse()
 
-        source.setListSectionCollapsed(PlanListSection.PLANNED, true)
+        source.toggleListSectionCollapsed(PlanListSection.PLANNED)
         assertThat(source.collapsedListSections.first())
             .containsExactly(PlanListSection.ANYTIME, PlanListSection.PLANNED)
     }
 
     @Test
+    fun `같은 섹션과 같은 카드를 두 번 뒤집으면 원래 값으로 돌아온다`() = runTest {
+        source.toggleListSectionCollapsed(PlanListSection.DONE)
+        source.toggleListSectionCollapsed(PlanListSection.DONE)
+        source.toggleTaskExpanded("a")
+        source.toggleTaskExpanded("a")
+
+        assertThat(source.collapsedListSections.first()).containsExactly(PlanListSection.DONE)
+        assertThat(source.expandedTaskIds.first()).isEmpty()
+    }
+
+    @Test
     fun `목록 아무 때나 섹션 접힘과 언제든지 줄 접힘은 서로의 값을 바꾸지 않는다`() = runTest {
-        source.setListSectionCollapsed(PlanListSection.ANYTIME, true)
+        source.toggleListSectionCollapsed(PlanListSection.ANYTIME)
 
         assertThat(source.anytimeCollapsed.first()).isFalse()
         assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isNull()
 
         source.setAnytimeCollapsed(true)
-        source.setListSectionCollapsed(PlanListSection.ANYTIME, false)
+        source.toggleListSectionCollapsed(PlanListSection.ANYTIME)
 
         assertThat(source.anytimeCollapsed.first()).isTrue()
 
@@ -158,34 +169,33 @@ class PlanPreferencesDataSourceTest {
 
     @Test
     fun `펼친 카드 id는 문자열 집합 하나로 더하고 빼며 다시 시작해도 남는다`() = runTest {
-        source.setTaskExpanded("a", true)
-        source.setTaskExpanded("b", true)
-        source.setTaskExpanded("a", true)
+        source.toggleTaskExpanded("a")
+        source.toggleTaskExpanded("b")
 
         restart()
 
         assertThat(source.expandedTaskIds.first()).containsExactly("a", "b")
         assertThat(dataStore.data.first()[PLAN_EXPANDED_TASK_IDS]).containsExactly("a", "b")
 
-        source.setTaskExpanded("a", false)
+        source.toggleTaskExpanded("a")
 
         assertThat(source.expandedTaskIds.first()).containsExactly("b")
     }
 
     @Test
     fun `마지막 id를 빼면 키를 지운다`() = runTest {
-        source.setTaskExpanded("a", true)
+        source.toggleTaskExpanded("a")
 
-        source.setTaskExpanded("a", false)
+        source.toggleTaskExpanded("a")
 
         assertThat(dataStore.data.first().asMap()).isEmpty()
     }
 
     @Test
     fun `id 빼기는 준 id만 빼고 다른 펼친 id는 남긴다`() = runTest {
-        source.setTaskExpanded("a", true)
-        source.setTaskExpanded("b", true)
-        source.setTaskExpanded("c", true)
+        source.toggleTaskExpanded("a")
+        source.toggleTaskExpanded("b")
+        source.toggleTaskExpanded("c")
 
         source.removeExpandedTaskIds(setOf("a", "c", "missing"))
 
@@ -194,7 +204,7 @@ class PlanPreferencesDataSourceTest {
 
     @Test
     fun `비워진 파일에는 id 빼기가 아무것도 쓰지 않는다`() = runTest {
-        source.setTaskExpanded("a", true)
+        source.toggleTaskExpanded("a")
         source.clear()
 
         source.removeExpandedTaskIds(setOf("a"))
@@ -206,8 +216,8 @@ class PlanPreferencesDataSourceTest {
     fun `clear는 모든 키를 비운다`() = runTest {
         source.setAnytimeCollapsed(true)
         source.setViewMode(PlanViewMode.LIST)
-        PlanListSection.entries.forEach { source.setListSectionCollapsed(it, true) }
-        source.setTaskExpanded("a", true)
+        PlanListSection.entries.forEach { source.toggleListSectionCollapsed(it) }
+        source.toggleTaskExpanded("a")
 
         source.clear()
 

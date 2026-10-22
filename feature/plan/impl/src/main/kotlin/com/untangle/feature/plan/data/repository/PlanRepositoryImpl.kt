@@ -200,8 +200,8 @@ internal class PlanRepositoryImpl internal constructor(
 
     override fun observeCollapsedListSections(): Flow<Set<PlanListSection>> = preferences.collapsedListSections
 
-    override suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean) =
-        preferences.setListSectionCollapsed(section, collapsed)
+    override suspend fun toggleListSectionCollapsed(section: PlanListSection) =
+        preferences.toggleListSectionCollapsed(section)
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeExpandedTaskIds(): Flow<Set<String>> =
@@ -224,8 +224,8 @@ internal class PlanRepositoryImpl internal constructor(
             .onFailure(crashReporter::recordException)
     }
 
-    override suspend fun setTaskExpanded(taskId: String, expanded: Boolean) =
-        preferences.setTaskExpanded(taskId, expanded)
+    override suspend fun toggleTaskExpanded(taskId: String) =
+        preferences.toggleTaskExpanded(taskId)
 
     override suspend fun getTaskDetail(id: String): PlanTaskDetail? {
         val row = taskDao.getTask(id) ?: return null

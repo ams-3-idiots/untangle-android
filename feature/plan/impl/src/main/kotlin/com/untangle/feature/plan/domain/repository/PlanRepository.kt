@@ -54,12 +54,12 @@ internal interface PlanRepository {
 
     fun observeCollapsedListSections(): Flow<Set<PlanListSection>>
 
-    suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean)
+    suspend fun toggleListSectionCollapsed(section: PlanListSection)
 
     /** 저장된 id 가운데 지금 active이고 지워지지 않은 할 일만 낸다. 그렇지 않은 id는 저장에서도 뺀다. */
     fun observeExpandedTaskIds(): Flow<Set<String>>
 
-    suspend fun setTaskExpanded(taskId: String, expanded: Boolean)
+    suspend fun toggleTaskExpanded(taskId: String)
 
     /** 타임라인에 그려지는 부모 행(active·done)만 돌려준다 — 지워졌거나 보관된 행, 하위 행은 null이다. */
     suspend fun getTaskDetail(id: String): PlanTaskDetail?

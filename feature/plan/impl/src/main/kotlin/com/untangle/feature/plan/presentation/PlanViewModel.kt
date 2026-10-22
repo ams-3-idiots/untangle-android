@@ -644,15 +644,13 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private fun toggleListSection(section: PlanListSection) {
-        val collapsed = section !in currentState.collapsedListSections
-        writePreference { planRepository.setListSectionCollapsed(section, collapsed) }
+        writePreference { planRepository.toggleListSectionCollapsed(section) }
     }
 
     private fun toggleTaskExpanded(taskId: String) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         if (task.isDone) return
-        val expanded = taskId !in currentState.expandedTaskIds
-        writePreference { planRepository.setTaskExpanded(taskId, expanded) }
+        writePreference { planRepository.toggleTaskExpanded(taskId) }
     }
 
     // 바로 쓰면 재방출이 같은 프레임에 체크와 행 접힘을 겹쳐 체크가 보이지 않는다.
