@@ -1829,20 +1829,32 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `update and replace reach the stored rows by message id`() = runTest {
+    fun `update reaches the stored rows by message id`() = runTest {
         val conversation = repo.startConversation(listOf(StoredMessage("greet", "g")))
         repo.appendMessage(conversation, StoredMessage("", "u"))
-        repo.appendMessage(conversation, StoredMessage("split#p#1", "draft"))
         repo.appendMessage(conversation, StoredMessage("turn#1", "a"))
 
-        repo.replaceMessage(conversation, "split#p#1", StoredMessage("split#p#2", "redraft"))
         repo.updateMessage(conversation, "turn#1", "a-edited")
 
         assertThat(window()!!.messages).containsExactly(
             StoredRow(0, StoredMessage("greet", "g")),
             StoredRow(1, StoredMessage("", "u")),
-            StoredRow(2, StoredMessage("split#p#2", "redraft")),
-            StoredRow(3, StoredMessage("turn#1", "a-edited")),
+            StoredRow(2, StoredMessage("turn#1", "a-edited")),
+        ).inOrder()
+    }
+
+    @Test
+    fun `appendToEmpty seeds only a conversation without rows`() = runTest {
+        val conversation = repo.startConversation(emptyList())
+
+        val first = repo.appendToEmpty(conversation, listOf(StoredMessage("", "q"), StoredMessage("dump_intro", "i")))
+        val second = repo.appendToEmpty(conversation, listOf(StoredMessage("", "q2")))
+
+        assertThat(first).isTrue()
+        assertThat(second).isFalse()
+        assertThat(window()!!.messages).containsExactly(
+            StoredRow(0, StoredMessage("", "q")),
+            StoredRow(1, StoredMessage("dump_intro", "i")),
         ).inOrder()
     }
 

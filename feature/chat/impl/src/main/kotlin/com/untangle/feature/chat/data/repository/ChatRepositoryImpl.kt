@@ -335,14 +335,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 serverSessionId = null,
                 turnSeq = 0,
             ),
-            seed = seed.mapIndexed { seq, message ->
-                ChatMessageEntity(
-                    conversationId = conversationId,
-                    seq = seq,
-                    messageId = message.messageId,
-                    payload = message.payload,
-                )
-            },
+            seed = seed.toRows(conversationId),
         )
         return conversationId
     }
@@ -351,17 +344,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.append(conversationId, message.messageId, message.payload)
     }
 
+    override suspend fun appendToEmpty(conversationId: String, messages: List<StoredMessage>): Boolean =
+        conversations.insertIfEmpty(conversationId, messages.toRows(conversationId))
+
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
-
-    override suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage) {
-        conversations.replace(
-            conversationId = conversationId,
-            oldMessageId = oldMessageId,
-            newMessageId = message.messageId,
-            payload = message.payload,
-        )
-    }
 
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
         conversations.setServerSession(conversationId, serverSessionId)
@@ -495,3 +482,8 @@ private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = S
     turnSeq = turnSeq,
     messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
 )
+
+/** 빈 대화에 넣는 행 — seq 0부터 순서대로. */
+private fun List<StoredMessage>.toRows(conversationId: String) = mapIndexed { seq, message ->
+    ChatMessageEntity(conversationId = conversationId, seq = seq, messageId = message.messageId, payload = message.payload)
+}

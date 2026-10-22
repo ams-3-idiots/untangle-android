@@ -80,16 +80,18 @@ class ChatConversationDaoTest {
     }
 
     @Test
-    fun replace_swapsIdAndPayloadInTheSameSeq() = runTest {
-        append("A", "m0", "m1", "m2")
+    fun insertIfEmpty_writesOnlyIntoAConversationWithoutRows() = runTest {
+        append("A", "m0")
 
-        dao.replace("A", oldMessageId = "m1", newMessageId = "m1b", payload = "redraft")
+        val first = dao.insertIfEmpty("B", listOf(row("B", 0, "q"), row("B", 1, "intro")))
+        val second = dao.insertIfEmpty("B", listOf(row("B", 0, "q2")))
+        val occupied = dao.insertIfEmpty("A", listOf(row("A", 1, "x")))
 
-        assertThat(rows("A")).containsExactly(
-            row("A", 0, "m0"),
-            row("A", 1, "m1b", payload = "redraft"),
-            row("A", 2, "m2"),
-        ).inOrder()
+        assertThat(first).isTrue()
+        assertThat(second).isFalse()
+        assertThat(occupied).isFalse()
+        assertThat(rows("B")).containsExactly(row("B", 0, "q"), row("B", 1, "intro")).inOrder()
+        assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
     }
 
     @Test
@@ -97,7 +99,6 @@ class ChatConversationDaoTest {
         append("A", "m0")
 
         dao.updatePayload("A", "missing", "x")
-        dao.replace("A", oldMessageId = "missing", newMessageId = "y", payload = "x")
 
         assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
     }

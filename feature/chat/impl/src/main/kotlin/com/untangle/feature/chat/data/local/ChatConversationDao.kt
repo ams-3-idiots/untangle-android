@@ -41,17 +41,18 @@ internal interface ChatConversationDao {
         )
     }
 
+    @Transaction
+    suspend fun insertIfEmpty(conversationId: String, rows: List<ChatMessageEntity>): Boolean {
+        if (maxSeq(conversationId) != null) return false
+        insert(rows)
+        return true
+    }
+
     @Query(
         "UPDATE chat_messages SET payload = :payload " +
             "WHERE conversation_id = :conversationId AND message_id = :messageId AND payload != :payload",
     )
     suspend fun updatePayload(conversationId: String, messageId: String, payload: String): Int
-
-    @Query(
-        "UPDATE chat_messages SET message_id = :newMessageId, payload = :payload " +
-            "WHERE conversation_id = :conversationId AND message_id = :oldMessageId",
-    )
-    suspend fun replace(conversationId: String, oldMessageId: String, newMessageId: String, payload: String)
 
     @Query("UPDATE chat_pointer SET server_session_id = :serverSessionId WHERE conversation_id = :conversationId")
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)
