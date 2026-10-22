@@ -31,6 +31,13 @@ android {
         buildConfig = true
     }
 
+    // 플랫폼은 APK에 리소스가 있는 언어를 기기 목록에서 먼저 고른다. 라이브러리 번역(AndroidX의 fr 등)이
+    // 남아 있으면 [fr, ja]에서 fr을 골라 영어 기본값을 띄우고, supportedAppLocale()은 ja를 골라 날짜·글꼴이
+    // 어긋난다. 목록은 locales_config.xml·supportedAppLocale()과 같아야 한다.
+    androidResources {
+        localeFilters += listOf("en", "ko", "ja", "de", "es")
+    }
+
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
