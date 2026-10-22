@@ -5,7 +5,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
@@ -15,8 +20,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -31,6 +38,11 @@ class PlanPreferencesDataSourceTest {
 
     private companion object {
         val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
+        val PLAN_VIEW_MODE = stringPreferencesKey("planViewMode")
+        val PLAN_LIST_ANYTIME_COLLAPSED = booleanPreferencesKey("planListAnytimeCollapsed")
+        val PLAN_LIST_PLANNED_COLLAPSED = booleanPreferencesKey("planListPlannedCollapsed")
+        val PLAN_LIST_DONE_COLLAPSED = booleanPreferencesKey("planListDoneCollapsed")
+        val PLAN_EXPANDED_TASK_IDS = stringSetPreferencesKey("planExpandedTaskIds")
     }
 
     @get:Rule
@@ -43,10 +55,21 @@ class PlanPreferencesDataSourceTest {
     @Before
     fun setUp() {
         storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        openStore()
+    }
+
+    private fun openStore() {
         dataStore = PreferenceDataStoreFactory.create(scope = storeScope) {
             File(tempFolder.root, "plan.preferences_pb")
         }
         source = PlanPreferencesDataSource(dataStore)
+    }
+
+    // 같은 파일을 새 DataStore로 다시 연다 — 프로세스를 다시 시작한 것과 같다.
+    private suspend fun restart() {
+        storeScope.coroutineContext.job.cancelAndJoin()
+        storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+        openStore()
     }
 
     @After
@@ -70,13 +93,129 @@ class PlanPreferencesDataSourceTest {
     }
 
     @Test
+    fun `저장된 값이 없으면 보기는 캘린더이고 완료됨만 접혔고 펼친 카드는 없다`() = runTest {
+        assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(source.collapsedListSections.first()).containsExactly(PlanListSection.DONE)
+        assertThat(source.expandedTaskIds.first()).isEmpty()
+    }
+
+    @Test
+    fun `보기를 목록으로 저장하면 다시 시작해도 목록이 읽힌다`() = runTest {
+        source.setViewMode(PlanViewMode.LIST)
+
+        restart()
+
+        assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.LIST)
+        assertThat(dataStore.data.first()[PLAN_VIEW_MODE]).isEqualTo("list")
+
+        source.setViewMode(PlanViewMode.CALENDAR)
+        assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(dataStore.data.first()[PLAN_VIEW_MODE]).isEqualTo("calendar")
+    }
+
+    @Test
+    fun `모르는 보기 값은 캘린더로 읽는다`() = runTest {
+        dataStore.edit { it[PLAN_VIEW_MODE] = "board" }
+
+        assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.CALENDAR)
+    }
+
+    @Test
+    fun `섹션 접힘은 섹션마다 wire 키로 저장되고 다시 시작해도 남는다`() = runTest {
+        source.setListSectionCollapsed(PlanListSection.ANYTIME, true)
+        source.setListSectionCollapsed(PlanListSection.DONE, false)
+
+        restart()
+
+        assertThat(source.collapsedListSections.first()).containsExactly(PlanListSection.ANYTIME)
+        val prefs = dataStore.data.first()
+        assertThat(prefs[PLAN_LIST_ANYTIME_COLLAPSED]).isTrue()
+        assertThat(prefs[PLAN_LIST_PLANNED_COLLAPSED]).isNull()
+        assertThat(prefs[PLAN_LIST_DONE_COLLAPSED]).isFalse()
+
+        source.setListSectionCollapsed(PlanListSection.PLANNED, true)
+        assertThat(source.collapsedListSections.first())
+            .containsExactly(PlanListSection.ANYTIME, PlanListSection.PLANNED)
+    }
+
+    @Test
+    fun `목록 아무 때나 섹션 접힘과 언제든지 줄 접힘은 서로의 값을 바꾸지 않는다`() = runTest {
+        source.setListSectionCollapsed(PlanListSection.ANYTIME, true)
+
+        assertThat(source.anytimeCollapsed.first()).isFalse()
+        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isNull()
+
+        source.setAnytimeCollapsed(true)
+        source.setListSectionCollapsed(PlanListSection.ANYTIME, false)
+
+        assertThat(source.anytimeCollapsed.first()).isTrue()
+
+        source.setAnytimeCollapsed(false)
+
+        assertThat(source.collapsedListSections.first()).doesNotContain(PlanListSection.ANYTIME)
+        assertThat(dataStore.data.first()[PLAN_LIST_ANYTIME_COLLAPSED]).isFalse()
+    }
+
+    @Test
+    fun `펼친 카드 id는 문자열 집합 하나로 더하고 빼며 다시 시작해도 남는다`() = runTest {
+        source.setTaskExpanded("a", true)
+        source.setTaskExpanded("b", true)
+        source.setTaskExpanded("a", true)
+
+        restart()
+
+        assertThat(source.expandedTaskIds.first()).containsExactly("a", "b")
+        assertThat(dataStore.data.first()[PLAN_EXPANDED_TASK_IDS]).containsExactly("a", "b")
+
+        source.setTaskExpanded("a", false)
+
+        assertThat(source.expandedTaskIds.first()).containsExactly("b")
+    }
+
+    @Test
+    fun `마지막 id를 빼면 키를 지운다`() = runTest {
+        source.setTaskExpanded("a", true)
+
+        source.setTaskExpanded("a", false)
+
+        assertThat(dataStore.data.first().asMap()).isEmpty()
+    }
+
+    @Test
+    fun `id 빼기는 준 id만 빼고 다른 펼친 id는 남긴다`() = runTest {
+        source.setTaskExpanded("a", true)
+        source.setTaskExpanded("b", true)
+        source.setTaskExpanded("c", true)
+
+        source.removeExpandedTaskIds(setOf("a", "c", "missing"))
+
+        assertThat(source.expandedTaskIds.first()).containsExactly("b")
+    }
+
+    @Test
+    fun `비워진 파일에는 id 빼기가 아무것도 쓰지 않는다`() = runTest {
+        source.setTaskExpanded("a", true)
+        source.clear()
+
+        source.removeExpandedTaskIds(setOf("a"))
+
+        assertThat(dataStore.data.first().asMap()).isEmpty()
+    }
+
+    @Test
     fun `clear는 모든 키를 비운다`() = runTest {
         source.setAnytimeCollapsed(true)
+        source.setViewMode(PlanViewMode.LIST)
+        PlanListSection.entries.forEach { source.setListSectionCollapsed(it, true) }
+        source.setTaskExpanded("a", true)
 
         source.clear()
 
         assertThat(dataStore.data.first().asMap()).isEmpty()
         assertThat(source.anytimeCollapsed.first()).isFalse()
+        assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(source.collapsedListSections.first()).containsExactly(PlanListSection.DONE)
+        assertThat(source.expandedTaskIds.first()).isEmpty()
     }
 
     @Test

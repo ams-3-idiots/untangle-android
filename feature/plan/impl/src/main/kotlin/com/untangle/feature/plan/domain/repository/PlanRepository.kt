@@ -3,9 +3,11 @@ package com.untangle.feature.plan.domain.repository
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import java.time.Instant
 import java.time.LocalDate
@@ -45,6 +47,19 @@ internal interface PlanRepository {
     fun observeAnytimeCollapsed(): Flow<Boolean>
 
     suspend fun setAnytimeCollapsed(collapsed: Boolean)
+
+    fun observeViewMode(): Flow<PlanViewMode>
+
+    suspend fun setViewMode(mode: PlanViewMode)
+
+    fun observeCollapsedListSections(): Flow<Set<PlanListSection>>
+
+    suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean)
+
+    /** 저장된 id 가운데 지금 active이고 지워지지 않은 할 일만 낸다. 그렇지 않은 id는 저장에서도 뺀다. */
+    fun observeExpandedTaskIds(): Flow<Set<String>>
+
+    suspend fun setTaskExpanded(taskId: String, expanded: Boolean)
 
     /** 타임라인에 그려지는 부모 행(active·done)만 돌려준다 — 지워졌거나 보관된 행, 하위 행은 null이다. */
     suspend fun getTaskDetail(id: String): PlanTaskDetail?

@@ -33,4 +33,15 @@
     <string name="plan_snackbar_shortened_until">Um %1$d Min. verkürzt · bis %2$s</string>
     <string name="plan_snackbar_lengthened_from">Um %1$d Min. verlängert · ab %2$s</string>
     <string name="plan_snackbar_shortened_from">Um %1$d Min. verkürzt · ab %2$s</string>
+    <string name="plan_list_section_anytime">Jederzeit</string>
+    <string name="plan_list_empty_title">An diesem Tag hast du viel Zeit!</string>
+    <string name="plan_header_cd_show_list">Liste anzeigen</string>
+    <string name="plan_list_card_cd_expand_subtasks">Teilaufgaben anzeigen</string>
+    <string name="plan_list_section_cd_collapse">%1$s einklappen</string>
+    <string name="plan_list_section_planned">Geplant</string>
+    <string name="plan_header_cd_show_calendar">Kalender anzeigen</string>
+    <string name="plan_list_section_done">Erledigt</string>
+    <string name="plan_list_section_cd_expand">%1$s ausklappen</string>
+    <string name="plan_list_empty_description">Tippe auf +, um eine Aufgabe hinzuzufügen</string>
+    <string name="plan_list_card_cd_collapse_subtasks">Teilaufgaben ausblenden</string>
 </resources>

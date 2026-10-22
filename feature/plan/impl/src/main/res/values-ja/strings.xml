@@ -33,4 +33,15 @@
     <string name="plan_snackbar_shortened_until">%1$d分短縮しました · %2$sまで</string>
     <string name="plan_snackbar_lengthened_from">%1$d分延長しました · %2$sから</string>
     <string name="plan_snackbar_shortened_from">%1$d分短縮しました · %2$sから</string>
+    <string name="plan_list_section_anytime">いつでも</string>
+    <string name="plan_list_empty_title">この日は時間に余裕があります！</string>
+    <string name="plan_header_cd_show_list">リスト表示</string>
+    <string name="plan_list_card_cd_expand_subtasks">サブタスクを表示</string>
+    <string name="plan_list_section_cd_collapse">%1$sを折りたたむ</string>
+    <string name="plan_list_section_planned">予定あり</string>
+    <string name="plan_header_cd_show_calendar">カレンダー表示</string>
+    <string name="plan_list_section_done">完了</string>
+    <string name="plan_list_section_cd_expand">%1$sを展開する</string>
+    <string name="plan_list_empty_description">＋をタップしてタスクを追加しましょう</string>
+    <string name="plan_list_card_cd_collapse_subtasks">サブタスクを非表示</string>
 </resources>

@@ -12,8 +12,6 @@
     <string name="chat_card_date_month_day">%2$d/%1$d (%3$s)</string>
     <string name="chat_card_date_year_month_day">%3$d/%2$d/%1$d (%4$s)</string>
     <string name="chat_card_edit_date_none">Sin fecha</string>
-    <string name="chat_card_time_range">%1$s – %2$s</string>
-    <string name="chat_card_time_range_end_same_meridiem">%1$d:%2$02d</string>
     <string name="chat_card_date_none">Sin fecha</string>
     <string name="chat_save_notice_placed">Se agregó a %1$s.</string>
     <string name="chat_save_notice_todo">Como no indicaste una fecha,\nlo agregué a Tareas.</string>
