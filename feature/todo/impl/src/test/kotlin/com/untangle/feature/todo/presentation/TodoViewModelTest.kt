@@ -812,45 +812,6 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `되돌린 할 일이 홈에 다시 보일 때까지 실행 취소 동작을 남긴다`() = runTest {
-        val home = MutableStateFlow(listOf(parent))
-        val vm = viewModel(home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
-            val actionId = awaitUndo().actionId
-            home.value = emptyList()
-            yield()
-
-            vm.handleIntent(TodoContract.Intent.Undo(actionId))
-
-            expectNoEvents()
-            assertThat(vm.uiState.value.undoActionId).isEqualTo(actionId)
-
-            home.value = listOf(parent)
-            yield()
-
-            assertThat(vm.uiState.value.undoActionId).isNull()
-        }
-    }
-
-    @Test
-    fun `되돌린 할 일이 끝내 돌아오지 않아도 상한이 지나면 실행 취소 동작을 비운다`() = runTest {
-        val home = MutableStateFlow(listOf(parent))
-        val vm = viewModel(home)
-        vm.sideEffect.test {
-            vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
-            val actionId = awaitUndo().actionId
-            home.value = emptyList()
-            yield()
-
-            vm.handleIntent(TodoContract.Intent.Undo(actionId))
-            advanceTimeBy(TodoViewModel.UNDO_REAPPEAR_TIMEOUT_MS + 1)
-
-            assertThat(vm.uiState.value.undoActionId).isNull()
-        }
-    }
-
-    @Test
     fun `닫히는 삭제 버튼을 다시 눌러도 앞 삭제의 실행 취소를 지킨다`() = runTest {
         val vm = viewModel()
         vm.sideEffect.test {

@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -435,8 +434,8 @@ internal class TodoViewModel @Inject constructor(
     }
 
     /**
-     * [undoActionId][TodoContract.State.undoActionId]를 쓰기 **전에** 세운다 — 쓰기 뒤 Room 방출이 먼저 오면 빈 홈이
-     * 스낵바보다 먼저 챗을 연다.
+     * [undoActionId][TodoContract.State.undoActionId]를 쓰기 **전에** 세운다 — 쓰는 동안 온 다음 동작이 id를 이어받아야
+     * 늦게 끝난 앞 쓰기가 스낵바를 띄우지 않는다.
      */
     private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, TodoContract.UndoMessage>) {
         val actionId = ++actionSeq
@@ -493,11 +492,6 @@ internal class TodoViewModel @Inject constructor(
                     }
                     is LastAction.Deleted -> todoRepository.restoreAll(action.todoIds, action.deletedAt)
                 }
-            }
-            // 되돌린 행이 하나라도 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
-            // 일괄 되살리기는 한 트랜잭션이라 방출 하나에 모두 실린다.
-            withTimeoutOrNull(UNDO_REAPPEAR_TIMEOUT_MS) {
-                uiState.first { state -> state.items.any { it.id in action.todoIds } }
             }
             if (currentState.undoActionId == actionId) dispatch(TodoContract.Event.UndoActionChanged(null))
         }
@@ -902,9 +896,6 @@ internal class TodoViewModel @Inject constructor(
     internal companion object {
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
         const val COMPLETION_HOLD_MS = 200L
-
-        /** 되돌린 행이 홈에 돌아오길 기다리는 상한 — 동기화가 먼저 지웠으면 끝내 돌아오지 않는다. */
-        const val UNDO_REAPPEAR_TIMEOUT_MS = 2_000L
     }
 }
 

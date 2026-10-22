@@ -23,7 +23,7 @@ internal interface TodoContract {
         val dateSheetTodoId: String? = null,
         // 프로세스마다 달라 날짜 시트의 rememberSaveable 키를 가른다 — 프로세스 데스 전 초안이 다음 열림에 되살아나지 않게.
         val dateSheetKey: Long = System.nanoTime(),
-        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작 — 이 동안 빈 홈이 챗을 자동으로 열지 않는다. */
+        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작. 늦게 끝난 쓰기와 닫힌 스낵바의 결과를 이 id로 지금 동작과 맞춘다. */
         val undoActionId: Long? = null,
         /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
         val selectedIds: Set<String>? = null,
