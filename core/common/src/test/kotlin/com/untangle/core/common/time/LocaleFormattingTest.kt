@@ -15,6 +15,14 @@ class LocaleFormattingTest {
     }
 
     @Test
+    fun `hour cycle comes from the same pattern as the clock label`() {
+        assertThat(uses24HourClock(Locale.GERMANY)).isTrue()
+        assertThat(uses24HourClock(Locale.JAPAN)).isTrue()
+        assertThat(uses24HourClock(Locale.KOREA)).isFalse()
+        assertThat(uses24HourClock(Locale.US)).isFalse()
+    }
+
+    @Test
     fun `unsupported app language falls back to English and supported regional variants survive`() {
         assertThat(supportedAppLocale(listOf(Locale.FRANCE))).isEqualTo(Locale.ENGLISH)
         assertThat(supportedAppLocale(listOf(Locale.CANADA_FRENCH, Locale.forLanguageTag("es-MX"))))

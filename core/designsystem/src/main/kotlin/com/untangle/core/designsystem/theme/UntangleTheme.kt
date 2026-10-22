@@ -16,9 +16,8 @@ fun UntangleTheme(
 ) {
     val colors = UntangleLightColors
     val locales = LocalConfiguration.current.locales
-    val typography = remember(locales) {
-        UntangleDefaultTypography.forLocales(List(locales.size()) { locales[it] })
-    }
+    // APK 언어 리소스가 지원 언어뿐이라(app localeFilters) 플랫폼이 고른 언어가 0번에 온다.
+    val typography = remember(locales) { UntangleDefaultTypography.forLanguage(locales[0].language) }
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
     CompositionLocalProvider(

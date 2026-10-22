@@ -3,7 +3,6 @@ package com.untangle.core.stt
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
-import java.util.Locale
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -69,18 +68,18 @@ internal class UntangleSpeechRecognizer @Inject constructor(
         recognizer.startListening(intent)
     }
 
+    // APK 언어 리소스가 지원 언어뿐이라(app localeFilters) 플랫폼이 고른 언어가 0번에 오고, 지원 언어가 없으면 화면처럼 영어다.
     private fun recognitionLanguage(): String {
-        val locales = context.resources.configuration.locales
-        val locale = (0 until locales.size()).map { locales[it] }
-            .firstOrNull { it.language in setOf("en", "ko", "ja", "de", "es") } ?: Locale.ENGLISH
-        if (locale.country.isNotEmpty()) return locale.toLanguageTag()
-        return when (locale.language) {
-            "ko" -> "ko-KR"
-            "ja" -> "ja-JP"
-            "de" -> "de-DE"
-            "es" -> "es-ES"
-            else -> "en-US"
+        val locale = context.resources.configuration.locales[0]
+        val region = when (locale.language) {
+            "ko" -> "KR"
+            "ja" -> "JP"
+            "de" -> "DE"
+            "es" -> "ES"
+            "en" -> "US"
+            else -> return "en-US"
         }
+        return "${locale.language}-${locale.country.ifEmpty { region }}"
     }
 
     override fun stop() {

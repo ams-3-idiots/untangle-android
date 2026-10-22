@@ -1,14 +1,19 @@
 package com.untangle.core.common.time
 
 import android.content.Context
+import android.icu.text.DateFormat
 import android.icu.text.MeasureFormat
 import android.icu.util.Measure
 import android.icu.util.MeasureUnit
-import android.text.format.DateFormat
+import android.icu.util.TimeZone
 import java.time.LocalDate
 import java.time.LocalTime
+import java.time.ZoneOffset
+import java.time.chrono.IsoChronology
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
+import java.util.Date
 import java.util.Locale
 
 fun supportedAppLocale(locales: List<Locale>): Locale =
@@ -21,8 +26,15 @@ fun Context.appLocale(): Locale = resources.configuration.locales.let { locales 
 fun formatClock(time: LocalTime, locale: Locale): String =
     time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
 
+// formatClock과 같은 패턴에서 판정해야 시각 휠과 시각 라벨의 12/24시간제가 갈라지지 않는다.
+fun uses24HourClock(locale: Locale): Boolean =
+    DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale)
+        .let { 'H' in it || 'k' in it }
+
 fun formatDate(date: LocalDate, skeleton: String, locale: Locale): String =
-    date.format(DateTimeFormatter.ofPattern(DateFormat.getBestDateTimePattern(locale, skeleton), locale))
+    DateFormat.getInstanceForSkeleton(skeleton, locale)
+        .apply { timeZone = TimeZone.GMT_ZONE }
+        .format(Date.from(date.atStartOfDay(ZoneOffset.UTC).toInstant()))
 
 fun formatDuration(minutes: Int, locale: Locale): String {
     val hours = minutes / 60

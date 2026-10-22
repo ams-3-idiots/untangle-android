@@ -12,7 +12,6 @@ import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.R
-import java.util.Locale
 
 val Pretendard: FontFamily = pretendardFamily(R.font.pretendard_variable)
 
@@ -151,9 +150,8 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
     ),
 )
 
-internal fun UntangleTypography.forLocales(locales: List<Locale>): UntangleTypography {
-    val locale = locales.firstOrNull { it.language in setOf("en", "ko", "ja", "de", "es") } ?: Locale.ENGLISH
-    val family = if (locale.language == "ja") PretendardJp else Pretendard
+internal fun UntangleTypography.forLanguage(language: String): UntangleTypography {
+    val family = if (language == "ja") PretendardJp else Pretendard
     return copy(
         display1 = display1.copy(fontFamily = family),
         title1 = title1.copy(fontFamily = family),

@@ -18,12 +18,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.untangle.core.common.time.uses24HourClock
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
-import java.text.DateFormat
-import java.text.SimpleDateFormat
 import kotlin.math.abs
 
 private val MERIDIEM_COLUMN_WIDTH = 88.dp
@@ -50,8 +49,7 @@ internal fun ClockWheelPopup(
     require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
     val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
     val locale = appLocale()
-    val hourPattern = (DateFormat.getTimeInstance(DateFormat.SHORT, locale) as SimpleDateFormat).toPattern()
-    val is24Hour = 'H' in hourPattern || 'k' in hourPattern
+    val is24Hour = remember(locale) { uses24HourClock(locale) }
     val isPm = isAfternoon(time)
     val selectedHour = if (is24Hour) time.hour else clockHour12(time)
     val selectedMinute = minuteOptions.minBy { abs(it - time.minute) }
