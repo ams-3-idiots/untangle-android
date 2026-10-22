@@ -202,7 +202,7 @@ private fun ChatSoftInputMode(enabled: Boolean) {
         window.attributes = window.attributes.apply {
             // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
             @SuppressLint("WrongConstant")
-            softInputMode =(previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
+            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
         }
         onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
     }
