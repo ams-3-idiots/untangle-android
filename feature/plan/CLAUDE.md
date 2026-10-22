@@ -34,6 +34,12 @@
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
 - 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
 
+## 목록 보기
+- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
+- 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠는 펼침(`ToggleTaskExpanded`)이다. 꺾쇠는 `core:ui`의 `ExpandChevron`을 20dp·`label.assistive`→`label.neutral`로 쓰고, 섹션 머리줄은 이 모듈이 그린다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
+- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
+- 펼친 카드는 남은 하위 작업만 보인다. 펼칠 때만 0.2초 펼침 애니메이션을 쓰고 접을 때는 바로 접는다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS`(0.5초) 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 저장소가 그 행을 완료로 내보내면 `DayLoaded`가 id를 빼고, `PlanListView`가 떠난 행을 접히는 동안 체크된 채 그린다. 마지막 하위 작업을 끝내면 저장소가 상위도 완료해 카드가 완료됨으로 간다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+
 ## 수정 시트
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. 하위 할 일 순서(미완료 → 최근 완료)는 `PlanScreen`이 정한다.
 - `SavePlanEditUseCase`는 `SaveTodoEditUseCase`의 사본이다(저장 의미를 바꾸면 양쪽을 함께 고친다). 다른 점은 저장 직전 `getTaskDetail`로 행을 다시 읽는다는 것이다(null이면 아무것도 쓰지 않는다). 그래서 부모 완료는 방금 읽은 `plannedFor`로 `setDone`을 부르고, 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 다시 읽지 않고 초안 값을 쓴다). 쓰기 순서 제약은 그 파일 주석에 있다.
@@ -59,7 +65,7 @@
 
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.
-- 체크와 수정 시트의 `task_status_changed`(부모·하위 토글 포함)·`task_detail_viewed`·`todo_edit_opened`·`task_edited`는 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.
+- 체크·목록 카드의 하위 작업 체크·수정 시트의 `task_status_changed`(부모·하위 토글 포함, 하위 행은 `parent_id`를 싣는다)·`task_detail_viewed`·`todo_edit_opened`·`task_edited`는 `source="plan"`을 싣는다. 할 일 탭은 이 넷의 `source`가 비어 있다. `reminder_set`·`reminder_updated`·`reminder_cancelled`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.
 - 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`)만 예외로, 요청을 처리한 이 모듈이 `logPlanEntry`로 요청당 한 번 기록한다 — 할 일 열기는 `task_detail_viewed`·`todo_edit_opened`보다 앞이다.
 
 ## Route·화면 상태

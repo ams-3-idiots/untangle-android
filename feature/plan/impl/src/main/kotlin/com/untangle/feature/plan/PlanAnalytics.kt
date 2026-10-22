@@ -52,7 +52,7 @@ private const val PLAN_ONBOARDING = false
 
 /**
  * [sizeAtCreation]은 `tasks.estimated_minutes` 원본이다. 화면용 블록 길이를 싣지 않는다.
- * [parentId]는 시트의 하위 할 일 체크일 때만 채우고, 그 행의 [subtaskCount]·[completedSubtasks]는 0이다.
+ * [parentId]는 하위 할 일 체크(시트·목록 카드)일 때만 채우고, 그 행의 [subtaskCount]·[completedSubtasks]는 0이다.
  */
 internal fun AnalyticsHelper.logPlanTaskStatusChanged(
     taskId: String,

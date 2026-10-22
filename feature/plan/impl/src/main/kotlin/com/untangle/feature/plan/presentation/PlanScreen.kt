@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,12 +21,14 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EditSheet
 import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.BlockDragOverlay
 import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.component.DayTimeline
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
+import com.untangle.feature.plan.presentation.component.PlanListView
 import com.untangle.feature.plan.presentation.component.WeekStrip
 import com.untangle.feature.plan.presentation.component.dayLabel
 import com.untangle.feature.plan.presentation.contract.PlanContract
@@ -74,37 +77,67 @@ internal fun PlanScreen(
                     .height(UntangleTheme.dimens.hairline)
                     .background(colors.line.normal),
             )
-            val anytime = remember(state.day, state.tasks, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
-            // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
-            key(state.day) {
-                val anchor = remember { AnytimeHeightAnchor() }
-                AnytimeRow(
-                    anytime = anytime,
-                    drag = drag,
-                    onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
-                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                    onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
-                    onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
-                    // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘기고, Column이 weight 없는 줄을 타임라인보다 먼저 측정해 같은 패스에서 갚힌다.
-                    modifier = Modifier.layout { measurable, constraints ->
-                        val placeable = measurable.measure(constraints)
-                        val previous = anchor.height
-                        if (previous != null && placeable.height != previous && drag.dropResizePending) {
-                            drag.timelineShiftPx += placeable.height - previous
-                            drag.dropResizePending = false
-                        }
-                        anchor.height = placeable.height
-                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                    },
-                )
+            when (state.viewMode) {
+                PlanViewMode.LIST -> {
+                    val list = remember(
+                        state.day,
+                        state.tasks,
+                        state.collapsedListSections,
+                        state.expandedTaskIds,
+                        state.completingSubtaskIds,
+                        state.completingTaskIds,
+                        state.pendingStarts,
+                        state.pendingResizes,
+                    ) { state.list }
+                    // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
+                    key(state.day) {
+                        PlanListView(
+                            list = list,
+                            onToggleSection = { onIntent(PlanContract.Intent.ToggleListSection(it)) },
+                            onToggleDone = { onIntent(PlanContract.Intent.ToggleDone(it)) },
+                            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                            onToggleExpanded = { onIntent(PlanContract.Intent.ToggleTaskExpanded(it)) },
+                            onCheckSubtask = { taskId, subtaskId -> onIntent(PlanContract.Intent.CheckSubtask(taskId, subtaskId)) },
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                }
+                PlanViewMode.CALENDAR -> {
+                    val anytime = remember(state.day, state.tasks, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
+                    // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
+                    key(state.day) {
+                        val anchor = remember { AnytimeHeightAnchor() }
+                        AnytimeRow(
+                            anytime = anytime,
+                            drag = drag,
+                            onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
+                            onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                            onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                            onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
+                            // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘기고, Column이 weight 없는 줄을 타임라인보다 먼저 측정해 같은 패스에서 갚힌다.
+                            modifier = Modifier.layout { measurable, constraints ->
+                                val placeable = measurable.measure(constraints)
+                                val previous = anchor.height
+                                if (previous != null && placeable.height != previous && drag.dropResizePending) {
+                                    drag.timelineShiftPx += placeable.height - previous
+                                    drag.dropResizePending = false
+                                }
+                                anchor.height = placeable.height
+                                layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                            },
+                        )
+                    }
+                    DayTimeline(
+                        state = state,
+                        onIntent = onIntent,
+                        onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                        drag = drag,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                // 저장된 보기를 읽기 전에는 어느 보기도 그리지 않는다.
+                null -> Spacer(Modifier.weight(1f))
             }
-            DayTimeline(
-                state = state,
-                onIntent = onIntent,
-                onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
-                drag = drag,
-                modifier = Modifier.weight(1f),
-            )
         }
         BlockDragOverlay(drag)
     }
