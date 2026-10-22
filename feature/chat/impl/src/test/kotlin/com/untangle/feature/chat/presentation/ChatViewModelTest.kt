@@ -429,6 +429,46 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `할 일 목록 요청은 대화를 두고 턴 없이 입력바 칩을 바꾸며 출처를 남긴다`() {
+        val viewModel = enteredViewModel()
+        val messages = viewModel.uiState.value.messages
+        viewModel.onHidden()
+
+        viewModel.onShown(ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("b", "a")))
+        assertThat(viewModel.uiState.value.taskChipIds).containsExactly("b", "a").inOrder()
+
+        viewModel.onShown(ChatRequest(id = "r2", source = "todo_select", taskIds = listOf("c")))
+        assertThat(viewModel.uiState.value.taskChipIds).containsExactly("c")
+
+        assertThat(viewModel.uiState.value.messages).isEqualTo(messages)
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "todo_select", "onboarding" to false)) }
+    }
+
+    @Test
+    fun `할 일 목록 요청은 id마다 한 번만 칩을 채우고 재생성 뒤에도 다시 채우지 않는다`() {
+        val request = ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("a"))
+        val savedState = SavedStateHandle()
+        enteredViewModel(savedState = savedState).onShown(request)
+
+        val recreated = enteredViewModel(savedState = savedState)
+        recreated.onShown(request)
+
+        assertThat(recreated.uiState.value.taskChipIds).isEmpty()
+    }
+
+    @Test
+    fun `할 일 목록이 빈 요청이나 요청 없는 진입은 칩을 건드리지 않는다`() {
+        val viewModel = enteredViewModel()
+        viewModel.onShown(ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("a")))
+
+        viewModel.onShown(null)
+        viewModel.onShown(ChatRequest(id = "r2", source = "detail_split", splitIntro = true))
+
+        assertThat(viewModel.uiState.value.taskChipIds).containsExactly("a")
+    }
+
+    @Test
     fun `다른 탭에 다녀오면 쪼개기 후보를 다시 읽는다`() {
         val viewModel = enteredViewModel()
         viewModel.onHidden()

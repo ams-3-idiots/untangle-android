@@ -29,6 +29,7 @@ internal interface ChatContract {
         val voiceAvailable: Boolean = false,
         /** null이 아니면 입력바 대신 녹음 바를 보인다. */
         val voiceBar: VoiceBarUiState? = null,
+        val taskChipIds: List<String> = emptyList(),
     ) : BaseContract.State {
 
         val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
@@ -141,6 +142,8 @@ internal interface ChatContract {
         data object RestartConfirmed : Event
 
         data class VoiceBarChanged(val bar: VoiceBarUiState?) : Event
+
+        data class TaskChipsReplaced(val ids: List<String>) : Event
     }
 
     /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */

@@ -145,6 +145,7 @@ internal class ChatViewModel @Inject constructor(
         enterChat(reentered)
         fresh ?: return
         savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+        if (fresh.taskIds.isNotEmpty()) dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
         val itemId = fresh.itemId
         if (itemId != null) onEnterSplitTarget(itemId) else if (fresh.splitIntro) onEnterSplitIntro()
     }
@@ -386,6 +387,8 @@ internal class ChatViewModel @Inject constructor(
                 )
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
+
+            is ChatContract.Event.TaskChipsReplaced -> state.copy(taskChipIds = event.ids)
         }
 
     /**
