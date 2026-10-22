@@ -19,6 +19,12 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.DumpChipQuestion
+import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
+import com.untangle.feature.chat.presentation.contract.constants.ScheduleChipQuestion
+import com.untangle.feature.chat.presentation.contract.constants.ScheduleIntro
+import com.untangle.feature.chat.presentation.contract.constants.SplitChipQuestion
+import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -34,12 +40,14 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -449,5 +457,146 @@ class ChatViewModelTest {
         firstRead.complete(emptyList())
 
         coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
+    }
+
+    private val pointer = MutableStateFlow<SessionHistoryWindow?>(null)
+
+    private fun conversation(id: String, vararg rows: MessageUiState) = SessionHistoryWindow(
+        conversationId = id,
+        serverSessionId = null,
+        turnSeq = 0,
+        messages = rows.mapIndexed { seq, message -> StoredRow(seq = seq, message = message.toStored()) },
+    )
+
+    /** 포인터가 [current]를 가리킨 채 연다 — 새 대화는 행 0개로 "c2"에 만들어지고, 칩이 넣은 행은 포인터의 창에 반영된다. */
+    private fun openedOn(current: SessionHistoryWindow?, splitTargets: List<Task> = emptyList()): ChatViewModel {
+        pointer.value = current
+        coEvery { chatRepository.splitTargetTasks() } returns splitTargets
+        coEvery { chatRepository.observeConversation(any()) } returns pointer
+        coEvery { chatRepository.startConversation(any()) } answers {
+            pointer.value = conversation("c2")
+            "c2"
+        }
+        coEvery { chatRepository.appendToEmpty(any(), any()) } answers {
+            val window = pointer.value
+            val rows = secondArg<List<StoredMessage>>()
+            if (window == null || window.messages.isNotEmpty()) return@answers false
+            pointer.value = window.copy(messages = rows.mapIndexed { seq, row -> StoredRow(seq, row) })
+            true
+        }
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+            .also { it.onShown(null) }
+    }
+
+    @Test
+    fun `처음 열면 행 0개인 대화를 만들고 인사와 칩을 그릴 빈 대화가 된다`() {
+        val viewModel = openedOn(current = null)
+
+        coVerify(exactly = 1) { chatRepository.startConversation(emptyList()) }
+        assertThat(viewModel.uiState.value.sessionHistory.conversationId).isEqualTo("c2")
+        assertThat(viewModel.uiState.value.emptyConversation).isTrue()
+        assertThat(viewModel.uiState.value.messages).isEmpty()
+    }
+
+    @Test
+    fun `인사와 안내 줄만 남은 옛 대화를 열면 새 대화로 옮기고 옛 행은 건드리지 않는다`() {
+        val retired = conversation(
+            CONVERSATION_ID,
+            MessageUiState.System("새로운 대화를 시작했어요"),
+            MessageUiState.Ai("greeting", "안녕하세요"),
+        )
+
+        val viewModel = openedOn(current = retired)
+
+        coVerify(exactly = 1) { chatRepository.startConversation(emptyList()) }
+        coVerify(exactly = 0) { chatRepository.updateMessage(CONVERSATION_ID, any(), any()) }
+        coVerify(exactly = 0) { chatRepository.appendMessage(CONVERSATION_ID, any()) }
+        assertThat(viewModel.uiState.value.sessionHistory.conversationId).isEqualTo("c2")
+        assertThat(viewModel.uiState.value.emptyConversation).isTrue()
+    }
+
+    @Test
+    fun `옛 대화의 인사와 안내 줄은 그리지 않지만 대화는 이어 쓴다`() {
+        val old = conversation(
+            CONVERSATION_ID,
+            MessageUiState.System("새로운 대화를 시작했어요"),
+            MessageUiState.Ai("greeting", "안녕하세요"),
+            MessageUiState.User("청소 쪼개줘"),
+        )
+
+        val viewModel = openedOn(current = old)
+
+        coVerify(exactly = 0) { chatRepository.startConversation(any()) }
+        assertThat(viewModel.uiState.value.messages).containsExactly(MessageUiState.User("청소 쪼개줘"))
+        assertThat(viewModel.uiState.value.emptyConversation).isFalse()
+    }
+
+    @Test
+    fun `새로 시작은 인사도 안내 줄도 없는 행 0개의 대화로 옮긴다`() {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID, MessageUiState.User("안녕")))
+
+        viewModel.handleIntent(ChatContract.Intent.ConfirmRestart)
+
+        coVerify(exactly = 1) { chatRepository.startConversation(emptyList()) }
+        coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
+        assertThat(viewModel.uiState.value.emptyConversation).isTrue()
+    }
+
+    @Test
+    fun `쏟아내기 칩은 질문과 고른 안내를 덧붙이고 요청은 보내지 않는다`() {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
+
+        viewModel.handleIntent(ChatContract.Intent.TapDumpChip(introIndex = 1))
+
+        assertThat(viewModel.uiState.value.messages).containsExactly(DumpChipQuestion, DumpIntros[1]).inOrder()
+        assertThat(viewModel.uiState.value.emptyConversation).isFalse()
+        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "dump")) }
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+    }
+
+    @Test
+    fun `쪼개기 칩은 후보가 있을 때만 보이고 누르면 안내 뒤 후보를 보인다`() {
+        assertThat(openedOn(current = conversation(CONVERSATION_ID)).uiState.value.splitChipVisible).isFalse()
+        val target = Task(id = "t1", title = "청소", plannedFor = "2026-10-22")
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID), splitTargets = listOf(target))
+        assertThat(viewModel.uiState.value.splitChipVisible).isTrue()
+
+        viewModel.handleIntent(ChatContract.Intent.TapSplitChip)
+
+        assertThat(viewModel.uiState.value.messages).containsExactly(SplitChipQuestion, SplitIntro).inOrder()
+        assertThat(viewModel.uiState.value.splitPickVisible).isTrue()
+        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "split")) }
+    }
+
+    @Test
+    fun `날짜·시각 칩은 질문과 안내를 덧붙이고 입력바에 포커스를 준다`() = runTest {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
+
+        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+
+        assertThat(viewModel.uiState.value.messages).containsExactly(ScheduleChipQuestion, ScheduleIntro).inOrder()
+        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.FocusInput)
+        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "schedule")) }
+    }
+
+    @Test
+    fun `다른 쓰기가 먼저 행을 넣었으면 날짜·시각 칩은 포커스를 주지 않는다`() = runTest {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
+        coEvery { chatRepository.appendToEmpty(any(), any()) } returns false
+
+        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+
+        assertThat(withTimeoutOrNull(1_000) { viewModel.sideEffect.first() }).isNull()
+    }
+
+    @Test
+    fun `행이 생긴 대화에서는 칩이 아무것도 넣거나 남기지 않는다`() {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID, MessageUiState.User("안녕")))
+
+        viewModel.handleIntent(ChatContract.Intent.TapDumpChip())
+        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+
+        coVerify(exactly = 0) { chatRepository.appendToEmpty(any(), any()) }
+        verify(exactly = 0) { analytics.logEvent("chat_chip_tapped", any()) }
     }
 }

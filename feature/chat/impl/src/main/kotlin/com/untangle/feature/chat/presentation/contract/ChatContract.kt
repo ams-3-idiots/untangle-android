@@ -6,7 +6,6 @@ import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
-import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
@@ -37,15 +36,14 @@ internal interface ChatContract {
         val undoVisible: Boolean get() = sessionHistory.history.any { it is MessageUiState.User }
 
         /**
-         * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
-         * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
+         * 빈 대화 — 저장 행이 하나도 없을 때만 가운데 인사와 입력바 위 네모 칩을 그린다. 칩이 질문과 안내를 저장하거나
+         * 첫 메시지가 저장되면 내려간다.
          */
-        val entryChips: Boolean
-            get() = sessionHistory.history.none { it is MessageUiState.User } &&
-                sessionHistory.history.any { it is MessageUiState.Ai && it.id == Greeting.id }
+        val emptyConversation: Boolean
+            get() = sessionHistory.conversationId != null && sessionHistory.empty && !loading
 
         /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
-        val splitChipVisible: Boolean get() = entryChips && splitTargets.isNotEmpty()
+        val splitChipVisible: Boolean get() = emptyConversation && splitTargets.isNotEmpty()
 
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
         val splitPickVisible: Boolean get() = !loading && splitTargets.isNotEmpty() && splitIntroAtTail
@@ -68,10 +66,15 @@ internal interface ChatContract {
 
         data object DismissReport : Intent
 
-        /** [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
+        // 빈 대화의 네모 칩 — 사용자 질문과 탱글의 안내를 덧붙이기만 하고 요청은 보내지 않는다.
+
+        /** [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
         data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent
+
+        /** 안내 뒤 입력바에 포커스를 준다. */
+        data object TapScheduleChip : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 
@@ -153,6 +156,8 @@ internal interface ChatContract {
         data class NavigateToPlanDay(val date: String) : SideEffect
 
         data object NavigateToTodo : SideEffect
+
+        data object FocusInput : SideEffect
 
         data object RequestMicPermission : SideEffect
 
