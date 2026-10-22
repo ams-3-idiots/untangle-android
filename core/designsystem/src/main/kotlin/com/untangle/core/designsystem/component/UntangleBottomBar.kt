@@ -65,19 +65,17 @@ fun RowScope.UntangleBottomBarItem(
     )
 }
 
-/**
- * [UntangleBottomBar]의 탱글 동작 항목. 탭이 아니라 오버레이를 여는 버튼이라 선택되지 않는다.
- * 호출부가 [modifier]로 넘긴 testTag는 시맨틱 정리보다 바깥에 붙어 지워지지 않는다.
- */
+/** [UntangleBottomBar]의 탱글 탭 항목. 아이콘 대신 탱글 얼굴을 그린다. */
 @Composable
 fun RowScope.UntangleBottomBarTangleItem(
-    label: String,
+    selected: Boolean,
     onClick: () -> Unit,
+    label: String,
     modifier: Modifier = Modifier,
 ) {
     val dimens = UntangleTheme.dimens
     BottomBarItem(
-        selected = false,
+        selected = selected,
         onClick = onClick,
         label = label,
         // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
@@ -91,12 +89,7 @@ fun RowScope.UntangleBottomBarTangleItem(
                 size = dimens.space8,
             )
         },
-        // NavigationBarItem이 붙이는 Tab 역할과 "선택되지 않음" 낭독을 지운다. testTag가 지워지지 않게 modifier를 바깥에 둔다.
-        modifier = modifier.clearAndSetSemantics {
-            role = Role.Button
-            contentDescription = label
-            onClick { onClick(); true }
-        },
+        modifier = modifier,
     )
 }
 
@@ -162,8 +155,8 @@ private fun UntangleBottomBarPreview() {
     UntangleTheme {
         UntangleBottomBar {
             UntangleBottomBarItem(selected = true, onClick = {}, icon = UntangleIcons.Checkboard, label = "할 일")
+            UntangleBottomBarTangleItem(selected = false, onClick = {}, label = "채팅")
             UntangleBottomBarItem(selected = false, onClick = {}, icon = UntangleIcons.Calendar, label = "계획")
-            UntangleBottomBarTangleItem(label = "채팅", onClick = {})
         }
     }
 }
