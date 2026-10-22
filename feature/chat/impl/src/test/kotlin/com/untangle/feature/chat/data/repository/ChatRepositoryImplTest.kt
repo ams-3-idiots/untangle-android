@@ -682,6 +682,18 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `observeTaskTitles splits ids over the SQLite variable limit and merges the chunks`() = runTest {
+        val ids = (1..1_000).map { "t$it" }
+        every { dao.observeTasksAmong(any()) } answers {
+            val chunk = firstArg<List<String>>()
+            check(chunk.size < 999)
+            flowOf(listOf(taskEntity(chunk.last())))
+        }
+
+        assertThat(repo.observeTaskTitles(ids).first().keys).containsExactly("t900", "t1000")
+    }
+
+    @Test
     fun `splitTargetTasks lists today's tasks then the undated ones, never the schedule`() = runTest {
         stubToday(
             listOf(

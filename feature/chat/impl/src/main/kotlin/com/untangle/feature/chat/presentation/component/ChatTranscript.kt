@@ -374,7 +374,8 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
                                 text = segment.text,
                                 style = UntangleTheme.typography.body4,
                                 color = colors.staticWhite,
-                                modifier = Modifier.align(Alignment.CenterVertically),
+                                // 여러 줄 글 옆의 칩이 글 높이의 가운데로 내려가지 않게 줄 위에 맞춘다.
+                                modifier = Modifier.align(Alignment.Top),
                             )
                             is MessageSegment.TaskRef -> ChatTaskChip(
                                 // 읽기 전에는 빈 칩으로 자리만 잡는다 — 지워진 할 일로 잠깐 보였다가 바뀌지 않게 한다.
@@ -383,7 +384,7 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
                                     else -> taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted)
                                 },
                                 surface = ChatTaskChipSurface.Bubble,
-                                modifier = Modifier.align(Alignment.CenterVertically),
+                                modifier = Modifier.align(Alignment.Top),
                                 dimmed = segment.taskId in taskTitles && taskTitles[segment.taskId] == null,
                             )
                         }
