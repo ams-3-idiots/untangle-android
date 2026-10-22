@@ -26,8 +26,6 @@
     <string name="ui_wheel_hours">@string/ui_duration_hours</string>
     <string name="ui_wheel_minutes">@string/ui_duration_minutes</string>
 
-    <string name="ui_time_am">%1$d:%2$02d AM</string>
-    <string name="ui_time_pm">%1$d:%2$02d PM</string>
 
     <string name="ui_week_day_mon">Mon</string>
     <string name="ui_week_day_tue">Tue</string>
@@ -43,19 +41,14 @@
     <string name="ui_date_sheet_today">Today</string>
     <string name="ui_date_sheet_tomorrow">Tomorrow</string>
     <string name="ui_date_sheet_next_week">Next week</string>
-    <string name="ui_date_sheet_year_month">%1$d-%2$02d</string>
     <string name="ui_date_sheet_cd_prev_month">Previous month</string>
     <string name="ui_date_sheet_cd_next_month">Next month</string>
-    <string name="ui_date_sheet_cd_day">%3$s, %1$d/%2$d</string>
 
     <string name="ui_schedule_time">Time</string>
     <string name="ui_schedule_reminder">Reminder</string>
     <string name="ui_schedule_cd_clear_time">Clear start time</string>
     <string name="ui_schedule_cd_clear_reminder">Clear reminder</string>
     <string name="ui_reminder_on_time">At start time</string>
-    <string name="ui_reminder_minutes_before">%1$d min before</string>
-    <string name="ui_reminder_hours_before">%1$d hr before</string>
-    <string name="ui_reminder_hours_minutes_before">%1$d hr %2$d min before</string>
     <string name="ui_reminder_day_before">1 day before</string>
     <string name="ui_reminder_custom">Custom</string>
 
@@ -76,7 +69,6 @@
     <string name="ui_edit_sheet_cd_save">Save</string>
     <string name="ui_edit_sheet_estimate_label">Estimated time</string>
     <string name="ui_edit_sheet_focused_label">Actual focus time</string>
-    <string name="ui_edit_sheet_focus_hours">%1$d hr %2$02d min</string>
     <string name="ui_edit_sheet_subtask_section">Subtasks</string>
     <string name="ui_edit_sheet_split_cta">Break down task</string>
     <string name="ui_edit_sheet_split_more_cta">Break down further</string>
@@ -94,5 +86,5 @@
 
     <string name="ui_reminder_duration_before">%1$s before</string>
     <string name="ui_time_range">%1$s – %2$s</string>
-    <string name="ui_time_range_end_same_meridiem">%1$d:%2$02d</string>
+    <string name="ui_time_range_end_same_meridiem" translatable="false">%1$d:%2$02d</string>
 </resources>

@@ -25,13 +25,8 @@
     <string name="todo_edit_day_yesterday">Ayer</string>
     <string name="todo_edit_day_today">Hoy</string>
     <string name="todo_edit_day_tomorrow">Mañana</string>
-    <string name="todo_edit_day_month_day">%2$d/%1$d</string>
 
-    <string name="todo_reminder_time_am">%1$d:%2$02d a. m.</string>
-    <string name="todo_reminder_time_pm">%1$d:%2$02d p. m.</string>
 
-    <string name="todo_focus_minutes">%1$d min</string>
-    <string name="todo_focus_hours">%1$d h %2$02d min</string>
 
     <string name="todo_delete">Eliminar</string>
 
@@ -54,6 +49,4 @@
     <string name="todo_feedback_done_route">Configuración → Contactar → Envía comentarios en el chat abierto cuando quieras</string>
     <string name="todo_feedback_send_failure">No se pudieron enviar tus comentarios. Inténtalo de nuevo en un momento.</string>
 
-    <string name="todo_snackbar_moved_date">Se movió a %1$s</string>
-    <string name="todo_snackbar_moved_count_date">Tareas movidas a %2$s: %1$d</string>
 </resources>

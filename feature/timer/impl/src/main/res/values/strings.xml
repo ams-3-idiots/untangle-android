@@ -18,10 +18,6 @@
 
     <string name="timer_ready_subtitle">Start now · Timer ends at %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Record your focus time without a time limit</string>
-    <!-- 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
-    <string name="timer_time_am">%1$d:%2$02d AM</string>
-    <string name="timer_time_pm">%1$d:%2$02d PM</string>
-
     <string name="timer_paused_label">Paused</string>
     <string name="timer_minute_unit">min</string>
 
@@ -51,8 +47,6 @@
       집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
       완료한 하위 작업 행의 배지가 쓴다(feature:todo의 같은 표기와 값이 겹치는 것은 의도다 — 문구는 모듈이 소유한다).
     -->
-    <string name="timer_focus_minutes">%1$d min</string>
-    <string name="timer_focus_hours">%1$d hr %2$02d min</string>
 
     <!-- 60분을 넘어도 시간 단위로 올리지 않는다 — 한 세션은 최대 180분이고 분이 계속 줄어드는 편이 읽기 쉽다. -->
     <string name="timer_remaining_format">%1$02d:%2$02d</string>

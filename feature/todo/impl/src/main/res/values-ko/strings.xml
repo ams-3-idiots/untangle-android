@@ -25,13 +25,8 @@
     <string name="todo_edit_day_yesterday">어제</string>
     <string name="todo_edit_day_today">오늘</string>
     <string name="todo_edit_day_tomorrow">내일</string>
-    <string name="todo_edit_day_month_day">%1$d월 %2$d일</string>
 
-    <string name="todo_reminder_time_am">오전 %1$d:%2$02d</string>
-    <string name="todo_reminder_time_pm">오후 %1$d:%2$02d</string>
 
-    <string name="todo_focus_minutes">%1$d분</string>
-    <string name="todo_focus_hours">%1$d시간 %2$02d분</string>
 
     <string name="todo_delete">삭제</string>
 
@@ -54,6 +49,4 @@
     <string name="todo_feedback_done_route">설정 → 문의하기 → 오픈채팅방에서 언제든지 피드백 발송</string>
     <string name="todo_feedback_send_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
 
-    <string name="todo_snackbar_moved_date">%1$s로 옮겼어요</string>
-    <string name="todo_snackbar_moved_count_date">%1$d개를 %2$s로 옮겼어요</string>
 </resources>

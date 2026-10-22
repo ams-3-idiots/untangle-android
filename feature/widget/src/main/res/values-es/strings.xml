@@ -8,8 +8,6 @@
     <string name="widget_empty_title_compact">Aún no hay\ntareas</string>
     <string name="widget_empty_message">Cuéntanos las tareas que tengas en mente</string>
 
-    <string name="widget_time_am">%1$d:%2$02d a. m.</string>
-    <string name="widget_time_pm">%1$d:%2$02d p. m.</string>
 
     <string name="widget_cd_add">Agregar tarea</string>
     <string name="widget_cd_check">Marcar %1$s como completada</string>

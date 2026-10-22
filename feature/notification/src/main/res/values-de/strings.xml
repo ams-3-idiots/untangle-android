@@ -10,6 +10,4 @@
     <string name="notification_reminder_lead_hours_minutes">%1$d Std. %2$d Min.</string>
     <string name="notification_reminder_lead_day">1 Tag</string>
 
-    <string name="notification_reminder_time_am">%1$d:%2$02d AM</string>
-    <string name="notification_reminder_time_pm">%1$d:%2$02d PM</string>
 </resources>

@@ -8,10 +8,6 @@
     <string name="widget_empty_title_compact">No tasks\nyet</string>
     <string name="widget_empty_message">Feel free to share any tasks on your mind</string>
 
-    <!-- 앱 홈 카드의 알림 칩(todo_reminder_time_am·_pm)과 같은 표기 — 기기의 24시간 설정을 따르지 않는다. -->
-    <string name="widget_time_am">%1$d:%2$02d AM</string>
-    <string name="widget_time_pm">%1$d:%2$02d PM</string>
-
     <string name="widget_cd_add">Add task</string>
     <string name="widget_cd_check">Mark %1$s complete</string>
     <string name="widget_cd_checked">%1$s completed</string>

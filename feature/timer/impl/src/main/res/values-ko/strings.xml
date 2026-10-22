@@ -17,8 +17,6 @@
 
     <string name="timer_ready_subtitle">지금 시작하면 %1$s에 끝나요</string>
     <string name="timer_stopwatch_ready_subtitle">시간 제한 없이 집중한 만큼 기록해요</string>
-    <string name="timer_time_am">오전 %1$d:%2$02d</string>
-    <string name="timer_time_pm">오후 %1$d:%2$02d</string>
 
     <string name="timer_paused_label">일시 정지됨</string>
     <string name="timer_minute_unit">분</string>
@@ -44,8 +42,6 @@
 
     <string name="timer_channel_name">진행 중인 타이머</string>
 
-    <string name="timer_focus_minutes">%1$d분</string>
-    <string name="timer_focus_hours">%1$d시간 %2$02d분</string>
 
     <string name="timer_remaining_format">%1$02d:%2$02d</string>
 </resources>

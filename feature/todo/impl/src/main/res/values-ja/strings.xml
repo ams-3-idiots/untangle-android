@@ -25,13 +25,8 @@
     <string name="todo_edit_day_yesterday">昨日</string>
     <string name="todo_edit_day_today">今日</string>
     <string name="todo_edit_day_tomorrow">明日</string>
-    <string name="todo_edit_day_month_day">%1$d月%2$d日</string>
 
-    <string name="todo_reminder_time_am">午前%1$d:%2$02d</string>
-    <string name="todo_reminder_time_pm">午後%1$d:%2$02d</string>
 
-    <string name="todo_focus_minutes">%1$d分</string>
-    <string name="todo_focus_hours">%1$d時間%2$02d分</string>
 
     <string name="todo_delete">削除</string>
 
@@ -54,6 +49,4 @@
     <string name="todo_feedback_done_route">設定 → お問い合わせ → オープンチャットでいつでもご意見を送れます</string>
     <string name="todo_feedback_send_failure">送信できませんでした。少し待ってからもう一度お試しください。</string>
 
-    <string name="todo_snackbar_moved_date">%1$sに移動しました</string>
-    <string name="todo_snackbar_moved_count_date">%1$d件を%2$sに移動しました</string>
 </resources>

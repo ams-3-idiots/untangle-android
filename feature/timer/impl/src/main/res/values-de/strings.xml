@@ -17,8 +17,6 @@
 
     <string name="timer_ready_subtitle">Wenn du jetzt startest, endet der Timer um %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Zeichne deine Fokuszeit ohne Zeitlimit auf</string>
-    <string name="timer_time_am">%1$d:%2$02d AM</string>
-    <string name="timer_time_pm">%1$d:%2$02d PM</string>
 
     <string name="timer_paused_label">Pausiert</string>
     <string name="timer_minute_unit">Min.</string>
@@ -44,8 +42,6 @@
 
     <string name="timer_channel_name">Laufender Timer</string>
 
-    <string name="timer_focus_minutes">%1$d Min.</string>
-    <string name="timer_focus_hours">%1$d Std. %2$02d Min.</string>
 
     <string name="timer_remaining_format">%1$02d:%2$02d</string>
 </resources>

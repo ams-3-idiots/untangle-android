@@ -1,13 +1,9 @@
 <resources>
-    <string name="plan_header_year_month">%2$02d.%1$d</string>
     <string name="plan_header_cd_menu">Menü</string>
     <string name="plan_header_cd_go_today">Zu heute wechseln</string>
     <string name="plan_header_menu_notice">Neuigkeiten</string>
     <string name="plan_header_menu_settings">Einstellungen</string>
-    <string name="plan_week_cd_day">%3$s, %2$d.%1$d.</string>
     <string name="plan_week_cd_has_tasks">Aufgaben vorhanden</string>
-    <string name="plan_hour_am">%1$d AM</string>
-    <string name="plan_hour_pm">%1$d PM</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">Aufgaben: %1$d</string>
     <string name="plan_anytime_cd_collapse">Aufgaben ausblenden</string>
@@ -17,7 +13,6 @@
     <string name="plan_day_today">Heute</string>
     <string name="plan_day_none">Ohne Datum</string>
     <string name="plan_add_day_tomorrow">Morgen</string>
-    <string name="plan_add_day_month_day">%2$d.%1$d.</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
     <string name="plan_snackbar_check_failed">Die Aufgabe konnte nicht als erledigt markiert werden</string>
     <string name="plan_snackbar_add_failed">Die Aufgabe konnte nicht hinzugefügt werden</string>

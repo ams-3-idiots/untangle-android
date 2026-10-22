@@ -1,13 +1,9 @@
 <resources>
-    <string name="plan_header_year_month">%1$d年%2$d月</string>
     <string name="plan_header_cd_menu">メニュー</string>
     <string name="plan_header_cd_go_today">今日に移動</string>
     <string name="plan_header_menu_notice">お知らせ</string>
     <string name="plan_header_menu_settings">設定</string>
-    <string name="plan_week_cd_day">%1$d月%2$d日 %3$s曜日</string>
     <string name="plan_week_cd_has_tasks">タスクあり</string>
-    <string name="plan_hour_am">午前%1$d時</string>
-    <string name="plan_hour_pm">午後%1$d時</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">タスク%1$d件</string>
     <string name="plan_anytime_cd_collapse">タスクを折りたたむ</string>
@@ -17,7 +13,6 @@
     <string name="plan_day_today">今日</string>
     <string name="plan_day_none">なし</string>
     <string name="plan_add_day_tomorrow">明日</string>
-    <string name="plan_add_day_month_day">%1$d月%2$d日</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
     <string name="plan_snackbar_check_failed">完了状態を保存できませんでした</string>
     <string name="plan_snackbar_add_failed">タスクを追加できませんでした</string>

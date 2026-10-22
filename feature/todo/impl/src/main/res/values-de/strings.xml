@@ -25,13 +25,8 @@
     <string name="todo_edit_day_yesterday">Gestern</string>
     <string name="todo_edit_day_today">Heute</string>
     <string name="todo_edit_day_tomorrow">Morgen</string>
-    <string name="todo_edit_day_month_day">%2$d.%1$d.</string>
 
-    <string name="todo_reminder_time_am">%1$d:%2$02d AM</string>
-    <string name="todo_reminder_time_pm">%1$d:%2$02d PM</string>
 
-    <string name="todo_focus_minutes">%1$d Min.</string>
-    <string name="todo_focus_hours">%1$d Std. %2$02d Min.</string>
 
     <string name="todo_delete">Löschen</string>
 
@@ -54,6 +49,4 @@
     <string name="todo_feedback_done_route">Einstellungen → Kontakt → Sende jederzeit Feedback im offenen Chat</string>
     <string name="todo_feedback_send_failure">Dein Feedback konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
 
-    <string name="todo_snackbar_moved_date">Auf %1$s verschoben</string>
-    <string name="todo_snackbar_moved_count_date">Verschoben: %1$d · Neues Datum: %2$s</string>
 </resources>

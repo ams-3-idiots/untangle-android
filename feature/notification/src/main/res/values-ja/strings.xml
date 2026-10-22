@@ -10,6 +10,4 @@
     <string name="notification_reminder_lead_hours_minutes">%1$d時間%2$d分</string>
     <string name="notification_reminder_lead_day">1日</string>
 
-    <string name="notification_reminder_time_am">午前%1$d:%2$02d</string>
-    <string name="notification_reminder_time_pm">午後%1$d:%2$02d</string>
 </resources>

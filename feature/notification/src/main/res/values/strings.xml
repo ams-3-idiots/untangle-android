@@ -10,8 +10,4 @@
     <string name="notification_reminder_lead_hours">%1$d hr</string>
     <string name="notification_reminder_lead_hours_minutes">%1$d hr %2$d min</string>
     <string name="notification_reminder_lead_day">1 day</string>
-
-    <!-- feature:todo 의 알림 칩과 같은 표기다 — 같은 값을 두 자리에서 다르게 읽히게 하지 않는다. -->
-    <string name="notification_reminder_time_am">%1$d:%2$02d AM</string>
-    <string name="notification_reminder_time_pm">%1$d:%2$02d PM</string>
 </resources>

@@ -10,6 +10,4 @@
     <string name="notification_reminder_lead_hours_minutes">%1$d h %2$d min</string>
     <string name="notification_reminder_lead_day">1 día</string>
 
-    <string name="notification_reminder_time_am">%1$d:%2$02d a. m.</string>
-    <string name="notification_reminder_time_pm">%1$d:%2$02d p. m.</string>
 </resources>

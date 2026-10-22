@@ -32,7 +32,7 @@ class WidgetTimeLabelTest {
     }
 
 
-    /** 앱 홈 카드의 알림 칩(`todo_reminder_time_am`·`_pm`)과 글자 그대로 같은 표기여야 한다. */
+    /** 앱 홈 카드의 알림 칩과 같은 formatClock 표기여야 한다. */
     @Test
     fun widgetTimeLabel_writesMorningAndAfternoonInTwelveHourForm() {
         assertThat(context.widgetTimeLabel(at(9, 0))).isEqualTo("오전 9:00")

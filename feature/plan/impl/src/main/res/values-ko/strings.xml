@@ -1,13 +1,9 @@
 <resources>
-    <string name="plan_header_year_month">%1$d년 %2$d월</string>
     <string name="plan_header_cd_menu">메뉴</string>
     <string name="plan_header_cd_go_today">오늘로 이동</string>
     <string name="plan_header_menu_notice">소식</string>
     <string name="plan_header_menu_settings">설정</string>
-    <string name="plan_week_cd_day">%1$d월 %2$d일 %3$s요일</string>
     <string name="plan_week_cd_has_tasks">할 일 있음</string>
-    <string name="plan_hour_am">오전 %1$d시</string>
-    <string name="plan_hour_pm">오후 %1$d시</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">할 일 %1$d개</string>
     <string name="plan_anytime_cd_collapse">할 일 접기</string>
@@ -17,7 +13,6 @@
     <string name="plan_day_today">오늘</string>
     <string name="plan_day_none">없음</string>
     <string name="plan_add_day_tomorrow">내일</string>
-    <string name="plan_add_day_month_day">%1$d월 %2$d일</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
     <string name="plan_snackbar_check_failed">완료를 저장하지 못했어요</string>
     <string name="plan_snackbar_add_failed">할 일을 추가하지 못했어요</string>

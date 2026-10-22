@@ -8,8 +8,6 @@
     <string name="widget_empty_title_compact">아직 할 일이\n없어요</string>
     <string name="widget_empty_message">머릿속에 떠오르는 할 일들을 편하게 이야기해보세요</string>
 
-    <string name="widget_time_am">오전 %1\$d:%2\$02d</string>
-    <string name="widget_time_pm">오후 %1\$d:%2\$02d</string>
 
     <string name="widget_cd_add">할 일 추가</string>
     <string name="widget_cd_check">%1\$s 완료하기</string>

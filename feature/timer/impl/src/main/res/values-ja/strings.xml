@@ -17,8 +17,6 @@
 
     <string name="timer_ready_subtitle">今始めると%1$sに終わります</string>
     <string name="timer_stopwatch_ready_subtitle">時間制限なしで集中した時間を記録します</string>
-    <string name="timer_time_am">午前%1$d:%2$02d</string>
-    <string name="timer_time_pm">午後%1$d:%2$02d</string>
 
     <string name="timer_paused_label">一時停止中</string>
     <string name="timer_minute_unit">分</string>
@@ -44,8 +42,6 @@
 
     <string name="timer_channel_name">実行中のタイマー</string>
 
-    <string name="timer_focus_minutes">%1$d分</string>
-    <string name="timer_focus_hours">%1$d時間%2$02d分</string>
 
     <string name="timer_remaining_format">%1$02d:%2$02d</string>
 </resources>

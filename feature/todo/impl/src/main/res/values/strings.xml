@@ -28,18 +28,7 @@
     <string name="todo_edit_day_yesterday">Yesterday</string>
     <string name="todo_edit_day_today">Today</string>
     <string name="todo_edit_day_tomorrow">Tomorrow</string>
-    <string name="todo_edit_day_month_day">%1$d/%2$d</string>
 
-    <!-- 알림 시각 표기의 정본 — reminderLabel()이 오전/오후 분기로 이 둘 중 하나를 고른다. -->
-    <string name="todo_reminder_time_am">%1$d:%2$02d AM</string>
-    <string name="todo_reminder_time_pm">%1$d:%2$02d PM</string>
-
-    <!--
-      카드 배지의 집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
-      수정 시트는 core:ui의 같은 표기(ui_edit_sheet_focus_hours)를 쓴다.
-    -->
-    <string name="todo_focus_minutes">%1$d min</string>
-    <string name="todo_focus_hours">%1$d hr %2$02d min</string>
 
     <!-- 공용 액션 -->
     <string name="todo_delete">Delete</string>
@@ -64,6 +53,4 @@
     <string name="todo_feedback_done_route">Settings → Contact us → Share feedback in the open chat anytime</string>
     <string name="todo_feedback_send_failure">Couldn’t send your feedback. Please try again in a moment.</string>
 
-    <string name="todo_snackbar_moved_date">Moved to %1$s</string>
-    <string name="todo_snackbar_moved_count_date">Moved: %1$d · To %2$s</string>
 </resources>
