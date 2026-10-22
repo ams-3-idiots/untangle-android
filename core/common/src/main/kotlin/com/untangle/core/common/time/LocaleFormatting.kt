@@ -15,6 +15,7 @@ import java.time.format.DateTimeFormatterBuilder
 import java.time.format.FormatStyle
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.TimeUnit
 
 fun supportedAppLocale(locales: List<Locale>): Locale =
     locales.firstOrNull { it.language in setOf("en", "ko", "ja", "de", "es") } ?: Locale.ENGLISH
@@ -35,6 +36,12 @@ fun formatDate(date: LocalDate, skeleton: String, locale: Locale): String =
     DateFormat.getInstanceForSkeleton(skeleton, locale)
         .apply { timeZone = TimeZone.GMT_ZONE }
         .format(Date.from(date.atStartOfDay(ZoneOffset.UTC).toInstant()))
+
+// 스켈레톤 "j"는 그 언어가 선호하는 시간제의 시 단위 표기다("2 PM"·"오후 2시"·"14 Uhr").
+fun formatHour(hour: Int, locale: Locale): String =
+    DateFormat.getInstanceForSkeleton("j", locale)
+        .apply { timeZone = TimeZone.GMT_ZONE }
+        .format(Date(TimeUnit.HOURS.toMillis(hour.toLong())))
 
 fun formatDuration(minutes: Int, locale: Locale): String {
     val hours = minutes / 60

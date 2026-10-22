@@ -40,4 +40,18 @@ class LocalizedDisplayTest {
         }
         assertThat(formatDuration(90, Locale.GERMANY)).isEqualTo("1 Std., 30 Min.")
     }
+
+    @Test
+    fun `hour grid label has no minutes and follows the local hour cycle`() {
+        for ((locale, label) in listOf(
+            Locale.ENGLISH to "2\u202FPM",
+            Locale.KOREA to "오후 2시",
+            Locale.JAPAN to "14時",
+            Locale.GERMANY to "14 Uhr",
+            Locale.forLanguageTag("es") to "14",
+        )) {
+            assertThat(formatHour(14, locale)).isEqualTo(label)
+        }
+        assertThat(formatHour(0, Locale.KOREA)).isEqualTo("오전 12시")
+    }
 }
