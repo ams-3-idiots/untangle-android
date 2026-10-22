@@ -34,6 +34,9 @@ import com.untangle.feature.chat.logChatReportSubmitted
 import com.untangle.feature.chat.logChatSplitMoreTapped
 import com.untangle.feature.chat.logChatTurnReceived
 import com.untangle.feature.chat.logChatTurnSent
+import com.untangle.feature.chat.logQuestionBundleClosed
+import com.untangle.feature.chat.logQuestionBundleSent
+import com.untangle.feature.chat.logQuestionBundleShown
 import com.untangle.feature.chat.logCreatedSubtaskCompleted
 import com.untangle.feature.chat.logTaskCreated
 import com.untangle.feature.chat.logTaskSplitSaved
@@ -41,8 +44,12 @@ import com.untangle.feature.chat.logVoiceInputCompleted
 import com.untangle.feature.chat.logVoiceInputDiscarded
 import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
+import com.untangle.feature.chat.presentation.contract.BundleAnswer
+import com.untangle.feature.chat.presentation.contract.BundlePanel
+import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
+import com.untangle.feature.chat.presentation.contract.answerText
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
@@ -95,6 +102,8 @@ internal const val VOICE_TICK_MILLIS = 100L
 
 /** 녹음 바 소리 크기 막대의 칸 수(Figma Bar/Voice). */
 internal const val VOICE_LEVEL_SLOTS = 40
+
+internal const val BUNDLE_ADVANCE_DELAY_MILLIS = 300L
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
@@ -159,7 +168,12 @@ internal class ChatViewModel @Inject constructor(
                     // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
                     if (limit != windowLimit.value) return@collect
                     if (window != null) {
+                        val bundleBefore = currentState.bundleProgress?.key
                         dispatch(ChatContract.Event.ConversationLoaded(window))
+                        val bundle = currentState.activeBundle
+                        if (bundle != null && currentState.bundleProgress?.key != bundleBefore) {
+                            analyticsHelper.logQuestionBundleShown(questionCount = bundle.questions.size)
+                        }
                     } else {
                         // wipe로 포인터가 사라졌다 — 옛 대화를 쥐면 다음 진입이 다시 열지 않는다.
                         windowLimit.value = null
@@ -247,7 +261,47 @@ internal class ChatViewModel @Inject constructor(
             }
 
             ChatContract.Intent.CancelVoice -> cancelVoice()
+
+            is ChatContract.Intent.AnswerBundleQuestion -> onAnswerBundleQuestion(intent.answer)
+
+            is ChatContract.Intent.ShowBundleQuestion -> {
+                val last = currentState.activeBundle?.questions?.lastIndex ?: return
+                updateBundle { it.copy(index = intent.index.coerceIn(0, last)) }
+            }
+
+            is ChatContract.Intent.ChangeBundlePanel -> onChangeBundlePanel(intent.panel)
         }
+    }
+
+    private fun onAnswerBundleQuestion(answer: BundleAnswer) {
+        val progress = currentState.bundleProgress ?: return
+        val last = currentState.activeBundle?.questions?.lastIndex ?: return
+        val index = progress.index
+        updateBundle { it.copy(answers = it.answers + (index to answer)) }
+        if (index == last) return
+        when (answer) {
+            // 고른 체크가 잠깐 보인 뒤 넘어간다 — 그사이 사용자가 직접 옮겼으면 그 자리를 존중한다.
+            is BundleAnswer.Option -> viewModelScope.launch {
+                delay(BUNDLE_ADVANCE_DELAY_MILLIS)
+                updateBundle { if (it.key == progress.key && it.index == index) it.copy(index = index + 1) else it }
+            }
+            BundleAnswer.Skipped -> updateBundle { it.copy(index = index + 1) }
+            is BundleAnswer.Written -> Unit
+        }
+    }
+
+    private fun onChangeBundlePanel(panel: BundlePanel) {
+        val progress = currentState.bundleProgress ?: return
+        if (progress.panel == panel) return
+        // 녹음 바가 입력바 슬롯을 쥔 동안 패널이 열리면 둘이 같은 자리를 두고 겹친다.
+        if (panel != BundlePanel.CLOSED && currentState.voiceBar != null) return
+        if (panel == BundlePanel.CLOSED) analyticsHelper.logQuestionBundleClosed()
+        updateBundle { it.copy(panel = panel) }
+    }
+
+    private fun updateBundle(transform: (BundleProgressUiState) -> BundleProgressUiState) {
+        val progress = currentState.bundleProgress ?: return
+        dispatch(ChatContract.Event.BundleProgressChanged(transform(progress)))
     }
 
     /**
@@ -332,7 +386,11 @@ internal class ChatViewModel @Inject constructor(
 
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            is ChatContract.Event.ConversationLoaded -> state.copy(sessionHistory = event.window.toUiState())
+            is ChatContract.Event.ConversationLoaded -> {
+                val next = state.copy(sessionHistory = event.window.toUiState())
+                val key = next.activeBundle?.let { event.window.conversationId to it.id }
+                next.copy(bundleProgress = key?.let { state.bundleProgress?.takeIf { p -> p.key == key } ?: BundleProgressUiState(key) })
+            }
 
             ChatContract.Event.ConversationCleared ->
                 ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
@@ -379,6 +437,8 @@ internal class ChatViewModel @Inject constructor(
                 )
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
+
+            is ChatContract.Event.BundleProgressChanged -> state.copy(bundleProgress = event.progress)
         }
 
     private fun onEnter() {
@@ -630,6 +690,7 @@ internal class ChatViewModel @Inject constructor(
         if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
         // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
         if (state.voiceBar != null) cancelVoice()
+        if (state.activeBundle != null && text == state.bundleAnswerText) logBundleSent(state)
         dispatch(ChatContract.Event.TurnSent)
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(
@@ -670,6 +731,15 @@ internal class ChatViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    private fun logBundleSent(state: ChatContract.State) {
+        val answers = state.bundleProgress?.answers.orEmpty().values
+        analyticsHelper.logQuestionBundleSent(
+            questionCount = state.activeBundle?.questions?.size ?: 0,
+            answeredCount = answers.count { it.answerText() != null },
+            writtenCount = answers.count { it is BundleAnswer.Written && it.answerText() != null },
+        )
     }
 
     private suspend fun writeAnswer(

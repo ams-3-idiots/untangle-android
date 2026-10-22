@@ -37,3 +37,19 @@ internal fun dumpSavedText(titles: List<String>): String = "${titles.joinToStrin
 internal fun splitRequestText(title: String): String = "$title 쪼개줘"
 
 internal fun splitMoreText(title: String): String = "$title 더 쪼개줘"
+
+internal const val BUNDLE_SKIPPED = "건너뜀"
+
+private const val BUNDLE_ANSWER_PREFIX = "→ "
+
+/** 묶음 답 계약 — 질문마다 질문 줄과 `→ 답` 줄, 질문 사이는 빈 줄 하나. 서버·AI·iOS가 같은 형식을 읽는다. */
+internal fun bundleAnswerText(answers: List<Pair<String, String>>): String =
+    answers.joinToString("\n\n") { (question, answer) -> "$question\n$BUNDLE_ANSWER_PREFIX$answer" }
+
+/** [bundleAnswerText]의 역 — 모든 블록이 형식에 맞을 때만 (질문, 답) 목록, 아니면 평문 발화라 null. */
+internal fun parseBundleAnswer(text: String): List<Pair<String, String>>? =
+    text.split("\n\n").map { block ->
+        val lines = block.split("\n")
+        if (lines.size != 2 || !lines[1].startsWith(BUNDLE_ANSWER_PREFIX)) return null
+        lines[0] to lines[1].removePrefix(BUNDLE_ANSWER_PREFIX)
+    }

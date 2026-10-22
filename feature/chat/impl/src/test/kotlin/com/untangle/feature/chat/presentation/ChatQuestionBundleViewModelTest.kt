@@ -12,7 +12,11 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.core.stt.SpeechRecognizer
+import com.untangle.feature.chat.presentation.contract.BundleAnswer
+import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
@@ -22,11 +26,16 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
@@ -38,6 +47,7 @@ class ChatQuestionBundleViewModelTest {
     private val chatRepository: ChatRepository = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
+    private val recognizer: SpeechRecognizer = mockk(relaxed = true)
     private val window = MutableStateFlow(window())
 
     private val bundle = MessageUiState.Ai(
@@ -72,7 +82,7 @@ class ChatQuestionBundleViewModelTest {
     )
 
     private fun enteredViewModel() =
-        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer)
             .also { it.handleIntent(ChatContract.Intent.Enter) }
 
     @Test
@@ -158,5 +168,242 @@ class ChatQuestionBundleViewModelTest {
         coVerify(exactly = 1) { chatRepository.appendMessage(any(), userRow) }
         coVerify(exactly = 1) { chatRepository.chat("server-1", answer, any()) }
         assertThat(viewModel.uiState.value.activeBundle).isNull()
+    }
+
+    private val bundle3 = MessageUiState.Ai(
+        id = "turn#1",
+        text = "몇 가지만 물어볼게요.",
+        questions = listOf(
+            QuestionUiState("오늘 가장 먼저 할 일이 있어요?", listOf("보고서 마무리", "메일 답장")),
+            QuestionUiState("언제 시작하고 싶어요?", listOf("지금", "오후")),
+            QuestionUiState("얼마나 걸릴 것 같아요?"),
+        ),
+    )
+
+    private fun ChatViewModel.answer(answer: BundleAnswer) =
+        handleIntent(ChatContract.Intent.AnswerBundleQuestion(answer))
+
+    private fun ChatViewModel.panel(panel: BundlePanel) = handleIntent(ChatContract.Intent.ChangeBundlePanel(panel))
+
+    private val ChatViewModel.progress get() = uiState.value.bundleProgress!!
+
+    @Test
+    fun `활성 묶음이 오면 첫 질문과 빈 답으로 펼친 패널이 보이고 shown이 한 번 나간다`() {
+        window.value = window(bundle3)
+
+        val state = enteredViewModel().uiState.value
+
+        assertThat(state.bundlePanelVisible).isTrue()
+        assertThat(state.bundleProgress!!.index).isEqualTo(0)
+        assertThat(state.bundleProgress!!.answers).isEmpty()
+        verify(exactly = 1) { analytics.logEvent("question_bundle_shown", mapOf("question_count" to 3)) }
+    }
+
+    @Test
+    fun `프로세스가 죽은 뒤 새 ViewModel은 같은 묶음을 첫 질문과 빈 답으로 연다`() {
+        window.value = window(bundle3)
+        enteredViewModel().apply { answer(BundleAnswer.Skipped) }
+
+        val restored = enteredViewModel().progress
+
+        assertThat(restored.index).isEqualTo(0)
+        assertThat(restored.answers).isEmpty()
+        assertThat(restored.panel).isEqualTo(BundlePanel.OPEN)
+    }
+
+    @Test
+    fun `마지막이 아닌 질문의 선택지는 체크를 보인 뒤 넘어가고 마지막 질문의 선택지는 넘어가지 않는다`() = runTest {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        assertThat(viewModel.progress.index).isEqualTo(0)
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+        assertThat(viewModel.progress.index).isEqualTo(1)
+
+        viewModel.answer(BundleAnswer.Option("지금"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+        viewModel.answer(BundleAnswer.Option("두 시간쯤"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+
+        assertThat(viewModel.progress.index).isEqualTo(2)
+        assertThat(viewModel.progress.answers[2]).isEqualTo(BundleAnswer.Option("두 시간쯤"))
+    }
+
+    @Test
+    fun `넘어가기 전에 다른 질문으로 옮기면 그 자리에 머문다`() = runTest {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(1))
+
+        viewModel.answer(BundleAnswer.Option("지금"))
+        viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(0))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+
+        assertThat(viewModel.progress.index).isEqualTo(0)
+    }
+
+    @Test
+    fun `건너뛰기는 바로 넘어가고 마지막 질문에서는 답만 정한다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.answer(BundleAnswer.Skipped)
+
+        assertThat(viewModel.progress.index).isEqualTo(2)
+        assertThat(viewModel.progress.answers.values).containsExactly(BundleAnswer.Skipped, BundleAnswer.Skipped, BundleAnswer.Skipped)
+    }
+
+    @Test
+    fun `질문이 하나인 묶음은 선택지를 눌러도 넘어가지 않는다`() = runTest {
+        window.value = window(bundle3.copy(questions = bundle3.questions.take(1)))
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Option("메일 답장"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+
+        assertThat(viewModel.progress.index).isEqualTo(0)
+        assertThat(viewModel.uiState.value.bundleAnswerText).isEqualTo("오늘 가장 먼저 할 일이 있어요?\n→ 메일 답장")
+    }
+
+    @Test
+    fun `완료 전에는 답하기 옮기기 접기 닫기 다시 열기 어느 것도 요청을 만들지 않는다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.answer(BundleAnswer.Written("오후에"))
+        viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(0))
+        viewModel.panel(BundlePanel.FOLDED)
+        viewModel.panel(BundlePanel.OPEN)
+        viewModel.panel(BundlePanel.CLOSED)
+        viewModel.panel(BundlePanel.OPEN)
+
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
+    }
+
+    @Test
+    fun `접었다 펴고 닫았다 다시 열어도 보던 질문과 고른 답이 남고 shown은 한 번 closed는 닫을 때만 나간다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.answer(BundleAnswer.Skipped)
+
+        viewModel.panel(BundlePanel.FOLDED)
+        assertThat(viewModel.uiState.value.bundlePanelVisible).isTrue()
+        viewModel.panel(BundlePanel.OPEN)
+        viewModel.panel(BundlePanel.CLOSED)
+        assertThat(viewModel.uiState.value.bundlePanelVisible).isFalse()
+        assertThat(viewModel.uiState.value.bundleReopenVisible).isTrue()
+        viewModel.panel(BundlePanel.OPEN)
+        window.value = window(bundle3)
+
+        assertThat(viewModel.progress.index).isEqualTo(1)
+        assertThat(viewModel.progress.answers).containsExactly(0, BundleAnswer.Skipped)
+        verify(exactly = 1) { analytics.logEvent("question_bundle_shown", any()) }
+        verify(exactly = 1) { analytics.logEvent("question_bundle_closed", any()) }
+    }
+
+    @Test
+    fun `녹음 바가 보이는 동안에는 다시 보기가 패널을 열지 않는다`() {
+        coEvery { recognizer.listen(any(), any()) } coAnswers { awaitCancellation() }
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.panel(BundlePanel.CLOSED)
+        viewModel.handleIntent(ChatContract.Intent.TapMic(permissionGranted = true))
+
+        viewModel.panel(BundlePanel.OPEN)
+
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        assertThat(viewModel.progress.panel).isEqualTo(BundlePanel.CLOSED)
+    }
+
+    @Test
+    fun `선택지 건너뛰기 직접 작성으로 답하고 완료하면 묶음 답 하나가 나가고 sent의 수가 질문 수와 맞는다`() {
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(ChatTurn.Chat("좋아요", emptyList()))
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(1))
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.answer(BundleAnswer.Written("두 시간\n쯤 "))
+        val expected = "오늘 가장 먼저 할 일이 있어요?\n→ 보고서 마무리\n\n언제 시작하고 싶어요?\n→ 건너뜀\n\n얼마나 걸릴 것 같아요?\n→ 두 시간 쯤"
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn(viewModel.uiState.value.bundleAnswerText!!))
+
+        coVerify(exactly = 1) { chatRepository.chat("server-1", expected, any()) }
+        verify(exactly = 1) {
+            analytics.logEvent(
+                "question_bundle_sent",
+                mapOf("question_count" to 3, "answered_count" to 2, "skipped_count" to 1, "written_count" to 1),
+            )
+        }
+        assertThat(parseBundleAnswer(expected)).containsExactly(
+            "오늘 가장 먼저 할 일이 있어요?" to "보고서 마무리",
+            "언제 시작하고 싶어요?" to "건너뜀",
+            "얼마나 걸릴 것 같아요?" to "두 시간 쯤",
+        ).inOrder()
+    }
+
+    @Test
+    fun `답하지 않았거나 공백만 적은 질문은 건너뜀으로 나간다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(2))
+        viewModel.answer(BundleAnswer.Written("   "))
+
+        assertThat(viewModel.uiState.value.bundleAnswerText).isEqualTo(
+            "오늘 가장 먼저 할 일이 있어요?\n→ 건너뜀\n\n언제 시작하고 싶어요?\n→ 건너뜀\n\n얼마나 걸릴 것 같아요?\n→ 건너뜀",
+        )
+    }
+
+    @Test
+    fun `완료 뒤 응답을 기다리는 동안 패널이 사라지고 실패하면 기존 안내가 뜨고 패널은 돌아오지 않는다`() = runTest {
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Failure(status = null)
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        val text = viewModel.uiState.value.bundleAnswerText!!
+        coEvery { chatRepository.appendMessage(any(), any()) } answers { window.value = window(bundle3, MessageUiState.User(text)) }
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn(text))
+
+        assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
+        assertThat(viewModel.uiState.value.bundlePanelVisible).isFalse()
+        assertThat(viewModel.uiState.value.bundleReopenVisible).isFalse()
+        assertThat(viewModel.uiState.value.bundleProgress).isNull()
+    }
+
+    @Test
+    fun `패널을 닫고 입력바로 직접 보내면 다시 보기가 사라진다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.panel(BundlePanel.CLOSED)
+
+        window.value = window(bundle3, MessageUiState.User("그냥 보고서부터 할게"))
+
+        assertThat(viewModel.uiState.value.bundleReopenVisible).isFalse()
+        verify(exactly = 0) { analytics.logEvent("question_bundle_sent", any()) }
+    }
+
+    @Test
+    fun `새 대화에서 같은 id의 묶음이 오면 진행 상태를 새로 시작한다`() {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+        viewModel.answer(BundleAnswer.Skipped)
+
+        window.value = window(bundle3).copy(conversationId = "c2")
+
+        assertThat(viewModel.progress.key).isEqualTo("c2" to "turn#1")
+        assertThat(viewModel.progress.answers).isEmpty()
+        verify(exactly = 2) { analytics.logEvent("question_bundle_shown", any()) }
+    }
+
+    @Test
+    fun `묶음 답 형식이 아닌 사용자 글은 평문으로 읽힌다`() {
+        assertThat(parseBundleAnswer("보고서부터 할게")).isNull()
+        assertThat(parseBundleAnswer("언제?\n→ 지금\n\n그리고 하나 더")).isNull()
+        assertThat(parseBundleAnswer("언제?\n지금")).isNull()
     }
 }
