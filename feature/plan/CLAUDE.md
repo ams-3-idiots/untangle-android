@@ -41,7 +41,7 @@
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
 
 ## 보기 전환
-- 끄는 상태는 `PlanRoute`가 쥐므로 보기 버튼은 누른 순간의 `isGesturing`을 `Intent.ChangeViewMode(mode, isDragging)`에 싣는다. ViewModel은 끄는 동안이거나 읽기 전(null)이면 무시하고, 아니면 쓰기만 한 뒤 성공했을 때 `plan_view_changed`를 보낸다.
+- 끄는 상태는 `PlanRoute`가 쥐므로 보기 버튼은 누른 순간의 `isGesturing`을 `Intent.ChangeViewMode(mode, isDragging)`에 싣는다.
 - 카드는 `planCardBounds(taskId)`로 짝을 맞추므로 한 보기 안에 같은 할 일의 카드는 하나다. 전환 중 카드는 오버레이에 그려져 스크롤 클립을 벗어나므로 스크롤 안 카드는 `PlanCardViewport`로 다시 자른다.
 
 ## 수정 시트
