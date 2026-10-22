@@ -71,6 +71,18 @@ internal fun ChatInputStrip(
         )
         return
     }
+    val bundle = state.activeBundle
+    val progress = state.bundleProgress
+    if (state.bundlePanelVisible && bundle != null && progress != null) {
+        QuestionBundlePanel(
+            questions = bundle.questions,
+            progress = progress,
+            onIntent = onIntent,
+            onDone = { state.bundleAnswerText?.let { onIntent(ChatContract.Intent.SendTurn(it)) } },
+            modifier = modifier,
+        )
+        return
+    }
     UntangleInputBar(
         onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
         placeholder = placeholderFor(state),

@@ -65,10 +65,12 @@ import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
+import com.untangle.feature.chat.presentation.component.BundleReopenLink
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
@@ -130,6 +132,10 @@ internal fun ChatScreen(
         keyboardController?.hide()
         focusManager.clearFocus(force = true)
     }
+    // 묶음이 오거나 다시 열리면 키보드를 내린다. 접힘↔펼침은 이 값이 바뀌지 않는다.
+    LaunchedEffect(state.bundlePanelVisible) {
+        if (state.bundlePanelVisible) dismissKeyboard()
+    }
 
     BoxWithConstraints(
         modifier = modifier
@@ -188,6 +194,15 @@ internal fun ChatScreen(
                     // 24dp가 된다 — LazyColumn 간격은 균일해서 차이는 항목 패딩이 만든다.
                     verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
                 ) {
+                    if (state.bundleReopenVisible) {
+                        item(key = "bundle_reopen") {
+                            BundleReopenLink(
+                                count = state.activeBundle?.questions?.size ?: 0,
+                                onClick = { onIntent(ChatContract.Intent.ChangeBundlePanel(BundlePanel.OPEN)) },
+                                enabled = state.voiceBar == null,
+                            )
+                        }
+                    }
                     if (state.splitPickVisible) {
                         item(key = "split_candidates") {
                             TrailingAction {
