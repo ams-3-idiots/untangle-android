@@ -194,7 +194,7 @@ internal fun ChatScreen(
                                 ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                     dismissKeyboard()
                                     val targetId = state.splitTargets.firstOrNull { it.title == title }?.id
-                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId))
+                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId, preset = "split_request", arguments = listOf(title)))
                                 }
                             }
                         }

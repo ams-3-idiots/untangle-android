@@ -7,13 +7,18 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun UntangleTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = UntangleLightColors
-    val typography = UntangleDefaultTypography
+    val locales = LocalConfiguration.current.locales
+    val typography = remember(locales) {
+        UntangleDefaultTypography.forLocales(List(locales.size()) { locales[it] })
+    }
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
     CompositionLocalProvider(

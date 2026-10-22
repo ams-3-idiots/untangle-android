@@ -355,7 +355,7 @@ class ChatViewModelTest {
         }
         assertThat(appended.decoded().take(2)).containsExactly(
             MessageUiState.SaveNotice("2026-10-16", "14:00", 30),
-            MessageUiState.User("청소 저장했어"),
+            MessageUiState.User("청소 저장했어", preset = "saved", arguments = listOf("청소")),
         ).inOrder()
     }
 
@@ -368,7 +368,7 @@ class ChatViewModelTest {
         enteredViewModel(saved, serverSessionId = "server-1").handleIntent(ChatContract.Intent.SaveSplitCard(saved.id))
 
         assertThat(appended.decoded().filterIsInstance<MessageUiState.SaveNotice>()).isEmpty()
-        assertThat(appended.decoded().first()).isEqualTo(MessageUiState.User("청소 저장했어"))
+        assertThat(appended.decoded().first()).isEqualTo(MessageUiState.User("청소 저장했어", preset = "saved", arguments = listOf("청소")))
     }
 
     @Test

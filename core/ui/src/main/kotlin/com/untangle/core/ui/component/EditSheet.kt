@@ -1104,8 +1104,8 @@ private fun focusLabel(seconds: Int): String? {
     // 나머지 초는 버린다 — 아직 채우지 않은 1분을 채웠다고 말하지 않기 위해서다.
     val minutes = (seconds / SECONDS_PER_MINUTE).takeIf { it > 0 } ?: return null
     return if (minutes < MINUTES_PER_HOUR) {
-        stringResource(R.string.ui_duration_minutes, minutes)
+        durationLabel(minutes)
     } else {
-        stringResource(R.string.ui_edit_sheet_focus_hours, minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
+        durationLabel(minutes)
     }
 }

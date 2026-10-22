@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_screen_title">お知らせ</string>
+    <string name="notice_personal_label">あなたへ</string>
+    <string name="notice_card_cd_unread">未読</string>
+    <string name="notice_card_cd_expanded">展開済み</string>
+    <string name="notice_card_cd_collapsed">折りたたみ済み</string>
+    <string name="notice_card_cd_expand_action">本文を開く</string>
+    <string name="notice_card_cd_collapse_action">本文を閉じる</string>
+    <string name="notice_empty_title">まだお知らせはありません</string>
+    <string name="notice_empty_description">アップデートや修正があれば、ここでお知らせします</string>
+    <string name="notice_error_title">お知らせを読み込めませんでした</string>
+    <string name="notice_error_description">インターネット接続を確認して、もう一度お試しください</string>
+    <string name="notice_error_retry">もう一度試す</string>
+    <string name="notice_list_date_pattern">M月d日</string>
+</resources>

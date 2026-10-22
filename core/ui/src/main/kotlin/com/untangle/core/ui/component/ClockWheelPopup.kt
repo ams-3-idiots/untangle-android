@@ -22,6 +22,8 @@ import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
 import java.time.LocalTime
+import java.text.DateFormat
+import java.text.SimpleDateFormat
 import kotlin.math.abs
 
 private val MERIDIEM_COLUMN_WIDTH = 88.dp
@@ -47,12 +49,16 @@ internal fun ClockWheelPopup(
 ) {
     require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
     val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
+    val locale = appLocale()
+    val hourPattern = (DateFormat.getTimeInstance(DateFormat.SHORT, locale) as SimpleDateFormat).toPattern()
+    val is24Hour = 'H' in hourPattern || 'k' in hourPattern
     val isPm = isAfternoon(time)
-    val selectedHour = clockHour12(time)
+    val selectedHour = if (is24Hour) time.hour else clockHour12(time)
     val selectedMinute = minuteOptions.minBy { abs(it - time.minute) }
 
     fun emit(pm: Boolean, hour: Int, minute: Int) {
         val hour24 = when {
+            is24Hour -> hour
             pm && hour != 12 -> hour + 12
             !pm && hour == 12 -> 0
             else -> hour
@@ -81,7 +87,7 @@ internal fun ClockWheelPopup(
                     .background(UntangleTheme.colors.background.gray),
             )
             Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
-                WheelColumn(
+                if (!is24Hour) WheelColumn(
                     width = MERIDIEM_COLUMN_WIDTH,
                     items = listOf(false, true),
                     selected = isPm,
@@ -90,7 +96,7 @@ internal fun ClockWheelPopup(
                 )
                 WheelColumn(
                     width = HOUR_COLUMN_WIDTH,
-                    items = HOUR_OPTIONS,
+                    items = if (is24Hour) (0..23).toList() else HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
                     label = { stringResource(R.string.ui_wheel_hour_number, it) },

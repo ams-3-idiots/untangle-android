@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Tareas de hoy</string>
+    <string name="widget_description">Consulta las tareas pendientes de hoy en la pantalla de inicio y márcalas como completadas.</string>
+    <string name="widget_header_title">Hoy</string>
+
+    <string name="widget_empty_title">Aún no hay tareas</string>
+    <string name="widget_empty_title_compact">Aún no hay\ntareas</string>
+    <string name="widget_empty_message">Cuéntanos las tareas que tengas en mente</string>
+
+    <string name="widget_time_am">%1$d:%2$02d a. m.</string>
+    <string name="widget_time_pm">%1$d:%2$02d p. m.</string>
+
+    <string name="widget_cd_add">Agregar tarea</string>
+    <string name="widget_cd_check">Marcar %1$s como completada</string>
+    <string name="widget_cd_checked">%1$s completada</string>
+</resources>

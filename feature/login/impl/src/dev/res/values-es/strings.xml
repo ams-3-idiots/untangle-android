@@ -1,0 +1,5 @@
+<resources>
+    <string name="login_dev_start">Empezar con una cuenta de desarrollo</string>
+
+    <string name="login_error_dev_unavailable">No se pudo iniciar sesión con la cuenta de desarrollo. Revisa TEST_KEY y el estado del servidor.</string>
+</resources>

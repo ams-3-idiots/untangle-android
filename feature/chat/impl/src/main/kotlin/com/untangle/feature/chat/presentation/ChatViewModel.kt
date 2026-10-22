@@ -174,7 +174,7 @@ internal class ChatViewModel @Inject constructor(
         when (intent) {
             ChatContract.Intent.Enter -> onEnter()
 
-            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
+            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId, preset = intent.preset, arguments = intent.arguments)
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
@@ -437,7 +437,7 @@ internal class ChatViewModel @Inject constructor(
         viewModelScope.launch {
             entryRestoreJob?.join()
             val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
-            onSendTurn(splitRequestText(title), targetId = itemId)
+            onSendTurn(splitRequestText(title), targetId = itemId, preset = "split_request", arguments = listOf(title))
         }
     }
 
@@ -479,7 +479,7 @@ internal class ChatViewModel @Inject constructor(
                 savedCount = picked.size,
             )
 
-            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime)
+            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime, preset = "saved", arguments = listOf(picked.joinToString(", ") { it.title }))
         }
     }
 
@@ -490,7 +490,7 @@ internal class ChatViewModel @Inject constructor(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id)
+        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id, preset = "split_more", arguments = listOf(card.parent.title))
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -530,7 +530,7 @@ internal class ChatViewModel @Inject constructor(
                 chatRepository.appendMessage(conversationId, notice.toStored())
             }
 
-            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
+            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime, preset = "saved", arguments = listOf(parent.title))
         }
     }
 
@@ -620,7 +620,13 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime, targetId: String? = null) {
+    private fun onSendTurn(
+        text: String,
+        lifetime: SheetLifetime? = sheetLifetime,
+        targetId: String? = null,
+        preset: String? = null,
+        arguments: List<String> = emptyList(),
+    ) {
         val state = currentState
         if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
@@ -636,7 +642,7 @@ internal class ChatViewModel @Inject constructor(
                 textLength = text.length,
             )
             tti.start(TTI_TURN)
-            chatRepository.appendMessage(conversationId, MessageUiState.User(text).toStored())
+            chatRepository.appendMessage(conversationId, MessageUiState.User(text, preset, arguments).toStored())
             chatRepository.setTurnSeq(conversationId, turnSeq)
             val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.

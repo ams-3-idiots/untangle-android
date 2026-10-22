@@ -209,6 +209,7 @@ fun MemoToggleChip(
 
 @Composable
 fun estimateLabel(minutes: Int): String {
+    if (appLocale().language != "ko") return durationLabel(minutes)
     val hours = minutes / 60
     val rest = minutes % 60
     return when {

@@ -33,7 +33,11 @@ internal sealed interface MessageUiState {
 
     @Serializable
     @SerialName("user")
-    data class User(val text: String) : MessageUiState
+    data class User(
+        val text: String,
+        val preset: String? = null,
+        val arguments: List<String> = emptyList(),
+    ) : MessageUiState
 
     @Serializable
     @SerialName("typing")

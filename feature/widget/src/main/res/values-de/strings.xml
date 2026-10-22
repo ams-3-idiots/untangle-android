@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">Heutige Aufgaben</string>
+    <string name="widget_description">Sieh dir die verbleibenden Aufgaben für heute auf dem Startbildschirm an und hake sie direkt ab.</string>
+    <string name="widget_header_title">Heute</string>
+
+    <string name="widget_empty_title">Noch keine Aufgaben</string>
+    <string name="widget_empty_title_compact">Noch keine\nAufgaben</string>
+    <string name="widget_empty_message">Erzähle einfach, welche Aufgaben dir gerade einfallen</string>
+
+    <string name="widget_time_am">%1$d:%2$02d AM</string>
+    <string name="widget_time_pm">%1$d:%2$02d PM</string>
+
+    <string name="widget_cd_add">Aufgabe hinzufügen</string>
+    <string name="widget_cd_check">%1$s als erledigt markieren</string>
+    <string name="widget_cd_checked">%1$s erledigt</string>
+</resources>

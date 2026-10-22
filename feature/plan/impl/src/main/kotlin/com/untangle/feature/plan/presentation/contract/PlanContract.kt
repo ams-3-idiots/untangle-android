@@ -68,8 +68,8 @@ internal interface PlanContract {
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
 
-        fun weekDaysOf(day: LocalDate): List<WeekDay> =
-            weekOf(day).map { date ->
+        fun weekDaysOf(day: LocalDate, locale: java.util.Locale = java.util.Locale.getDefault()): List<WeekDay> =
+            weekOf(day, locale).map { date ->
                 WeekDay(
                     date = date,
                     isToday = date == today,

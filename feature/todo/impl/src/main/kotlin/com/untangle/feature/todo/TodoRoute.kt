@@ -1,5 +1,7 @@
 package com.untangle.feature.todo
 
+import com.untangle.core.common.time.appLocale
+import com.untangle.core.common.time.formatDate
 import android.content.Context
 import android.Manifest
 import android.content.pm.PackageManager
@@ -166,7 +168,11 @@ private fun TodoContract.UndoMessage.resolve(context: Context): String = when (t
             context.getString(R.string.todo_snackbar_deleted)
         }
     is TodoContract.UndoMessage.Moved -> {
-        val moved = if (count > 1) {
+        val moved = if (context.appLocale().language != "ko") {
+            val date = formatDate(day, "MMMEd", context.appLocale())
+            if (count > 1) context.getString(R.string.todo_snackbar_moved_count_date, count, date)
+            else context.getString(R.string.todo_snackbar_moved_date, date)
+        } else if (count > 1) {
             // 날짜가 늘 '일'로 끝나 "로"가 붙는다.
             context.getString(R.string.todo_snackbar_moved_count, count, day.monthValue, day.dayOfMonth)
         } else {

@@ -7,6 +7,8 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import com.untangle.core.common.time.appLocale
+import com.untangle.core.common.time.formatClock
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
@@ -106,16 +108,7 @@ internal class SystemReminderNotifier @Inject constructor(
         )
     }
 
-    /** 12시간 표기는 기기의 24시간 설정을 따르지 않는다 — 앱 안의 알림 칩과 같은 표기여야 한다. */
-    private fun clockLabel(time: LocalTime): String {
-        val hour = (time.hour % 12).let { if (it == 0) 12 else it }
-        return context.getString(
-            if (time.hour >= 12) R.string.notification_reminder_time_pm
-            else R.string.notification_reminder_time_am,
-            hour,
-            time.minute,
-        )
-    }
+    private fun clockLabel(time: LocalTime): String = formatClock(time, context.appLocale())
 
     /**
      * `SINGLE_TOP`이 없으면 앱이 떠 있을 때 탭이 새 인스턴스를 쌓아 `onNewIntent`로 들어오지 않고,

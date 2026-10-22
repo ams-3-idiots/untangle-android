@@ -1,0 +1,75 @@
+<resources>
+    <string name="chat_ai_disclosure">Untangle ist eine KI und kann Fehler machen</string>
+
+    <string name="chat_action_edit">Bearbeiten</string>
+    <string name="chat_cta_save_count">Auswahl speichern (%1$d)</string>
+    <string name="chat_cta_split_more">Weiter aufteilen</string>
+    <string name="chat_split_card_save">So speichern</string>
+    <string name="chat_chip_dump">Aufgaben sammeln</string>
+    <string name="chat_chip_split">Aufteilen</string>
+    <string name="chat_dump_card_save_empty">Wähle Aufgaben zum Speichern aus</string>
+    <string name="chat_card_saved">Gespeichert</string>
+    <string name="chat_card_date_month_day">%2$d.%1$d. (%3$s)</string>
+    <string name="chat_card_date_year_month_day">%3$d.%2$d.%1$d (%4$s)</string>
+    <string name="chat_card_edit_date_none">Keine</string>
+    <string name="chat_card_time_range">%1$s – %2$s</string>
+    <string name="chat_card_time_range_end_same_meridiem">%1$d:%2$02d</string>
+    <string name="chat_card_date_none">Ohne Datum</string>
+    <string name="chat_save_notice_placed">Zu %1$s hinzugefügt.</string>
+    <string name="chat_save_notice_todo">Es wurde kein Datum genannt.\nIch habe es zu Aufgaben hinzugefügt.</string>
+    <string name="chat_save_notice_open_plan">Im Plan ansehen ›</string>
+    <string name="chat_save_notice_open_todo">Unter Aufgaben ansehen ›</string>
+    <string name="chat_restart_dialog_title">Ein neues Gespräch beginnen?</string>
+    <string name="chat_restart_dialog_body">Dieses Gespräch wird gelöscht\nund eine neue Sitzung beginnt.</string>
+    <string name="chat_restart_dialog_confirm">Neu beginnen</string>
+    <string name="chat_feedback_cd_reported">Meldung eingegangen</string>
+    <string name="chat_feedback_cd_thumbs_up">Hilfreich</string>
+    <string name="chat_sheet_cd_refresh">Neues Gespräch beginnen</string>
+    <string name="chat_cd_close">Schließen</string>
+    <string name="chat_sheet_cd_title">Chat</string>
+    <string name="chat_options_collapse">Optionen ausblenden</string>
+    <string name="chat_options_expand">Optionen anzeigen (%1$d)</string>
+    <string name="chat_error_offline">Du bist offline. Bitte prüfe deine Verbindung.</string>
+    <string name="chat_error_rate_limited">Die KI wird gerade stark genutzt. Bitte versuche es in Kürze erneut.</string>
+    <string name="chat_error_quota_exceeded">Das KI-Nutzungslimit für heute ist erreicht. Bitte versuche es morgen wieder.</string>
+    <string name="chat_error_server_busy">Die KI ist gerade ausgelastet. Bitte versuche es in Kürze erneut.</string>
+    <string name="chat_error_bad_request">Die Anfrage konnte nicht verarbeitet werden. Bitte prüfe deine Eingabe.</string>
+    <string name="chat_error_too_many_subtasks">„%1$s“ hat mehr als 15 Teilaufgaben. Der Chat kann so nicht fortgesetzt werden. Bitte reduziere die Anzahl der Teilaufgaben.</string>
+    <string name="chat_error_session_expired">Diese Gesprächssitzung ist abgelaufen. Bitte versuche es erneut.</string>
+    <string name="chat_error_unauthorized">Eine Anmeldung ist erforderlich. Bitte versuche es erneut.</string>
+    <string name="chat_error_unknown">Etwas hat nicht geklappt. Bitte versuche es in Kürze erneut.</string>
+
+    <string name="chat_report_sheet_title">Antwort melden</string>
+    <string name="chat_report_type_inaccurate">Ungenau</string>
+    <string name="chat_report_type_incomplete_response">Unvollständige Antwort</string>
+    <string name="chat_report_type_content_report">Inhalt melden</string>
+    <string name="chat_report_type_other">Sonstiges</string>
+    <string name="chat_report_notice">Beim Absenden werden deine Meldung und dieses Gespräch zur Prüfung an die Server von Untangle gesendet, um den Dienst zu verbessern und seine Sicherheit zu gewährleisten.</string>
+    <string name="chat_report_submit_success">Deine Meldung ist eingegangen. Vielen Dank für deine Rückmeldung.</string>
+    <string name="chat_report_submit_failure">Deine Meldung konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
+
+    <string name="chat_input_placeholder_dump">Schreibe auf, welche Aufgaben dir gerade einfallen</string>
+    <string name="chat_input_placeholder_split_pick">Du kannst auch eine Aufgabe eingeben, die du aufteilen möchtest</string>
+    <string name="chat_input_placeholder_default">Schreibe einfach, was dir einfällt…</string>
+    <string name="chat_voice_permission_denied">Bitte erlaube den Mikrofonzugriff</string>
+    <string name="chat_voice_permission_action">Einstellungen</string>
+    <string name="chat_voice_error_no_speech">Ich konnte dich nicht verstehen. Bitte sprich noch einmal.</string>
+    <string name="chat_voice_cd_start">Spracheingabe</string>
+    <string name="chat_voice_cd_discard">Aufnahme verwerfen</string>
+    <string name="chat_voice_cd_send">Senden</string>
+    <string name="chat_voice_error_network">Die Verbindung ist instabil. Versuche es in Kürze erneut oder tippe deine Nachricht.</string>
+    <string name="chat_voice_error_busy">Bitte versuche es in Kürze erneut</string>
+    <string name="chat_voice_error_other">Die Spracheingabe ist gerade nicht verfügbar. Bitte tippe deine Nachricht.</string>
+
+    <string name="chat_preset_greeting">Hallo!\nWas wollen wir heute gemeinsam planen?</string>
+    <string name="chat_preset_split_intro">Welche Aufgabe fällt dir schwer anzufangen?</string>
+    <string name="chat_preset_sample_split_intro">Nenne mir eine Aufgabe für heute. Ich teile sie für dich in kleine Schritte auf!</string>
+    <string name="chat_preset_dump_intro_1">Erzähle mir alles, was dir gerade einfällt!\nIch helfe dir beim Sortieren.</string>
+    <string name="chat_preset_dump_intro_2">Erzähle mir in beliebiger Reihenfolge von deinen Aufgaben für heute.\nIch helfe dir beim Sortieren.</string>
+    <string name="chat_preset_dump_intro_3">Schreibe einfach, was dir einfällt. Ich sortiere es und füge es deinen Aufgaben hinzu.</string>
+    <string name="chat_preset_restart_notice">Neues Gespräch begonnen · Dein vorheriges Gespräch wird nicht gespeichert</string>
+    <string name="chat_preset_unknown_turn">Bitte aktualisiere die App, um diese Antwort anzuzeigen.</string>
+    <string name="chat_preset_saved">%1$s gespeichert</string>
+    <string name="chat_preset_split_request">Teile %1$s für mich auf</string>
+    <string name="chat_preset_split_more">Teile %1$s noch weiter auf</string>
+</resources>

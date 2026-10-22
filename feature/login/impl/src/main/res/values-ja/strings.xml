@@ -1,0 +1,27 @@
+<resources>
+    <string name="login_intro_1_title">大きなタスクを小さなステップに</string>
+    <string name="login_intro_1_body">タスクを話すと、すぐに始められる\n小さなステップに分けます</string>
+    <string name="login_intro_2_title">かかった時間を確かめよう</string>
+    <string name="login_intro_2_body">一つずつチェックすると、各ステップに\n実際にかかった時間が記録されます</string>
+    <string name="login_intro_3_title">忘れないようにリマインド</string>
+    <string name="login_intro_3_body">設定した時刻にお知らせします。ホーム画面の\nウィジェットでも確認して完了にできます</string>
+    <string name="login_intro_next">次へ</string>
+
+    <string name="login_guest_start">始める</string>
+
+    <string name="login_error_validation">ログインのリクエストを処理できませんでした。もう一度お試しください。</string>
+    <string name="login_error_rate_limited">今は開始できません。少し待ってからもう一度お試しください。</string>
+    <string name="login_error_server">一時的なサーバーの問題でログインできませんでした。少し待ってからもう一度お試しください。</string>
+    <string name="login_error_offline">ネットワーク接続を確認してください。</string>
+    <string name="login_error_generic">ログインできませんでした。少し待ってからもう一度お試しください。</string>
+
+    <string name="login_legal_consent">続けることで、14歳以上であることを確認し、%1$sおよび%2$sに同意したものとみなされます。</string>
+    <string name="login_legal_terms">利用規約</string>
+    <string name="login_legal_privacy">プライバシーポリシー</string>
+
+    <string name="login_sample_split_title">大きく感じるタスクはチャットで小さく分けてみましょう。</string>
+    <string name="login_sample_swipe_title">このタスクを左にスワイプしてみてください。</string>
+    <string name="login_sample_widget_title">ホーム画面にウィジェットを追加しましょう。</string>
+    <string name="login_sample_widget_memo">1. ホーム画面の空いている場所を長押しします\n2. 「ウィジェット」をタップし、Untangleを探して配置します\n3. ウィジェットでタスクを確認して完了にできます</string>
+    <string name="login_sample_bulk_delete_title">上部の⋯から「タスクを選択」を開いて、すべてのタスクを削除してみましょう。</string>
+</resources>

@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_name">今日のタスク</string>
+    <string name="widget_description">ホーム画面で今日の残りのタスクを確認して、そのまま完了にできます。</string>
+    <string name="widget_header_title">今日</string>
+
+    <string name="widget_empty_title">まだタスクはありません</string>
+    <string name="widget_empty_title_compact">まだタスクは\nありません</string>
+    <string name="widget_empty_message">思いついたタスクを気軽に話してみてください</string>
+
+    <string name="widget_time_am">午前%1$d:%2$02d</string>
+    <string name="widget_time_pm">午後%1$d:%2$02d</string>
+
+    <string name="widget_cd_add">タスクを追加</string>
+    <string name="widget_cd_check">%1$sを完了にする</string>
+    <string name="widget_cd_checked">%1$s 完了</string>
+</resources>

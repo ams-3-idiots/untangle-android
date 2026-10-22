@@ -1,5 +1,8 @@
 package com.untangle.feature.widget.presentation
 
+import com.untangle.core.common.time.appLocale
+import com.untangle.core.common.time.formatClock
+import java.text.NumberFormat
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
@@ -196,7 +199,7 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int, planLinks: P
         if (remainingCount > 0) {
             Spacer(GlanceModifier.width(WIDGET_SPACE1))
             Text(
-                text = remainingCount.toString(),
+                text = NumberFormat.getIntegerInstance(context.appLocale()).format(remainingCount),
                 style = if (compact) WidgetTypography.compactCount else WidgetTypography.wideCount,
             )
         }
@@ -237,7 +240,6 @@ private fun WidgetTaskList(
     }
 }
 
-private const val NOON = 12
 
 /**
  * 목록의 자식 하나. 행 사이 여백·구분선을 행이 스스로 품는다 — 목록 컨테이너의 자식 수가 줄 수와
@@ -373,11 +375,4 @@ private fun TaskTime(time: LocalTime) {
     )
 }
 
-/**
- * 오전·오후를 앞에 붙인 12시간 표기. 기기의 24시간 설정을 따르지 않는 것은 앱 안의 알림 칩이 같은
- * 표기를 쓰기 때문이다 — 같은 할 일의 시각이 두 자리에서 다르게 읽히면 안 된다.
- */
-internal fun Context.widgetTimeLabel(time: LocalTime): String {
-    val hour = (time.hour % NOON).let { if (it == 0) NOON else it }
-    return getString(if (time.hour < NOON) R.string.widget_time_am else R.string.widget_time_pm, hour, time.minute)
-}
+internal fun Context.widgetTimeLabel(time: LocalTime): String = formatClock(time, appLocale())

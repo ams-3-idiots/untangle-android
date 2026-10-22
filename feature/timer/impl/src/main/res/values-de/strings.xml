@@ -1,0 +1,51 @@
+<resources>
+    <string name="timer_start_button">Starten</string>
+    <string name="timer_stop_button">Stoppen</string>
+    <string name="timer_resume_button">Fortsetzen</string>
+    <string name="timer_reset_button">Zurücksetzen</string>
+    <string name="timer_complete_button">Aufgabe abschließen</string>
+    <string name="timer_done_button">Fertig</string>
+    <string name="timer_extend_button">Weiter fokussieren</string>
+    <string name="timer_break_button">5 Min. Pause</string>
+    <string name="timer_break_end_button">Pause beenden</string>
+    <string name="timer_finish_button">Beenden, ohne abzuschließen</string>
+
+    <string name="timer_cd_close">Schließen</string>
+
+    <string name="timer_mode_pomodoro">Pomodoro</string>
+    <string name="timer_mode_stopwatch">Stoppuhr</string>
+
+    <string name="timer_ready_subtitle">Wenn du jetzt beginnst, bist du um %1$s fertig</string>
+    <string name="timer_stopwatch_ready_subtitle">Zeichne deine Fokuszeit ohne Zeitlimit auf</string>
+    <string name="timer_time_am">%1$d:%2$02d AM</string>
+    <string name="timer_time_pm">%1$d:%2$02d PM</string>
+
+    <string name="timer_paused_label">Pausiert</string>
+    <string name="timer_minute_unit">Min.</string>
+
+    <string name="timer_reset_dialog_title">Timer zurücksetzen?</string>
+    <string name="timer_reset_dialog_body">Zeiten unter 1 Minute werden nicht aufgezeichnet.</string>
+
+    <string name="timer_exit_dialog_title">Timer verlassen?</string>
+    <string name="timer_exit_dialog_body">Wenn du gehst, wird der Timer beendet. Zeiten unter 1 Minute werden nicht aufgezeichnet.</string>
+    <string name="timer_exit_button">Verlassen</string>
+
+    <string name="timer_dialog_keep_button">Fokussiert bleiben</string>
+
+    <string name="timer_subtask_header">Teilaufgaben</string>
+    <string name="timer_subtask_count_format">%1$d / %2$d</string>
+
+    <string name="timer_finished_label">Pomodoro abgeschlossen</string>
+    <string name="timer_finished_title">Du hast dich %1$d Min. fokussiert</string>
+    <string name="timer_finished_question">Hast du auch %1$s abgeschlossen?</string>
+    <string name="timer_break_title">Zeit für eine kurze Pause</string>
+
+    <string name="timer_finished_body">Die Zeit ist um</string>
+
+    <string name="timer_channel_name">Laufender Timer</string>
+
+    <string name="timer_focus_minutes">%1$d Min.</string>
+    <string name="timer_focus_hours">%1$d Std. %2$02d Min.</string>
+
+    <string name="timer_remaining_format">%1$02d:%2$02d</string>
+</resources>

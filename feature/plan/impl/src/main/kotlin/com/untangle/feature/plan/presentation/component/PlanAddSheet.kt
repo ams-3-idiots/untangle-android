@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation.component
 
+import com.untangle.core.ui.component.dateLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -85,7 +86,7 @@ internal fun dayLabel(day: LocalDate?, today: LocalDate): String {
         RelativeDay.YESTERDAY -> stringResource(R.string.plan_add_day_yesterday)
         RelativeDay.TODAY -> stringResource(R.string.plan_day_today)
         RelativeDay.TOMORROW -> stringResource(R.string.plan_add_day_tomorrow)
-        null -> stringResource(R.string.plan_add_day_month_day, day.monthValue, day.dayOfMonth)
+        null -> dateLabel(day)
     }
 }
 

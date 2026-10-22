@@ -43,7 +43,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 
 ### Figma 글자 스타일 ↔ Pretendard
 
-Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵기·행간의 Pretendard 스타일로 그린다. SF Pro 글꼴 자체를 Android에 넣지 않는다. `button1`·`button2`의 행간은 140%(16sp / 22.4sp)다.
+Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵기·행간의 Pretendard 스타일로 그린다. `UntangleTheme`은 앱의 첫 지원 언어가 일본어이면 별도 ID인 `font/pretendard_jp_variable.ttf`의 Pretendard JP를 선택하고, 나머지는 기존 Pretendard를 사용한다. 두 글꼴의 리소스 ID를 합치면 Compose의 프로세스 공용 캐시가 언어 전환 뒤에도 이전 글꼴을 재사용한다. 글꼴을 선택할 때 각 스타일의 크기·굵기·행간·자간은 유지한다. SF Pro 글꼴 자체를 Android에 넣지 않는다. `button1`·`button2`의 행간은 140%(16sp / 22.4sp)다.
 
 디자인 시스템 밖에서는 `fontSize`를 덮어쓰지 않는다. 스타일에 없는 크기는 같은 굵기에서 그보다 작은 가장 가까운 스타일 크기로 내리고, 최소 크기는 12sp다(13→12, 15→14, 17→16, 10→12). 맞출 스타일이 없으면 Figma 스타일을 먼저 더한다. 타이머 시간 숫자의 48sp / 58sp 행간은 예외다. Glance 위젯은 Compose 테마 밖의 로컬 스타일과 별도 크기 스냅 규칙을 쓴다(`feature/widget/CLAUDE.md`).
 

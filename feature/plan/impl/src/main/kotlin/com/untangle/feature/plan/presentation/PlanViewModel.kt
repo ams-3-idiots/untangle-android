@@ -304,9 +304,10 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 페이저가 상태를 따라가 멈춘 경우의 에코는 이미 그 주를 고른 상태라 건너뛴다.
-    private fun showWeek(monday: LocalDate) {
-        if (weekOf(currentState.selectedDay).first() == monday) return
-        selectDay(if (monday == weekOf(currentState.today).first()) currentState.today else monday)
+    private fun showWeek(firstDay: LocalDate) {
+        val lastDay = firstDay.plusDays(6)
+        if (currentState.selectedDay in firstDay..lastDay) return
+        selectDay(if (currentState.today in firstDay..lastDay) currentState.today else firstDay)
     }
 
     private fun openTask(

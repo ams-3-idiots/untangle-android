@@ -10,8 +10,47 @@ import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
 import org.junit.Test
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.untangle.feature.chat.R
+import com.untangle.core.ui.component.resolve
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import com.untangle.feature.chat.presentation.util.displayText
+import com.untangle.core.common.ui.UiText
+import com.untangle.feature.chat.presentation.contract.constants.Greeting
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TranscriptPayloadTest {
+
+    @Test
+    fun `legacy greeting resolves display resource without rewriting stored payload`() {
+        val payload = """{"type":"ai","id":"greeting","text":"안녕하세요!\n오늘 무엇을 함께 계획해볼까요?"}"""
+        val restored = StoredRow(0, StoredMessage("greeting", payload)).toUiState() as MessageUiState.Ai
+        assertThat(restored.displayText()).isInstanceOf(UiText.Res::class.java)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertThat(restored.displayText().resolve(context)).isEqualTo(context.getString(R.string.chat_preset_greeting))
+        assertThat(restored.text).isEqualTo(Greeting.text)
+        assertThat(restored.toStored().payload).contains("안녕하세요!")
+        assertThat(restored.copy(id = "turn#1", sessionId = "server").displayText()).isEqualTo(UiText.Raw(restored.text))
+    }
+
+    @Test
+    fun `old user sentence stays verbatim and new generated sentence keeps wire text and display arguments`() {
+        val payload = """{"type":"user","text":"내 할 일 쪼개줘"}"""
+        val old = StoredRow(0, StoredMessage("", payload)).toUiState() as MessageUiState.User
+        assertThat(old.displayText()).isEqualTo(UiText.Raw("내 할 일 쪼개줘"))
+        val generated = MessageUiState.User("내 할 일 쪼개줘", preset = "split_request", arguments = listOf("내 할 일"))
+        val restored = StoredRow(0, generated.toStored()).toUiState() as MessageUiState.User
+        assertThat(restored.text).isEqualTo("내 할 일 쪼개줘")
+        assertThat(restored.displayText()).isInstanceOf(UiText.Res::class.java)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertThat(restored.displayText().resolve(context)).isEqualTo(context.getString(R.string.chat_preset_split_request, "내 할 일"))
+        assertThat((restored.displayText() as UiText.Res).args).containsExactly("내 할 일")
+        assertThat(old.copy(preset = "future_preset").displayText()).isEqualTo(UiText.Raw(old.text))
+    }
 
     @Test
     fun `dump card saved before the planned fields existed restores with both null`() {

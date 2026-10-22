@@ -48,7 +48,8 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
-import java.time.DayOfWeek
+import java.util.Locale
+import java.time.temporal.WeekFields
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -336,7 +337,8 @@ private fun CalendarCard(
     onNextMonth: () -> Unit,
 ) {
     val dimens = UntangleTheme.dimens
-    val weeks = remember(month) { weeksOf(month) }
+    val locale = appLocale()
+    val weeks = remember(month, locale) { weeksOf(month, locale) }
 
     SheetCard {
         Column(
@@ -351,7 +353,7 @@ private fun CalendarCard(
                     .padding(horizontal = dimens.space2),
             ) {
                 Text(
-                    text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
+                    text = dateLabel(month.atDay(1), "yMMMM"),
                     style = UntangleTheme.typography.subtitle1,
                     color = UntangleTheme.colors.label.strong,
                     // 줄 높이(24sp)가 행 높이보다 커서, 글자 배율이 오르면 행에 맞춰 측정한 글자의 아래가 잘린다.
@@ -388,12 +390,7 @@ private fun CalendarCard(
                             selected = date == draft.day,
                             isToday = date == today,
                             isOutsideMonth = YearMonth.from(date) != month,
-                            description = stringResource(
-                                R.string.ui_date_sheet_cd_day,
-                                date.monthValue,
-                                date.dayOfMonth,
-                                stringResource(date.dayOfWeek.labelRes()),
-                            ),
+                            description = dateLabel(date, "MMMMEEEEd"),
                             onClick = { onPick(date) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )
@@ -452,9 +449,10 @@ private fun LocalDate.monthIndex(): Int = year * 12 + monthValue - 1
 
 private fun monthOf(index: Int): YearMonth = YearMonth.of(index / 12, index % 12 + 1)
 
-private fun weeksOf(month: YearMonth): List<List<LocalDate>> {
-    val first = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
-    val last = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
+private fun weeksOf(month: YearMonth, locale: Locale): List<List<LocalDate>> {
+    val firstDay = WeekFields.of(locale).firstDayOfWeek
+    val first = month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDay))
+    val last = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(firstDay.minus(1)))
     return generateSequence(first) { it.plusWeeks(1) }
         .takeWhile { !it.isAfter(last) }
         .map { monday -> List(DAYS_PER_WEEK) { monday.plusDays(it.toLong()) } }

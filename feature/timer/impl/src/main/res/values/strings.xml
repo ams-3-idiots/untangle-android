@@ -1,58 +1,58 @@
 <resources>
-    <string name="timer_start_button">시작</string>
-    <string name="timer_stop_button">중지</string>
-    <string name="timer_resume_button">재개</string>
-    <string name="timer_reset_button">초기화</string>
-    <string name="timer_complete_button">할 일 완료</string>
+    <string name="timer_start_button">Start</string>
+    <string name="timer_stop_button">Stop</string>
+    <string name="timer_resume_button">Resume</string>
+    <string name="timer_reset_button">Reset</string>
+    <string name="timer_complete_button">Complete task</string>
     <!-- 우상단 할 일 완료 칩과 휠을 닫는 버튼이 같은 문구를 쓴다. -->
-    <string name="timer_done_button">완료</string>
-    <string name="timer_extend_button">추가 집중</string>
-    <string name="timer_break_button">5분 휴식</string>
-    <string name="timer_break_end_button">휴식 끝내기</string>
-    <string name="timer_finish_button">완료하지 않고 끝내기</string>
+    <string name="timer_done_button">Done</string>
+    <string name="timer_extend_button">More focus time</string>
+    <string name="timer_break_button">5 min break</string>
+    <string name="timer_break_end_button">End break</string>
+    <string name="timer_finish_button">Finish without completing</string>
 
-    <string name="timer_cd_close">닫기</string>
+    <string name="timer_cd_close">Close</string>
 
-    <string name="timer_mode_pomodoro">포모</string>
-    <string name="timer_mode_stopwatch">스톱워치</string>
+    <string name="timer_mode_pomodoro">Pomodoro</string>
+    <string name="timer_mode_stopwatch">Stopwatch</string>
 
-    <string name="timer_ready_subtitle">지금 시작하면 %1$s에 끝나요</string>
-    <string name="timer_stopwatch_ready_subtitle">시간 제한 없이 집중한 만큼 기록해요</string>
+    <string name="timer_ready_subtitle">Start now to finish at %1$s</string>
+    <string name="timer_stopwatch_ready_subtitle">Record your focus time without a time limit</string>
     <!-- 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
-    <string name="timer_time_am">오전 %1$d:%2$02d</string>
-    <string name="timer_time_pm">오후 %1$d:%2$02d</string>
+    <string name="timer_time_am">%1$d:%2$02d AM</string>
+    <string name="timer_time_pm">%1$d:%2$02d PM</string>
 
-    <string name="timer_paused_label">일시 정지됨</string>
-    <string name="timer_minute_unit">분</string>
+    <string name="timer_paused_label">Paused</string>
+    <string name="timer_minute_unit">min</string>
 
-    <string name="timer_reset_dialog_title">정말 초기화하실 건가요?</string>
-    <string name="timer_reset_dialog_body">1분 미만은 기록되지 않습니다.</string>
+    <string name="timer_reset_dialog_title">Reset the timer?</string>
+    <string name="timer_reset_dialog_body">Time under 1 minute won’t be recorded.</string>
 
-    <string name="timer_exit_dialog_title">정말 나가실 건가요?</string>
-    <string name="timer_exit_dialog_body">나가면 타이머가 종료되고, 1분 미만은 기록되지 않습니다.</string>
-    <string name="timer_exit_button">나가기</string>
+    <string name="timer_exit_dialog_title">Leave the timer?</string>
+    <string name="timer_exit_dialog_body">Leaving will stop the timer. Time under 1 minute won’t be recorded.</string>
+    <string name="timer_exit_button">Leave</string>
 
     <!-- 초기화·나가기 두 확인이 같은 취소 문구를 쓴다. -->
-    <string name="timer_dialog_keep_button">계속 집중</string>
+    <string name="timer_dialog_keep_button">Keep focusing</string>
 
-    <string name="timer_subtask_header">하위 작업</string>
+    <string name="timer_subtask_header">Subtasks</string>
     <string name="timer_subtask_count_format">%1$d / %2$d</string>
 
-    <string name="timer_finished_label">포모 완료</string>
-    <string name="timer_finished_title">%1$d분 집중을 마쳤어요</string>
-    <string name="timer_finished_question">%1$s도 완료했나요?</string>
-    <string name="timer_break_title">잠깐 쉬어가요</string>
+    <string name="timer_finished_label">Pomodoro complete</string>
+    <string name="timer_finished_title">You focused for %1$d min</string>
+    <string name="timer_finished_question">Did you finish %1$s too?</string>
+    <string name="timer_break_title">Take a short break</string>
 
-    <string name="timer_finished_body">시간이 다 됐어요</string>
+    <string name="timer_finished_body">Time’s up</string>
 
-    <string name="timer_channel_name">진행 중인 타이머</string>
+    <string name="timer_channel_name">Active timer</string>
 
     <!--
       집중 시간 표기 — 60분 경계로 둘 중 하나를 고르고, 시간 단위가 붙으면 분을 두 자리로 맞춘다.
       완료한 하위 작업 행의 배지가 쓴다(feature:todo의 같은 표기와 값이 겹치는 것은 의도다 — 문구는 모듈이 소유한다).
     -->
-    <string name="timer_focus_minutes">%1$d분</string>
-    <string name="timer_focus_hours">%1$d시간 %2$02d분</string>
+    <string name="timer_focus_minutes">%1$d min</string>
+    <string name="timer_focus_hours">%1$d hr %2$02d min</string>
 
     <!-- 60분을 넘어도 시간 단위로 올리지 않는다 — 한 세션은 최대 180분이고 분이 계속 줄어드는 편이 읽기 쉽다. -->
     <string name="timer_remaining_format">%1$02d:%2$02d</string>

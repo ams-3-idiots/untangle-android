@@ -297,10 +297,5 @@ private fun runningEndsAtLabel(session: TimerSession, nowElapsed: Long): String 
     return wallClockLabel(endsAt)
 }
 
-/** 12시간제 시 숫자 — 0시·12시가 둘 다 "12시"라 나머지 연산만으로는 나오지 않는다. */
 @Composable
-private fun wallClockLabel(time: LocalTime): String = stringResource(
-    if (time.hour >= 12) R.string.timer_time_pm else R.string.timer_time_am,
-    (time.hour % 12).let { if (it == 0) 12 else it },
-    time.minute,
-)
+private fun wallClockLabel(time: LocalTime): String = com.untangle.core.ui.component.clockLabel(time)

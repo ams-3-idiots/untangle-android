@@ -514,14 +514,7 @@ private fun HourGrid(
 }
 
 @Composable
-private fun hourLabel(hour: Int): String {
-    val displayHour = if (hour % 12 == 0) 12 else hour % 12
-    return if (hour in 12 until 24) {
-        stringResource(R.string.plan_hour_pm, displayHour)
-    } else {
-        stringResource(R.string.plan_hour_am, displayHour)
-    }
-}
+private fun hourLabel(hour: Int): String = com.untangle.core.ui.component.clockLabel(LocalTime.of(hour % 24, 0))
 
 @Composable
 private fun NowLine(nowMinute: Int) {

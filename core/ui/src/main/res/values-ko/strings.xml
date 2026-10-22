@@ -1,0 +1,88 @@
+<resources>
+    <string name="ui_dropdown_cd_selected">선택됨</string>
+
+    <string name="ui_estimate_chip_label">걸리는 시간</string>
+
+    <string name="ui_none">없음</string>
+
+    <string name="ui_memo_label">메모</string>
+
+    <string name="ui_duration_hours_half">%1$d.5시간</string>
+    <string name="ui_duration_hours_minutes">%1$d시간 %2$d분</string>
+    <string name="ui_duration_hours">%1$d시간</string>
+    <string name="ui_duration_minutes">%1$d분</string>
+
+    <string name="ui_wheel_meridiem_am">오전</string>
+    <string name="ui_wheel_meridiem_pm">오후</string>
+    <string name="ui_wheel_hour_number">%1$d</string>
+    <string name="ui_wheel_minute_two_digit">%1$02d</string>
+    <string name="ui_wheel_hours">%1$d 시간</string>
+    <string name="ui_wheel_minutes">%1$d 분</string>
+
+    <string name="ui_time_am">오전 %1$d:%2$02d</string>
+    <string name="ui_time_pm">오후 %1$d:%2$02d</string>
+
+    <string name="ui_week_day_mon">월</string>
+    <string name="ui_week_day_tue">화</string>
+    <string name="ui_week_day_wed">수</string>
+    <string name="ui_week_day_thu">목</string>
+    <string name="ui_week_day_fri">금</string>
+    <string name="ui_week_day_sat">토</string>
+    <string name="ui_week_day_sun">일</string>
+
+    <string name="ui_date">날짜</string>
+    <string name="ui_cd_close">닫기</string>
+    <string name="ui_date_sheet_cd_confirm">확인</string>
+    <string name="ui_date_sheet_today">오늘</string>
+    <string name="ui_date_sheet_tomorrow">내일</string>
+    <string name="ui_date_sheet_next_week">다음 주</string>
+    <string name="ui_date_sheet_year_month">%1$d년 %2$d월</string>
+    <string name="ui_date_sheet_cd_prev_month">이전 달</string>
+    <string name="ui_date_sheet_cd_next_month">다음 달</string>
+    <string name="ui_date_sheet_cd_day">%1$d월 %2$d일 %3$s요일</string>
+
+    <string name="ui_schedule_time">시간</string>
+    <string name="ui_schedule_reminder">알림</string>
+    <string name="ui_schedule_cd_clear_time">시작 시각 지우기</string>
+    <string name="ui_schedule_cd_clear_reminder">알림 지우기</string>
+    <string name="ui_reminder_on_time">정각에</string>
+    <string name="ui_reminder_minutes_before">%1$d분 일찍</string>
+    <string name="ui_reminder_hours_before">%1$d시간 일찍</string>
+    <string name="ui_reminder_hours_minutes_before">%1$d시간 %2$d분 일찍</string>
+    <string name="ui_reminder_day_before">하루 일찍</string>
+    <string name="ui_reminder_custom">사용자 설정</string>
+
+    <string name="ui_cd_add">추가</string>
+    <string name="ui_add_sheet_title_placeholder">" 해야 할 일이 무엇인가요?"</string>
+    <string name="ui_input_bar_cd_send">보내기</string>
+
+    <string name="ui_report_sheet_type_label">어떤 유형의 문제를 보고하시겠습니까?</string>
+    <string name="ui_report_sheet_type_placeholder">선택</string>
+    <string name="ui_report_sheet_detail_placeholder">자세히 알려주세요 (선택)</string>
+    <string name="ui_cancel">취소</string>
+    <string name="ui_report_sheet_submit">제출</string>
+
+    <string name="ui_screen_header_cd_back">뒤로</string>
+
+    <string name="ui_edit_sheet_title">할 일 수정</string>
+    <string name="ui_edit_sheet_cd_save">저장</string>
+    <string name="ui_edit_sheet_estimate_label">예상 소요시간</string>
+    <string name="ui_edit_sheet_focused_label">실제 집중 시간</string>
+    <string name="ui_edit_sheet_focus_hours">%1$d시간 %2$02d분</string>
+    <string name="ui_edit_sheet_subtask_section">하위 작업</string>
+    <string name="ui_edit_sheet_split_cta">할 일 쪼개기</string>
+    <string name="ui_edit_sheet_split_more_cta">더 쪼개기</string>
+    <string name="ui_edit_sheet_subtask_add_placeholder">하위 작업 추가하기</string>
+    <string name="ui_edit_sheet_subtask_cd_options">하위 작업 옵션</string>
+    <string name="ui_edit_sheet_subtask_edit">수정</string>
+    <string name="ui_edit_sheet_delete">삭제</string>
+    <string name="ui_edit_sheet_memo_placeholder">여기에 메모를 작성하세요</string>
+    <string name="ui_edit_sheet_start_timer">작업 시작</string>
+    <string name="ui_edit_sheet_delete_dialog_title">할 일을 삭제할까요?</string>
+    <string name="ui_edit_sheet_delete_dialog_body">삭제한 할 일은 되돌릴 수 없어요.</string>
+    <string name="ui_edit_sheet_save_prompt_title">수정한 내용을 저장할까요?</string>
+    <string name="ui_edit_sheet_save_prompt_body">저장하지 않으면 변경한 내용이 사라져요.</string>
+    <string name="ui_edit_sheet_discard">저장 안 함</string>
+
+    <string name="ui_reminder_duration_before">%1$s 일찍</string>
+</resources>

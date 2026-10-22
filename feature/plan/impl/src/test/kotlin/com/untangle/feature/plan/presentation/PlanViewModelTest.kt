@@ -37,6 +37,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.util.Locale
+import com.untangle.feature.plan.presentation.util.weekOf
+import com.untangle.feature.plan.presentation.util.weekPageOf
+import com.untangle.feature.plan.presentation.util.startOfWeekPage
 import java.time.ZoneId
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -61,6 +65,35 @@ private const val TOLERANCE = 0.001f
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlanViewModelTest {
 
+    @Test
+    fun `US week starts Sunday and page includes Sunday through Saturday`() {
+        val original = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.US)
+            val sunday = LocalDate.of(2026, 10, 4)
+            assertThat(weekOf(sunday).first()).isEqualTo(sunday)
+            assertThat(weekOf(sunday).last()).isEqualTo(LocalDate.of(2026, 10, 10))
+            assertThat(startOfWeekPage(weekPageOf(sunday))).isEqualTo(sunday)
+            assertThat(weekPageOf(sunday.plusDays(6))).isEqualTo(weekPageOf(sunday))
+            assertThat(weekPageOf(sunday.plusDays(7))).isEqualTo(weekPageOf(sunday) + 1)
+        } finally {
+            Locale.setDefault(original)
+        }
+    }
+
+    @Test
+    fun `Sunday page echo keeps selected date and returning to todays page selects today`() {
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(LocalDate.of(2026, 10, 4)))
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(LocalDate.of(2026, 10, 11)))
+        assertThat(viewModel.state.selectedDay).isEqualTo(LocalDate.of(2026, 10, 11))
+        viewModel.handleIntent(PlanContract.Intent.ShowWeek(LocalDate.of(2026, 10, 4)))
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+    }
+
+    private val originalLocale = Locale.getDefault()
+
     private val repository: PlanRepository = mockk(relaxUnitFun = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
@@ -80,6 +113,7 @@ class PlanViewModelTest {
 
     @Before
     fun setUp() {
+        Locale.setDefault(Locale.GERMANY)
         Dispatchers.setMain(UnconfinedTestDispatcher())
         every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
@@ -91,6 +125,7 @@ class PlanViewModelTest {
 
     @After
     fun tearDown() {
+        Locale.setDefault(originalLocale)
         Dispatchers.resetMain()
     }
 

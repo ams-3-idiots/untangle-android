@@ -1,0 +1,51 @@
+<resources>
+    <string name="timer_start_button">Iniciar</string>
+    <string name="timer_stop_button">Detener</string>
+    <string name="timer_resume_button">Reanudar</string>
+    <string name="timer_reset_button">Restablecer</string>
+    <string name="timer_complete_button">Completar tarea</string>
+    <string name="timer_done_button">Listo</string>
+    <string name="timer_extend_button">Más tiempo de concentración</string>
+    <string name="timer_break_button">Descanso de 5 min</string>
+    <string name="timer_break_end_button">Terminar descanso</string>
+    <string name="timer_finish_button">Terminar sin completar</string>
+
+    <string name="timer_cd_close">Cerrar</string>
+
+    <string name="timer_mode_pomodoro">Pomodoro</string>
+    <string name="timer_mode_stopwatch">Cronómetro</string>
+
+    <string name="timer_ready_subtitle">Empieza ahora para terminar a las %1$s</string>
+    <string name="timer_stopwatch_ready_subtitle">Registra tu tiempo de concentración sin límite de tiempo</string>
+    <string name="timer_time_am">%1$d:%2$02d a. m.</string>
+    <string name="timer_time_pm">%1$d:%2$02d p. m.</string>
+
+    <string name="timer_paused_label">En pausa</string>
+    <string name="timer_minute_unit">min</string>
+
+    <string name="timer_reset_dialog_title">¿Restablecer el temporizador?</string>
+    <string name="timer_reset_dialog_body">No se registran los períodos de menos de 1 minuto.</string>
+
+    <string name="timer_exit_dialog_title">¿Salir del temporizador?</string>
+    <string name="timer_exit_dialog_body">Al salir, el temporizador se detendrá. No se registran los períodos de menos de 1 minuto.</string>
+    <string name="timer_exit_button">Salir</string>
+
+    <string name="timer_dialog_keep_button">Seguir concentrándome</string>
+
+    <string name="timer_subtask_header">Subtareas</string>
+    <string name="timer_subtask_count_format">%1$d / %2$d</string>
+
+    <string name="timer_finished_label">Pomodoro completado</string>
+    <string name="timer_finished_title">Te concentraste durante %1$d min</string>
+    <string name="timer_finished_question">¿También terminaste %1$s?</string>
+    <string name="timer_break_title">Toma un pequeño descanso</string>
+
+    <string name="timer_finished_body">Se acabó el tiempo</string>
+
+    <string name="timer_channel_name">Temporizador en curso</string>
+
+    <string name="timer_focus_minutes">%1$d min</string>
+    <string name="timer_focus_hours">%1$d h %2$02d min</string>
+
+    <string name="timer_remaining_format">%1$02d:%2$02d</string>
+</resources>

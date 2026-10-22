@@ -1,17 +1,17 @@
 <resources>
-    <string name="notification_reminder_channel_name">할 일 알림</string>
+    <string name="notification_reminder_channel_name">Task reminders</string>
 
     <!-- 제목 자리에 할 일 제목이 오므로 본문은 행동 권유와 시작 시각(없으면 알림 시각)이다. 실패감 금지 원칙상 긍정형을 유지한다. -->
-    <string name="notification_reminder_body">지금 시작 | %1$s</string>
+    <string name="notification_reminder_body">Start now | %1$s</string>
 
-    <string name="notification_reminder_body_ahead">%1$s 뒤 시작 · %2$s</string>
-    <string name="notification_reminder_time_tomorrow">내일 %1$s</string>
-    <string name="notification_reminder_lead_minutes">%1$d분</string>
-    <string name="notification_reminder_lead_hours">%1$d시간</string>
-    <string name="notification_reminder_lead_hours_minutes">%1$d시간 %2$d분</string>
-    <string name="notification_reminder_lead_day">하루</string>
+    <string name="notification_reminder_body_ahead">Starts in %1$s · %2$s</string>
+    <string name="notification_reminder_time_tomorrow">Tomorrow %1$s</string>
+    <string name="notification_reminder_lead_minutes">%1$d min</string>
+    <string name="notification_reminder_lead_hours">%1$d hr</string>
+    <string name="notification_reminder_lead_hours_minutes">%1$d hr %2$d min</string>
+    <string name="notification_reminder_lead_day">1 day</string>
 
     <!-- feature:todo 의 알림 칩과 같은 표기다 — 같은 값을 두 자리에서 다르게 읽히게 하지 않는다. -->
-    <string name="notification_reminder_time_am">오전 %1$d:%2$02d</string>
-    <string name="notification_reminder_time_pm">오후 %1$d:%2$02d</string>
+    <string name="notification_reminder_time_am">%1$d:%2$02d AM</string>
+    <string name="notification_reminder_time_pm">%1$d:%2$02d PM</string>
 </resources>
