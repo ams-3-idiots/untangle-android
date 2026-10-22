@@ -75,6 +75,7 @@ internal class PlanViewModel @Inject constructor(
     private var lastDrop: LastDrop? = null
     private val subtaskCompletionJobs = mutableMapOf<String, Job>()
     private val taskCompletionJobs = mutableMapOf<String, Job>()
+    private var requestedViewMode: PlanViewMode? = null
 
     init {
         viewModelScope.launch {
@@ -100,7 +101,10 @@ internal class PlanViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            planRepository.observeViewMode().collect { dispatch(PlanContract.Event.ViewModeLoaded(it)) }
+            planRepository.observeViewMode().collect {
+                if (it == requestedViewMode) requestedViewMode = null
+                dispatch(PlanContract.Event.ViewModeLoaded(it))
+            }
         }
         viewModelScope.launch {
             planRepository.observeCollapsedListSections().collect {
@@ -640,11 +644,18 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 끄는 도중 캘린더가 빠지면 끌던 블록과 놓을 자리가 함께 사라진다. 읽기 전(null)에는 바꿀 보기가 없다.
+    // 쓰기가 관찰로 돌아오기 전에 다시 눌러도 같은 보기를 두 번 쓰고 계측하지 않게, 요청한 보기와 비교한다.
     private fun changeViewMode(mode: PlanViewMode, isDragging: Boolean) {
-        if (isDragging || currentState.viewMode == null || mode == currentState.viewMode) return
-        writePreference {
-            planRepository.setViewMode(mode)
-            analyticsHelper.logPlanViewChanged(mode)
+        val shown = requestedViewMode ?: currentState.viewMode
+        if (isDragging || shown == null || mode == shown) return
+        requestedViewMode = mode
+        viewModelScope.launch {
+            runCatchingCancellable { planRepository.setViewMode(mode) }
+                .onSuccess { analyticsHelper.logPlanViewChanged(mode) }
+                .onFailure {
+                    if (requestedViewMode == mode) requestedViewMode = null
+                    crashReporter.recordException(it)
+                }
         }
     }
 

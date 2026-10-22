@@ -3929,6 +3929,30 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `스토어가 방출하기 전에 두 번 누르면 한 번만 쓰고 계측한다`() {
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModeFlow.value = PlanViewMode.LIST
+
+        coVerify(exactly = 1) { repository.setViewMode(PlanViewMode.LIST) }
+        assertThat(events).containsExactly("plan_view_changed" to mapOf("to" to "list"))
+    }
+
+    @Test
+    fun `보기 쓰기가 실패하면 같은 보기로 다시 누를 수 있다`() {
+        coEvery { repository.setViewMode(any()) } throws IllegalStateException("disk") andThen Unit
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+
+        coVerify(exactly = 2) { repository.setViewMode(PlanViewMode.LIST) }
+        assertThat(events).containsExactly("plan_view_changed" to mapOf("to" to "list"))
+    }
+
+    @Test
     fun `블록을 끄는 동안 누르면 보기·저장·계측이 그대로이고 놓은 뒤 누르면 바뀐다`() {
         val viewModel = viewModel()
 
