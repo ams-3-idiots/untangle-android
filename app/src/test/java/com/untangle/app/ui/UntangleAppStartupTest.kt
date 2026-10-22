@@ -15,6 +15,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
@@ -115,9 +116,8 @@ class UntangleAppStartupTest {
             assertThat(activity.drawn).isEmpty()
             compose.runOnIdle { activity.authState = AuthState.Authenticated }
             compose.waitForIdle()
-            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
-            assertThat(activity.appState.navigator.state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
-            assertThat(activity.drawn).containsExactly(SettingsNavKey)
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
+            assertThat(activity.drawn).containsExactly(CHAT)
         } finally {
             controller.pause().stop().destroy()
         }
@@ -133,7 +133,6 @@ class UntangleAppStartupTest {
             compose.runOnIdle { activity.authState = AuthState.Unauthenticated }
             compose.waitForIdle()
             assertThat(activity.drawn).containsExactly(LoginNavKey)
-            assertThat(activity.appState.navigator.state.overlay).isNull()
             assertThat(activity.appState.navigator.state.backStack).containsExactly(LoginNavKey)
             assertThat(activity.startupComplete).isTrue()
         } finally {
@@ -217,7 +216,7 @@ class UntangleAppStartupTest {
         compose.waitForIdle()
         compose.runOnIdle {
             activity.appState.navigator.navigate(SettingsNavKey)
-            activity.appState.navigator.navigate(ChatNavKey(itemId = "task"))
+            activity.appState.navigator.navigate(CHAT)
         }
         compose.waitForIdle()
         val saved = Bundle()
@@ -260,5 +259,6 @@ class UntangleAppStartupTest {
     private companion object {
         const val LINK = "untangle://plan"
         const val SECOND_LINK = "untangle://plan/tasks/add"
+        val CHAT = ChatNavKey(ChatRequest(id = "chat", source = "detail_split", itemId = "task"))
     }
 }

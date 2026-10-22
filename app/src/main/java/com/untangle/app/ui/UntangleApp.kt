@@ -1,7 +1,12 @@
 package com.untangle.app.ui
 
+import android.os.Build
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -11,6 +16,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -19,8 +25,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -34,7 +38,7 @@ import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
-import com.untangle.feature.chat.ChatRoute
+import com.untangle.feature.chat.chatEntry
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.loginEntry
@@ -50,7 +54,6 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import untangle.ai.kr.R
 
 @Composable
 internal fun UntangleApp(
@@ -95,6 +98,7 @@ internal fun UntangleApp(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UntangleAppContent(appState: UntangleAppState) {
     val navigator = appState.navigator
@@ -109,14 +113,15 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    val showBottomBar = appState.showBottomBar
+    // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
+    val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
+    ChatSoftInputMode(enabled = topKey is ChatNavKey)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
     // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
     // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
+    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey)
     val entryProvider = entryProvider {
         loginEntry(navigator)
         todoEntry(
@@ -129,30 +134,31 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         timerEntry(navigator)
         noticeEntry(navigator)
         planEntry(navigator, onShowSnackbar)
+        chatEntry(navigator, onShowSnackbar)
     }
 
     Scaffold(
-        modifier = Modifier.semantics {
-            if (navigator.state.overlay is ChatNavKey) hideFromAccessibility()
-        },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
             if (showBottomBar) {
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
-                        UntangleBottomBarItem(
-                            selected = navKey::class == appState.currentTopLevel?.let { it::class },
-                            onClick = { navigator.navigate(navKey) },
-                            icon = navItem.icon(),
-                            label = stringResource(navItem.labelTextId),
-                        )
+                        val selected = navKey::class == appState.currentTopLevel?.let { it::class }
+                        val onClick = { navigator.navigate(navKey) }
+                        val label = stringResource(navItem.labelTextId)
+                        val icon = navItem.icon
+                        if (icon == null) {
+                            UntangleBottomBarTangleItem(
+                                selected = selected,
+                                onClick = onClick,
+                                label = label,
+                                modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
+                            )
+                        } else {
+                            UntangleBottomBarItem(selected = selected, onClick = onClick, icon = icon(), label = label)
+                        }
                     }
-                    UntangleBottomBarTangleItem(
-                        label = stringResource(R.string.app_bottom_bar_label_chat),
-                        onClick = { navigator.navigate(ChatNavKey(source = "fab")) },
-                        modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
-                    )
                 }
             }
         },
@@ -174,8 +180,29 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             padding = padding,
         )
     }
+}
 
-    ChatRoute(navigator)
+/**
+ * 채팅 탭이 맨 위인 동안만 창의 키보드 조정을 바꾼다. API 30 이상은 입력바를 `imePadding`이 올리므로 창을 함께 밀지
+ * 않고, API 28·29는 IME 인셋을 받으려면 resize가 필요하다. 다른 탭은 매니페스트의 `adjustPan` 위에서 그린다.
+ */
+@Composable
+private fun ChatSoftInputMode(enabled: Boolean) {
+    if (!enabled) return
+    val window = checkNotNull(LocalActivity.current).window
+    DisposableEffect(window) {
+        val previous = window.attributes.softInputMode
+        val adjustment = if (Build.VERSION.SDK_INT >= 30) {
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
+        } else {
+            @Suppress("DEPRECATION")
+            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
+        }
+        window.attributes = window.attributes.apply {
+            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
+        }
+        onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
+    }
 }
 
 /**
@@ -192,6 +219,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     NotificationSettingsNavKey -> "notification_settings"
     NoticeNavKey -> "notice"
     is TimerNavKey -> "timer"
+    is ChatNavKey -> "chat"
     else -> "unknown"
 }
 
