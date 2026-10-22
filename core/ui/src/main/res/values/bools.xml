@@ -1,4 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <bool name="ui_time_range_omits_shared_meridiem">false</bool>
+    <bool name="ui_focus_pads_minutes">false</bool>
 </resources>

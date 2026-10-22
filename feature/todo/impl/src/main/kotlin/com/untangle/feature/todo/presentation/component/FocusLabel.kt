@@ -1,6 +1,6 @@
 package com.untangle.feature.todo.presentation.component
 
-import com.untangle.core.ui.component.durationLabel
+import com.untangle.core.ui.component.focusDurationLabel
 import androidx.compose.runtime.Composable
 
 private const val SECONDS_PER_MINUTE = 60
@@ -16,5 +16,5 @@ internal fun focusedMinutesOrNull(seconds: Int): Int? =
 @Composable
 internal fun focusLabel(seconds: Int): String? {
     val minutes = focusedMinutesOrNull(seconds) ?: return null
-    return durationLabel(minutes)
+    return focusDurationLabel(minutes)
 }
