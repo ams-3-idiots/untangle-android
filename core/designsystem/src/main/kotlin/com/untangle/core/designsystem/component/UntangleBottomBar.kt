@@ -1,9 +1,9 @@
 package com.untangle.core.designsystem.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -11,7 +11,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -65,7 +64,7 @@ fun RowScope.UntangleBottomBarItem(
     )
 }
 
-/** [UntangleBottomBar]의 탱글 탭 항목. 아이콘 대신 탱글 얼굴을 그린다. */
+/** [UntangleBottomBar]의 탱글 탭 항목. 단색 아이콘 대신 색 있는 탱글 얼굴 아이콘을 그린다. */
 @Composable
 fun RowScope.UntangleBottomBarTangleItem(
     selected: Boolean,
@@ -80,13 +79,13 @@ fun RowScope.UntangleBottomBarTangleItem(
         label = label,
         // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
         icon = {
-            TangleFace(
-                eyesUp = true,
+            Image(
+                imageVector = UntangleIcons.TangleFace,
+                contentDescription = null,
                 modifier = Modifier
                     .size(dimens.space6)
                     .wrapContentSize(unbounded = true)
-                    .clip(CircleShape),
-                size = dimens.space8,
+                    .size(dimens.space8),
             )
         },
         modifier = modifier,
