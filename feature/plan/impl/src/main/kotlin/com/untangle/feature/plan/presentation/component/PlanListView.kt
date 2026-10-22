@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -37,7 +36,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -60,8 +58,6 @@ import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.presentation.contract.state.PlanListCard
 import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
 
-private val SingleLineCardHeight = 48.dp
-private val TwoLineCardHeight = 62.dp
 private val SubtaskRowHeight = 40.dp
 private val SubtaskIconSize = 14.dp
 private val SubtaskIconGap = 3.dp
@@ -123,7 +119,13 @@ private fun SectionHeader(section: PlanListSection, isCollapsed: Boolean, onTogg
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClickLabel = action, role = Role.Button, onClick = onToggle)
+            .clickable(
+                interactionSource = null,
+                indication = null,
+                onClickLabel = action,
+                role = Role.Button,
+                onClick = onToggle,
+            )
             .padding(
                 start = UntangleTheme.dimens.space1,
                 end = UntangleTheme.dimens.space1,
@@ -168,20 +170,20 @@ private fun ListCard(
     val isDone = card.task.isDone
     val metaLine = card.metaLine()
     val expandable = !isDone && card.task.subtaskCount > 0
-    val shape = UntangleTheme.shapes.lg
+    // 그림자·padding·누름 효과는 할 일 탭 카드와 같다.
     UntangleCard(
         onClick = onOpen,
-        shape = shape,
+        shape = UntangleTheme.shapes.lg,
         backgroundColor = if (isDone) colors.background.darkgray else colors.background.basic,
-        contentPadding = PaddingValues(horizontal = dimens.space4),
-        modifier = modifier
-            .fillMaxWidth()
-            .then(if (isDone) Modifier else Modifier.shadow(dimens.cardElevation, shape)),
+        contentPadding = PaddingValues(
+            start = dimens.space4,
+            end = dimens.space4,
+            top = dimens.space2,
+            bottom = dimens.space2,
+        ),
+        modifier = modifier.fillMaxWidth(),
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.heightIn(min = if (metaLine == null) SingleLineCardHeight else TwoLineCardHeight),
-        ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
             BlockCheckbox(checked = isDone, onToggle = onToggleDone, size = UntangleCheckboxSize.medium)
             Spacer(Modifier.width(dimens.space2))
             Column(modifier = Modifier.weight(1f)) {
@@ -217,12 +219,15 @@ private fun ListCard(
                 enter = expandVertically(tween(durationMillis = SUBTASK_EXPAND_MS, easing = FastOutSlowInEasing)),
                 exit = ExitTransition.None,
             ) {
-                SubtaskRows(
-                    subtasks = card.remainingSubtasks,
-                    completingIds = completingSubtaskIds,
-                    onCheck = onCheckSubtask,
-                    modifier = Modifier.padding(start = UntangleCheckboxSize.medium + dimens.space2),
-                )
+                Column {
+                    Spacer(Modifier.height(dimens.space3))
+                    SubtaskRows(
+                        subtasks = card.remainingSubtasks,
+                        completingIds = completingSubtaskIds,
+                        onCheck = onCheckSubtask,
+                        modifier = Modifier.padding(start = UntangleCheckboxSize.medium + dimens.space2),
+                    )
+                }
             }
         }
     }
