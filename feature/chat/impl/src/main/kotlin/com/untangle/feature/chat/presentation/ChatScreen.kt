@@ -26,6 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -51,7 +52,8 @@ import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.presentation.component.ChatEntryChips
+import com.untangle.feature.chat.presentation.component.ChatFeatureChips
+import com.untangle.feature.chat.presentation.component.ChatGreeting
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChoicePillList
@@ -75,6 +77,7 @@ internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
+    inputFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -168,11 +171,6 @@ internal fun ChatScreen(
                             }
                         }
                     }
-                    if (state.entryChips) {
-                        item(key = "entry_chips") {
-                            TrailingAction { ChatEntryChips(state = state, onIntent = onIntent) }
-                        }
-                    }
                     items(
                         count = messages.size,
                         key = { reverseIndex ->
@@ -211,6 +209,10 @@ internal fun ChatScreen(
                     }
                 }
 
+                if (state.emptyConversation) {
+                    ChatGreeting(modifier = Modifier.align(Alignment.Center))
+                }
+
                 Box(modifier = Modifier.fillMaxWidth().height(topBarHeight)) {
                     if (state.undoVisible) {
                         UntangleIconButton(
@@ -243,8 +245,19 @@ internal fun ChatScreen(
                 }
             }
 
+            // 칩은 대화 목록의 꼬리가 아니라 입력바에 붙은 고정 영역이다 — 목록에 넣으면 꼬리 위치를 따라 떠오른다.
+            if (state.emptyConversation) {
+                ChatFeatureChips(
+                    splitVisible = state.splitChipVisible,
+                    onDump = { onIntent(ChatContract.Intent.TapDumpChip()) },
+                    onSplit = { onIntent(ChatContract.Intent.TapSplitChip) },
+                    onSchedule = { onIntent(ChatContract.Intent.TapScheduleChip) },
+                    // 대화 목록처럼 AI 고지가 떠 있는 동안만 그 자리를 비운다.
+                    modifier = Modifier.padding(bottom = if (disclosureVisible) disclosureFloatOffset else 0.dp),
+                )
+            }
             Box(modifier = Modifier.fillMaxWidth()) {
-                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
+                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick, focusRequester = inputFocus)
                 // AI 고지(Play·App Store 생성형 AI 정책 C3)는 프로세스 수명 동안 첫 상호작용
                 // 전까지만, 레이아웃 높이를 뺏지 않는 floating 라벨로 뜬다.
                 if (disclosureVisible) {
@@ -317,7 +330,7 @@ private const val CHAT_SCREEN_TEST_TAG = "chat_screen"
 private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.historySeqs.getOrNull(index) ?: "typing"
 
 /**
- * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
+ * 대화 꼬리의 액션 표면(쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
  * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
  */
 @Composable
@@ -427,6 +440,7 @@ private fun ChatScreenPreview() {
             state = ChatContract.State(),
             onIntent = {},
             onMicClick = {},
+            inputFocus = remember { FocusRequester() },
         )
     }
 }

@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -31,12 +30,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleFace
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -158,44 +154,6 @@ private fun SystemLine(text: String) {
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-/**
- * 인사 아래 진입 칩 2개(디자인 Chip/Quick-Int) — [쪼개기]는 쪼갤 것이 있을 때만.
- *
- * 보라 라벨은 `label.neutral` 슬롯을 이 서브트리에서만 바꿔 얻는다. `UntangleChip`이 라벨 색
- * 파라미터를 갖지 않고, 아톰 시그니처 변경은 전 피처 소비처를 건드리기 때문이다
- * (`UntangleDialog(destructive)`가 쓰는 것과 같은 수법).
- */
-@Composable
-internal fun ChatEntryChips(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    AiAttachmentRow {
-        Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-            UntangleChip(
-                text = stringResource(R.string.chat_chip_dump),
-                onClick = { onIntent(ChatContract.Intent.TapDumpChip()) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Message,
-            )
-            if (state.splitChipVisible) {
-                CompositionLocalProvider(
-                    LocalUntangleColors provides
-                        colors.copy(label = colors.label.copy(neutral = colors.primary.normal)),
-                ) {
-                    UntangleChip(
-                        text = stringResource(R.string.chat_chip_split),
-                        onClick = { onIntent(ChatContract.Intent.TapSplitChip) },
-                        style = UntangleChipStyle.Neutral,
-                        leadingIcon = UntangleIcons.Scissors,
-                    )
-                }
-            }
-        }
-    }
 }
 
 /** 전폭 선택 pill 목록(디자인 Chip/Choice) — 쪼개기 후보·서버 선택지가 공유한다. */
