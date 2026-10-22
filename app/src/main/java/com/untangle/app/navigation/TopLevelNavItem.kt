@@ -21,6 +21,6 @@ internal data class TopLevelNavItem(
 /** 하단 바 탭 목적지와 그 UI 정보. 순서가 바의 순서다. */
 internal val TOP_LEVEL_NAV_ITEMS: Map<NavKey, TopLevelNavItem> = mapOf(
     TodoNavKey to TopLevelNavItem(icon = { UntangleIcons.Checkboard }, labelTextId = R.string.app_bottom_bar_label_todo),
-    ChatNavKey() to TopLevelNavItem(icon = null, labelTextId = R.string.app_bottom_bar_label_chat),
     PlanNavKey() to TopLevelNavItem(icon = { UntangleIcons.Calendar }, labelTextId = R.string.app_bottom_bar_label_plan),
+    ChatNavKey() to TopLevelNavItem(icon = null, labelTextId = R.string.app_bottom_bar_label_chat),
 )
