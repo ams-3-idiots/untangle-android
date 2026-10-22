@@ -37,6 +37,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 | Common/Black | `CommonBlack` | `#000000` | `commonBlack` |
 | Red/Vivid | `RedVivid` | `#f0506e` | `redVivid` |
 | Violet/50 | `Violet50` | `#f4f2ff` | `background.lightViolet` |
+| Violet/200 | `Violet200` | `#d5c9ff` | `tangleGlow`(탱글 얼굴 그라데이션 전용) |
 | Violet/500 | `Violet500` | `#7c5cfc` | `primary.strong` |
 
 `label.secondary`는 계획 탭·날짜 시트·일정 줄·타이머·할 일 카드의 Gray500 보조 글자와 아이콘을 공유한다. 할 일 카드의 알림 시각 **글자**는 `label.neutral`이다. 고른 날의 원과 선택한 블록 테두리는 `commonBlack`을 쓰며 `staticBlack`과 혼용하지 않는다. `UntangleBadge`의 기본 `backgroundColor`는 `background.lightViolet`, `contentColor`는 `primary.strong`이다.

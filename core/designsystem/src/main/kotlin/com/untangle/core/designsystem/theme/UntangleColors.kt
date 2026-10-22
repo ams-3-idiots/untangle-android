@@ -18,6 +18,7 @@ data class UntangleColors(
     val priorityMedium: PriorityColors,
     val priorityLow: PriorityColors,
     val redVivid: Color,
+    val tangleGlow: Color,
     val border: Color,
     val scrim: Color,
 )
@@ -205,6 +206,7 @@ val UntangleLightColors: UntangleColors = UntangleColors(
         strong = UntanglePalette.Green500,
     ),
     redVivid = UntanglePalette.RedVivid,
+    tangleGlow = UntanglePalette.Violet200,
     border = UntanglePalette.Gray300.copy(alpha = 0.3f),
     scrim = UntanglePalette.Gray900.copy(alpha = 0.3f),
 )
