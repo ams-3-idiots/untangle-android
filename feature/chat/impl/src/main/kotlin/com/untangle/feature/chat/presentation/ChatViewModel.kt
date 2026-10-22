@@ -135,13 +135,14 @@ internal class ChatViewModel @Inject constructor(
      */
     fun onShown(request: ChatRequest?) {
         val fresh = request?.takeIf { it.id != savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) }
-        if (sheetLifetime == null) {
+        val reentered = sheetLifetime == null
+        if (reentered) {
             sheetLifetime = SheetLifetime()
             // 직전 열림에서 결과를 못 보고 나간 턴을 회수하지 않으면 이번 열림의 턴 시간에 섞인다.
             tti.cancelAll()
             analyticsHelper.logChatOpened(fresh?.source ?: SOURCE_FAB)
         }
-        enterChat()
+        enterChat(reentered)
         fresh ?: return
         savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
         val itemId = fresh.itemId
@@ -159,7 +160,7 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다. 새 진입은 옛 것을 취소한다.
+     * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다.
      */
     private var entryRestoreJob: Job? = null
 
@@ -390,11 +391,14 @@ internal class ChatViewModel @Inject constructor(
     /**
      * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
      * 프로세스 데스 복원 직후엔 State가 비어 있고, 다른 탭에 있는 동안 할 일이 바뀌었을 수 있다.
-     * 회전으로 다시 불리면 이미 도는 진입을 끊지 않는다 — 끊으면 쪼개기 후보 읽기가 사라진다.
+     * 도는 진입은 끊지 않는다 — 끊으면 그것을 기다리던 쪼개기가 창이 서기 전에 풀린다. 회전이면 그대로 두고,
+     * 다른 탭에 다녀온 재진입이면 그것이 끝난 뒤 후보를 다시 읽는다.
      */
-    private fun enterChat() {
-        if (entryRestoreJob?.isActive == true) return
+    private fun enterChat(reentered: Boolean) {
+        val running = entryRestoreJob?.takeIf { it.isActive }
+        if (running != null && !reentered) return
         entryRestoreJob = viewModelScope.launch {
+            running?.join()
             if (windowLimit.value == null) open()
             resolveEntry()
         }

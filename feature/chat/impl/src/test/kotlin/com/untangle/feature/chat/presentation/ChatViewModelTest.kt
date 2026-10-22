@@ -31,6 +31,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -432,6 +433,20 @@ class ChatViewModelTest {
         val viewModel = enteredViewModel()
         viewModel.onHidden()
         viewModel.onShown(null)
+
+        coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
+    }
+
+    @Test
+    fun `진입이 도는 중에 다른 탭에 다녀오면 끝난 뒤 후보를 다시 읽고 회전은 다시 읽지 않는다`() {
+        val firstRead = CompletableDeferred<List<Task>>()
+        coEvery { chatRepository.splitTargetTasks() } coAnswers { firstRead.await() }
+        val viewModel = enteredViewModel()
+
+        viewModel.onShown(null)
+        viewModel.onHidden()
+        viewModel.onShown(null)
+        firstRead.complete(emptyList())
 
         coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
     }
