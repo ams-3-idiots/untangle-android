@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -67,7 +68,9 @@ internal fun ChatMessageItem(
 ) {
     when (message) {
         is MessageUiState.Ai -> AiMessage(message.displayText().asString(), showAvatar = previous !is MessageUiState.Ai)
-        is MessageUiState.User -> UserMessage(message.displayText(appLocale()).asString())
+        is MessageUiState.User -> UserMessage(
+            message.displayText(appLocale(), booleanResource(R.bool.chat_preset_saved_joins_with_comma)).asString(),
+        )
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(

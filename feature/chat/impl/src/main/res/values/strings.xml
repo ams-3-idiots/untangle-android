@@ -14,8 +14,6 @@
     <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
     <string name="chat_dump_card_save_empty">Select tasks to save</string>
     <string name="chat_card_saved">Saved</string>
-    <string name="chat_card_date_month_day">%1$d/%2$d (%3$s)</string>
-    <string name="chat_card_date_year_month_day">%2$d/%3$d/%1$d (%4$s)</string>
     <string name="chat_card_edit_date_none">None</string>
     <string name="chat_card_date_none">No date</string>
     <string name="chat_save_notice_placed">Added to %1$s.</string>

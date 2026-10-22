@@ -42,24 +42,25 @@ class TranscriptPayloadTest {
     fun `old user sentence stays verbatim and new generated sentence keeps wire text and display arguments`() {
         val payload = """{"type":"user","text":"내 할 일 쪼개줘"}"""
         val old = StoredRow(0, StoredMessage("", payload)).toUiState() as MessageUiState.User
-        assertThat(old.displayText(Locale.KOREAN)).isEqualTo(UiText.Raw("내 할 일 쪼개줘"))
+        assertThat(old.displayText(Locale.KOREAN, joinsWithComma = true)).isEqualTo(UiText.Raw("내 할 일 쪼개줘"))
         val generated = MessageUiState.User("내 할 일 쪼개줘", preset = "split_request", arguments = listOf("내 할 일"))
         val restored = StoredRow(0, generated.toStored()).toUiState() as MessageUiState.User
         assertThat(restored.text).isEqualTo("내 할 일 쪼개줘")
-        assertThat(restored.displayText(Locale.KOREAN)).isInstanceOf(UiText.Res::class.java)
+        assertThat(restored.displayText(Locale.KOREAN, joinsWithComma = true)).isInstanceOf(UiText.Res::class.java)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertThat(restored.displayText(Locale.KOREAN).resolve(context)).isEqualTo(context.getString(R.string.chat_preset_split_request, "내 할 일"))
-        assertThat((restored.displayText(Locale.KOREAN) as UiText.Res).args).containsExactly("내 할 일")
-        assertThat(old.copy(preset = "future_preset").displayText(Locale.KOREAN)).isEqualTo(UiText.Raw(old.text))
+        assertThat(restored.displayText(Locale.KOREAN, joinsWithComma = true).resolve(context)).isEqualTo(context.getString(R.string.chat_preset_split_request, "내 할 일"))
+        assertThat((restored.displayText(Locale.KOREAN, joinsWithComma = true) as UiText.Res).args).containsExactly("내 할 일")
+        assertThat(old.copy(preset = "future_preset").displayText(Locale.KOREAN, joinsWithComma = true)).isEqualTo(UiText.Raw(old.text))
     }
 
     @Test
     fun `saved titles join with the display language list separator and old joined rows stay one item`() {
         val saved = MessageUiState.User("청소, 빨래 저장했어", preset = "saved", arguments = listOf("청소", "빨래"))
         val restored = StoredRow(0, saved.toStored()).toUiState() as MessageUiState.User
-        assertThat((restored.displayText(Locale.JAPANESE) as UiText.Res).args).containsExactly("청소、빨래")
+        assertThat((restored.displayText(Locale.JAPANESE, joinsWithComma = false) as UiText.Res).args).containsExactly("청소、빨래")
+        assertThat((restored.displayText(Locale.KOREAN, joinsWithComma = true) as UiText.Res).args).containsExactly("청소, 빨래")
         val old = saved.copy(arguments = listOf("청소, 빨래"))
-        assertThat((old.displayText(Locale.JAPANESE) as UiText.Res).args).containsExactly("청소, 빨래")
+        assertThat((old.displayText(Locale.JAPANESE, joinsWithComma = false) as UiText.Res).args).containsExactly("청소, 빨래")
     }
 
     @Test

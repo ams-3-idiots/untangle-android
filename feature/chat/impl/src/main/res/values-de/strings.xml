@@ -9,8 +9,6 @@
     <string name="chat_chip_split">Aufteilen</string>
     <string name="chat_dump_card_save_empty">Wähle Aufgaben zum Speichern aus</string>
     <string name="chat_card_saved">Gespeichert</string>
-    <string name="chat_card_date_month_day">%2$d.%1$d. (%3$s)</string>
-    <string name="chat_card_date_year_month_day">%3$d.%2$d.%1$d (%4$s)</string>
     <string name="chat_card_edit_date_none">Ohne Datum</string>
     <string name="chat_card_date_none">Ohne Datum</string>
     <string name="chat_save_notice_placed">Eingeplant: %1$s.</string>
