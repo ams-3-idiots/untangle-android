@@ -390,9 +390,10 @@ internal class ChatViewModel @Inject constructor(
     /**
      * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
      * 프로세스 데스 복원 직후엔 State가 비어 있고, 다른 탭에 있는 동안 할 일이 바뀌었을 수 있다.
+     * 회전으로 다시 불리면 이미 도는 진입을 끊지 않는다 — 끊으면 쪼개기 후보 읽기가 사라진다.
      */
     private fun enterChat() {
-        entryRestoreJob?.cancel()
+        if (entryRestoreJob?.isActive == true) return
         entryRestoreJob = viewModelScope.launch {
             if (windowLimit.value == null) open()
             resolveEntry()

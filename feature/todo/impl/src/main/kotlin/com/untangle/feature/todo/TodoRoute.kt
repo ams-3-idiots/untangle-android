@@ -70,7 +70,7 @@ fun TodoRoute(
     }
     DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
 
-    // 할 일 탭은 다른 화면에 가려지면(전환이 끝나면) dispose되고, Chat 오버레이·백그라운드에서는 dispose되지 않는다.
+    // 할 일 탭은 다른 화면·탭에 가려지면(전환이 끝나면) dispose되고, 백그라운드에서는 dispose되지 않는다.
     // 다른 Feature가 할 일 탭에 정리를 알리지 않으므로 떠날 때 스스로 시트를 닫는다. 회전은 시트와 초안을 남긴다.
     DisposableEffect(viewModel) {
         onDispose {
@@ -97,7 +97,7 @@ fun TodoRoute(
         if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
     }
 
-    // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
+    // 챗 브레인덤프로 저장된 할 일도 대상이라, 채팅 탭에서 돌아와 홈이 드러나는 순간 다시 판정한다
     // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
     LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
         if (homeUncovered && state.home !is TodoHomeUiState.Loading) {

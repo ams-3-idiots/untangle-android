@@ -110,7 +110,7 @@ internal interface ChatContract {
         /** 녹음 바의 휴지통. */
         data object DiscardVoice : Intent
 
-        /** 시트 닫힘·백그라운드·회전 — 아무것도 보내지 않는다. */
+        /** 탭 떠남·백그라운드·회전 — 아무것도 보내지 않는다. */
         data object CancelVoice : Intent
     }
 

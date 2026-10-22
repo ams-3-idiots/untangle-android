@@ -286,7 +286,7 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.SplitTodo -> {
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
-                // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
+                // 열린 ModalBottomSheet은 자체 window라 채팅 탭으로 넘어가는 동안 그 위를 덮는다.
                 val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
                     "detail_split_more"
                 } else {

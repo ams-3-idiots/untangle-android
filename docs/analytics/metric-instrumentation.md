@@ -6,7 +6,7 @@
 
 | 질문 | 수집 경로 | 계약 |
 |---|---|---|
-| 어디서 챗을 열고 아무 행동 없이 닫는가 | `ChatBottomSheet` 안에서 구성되는 `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed(turns,cards_saved,elapsed_ms)` |
+| 어디서 챗을 열고 아무 행동 없이 닫는가 | 채팅 탭이 맨 위인 구간의 `ChatRoute` effect(`onShown`·`onHidden`) → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed(turns,cards_saved,elapsed_ms)` |
 | 쏟아내기와 쪼개기 중 무엇을 고르는가 | ChatViewModel | `chat_chip_tapped(chip)` |
 | AI 응답이 맞는가 | 챗 Repository/VM | `chat_turn_received(type,task_count,turn_index,onboarding)` |
 | 어떤 AI 응답을 평가·신고했는가 | 응답 카드의 맥락 보존 | `chat_ai_thumbs_up` · `chat_report_submitted(session_id,turn_index,report_type)`에 해당 응답의 맥락 전달 |
