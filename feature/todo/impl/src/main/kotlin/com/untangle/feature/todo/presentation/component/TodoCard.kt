@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -79,16 +80,21 @@ internal fun TodoCard(
     val completing = todo.id in completingIds
     val hasSubtasks = active && todo.subtasks.isNotEmpty()
     val pendingSubtasks = if (hasSubtasks) todo.subtasks.filter { !it.isDone } else emptyList()
+    // 완료 카드의 회색 배경·체크·제목은 계획 탭 목록 카드와 같다.
+    val backgroundColor by animateColorAsState(
+        targetValue = when {
+            selected == true -> UntangleTheme.colors.line.normal
+            active -> UntangleTheme.colors.background.basic
+            else -> UntangleTheme.colors.background.darkgray
+        },
+        label = "cardBackground",
+    )
 
     UntangleCard(
         modifier = modifier.fillMaxWidth(),
         onClick = onCardClick,
         onLongClick = onLongPress,
-        backgroundColor = if (selected == true) {
-            UntangleTheme.colors.line.normal
-        } else {
-            UntangleTheme.colors.background.basic
-        },
+        backgroundColor = backgroundColor,
         contentPadding = PaddingValues(
             start = dimens.space4,
             end = dimens.space4,
@@ -208,8 +214,9 @@ private fun CompletedCard(
 
     CardTitleRow(
         title = todo.title,
-        titleColor = colors.label.neutral,
+        titleColor = colors.label.alternative,
         strikethrough = true,
+        titleWeight = FontWeight.Medium,
         leading = { CardCheck(checked = true, selected = selected, onToggle = onToggle) },
         trailing = focusBadge?.let { badge -> { UntangleBadge(text = badge) } },
     )
@@ -222,6 +229,7 @@ private fun CardTitleRow(
     leading: @Composable () -> Unit,
     trailing: @Composable (() -> Unit)?,
     strikethrough: Boolean = false,
+    titleWeight: FontWeight? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -230,7 +238,7 @@ private fun CardTitleRow(
         leading()
         Text(
             text = title,
-            style = UntangleTheme.typography.title3.copy(lineHeight = 23.sp),
+            style = UntangleTheme.typography.title3.copy(lineHeight = 23.sp, fontWeight = titleWeight),
             color = titleColor,
             textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
@@ -243,7 +251,7 @@ private fun CardTitleRow(
 private fun completingTitleColor(completing: Boolean): Color {
     val colors = UntangleTheme.colors
     val color by animateColorAsState(
-        targetValue = if (completing) colors.label.neutral else colors.label.strong,
+        targetValue = if (completing) colors.label.alternative else colors.label.strong,
         label = "cardTitleCompleting",
     )
     return color
@@ -274,6 +282,8 @@ private fun CardCheck(
             onToggle()
         },
         size = UntangleCheckboxSize.medium,
+        // 끝낸 체크는 보라가 아니라 회색으로 채운다. 빈 원은 기본 테두리다.
+        color = if (checked) UntangleTheme.colors.label.assistive else null,
     )
 }
 
