@@ -53,7 +53,7 @@
 | `which` | Login link | 이벤트 | 미확인 | `terms` · `privacy` |
 | `notif_permission` | Notification permission | 사용자 | 미확인 | `granted` · `denied` · `n_a`(API 33 미만) |
 
-`source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `turns` · `cards_saved` · `task_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
+`source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `turns` · `cards_saved` · `task_count` · `task_chip_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
 
 A/B 키·변형 문구와 서버 주제 라벨 계약이 없는 `onboarding_variant` · `chat_variant` · `topic`은 현재 코드에서 보내지 않는다. 실제 노출된 변형/서버 라벨과 연결한 뒤 등록한다.
 

@@ -8,6 +8,7 @@ import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TransactionRunner
+import com.untangle.core.database.retryOnError
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
@@ -72,19 +73,38 @@ internal class ChatRepositoryImpl @Inject constructor(
             ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
             ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
-    override suspend fun sessionTasks(targetId: String?): List<Task> {
+    override suspend fun sessionTasks(targetId: String?, referencedIds: List<String>): List<Task> {
         val today = logicalToday()
         val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
         val undated = loadUndated(limit = SCHEDULE_FILL_LIMIT - dated.size)
         val room = SCHEDULE_FILL_LIMIT - dated.size - undated.size
         val listed = if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
-        if (targetId == null || listed.any { it.id == targetId }) return listed
-        // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다.
-        val target = dao.getTask(targetId)
+        val listedIds = listed.map { it.id }.toSet()
+        // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다. 토큰의 할 일이 빠지면 서버가 토큰을 글로 읽는다.
+        val target = targetId?.takeUnless { it in listedIds }?.let { dao.getTask(it) }
             ?.takeIf { it.parentId == null && it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
-            ?: return listed
-        return listed.take(SERVER_TASK_LIMIT - 1) + target.toSessionTask(plannedFor = target.plannedFor)
+        val referenced = referencedIds.distinct()
+            .filter { it !in listedIds && it != target?.id }
+            .mapNotNull { dao.getTask(it)?.takeUnless { row -> row.isSample } }
+        val pinned = (listOfNotNull(target) + referenced).map { it.toSessionTask(plannedFor = it.plannedFor) }
+        if (pinned.isEmpty()) return listed
+        val keepIds = referencedIds.toSet()
+        val dropped = listed.filter { it.id !in keepIds }
+            .takeLast((listed.size + pinned.size - SERVER_TASK_LIMIT).coerceAtLeast(0))
+            .map { it.id }
+            .toSet()
+        return listed.filter { it.id !in dropped } + pinned
     }
+
+    override fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>> =
+        if (ids.isEmpty()) {
+            flowOf(emptyMap())
+        } else {
+            dao.observeTasksAmong(ids)
+                .retryOnError(crashReporter::recordException)
+                .map { rows -> rows.associate { it.id to it.title } }
+                .distinctUntilChanged()
+        }
 
     override suspend fun splitTargetTasks(): List<Task> =
         loadToday(logicalToday(), limit = Int.MAX_VALUE) + loadUndated(limit = Int.MAX_VALUE)

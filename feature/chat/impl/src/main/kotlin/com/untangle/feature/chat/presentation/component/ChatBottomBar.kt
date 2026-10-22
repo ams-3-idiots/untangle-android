@@ -72,8 +72,10 @@ internal fun ChatInputStrip(
         return
     }
     UntangleInputBar(
-        onSend = { onIntent(ChatContract.Intent.SendTurn(it)) },
+        onSend = { onIntent(ChatContract.Intent.SendTurn(it, taskIds = state.inputChipIds)) },
         placeholder = placeholderFor(state),
+        taskChips = state.inputChipTitles,
+        onRemoveLastChip = { onIntent(ChatContract.Intent.RemoveLastChip) },
         maxLines = 4,
         modifier = modifier,
         // AI 답을 기다리는 동안은 전송이 무시되므로 말한 내용을 잃지 않게 막는다.
@@ -253,6 +255,7 @@ private fun OptionsFoldToggle(collapsed: Boolean, count: Int, onClick: () -> Uni
 @Composable
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
+        state.inputChipIds.isNotEmpty() -> R.string.chat_input_placeholder_task_chips
         state.splitPickVisible -> R.string.chat_input_placeholder_split_pick
         state.sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
             .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->

@@ -24,6 +24,7 @@ import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
+import com.untangle.feature.chat.domain.model.taskTokenMessage
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.logChatAiFailed
@@ -73,10 +74,13 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -183,11 +187,24 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
         }
+
+        uiState.map { it.taskChipIds }
+            .distinctUntilChanged()
+            .flatMapLatest(chatRepository::observeTaskTitles)
+            .map(ChatContract.Event::TaskTitlesLoaded)
+            .onEach(::dispatch)
+            .launchIn(viewModelScope)
     }
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
+            is ChatContract.Intent.SendTurn ->
+                onSendTurn(intent.text, taskIds = intent.taskIds, targetId = intent.targetId)
+
+            ChatContract.Intent.RemoveLastChip ->
+                currentState.inputChipIds.lastOrNull()?.let { last ->
+                    dispatch(ChatContract.Event.TaskChipsReplaced(currentState.taskChipIds - last))
+                }
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
@@ -347,11 +364,14 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
-            ChatContract.Event.TurnSent ->
+            is ChatContract.Event.TurnSent ->
                 state.copy(
                     loading = true,
                     options = emptyList(),
+                    taskChipIds = if (event.clearsChips) emptyList() else state.taskChipIds,
                 )
+
+            is ChatContract.Event.TaskTitlesLoaded -> state.copy(taskTitles = event.titles)
 
             is ChatContract.Event.TurnReceived ->
                 state.copy(
@@ -627,23 +647,32 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime, targetId: String? = null) {
+    private fun onSendTurn(
+        text: String,
+        lifetime: SheetLifetime? = sheetLifetime,
+        taskIds: List<String> = emptyList(),
+        targetId: String? = null,
+    ) {
         val state = currentState
-        if (text.isBlank() || state.loading) return
+        // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
+        val referenced = taskIds.filter { it in state.taskTitles }
+        if ((text.isBlank() && referenced.isEmpty()) || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
         if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
         // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
         if (state.voiceBar != null) cancelVoice()
-        dispatch(ChatContract.Event.TurnSent)
+        dispatch(ChatContract.Event.TurnSent(clearsChips = taskIds.isNotEmpty()))
+        val message = taskTokenMessage(referenced, text)
         viewModelScope.launch {
             analyticsHelper.logChatTurnSent(
                 turnIndex = turnSeq,
                 textLength = text.length,
+                taskChipCount = referenced.size,
             )
             tti.start(TTI_TURN)
-            chatRepository.appendMessage(conversationId, MessageUiState.User(text).toStored())
+            chatRepository.appendMessage(conversationId, MessageUiState.User(message).toStored())
             chatRepository.setTurnSeq(conversationId, turnSeq)
             val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
@@ -654,8 +683,8 @@ internal class ChatViewModel @Inject constructor(
                 }
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = chatRepository.sessionTasks(targetId)
-            when (val outcome = chatRepository.chat(sessionId, text, sent)) {
+            val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
+            when (val outcome = chatRepository.chat(sessionId, message, sent)) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
                     analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)

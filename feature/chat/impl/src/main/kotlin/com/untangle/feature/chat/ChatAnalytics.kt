@@ -34,16 +34,21 @@ internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = log
     ),
 )
 
-/** 전송 시도마다 1회 — 실패한 턴도 분모에 남긴다. 번호는 로컬 대화에서 1부터 센다. */
+/**
+ * 전송 시도마다 1회 — 실패한 턴도 분모에 남긴다. 번호는 로컬 대화에서 1부터 센다. [textLength]는 할 일 토큰을
+ * 뺀 입력 글의 길이다(토큰 하나가 45자라 섞으면 칩이 글로 잡힌다).
+ */
 internal fun AnalyticsHelper.logChatTurnSent(
     turnIndex: Int,
     textLength: Int,
+    taskChipCount: Int,
 ) = logEvent(
     type = EVENT_CHAT_TURN_SENT,
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TURN_INDEX to turnIndex,
         PARAM_TEXT_LENGTH to textLength,
+        PARAM_TASK_CHIP_COUNT to taskChipCount,
     ),
 )
 
@@ -119,6 +124,7 @@ private const val PARAM_STATUS = "status"
 private const val PARAM_HTTP_CODE = "http_code"
 private const val PARAM_TURN_INDEX = "turn_index"
 private const val PARAM_TEXT_LENGTH = "text_length"
+private const val PARAM_TASK_CHIP_COUNT = "task_chip_count"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
