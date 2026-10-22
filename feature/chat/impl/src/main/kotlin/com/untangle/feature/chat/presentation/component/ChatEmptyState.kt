@@ -34,7 +34,6 @@ private val FEATURE_CARD_WIDTH = 156.dp
 private val FEATURE_CARD_MIN_HEIGHT = 116.dp
 private val FEATURE_CARD_PADDING = 14.dp
 
-/** 빈 대화의 가운데 인사(Figma `2419:69998`) — 말풍선이 아니라 화면이 그리는 고정 문구다. */
 @Composable
 internal fun ChatGreeting(modifier: Modifier = Modifier) {
     Column(
@@ -57,10 +56,6 @@ internal fun ChatGreeting(modifier: Modifier = Modifier) {
     }
 }
 
-/**
- * 빈 대화의 입력바 위 네모 칩 줄(Figma Card/Feature `2414:88508`) — 순서는 고정이고 [쪼개기]만 [splitVisible]일 때 빠진다.
- * 넘치면 줄을 바꾸지 않고 가로로 민다.
- */
 @Composable
 internal fun ChatFeatureChips(
     splitVisible: Boolean,

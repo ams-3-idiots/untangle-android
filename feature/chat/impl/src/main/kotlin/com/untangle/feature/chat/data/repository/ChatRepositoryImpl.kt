@@ -483,7 +483,6 @@ private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = S
     messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
 )
 
-/** 빈 대화에 넣는 행 — seq 0부터 순서대로. */
 private fun List<StoredMessage>.toRows(conversationId: String) = mapIndexed { seq, message ->
     ChatMessageEntity(conversationId = conversationId, seq = seq, messageId = message.messageId, payload = message.payload)
 }

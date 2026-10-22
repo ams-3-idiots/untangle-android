@@ -86,8 +86,7 @@ internal fun ChatScreen(
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    // AI 고지는 프로세스 수명 동안 고지를 누를 때까지 보인다 — `aiDisclosureConsumed`가 top-level 변수라
-    // 탭을 떠났다 돌아와도 되살아나지 않는다.
+    // `aiDisclosureConsumed`가 top-level 변수라 고지를 누른 뒤에는 탭을 떠났다 돌아와도 되살아나지 않는다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 
@@ -247,8 +246,7 @@ internal fun ChatScreen(
             }
             Box(modifier = Modifier.fillMaxWidth()) {
                 ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick, focusRequester = inputFocus)
-                // AI 고지(Play·App Store 생성형 AI 정책 C3)는 대화가 시작된 뒤에만, 레이아웃 높이를 뺏지 않고
-                // 대화가 비쳐 보이는 floating 라벨로 뜬다 — 빈 대화에서는 칩 줄과 겹친다.
+                // AI 고지(Play·App Store 생성형 AI 정책 C3) — 빈 대화에서는 칩 줄과 겹쳐 띄우지 않는다.
                 if (disclosureVisible && !state.emptyConversation) {
                     Text(
                         text = stringResource(R.string.chat_ai_disclosure),

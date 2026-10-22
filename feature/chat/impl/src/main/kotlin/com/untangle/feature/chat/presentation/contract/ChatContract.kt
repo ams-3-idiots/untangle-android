@@ -35,10 +35,6 @@ internal interface ChatContract {
         /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
         val undoVisible: Boolean get() = sessionHistory.history.any { it is MessageUiState.User }
 
-        /**
-         * 빈 대화 — 저장 행이 하나도 없을 때만 가운데 인사와 입력바 위 네모 칩을 그린다. 칩이 질문과 안내를 저장하거나
-         * 첫 메시지가 저장되면 내려간다.
-         */
         val emptyConversation: Boolean
             get() = sessionHistory.conversationId != null && sessionHistory.empty && !loading
 
@@ -68,12 +64,10 @@ internal interface ChatContract {
 
         // 빈 대화의 네모 칩 — 사용자 질문과 탱글의 안내를 덧붙이기만 하고 요청은 보내지 않는다.
 
-        /** [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
         data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent
 
-        /** 안내 뒤 입력바에 포커스를 준다. */
         data object TapScheduleChip : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent

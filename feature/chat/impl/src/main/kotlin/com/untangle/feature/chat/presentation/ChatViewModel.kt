@@ -418,7 +418,6 @@ internal class ChatViewModel @Inject constructor(
         uiState.first { it.sessionHistory.conversationId == conversationId }
     }
 
-    /** 되돌리기 확인 — 행 0개인 새 대화로 옮긴다. 옛 대화 행은 지우지 않는다. */
     private fun onConfirmRestart() {
         if (currentState.loading) return
         dispatch(ChatContract.Event.RestartConfirmed)
@@ -430,7 +429,6 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    /** 빈 대화에만 질문과 안내를 넣는다 — 이미 행이 생긴 대화면 [onStarted]도 부르지 않는다. */
     private fun startWithChip(
         chip: ChatChip,
         question: MessageUiState.User,
