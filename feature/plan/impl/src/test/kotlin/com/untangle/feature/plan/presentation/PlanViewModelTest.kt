@@ -3921,14 +3921,15 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `섹션 머리 토글은 그 섹션의 반대 값을 쓰고 스토어가 방출하면 목록에 반영된다`() {
+    fun `섹션 머리 토글은 누를 때마다 그 섹션 뒤집기를 쓰고 스토어가 방출하면 목록에 반영된다`() {
         val viewModel = viewModel(task("a"))
 
         viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.DONE))
         viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.PLANNED))
+        viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.PLANNED))
 
-        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.DONE, false) }
-        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.PLANNED, true) }
+        coVerify(exactly = 1) { repository.toggleListSectionCollapsed(PlanListSection.DONE) }
+        coVerify(exactly = 2) { repository.toggleListSectionCollapsed(PlanListSection.PLANNED) }
         assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.DONE)
 
         listSectionsFlow.value = setOf(PlanListSection.PLANNED)
@@ -3949,17 +3950,17 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
         collapsedFlow.value = true
 
-        coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.ANYTIME, true) }
+        coVerify(exactly = 1) { repository.toggleListSectionCollapsed(PlanListSection.ANYTIME) }
         assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.ANYTIME, PlanListSection.DONE)
     }
 
     @Test
-    fun `꺾쇠 토글은 접힌 카드의 id를 더하고 펼친 카드의 id를 뺀다`() {
+    fun `꺾쇠 토글은 누를 때마다 그 카드 뒤집기를 쓰고 스토어가 방출하면 목록에 반영된다`() {
         val viewModel = viewModel(task("a", subtasks = 2), task("b", subtasks = 1))
 
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
 
-        coVerify(exactly = 1) { repository.setTaskExpanded("a", true) }
+        coVerify(exactly = 1) { repository.toggleTaskExpanded("a") }
         assertThat(viewModel.list.anytime.first { it.task.id == "a" }.isExpanded).isFalse()
 
         expandedFlow.value = setOf("a")
@@ -3969,7 +3970,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
 
-        coVerify(exactly = 1) { repository.setTaskExpanded("a", false) }
+        coVerify(exactly = 2) { repository.toggleTaskExpanded("a") }
     }
 
     @Test
@@ -3979,7 +3980,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("done"))
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("missing"))
 
-        coVerify(exactly = 0) { repository.setTaskExpanded(any(), any()) }
+        coVerify(exactly = 0) { repository.toggleTaskExpanded(any()) }
     }
 
     @Test
@@ -4005,15 +4006,15 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
 
         assertThat(viewModel.list.anytime.single().isExpanded).isTrue()
-        coVerify(exactly = 0) { repository.setTaskExpanded(any(), any()) }
+        coVerify(exactly = 0) { repository.toggleTaskExpanded(any()) }
     }
 
     @Test
     fun `보기·섹션·펼침 쓰기가 실패하면 크래시 리포트만 남기고 state는 그대로다`() {
         val failure = IllegalStateException("disk")
         coEvery { repository.setViewMode(any()) } throws failure
-        coEvery { repository.setListSectionCollapsed(any(), any()) } throws failure
-        coEvery { repository.setTaskExpanded(any(), any()) } throws failure
+        coEvery { repository.toggleListSectionCollapsed(any()) } throws failure
+        coEvery { repository.toggleTaskExpanded(any()) } throws failure
         val viewModel = viewModel(task("a", subtasks = 1))
 
         viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST))

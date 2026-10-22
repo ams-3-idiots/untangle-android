@@ -610,15 +610,13 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private fun toggleListSection(section: PlanListSection) {
-        val collapsed = section !in currentState.collapsedListSections
-        writePreference { planRepository.setListSectionCollapsed(section, collapsed) }
+        writePreference { planRepository.toggleListSectionCollapsed(section) }
     }
 
     private fun toggleTaskExpanded(taskId: String) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
         if (task.isDone) return
-        val expanded = taskId !in currentState.expandedTaskIds
-        writePreference { planRepository.setTaskExpanded(taskId, expanded) }
+        writePreference { planRepository.toggleTaskExpanded(taskId) }
     }
 
     // 반영은 스토어 관찰이 한다. 쓰기가 실패하면 화면 상태는 그대로 남는다.
