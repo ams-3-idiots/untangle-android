@@ -1,5 +1,6 @@
 package com.untangle.feature.chat.presentation
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +30,16 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -42,6 +53,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
@@ -73,6 +85,7 @@ import com.untangle.feature.chat.presentation.util.updateSchedule
 import java.util.UUID
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
+import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 
 @Composable
 internal fun ChatScreen(
@@ -148,7 +161,13 @@ internal fun ChatScreen(
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    modifier = Modifier.fillMaxSize(),
+                    // 뒤집힌 리스트라 forward가 위쪽 끝, backward가 아래쪽 끝이다.
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .blurredEdges(
+                            top = listState.canScrollForward,
+                            bottom = listState.canScrollBackward,
+                        ),
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
@@ -334,6 +353,65 @@ private fun ChatHeader(state: ChatContract.State, onIntent: (ChatContract.Intent
         }
     }
 }
+
+/**
+ * 대화가 위·아래 끝에서 흐려지며 사라진다 — 끝 띠([EDGE_BAND])에서 선명한 원본은 끝으로 갈수록 투명해지고
+ * 그 자리를 흐린 사본이 잠깐 채웠다가 함께 사라진다. 그 끝 너머에 가려진 내용이 있을 때만 켜서, 끝까지 내린
+ * 대화의 마지막 메시지는 흐려지지 않는다. RenderEffect가 없는 API 30 이하에서는 흐림 없이 투명해지기만 한다.
+ */
+@Composable
+private fun Modifier.blurredEdges(top: Boolean, bottom: Boolean): Modifier {
+    val topStrength by animateFloatAsState(if (top) 1f else 0f, label = "topEdge")
+    val bottomStrength by animateFloatAsState(if (bottom) 1f else 0f, label = "bottomEdge")
+    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+        .drawWithCache {
+            val band = EDGE_BAND.toPx().coerceAtMost(size.height / 2)
+            val blur = EDGE_BLUR.toPx()
+            val content = obtainGraphicsLayer()
+            val topBand = obtainGraphicsLayer()
+            val bottomBand = obtainGraphicsLayer()
+            listOf(topBand, bottomBand).forEach {
+                it.renderEffect = BlurEffect(blur, blur, TileMode.Decal)
+                it.compositingStrategy = LayerCompositingStrategy.Offscreen
+            }
+            val bandSize = IntSize(size.width.toInt(), band.toInt())
+            val bandMask = Brush.verticalGradient(
+                0f to Color.Transparent,
+                0.5f to Color.Black.copy(alpha = EDGE_BLUR_PEAK),
+                1f to Color.Transparent,
+            )
+            val edge = band / size.height
+            onDrawWithContent {
+                content.record { this@onDrawWithContent.drawContent() }
+                drawLayer(content)
+                drawRect(
+                    Brush.verticalGradient(
+                        0f to Color.Black.copy(alpha = 1f - topStrength),
+                        edge to Color.Black,
+                        1f - edge to Color.Black,
+                        1f to Color.Black.copy(alpha = 1f - bottomStrength),
+                    ),
+                    blendMode = BlendMode.DstIn,
+                )
+                topBand.alpha = topStrength
+                topBand.record(bandSize) {
+                    drawLayer(content)
+                    drawRect(bandMask, blendMode = BlendMode.DstIn)
+                }
+                drawLayer(topBand)
+                bottomBand.alpha = bottomStrength
+                bottomBand.record(bandSize) {
+                    translate(top = band - size.height) { drawLayer(content) }
+                    drawRect(bandMask, blendMode = BlendMode.DstIn)
+                }
+                translate(top = size.height - band) { drawLayer(bottomBand) }
+            }
+        }
+}
+
+private val EDGE_BAND = 40.dp
+private val EDGE_BLUR = 8.dp
+private const val EDGE_BLUR_PEAK = 0.6f
 
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 화면을 다시 만들어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
