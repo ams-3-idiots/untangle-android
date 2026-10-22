@@ -1,6 +1,6 @@
 <resources>
     <string name="timer_start_button">Start</string>
-    <string name="timer_stop_button">Stop</string>
+    <string name="timer_stop_button">Pause</string>
     <string name="timer_resume_button">Resume</string>
     <string name="timer_reset_button">Reset</string>
     <string name="timer_complete_button">Complete task</string>
@@ -9,14 +9,14 @@
     <string name="timer_extend_button">More focus time</string>
     <string name="timer_break_button">5 min break</string>
     <string name="timer_break_end_button">End break</string>
-    <string name="timer_finish_button">Finish without completing</string>
+    <string name="timer_finish_button">End session, keep task open</string>
 
     <string name="timer_cd_close">Close</string>
 
     <string name="timer_mode_pomodoro">Pomodoro</string>
     <string name="timer_mode_stopwatch">Stopwatch</string>
 
-    <string name="timer_ready_subtitle">Start now to finish at %1$s</string>
+    <string name="timer_ready_subtitle">Start now · Timer ends at %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Record your focus time without a time limit</string>
     <!-- 시각 표기 — 12시간제라 오전/오후를 키로 가른다. -->
     <string name="timer_time_am">%1$d:%2$02d AM</string>
@@ -26,10 +26,10 @@
     <string name="timer_minute_unit">min</string>
 
     <string name="timer_reset_dialog_title">Reset the timer?</string>
-    <string name="timer_reset_dialog_body">Time under 1 minute won’t be recorded.</string>
+    <string name="timer_reset_dialog_body">Sessions under 1 minute aren’t recorded.</string>
 
     <string name="timer_exit_dialog_title">Leave the timer?</string>
-    <string name="timer_exit_dialog_body">Leaving will stop the timer. Time under 1 minute won’t be recorded.</string>
+    <string name="timer_exit_dialog_body">Leaving will stop the timer. Sessions under 1 minute aren’t recorded.</string>
     <string name="timer_exit_button">Leave</string>
 
     <!-- 초기화·나가기 두 확인이 같은 취소 문구를 쓴다. -->
@@ -40,7 +40,7 @@
 
     <string name="timer_finished_label">Pomodoro complete</string>
     <string name="timer_finished_title">You focused for %1$d min</string>
-    <string name="timer_finished_question">Did you finish %1$s too?</string>
+    <string name="timer_finished_question">Did you also finish %1$s?</string>
     <string name="timer_break_title">Take a short break</string>
 
     <string name="timer_finished_body">Time’s up</string>

@@ -15,7 +15,7 @@
     <string name="plan_header_cd_add">Agregar tarea</string>
     <string name="plan_add_day_yesterday">Ayer</string>
     <string name="plan_day_today">Hoy</string>
-    <string name="plan_day_none">Ninguno</string>
+    <string name="plan_day_none">Sin fecha</string>
     <string name="plan_add_day_tomorrow">Mañana</string>
     <string name="plan_add_day_month_day">%2$d/%1$d</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
@@ -28,7 +28,7 @@
     <string name="plan_snackbar_placed">Se agregó %1$s a %2$s</string>
     <string name="plan_snackbar_moved">Se movió a %1$s</string>
     <string name="plan_snackbar_moved_minute">Se movió a %1$s</string>
-    <string name="plan_snackbar_moved_anytime">Se movió a En cualquier momento</string>
+    <string name="plan_snackbar_moved_anytime">Se movió a las tareas sin hora</string>
     <string name="plan_snackbar_lengthened_until">Se agregaron %1$d min · hasta %2$s</string>
     <string name="plan_snackbar_shortened_until">Se redujo en %1$d min · hasta %2$s</string>
     <string name="plan_snackbar_lengthened_from">Se agregaron %1$d min · desde %2$s</string>

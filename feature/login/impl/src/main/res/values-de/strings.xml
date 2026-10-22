@@ -4,13 +4,13 @@
     <string name="login_intro_2_title">Sieh, wie lange jeder Schritt dauert</string>
     <string name="login_intro_2_body">Hake die Schritte einzeln ab, um die\ntatsächlich benötigte Zeit festzuhalten</string>
     <string name="login_intro_3_title">Eine Erinnerung zur passenden Zeit</string>
-    <string name="login_intro_3_body">Lass dich zur gewählten Zeit erinnern. Im Widget auf\ndem Startbildschirm kannst du Aufgaben ansehen und abhaken</string>
+    <string name="login_intro_3_body">Lass dich zur gewählten Zeit erinnern. Sieh Aufgaben im Startbildschirm-Widget an und hake sie ab.</string>
     <string name="login_intro_next">Weiter</string>
 
     <string name="login_guest_start">Loslegen</string>
 
     <string name="login_error_validation">Die Anmeldeanfrage konnte nicht verarbeitet werden. Bitte versuche es erneut.</string>
-    <string name="login_error_rate_limited">Gerade ist kein Start möglich. Bitte versuche es in Kürze erneut.</string>
+    <string name="login_error_rate_limited">Du kannst gerade nicht starten. Bitte versuche es in Kürze erneut.</string>
     <string name="login_error_server">Ein vorübergehendes Serverproblem verhindert die Anmeldung. Bitte versuche es in Kürze erneut.</string>
     <string name="login_error_offline">Bitte prüfe deine Netzwerkverbindung.</string>
     <string name="login_error_generic">Die Anmeldung hat nicht geklappt. Bitte versuche es in Kürze erneut.</string>
@@ -19,9 +19,9 @@
     <string name="login_legal_terms">Nutzungsbedingungen</string>
     <string name="login_legal_privacy">Datenschutzerklärung</string>
 
-    <string name="login_sample_split_title">Teile eine Aufgabe, die groß wirkt, im Chat in kleine Schritte auf.</string>
+    <string name="login_sample_split_title">Teile Aufgaben, die überwältigend wirken, im Chat in kleine Schritte auf.</string>
     <string name="login_sample_swipe_title">Wische diese Aufgabe nach links.</string>
     <string name="login_sample_widget_title">Füge dem Startbildschirm ein Widget hinzu.</string>
     <string name="login_sample_widget_memo">1. Halte eine freie Stelle auf dem Startbildschirm gedrückt\n2. Tippe auf „Widgets“, suche Untangle und ziehe es an die gewünschte Stelle\n3. Im Widget kannst du Aufgaben ansehen und abhaken</string>
-    <string name="login_sample_bulk_delete_title">Öffne oben ⋯, wähle „Aufgaben auswählen“ und probiere, alle Aufgaben zu löschen.</string>
+    <string name="login_sample_bulk_delete_title">Probiere es aus: Öffne oben ⋯, wähle „Aufgaben auswählen“ und lösche alle Aufgaben.</string>
 </resources>

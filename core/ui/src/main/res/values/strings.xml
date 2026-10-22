@@ -3,7 +3,7 @@
     <string name="ui_dropdown_cd_selected">Selected</string>
 
     <!-- EstimatePickerChip — 미설정 상태의 chip 라벨. -->
-    <string name="ui_estimate_chip_label">Time needed</string>
+    <string name="ui_estimate_chip_label">@string/ui_edit_sheet_estimate_label</string>
 
     <string name="ui_none">None</string>
 
@@ -60,7 +60,7 @@
     <string name="ui_reminder_custom">Custom</string>
 
     <string name="ui_cd_add">Add</string>
-    <string name="ui_add_sheet_title_placeholder">What task is on your mind?</string>
+    <string name="ui_add_sheet_title_placeholder">What do you need to do?</string>
     <string name="ui_input_bar_cd_send">Send</string>
 
     <string name="ui_report_sheet_type_label">What kind of issue would you like to report?</string>
@@ -84,13 +84,13 @@
     <string name="ui_edit_sheet_subtask_cd_options">Subtask options</string>
     <string name="ui_edit_sheet_subtask_edit">Edit</string>
     <string name="ui_edit_sheet_delete">Delete</string>
-    <string name="ui_edit_sheet_memo_placeholder">Write a note here</string>
+    <string name="ui_edit_sheet_memo_placeholder">Add a note</string>
     <string name="ui_edit_sheet_start_timer">Start task</string>
     <string name="ui_edit_sheet_delete_dialog_title">Delete this task?</string>
-    <string name="ui_edit_sheet_delete_dialog_body">This task cannot be restored once deleted.</string>
+    <string name="ui_edit_sheet_delete_dialog_body">Deleted tasks can’t be restored.</string>
     <string name="ui_edit_sheet_save_prompt_title">Save your changes?</string>
     <string name="ui_edit_sheet_save_prompt_body">Unsaved changes will be lost.</string>
-    <string name="ui_edit_sheet_discard">Discard</string>
+    <string name="ui_edit_sheet_discard">Don’t save</string>
 
     <string name="ui_reminder_duration_before">%1$s before</string>
 </resources>

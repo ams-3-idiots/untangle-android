@@ -1,5 +1,5 @@
 <resources>
-    <string name="login_intro_1_title">Make big tasks feel smaller</string>
+    <string name="login_intro_1_title">Break tasks into smaller steps</string>
     <string name="login_intro_1_body">Tell us your task, and we’ll break it down\ninto small steps you can start right away</string>
     <string name="login_intro_2_title">See how long each step takes</string>
     <string name="login_intro_2_body">Check off each step to record\nthe time you actually spent on it</string>
@@ -11,7 +11,7 @@
     <string name="login_guest_start">Get started</string>
 
     <!-- 게스트 세션 발급 실패 스낵바. 분류는 LoginRepositoryImpl의 3분기(HTTP/오프라인/기타)가 정한다. -->
-    <string name="login_error_validation">The sign-in request could not be processed. Please try again.</string>
+    <string name="login_error_validation">The sign-in request wasn’t valid. Please try again.</string>
     <!-- 429 — 서버가 재시도 간격을 명시하지 않아 자동 재시도 대신 수동 재시도를 안내한다. -->
     <string name="login_error_rate_limited">We can’t get you started right now. Please try again in a moment.</string>
     <string name="login_error_server">A temporary server issue prevented sign-in. Please try again in a moment.</string>
@@ -26,9 +26,9 @@
     <string name="login_legal_privacy">Privacy Policy</string>
 
     <!-- 시작하기가 넣는 설명용 할 일. 저장 시점의 값으로 행에 고정되어 이후 언어 변경을 따르지 않는다. -->
-    <string name="login_sample_split_title">Break down a task that feels big in Chat.</string>
+    <string name="login_sample_split_title">Break down overwhelming tasks in Chat.</string>
     <string name="login_sample_swipe_title">Try swiping this task to the left.</string>
     <string name="login_sample_widget_title">Add a widget to your home screen.</string>
     <string name="login_sample_widget_memo">1. Touch and hold an empty area on your home screen\n2. Tap “Widgets”, find Untangle, and drag it into place\n3. View and check off tasks in the widget</string>
-    <string name="login_sample_bulk_delete_title">Open ⋯ at the top, choose Select tasks, and try deleting all tasks.</string>
+    <string name="login_sample_bulk_delete_title">Open ⋯ at the top, choose Select tasks, then delete all tasks.</string>
 </resources>

@@ -1,9 +1,9 @@
 <resources>
     <string name="ui_dropdown_cd_selected">Ausgewählt</string>
 
-    <string name="ui_estimate_chip_label">Zeitbedarf</string>
+    <string name="ui_estimate_chip_label">Dauer</string>
 
-    <string name="ui_none">Keine</string>
+    <string name="ui_none">Nicht festgelegt</string>
 
     <string name="ui_memo_label">Notizen</string>
 
@@ -73,7 +73,7 @@
     <string name="ui_edit_sheet_split_cta">Aufgabe aufteilen</string>
     <string name="ui_edit_sheet_split_more_cta">Weiter aufteilen</string>
     <string name="ui_edit_sheet_subtask_add_placeholder">Teilaufgabe hinzufügen</string>
-    <string name="ui_edit_sheet_subtask_cd_options">Optionen für Teilaufgabe</string>
+    <string name="ui_edit_sheet_subtask_cd_options">Optionen für Teilaufgaben</string>
     <string name="ui_edit_sheet_subtask_edit">Bearbeiten</string>
     <string name="ui_edit_sheet_delete">Löschen</string>
     <string name="ui_edit_sheet_memo_placeholder">Hier eine Notiz schreiben</string>
@@ -82,7 +82,7 @@
     <string name="ui_edit_sheet_delete_dialog_body">Diese Aufgabe kann nach dem Löschen nicht wiederhergestellt werden.</string>
     <string name="ui_edit_sheet_save_prompt_title">Änderungen speichern?</string>
     <string name="ui_edit_sheet_save_prompt_body">Nicht gespeicherte Änderungen gehen verloren.</string>
-    <string name="ui_edit_sheet_discard">Verwerfen</string>
+    <string name="ui_edit_sheet_discard">Nicht speichern</string>
 
     <string name="ui_reminder_duration_before">%1$s vorher</string>
 </resources>

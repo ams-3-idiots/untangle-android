@@ -8,7 +8,7 @@
     <string name="todo_menu_hide_done">Erledigte Aufgaben ausblenden</string>
     <string name="todo_menu_show_done">Erledigte Aufgaben anzeigen</string>
     <string name="todo_empty_title">Noch keine Aufgaben</string>
-    <string name="todo_empty_description">Erzähle Tangle einfach, welche Aufgaben dir gerade einfallen</string>
+    <string name="todo_empty_description">Erzähl Untangle einfach, welche Aufgaben dir gerade einfallen</string>
 
     <string name="todo_card_cd_collapse_subtasks">Teilaufgaben ausblenden</string>
     <string name="todo_card_cd_expand_subtasks">Teilaufgaben anzeigen</string>
@@ -21,7 +21,7 @@
     <string name="todo_selection_select_all">Alle auswählen</string>
 
     <string name="todo_edit_cd_close">Schließen</string>
-    <string name="todo_edit_day_none">Keine</string>
+    <string name="todo_edit_day_none">Ohne Datum</string>
     <string name="todo_edit_day_yesterday">Gestern</string>
     <string name="todo_edit_day_today">Heute</string>
     <string name="todo_edit_day_tomorrow">Morgen</string>
@@ -35,18 +35,18 @@
 
     <string name="todo_delete">Löschen</string>
 
-    <string name="todo_snackbar_moved_ro">Auf %2$d.%1$d. (%3$s) verschoben</string>
-    <string name="todo_snackbar_moved_euro">Auf %2$d.%1$d. (%3$s) verschoben</string>
-    <string name="todo_snackbar_moved_count">Auf den %3$d.%2$d. verschobene Aufgaben: %1$d</string>
-    <string name="todo_snackbar_reminder_past">Die Erinnerung wurde nicht gespeichert, da die Zeit bereits vergangen ist</string>
-    <string name="todo_snackbar_moved_reminder_skipped">%1$s · Die Erinnerung wurde nicht gespeichert, da die Zeit bereits vergangen ist</string>
+    <string name="todo_snackbar_moved_ro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="todo_snackbar_moved_euro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="todo_snackbar_moved_count">Aufgaben verschoben: %1$d · Neues Datum: %3$d.%2$d.</string>
+    <string name="todo_snackbar_reminder_past">Keine Erinnerung gespeichert: Der Zeitpunkt liegt schon zurück</string>
+    <string name="todo_snackbar_moved_reminder_skipped">%1$s · Keine Erinnerung gespeichert: Der Zeitpunkt liegt schon zurück</string>
     <string name="todo_snackbar_deleted">Aufgabe gelöscht</string>
     <string name="todo_snackbar_deleted_count">Gelöschte Aufgaben: %1$d</string>
     <string name="todo_snackbar_undo">Rückgängig</string>
 
     <string name="todo_feedback_title">Wie kommst du mit der App zurecht?</string>
     <string name="todo_feedback_placeholder">Schreibe uns, was du möchtest.</string>
-    <string name="todo_feedback_notice">Dein Feedback hilft uns, deine Erfahrung zu verbessern!</string>
+    <string name="todo_feedback_notice">Dein Feedback hilft uns, die App zu verbessern!</string>
     <string name="todo_feedback_send">Senden</string>
     <string name="todo_feedback_done_title">Vielen Dank für dein Feedback</string>
     <string name="todo_feedback_done_body">Deine Rückmeldung hilft uns, Untangle zu verbessern.</string>
@@ -55,5 +55,5 @@
     <string name="todo_feedback_send_failure">Dein Feedback konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
 
     <string name="todo_snackbar_moved_date">Auf %1$s verschoben</string>
-    <string name="todo_snackbar_moved_count_date">Auf %2$s verschoben: %1$d</string>
+    <string name="todo_snackbar_moved_count_date">Verschoben: %1$d · Neues Datum: %2$s</string>
 </resources>

@@ -10,8 +10,8 @@
     <string name="plan_hour_pm">午後%1$d時</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">タスク%1$d件</string>
-    <string name="plan_anytime_cd_collapse">タスクを閉じる</string>
-    <string name="plan_anytime_cd_expand">タスクを開く</string>
+    <string name="plan_anytime_cd_collapse">タスクを折りたたむ</string>
+    <string name="plan_anytime_cd_expand">タスクを展開</string>
     <string name="plan_header_cd_add">タスクを追加</string>
     <string name="plan_add_day_yesterday">昨日</string>
     <string name="plan_day_today">今日</string>
@@ -19,7 +19,7 @@
     <string name="plan_add_day_tomorrow">明日</string>
     <string name="plan_add_day_month_day">%1$d月%2$d日</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
-    <string name="plan_snackbar_check_failed">完了を保存できませんでした</string>
+    <string name="plan_snackbar_check_failed">完了状態を保存できませんでした</string>
     <string name="plan_snackbar_add_failed">タスクを追加できませんでした</string>
     <string name="plan_snackbar_reminder_past">指定時刻を過ぎているため、リマインダーは保存しませんでした</string>
     <string name="plan_snackbar_undo">元に戻す</string>
@@ -28,7 +28,7 @@
     <string name="plan_snackbar_placed">%1$sを%2$sに追加しました</string>
     <string name="plan_snackbar_moved">%1$sに移動しました</string>
     <string name="plan_snackbar_moved_minute">%1$sに移動しました</string>
-    <string name="plan_snackbar_moved_anytime">いつでもに移動しました</string>
+    <string name="plan_snackbar_moved_anytime">開始時刻を未設定にしました</string>
     <string name="plan_snackbar_lengthened_until">%1$d分延長しました · %2$sまで</string>
     <string name="plan_snackbar_shortened_until">%1$d分短縮しました · %2$sまで</string>
     <string name="plan_snackbar_lengthened_from">%1$d分延長しました · %2$sから</string>

@@ -9,13 +9,13 @@
     <string name="settings_row_delete_account">App zurücksetzen</string>
 
     <string name="settings_delete_account_dialog_title">App zurücksetzen?</string>
-    <string name="settings_delete_account_dialog_body">Alle Aufgaben, dein Name und dein Gesprächsverlauf werden gelöscht, damit du neu beginnen kannst. Das kann nicht rückgängig gemacht werden.</string>
+    <string name="settings_delete_account_dialog_body">Alle Aufgaben, dein Name und dein Chatverlauf werden gelöscht, damit du neu beginnen kannst. Das kann nicht rückgängig gemacht werden.</string>
 
     <string name="settings_feedback_type_inaccurate">Ungenau</string>
     <string name="settings_feedback_type_incomplete_response">Unvollständige Antwort</string>
     <string name="settings_feedback_type_content_report">Inhalt melden</string>
     <string name="settings_feedback_type_other">Sonstiges</string>
-    <string name="settings_report_notice">Beim Absenden wird dein Text zur Prüfung an die Server von Untangle gesendet, um den Dienst zu verbessern und seine Sicherheit zu gewährleisten.</string>
+    <string name="settings_report_notice">Beim Absenden wird dein Text an die Server von Untangle gesendet und zur Verbesserung und Sicherheit des Dienstes geprüft.</string>
     <string name="settings_feedback_submit_success">Feedback gesendet. Vielen Dank für deine Rückmeldung.</string>
     <string name="settings_feedback_submit_failure">Dein Feedback konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
     <string name="settings_delete_account_failure">Die App konnte nicht zurückgesetzt werden. Bitte versuche es in Kürze erneut.</string>

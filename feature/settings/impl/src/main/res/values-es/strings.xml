@@ -3,10 +3,10 @@
 
     <string name="settings_row_notification">Configuración de notificaciones</string>
     <string name="settings_row_feedback">Enviar comentarios</string>
-    <string name="settings_row_contact">Contáctanos</string>
+    <string name="settings_row_contact">Contactar</string>
     <string name="settings_row_terms">Términos de servicio</string>
     <string name="settings_row_privacy">Privacidad</string>
-    <string name="settings_row_delete_account">Restablecer app</string>
+    <string name="settings_row_delete_account">Restablecer la app</string>
 
     <string name="settings_delete_account_dialog_title">¿Restablecer la app?</string>
     <string name="settings_delete_account_dialog_body">Se eliminarán todas tus tareas, tu nombre y tu historial de conversaciones para empezar de nuevo. Esta acción no se puede deshacer.</string>
@@ -22,7 +22,7 @@
 
     <string name="settings_version_caption">Versión %1$s</string>
 
-    <string name="settings_session_recording_title">Registro de uso de pantallas</string>
+    <string name="settings_session_recording_title">Registro de uso de la pantalla</string>
     <string name="settings_session_recording_caption">Registramos las pantallas y las interacciones de la app para mejorar su facilidad de uso. Al desactivarlo, dejamos de recopilar registros nuevos (los registros ya recopilados se conservan).</string>
     <string name="settings_privacy_policy_link">Política de privacidad</string>
 

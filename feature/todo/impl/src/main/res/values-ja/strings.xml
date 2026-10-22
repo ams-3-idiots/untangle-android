@@ -10,8 +10,8 @@
     <string name="todo_empty_title">まだタスクはありません</string>
     <string name="todo_empty_description">思いついたタスクをタングルに気軽に話してみてください</string>
 
-    <string name="todo_card_cd_collapse_subtasks">サブタスクを閉じる</string>
-    <string name="todo_card_cd_expand_subtasks">サブタスクを開く</string>
+    <string name="todo_card_cd_collapse_subtasks">サブタスクを折りたたむ</string>
+    <string name="todo_card_cd_expand_subtasks">サブタスクを展開</string>
     <string name="todo_card_cd_move_date">日付</string>
     <string name="todo_card_action_move_date">日付を変更</string>
     <string name="todo_card_cd_selected">選択済み</string>
@@ -44,7 +44,7 @@
     <string name="todo_snackbar_deleted_count">%1$d件のタスクを削除しました</string>
     <string name="todo_snackbar_undo">元に戻す</string>
 
-    <string name="todo_feedback_title">使ってみて、いかがでしたか？</string>
+    <string name="todo_feedback_title">使っていて困ったことはありましたか？</string>
     <string name="todo_feedback_placeholder">どんなことでも教えてください。</string>
     <string name="todo_feedback_notice">ご意見は使いやすさの改善に役立てます。</string>
     <string name="todo_feedback_send">送信</string>

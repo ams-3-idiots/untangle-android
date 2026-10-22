@@ -2,7 +2,7 @@
     <string name="plan_header_year_month">%1$d-%2$02d</string>
     <string name="plan_header_cd_menu">Menu</string>
     <string name="plan_header_cd_go_today">Go to today</string>
-    <string name="plan_header_menu_notice">News</string>
+    <string name="plan_header_menu_notice">Updates</string>
     <string name="plan_header_menu_settings">Settings</string>
     <string name="plan_week_cd_day">%3$s, %1$d/%2$d</string>
     <string name="plan_week_cd_has_tasks">Has tasks</string>
@@ -19,9 +19,9 @@
     <string name="plan_add_day_tomorrow">Tomorrow</string>
     <string name="plan_add_day_month_day">%1$02d/%2$02d</string>
     <string name="plan_add_day_with_time">%1$s %2$s</string>
-    <string name="plan_snackbar_check_failed">Couldn’t save completion</string>
+    <string name="plan_snackbar_check_failed">Couldn’t update task status</string>
     <string name="plan_snackbar_add_failed">Couldn’t add the task</string>
-    <string name="plan_snackbar_reminder_past">The reminder wasn’t saved because the time has already passed</string>
+    <string name="plan_snackbar_reminder_past">Reminder not saved: the time has passed</string>
     <string name="plan_snackbar_undo">Undo</string>
     <string name="plan_snackbar_undo_failed">Couldn’t undo the change</string>
     <string name="plan_snackbar_placed_batchim">@string/plan_snackbar_placed</string>
@@ -29,8 +29,8 @@
     <string name="plan_snackbar_moved">Moved to %1$s</string>
     <string name="plan_snackbar_moved_minute">@string/plan_snackbar_moved</string>
     <string name="plan_snackbar_moved_anytime">Moved to Anytime</string>
-    <string name="plan_snackbar_lengthened_until">Added %1$d min · until %2$s</string>
-    <string name="plan_snackbar_shortened_until">Reduced by %1$d min · until %2$s</string>
-    <string name="plan_snackbar_lengthened_from">Added %1$d min · from %2$s</string>
-    <string name="plan_snackbar_shortened_from">Reduced by %1$d min · from %2$s</string>
+    <string name="plan_snackbar_lengthened_until">Extended by %1$d min · Ends at %2$s</string>
+    <string name="plan_snackbar_shortened_until">Shortened by %1$d min · Ends at %2$s</string>
+    <string name="plan_snackbar_lengthened_from">Extended by %1$d min · Starts at %2$s</string>
+    <string name="plan_snackbar_shortened_from">Shortened by %1$d min · Starts at %2$s</string>
 </resources>

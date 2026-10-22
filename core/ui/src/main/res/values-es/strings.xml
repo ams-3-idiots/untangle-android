@@ -1,9 +1,9 @@
 <resources>
     <string name="ui_dropdown_cd_selected">Seleccionada</string>
 
-    <string name="ui_estimate_chip_label">Tiempo necesario</string>
+    <string name="ui_estimate_chip_label">Duración</string>
 
-    <string name="ui_none">Ninguno</string>
+    <string name="ui_none">Sin definir</string>
 
     <string name="ui_memo_label">Notas</string>
 
@@ -53,25 +53,25 @@
     <string name="ui_reminder_custom">Personalizado</string>
 
     <string name="ui_cd_add">Agregar</string>
-    <string name="ui_add_sheet_title_placeholder">¿Qué tarea tienes en mente?</string>
+    <string name="ui_add_sheet_title_placeholder">¿Qué tienes que hacer?</string>
     <string name="ui_input_bar_cd_send">Enviar</string>
 
     <string name="ui_report_sheet_type_label">¿Qué tipo de problema quieres reportar?</string>
     <string name="ui_report_sheet_type_placeholder">Seleccionar</string>
     <string name="ui_report_sheet_detail_placeholder">Cuéntanos más (opcional)</string>
     <string name="ui_cancel">Cancelar</string>
-    <string name="ui_report_sheet_submit">Enviar reporte</string>
+    <string name="ui_report_sheet_submit">Enviar</string>
 
     <string name="ui_screen_header_cd_back">Volver</string>
 
     <string name="ui_edit_sheet_title">Editar tarea</string>
     <string name="ui_edit_sheet_cd_save">Guardar</string>
-    <string name="ui_edit_sheet_estimate_label">Tiempo estimado</string>
+    <string name="ui_edit_sheet_estimate_label">Duración estimada</string>
     <string name="ui_edit_sheet_focused_label">Tiempo real de concentración</string>
     <string name="ui_edit_sheet_focus_hours">%1$d h %2$02d min</string>
     <string name="ui_edit_sheet_subtask_section">Subtareas</string>
     <string name="ui_edit_sheet_split_cta">Dividir tarea</string>
-    <string name="ui_edit_sheet_split_more_cta">Dividir en pasos más pequeños</string>
+    <string name="ui_edit_sheet_split_more_cta">Dividir más</string>
     <string name="ui_edit_sheet_subtask_add_placeholder">Agregar subtarea</string>
     <string name="ui_edit_sheet_subtask_cd_options">Opciones de subtarea</string>
     <string name="ui_edit_sheet_subtask_edit">Editar</string>
@@ -82,7 +82,7 @@
     <string name="ui_edit_sheet_delete_dialog_body">No se puede recuperar esta tarea después de eliminarla.</string>
     <string name="ui_edit_sheet_save_prompt_title">¿Guardar los cambios?</string>
     <string name="ui_edit_sheet_save_prompt_body">Se perderán los cambios sin guardar.</string>
-    <string name="ui_edit_sheet_discard">Descartar</string>
+    <string name="ui_edit_sheet_discard">No guardar</string>
 
     <string name="ui_reminder_duration_before">%1$s antes</string>
 </resources>

@@ -11,14 +11,14 @@
     <string name="chat_card_saved">Gespeichert</string>
     <string name="chat_card_date_month_day">%2$d.%1$d. (%3$s)</string>
     <string name="chat_card_date_year_month_day">%3$d.%2$d.%1$d (%4$s)</string>
-    <string name="chat_card_edit_date_none">Keine</string>
+    <string name="chat_card_edit_date_none">Ohne Datum</string>
     <string name="chat_card_time_range">%1$s – %2$s</string>
     <string name="chat_card_time_range_end_same_meridiem">%1$d:%2$02d</string>
     <string name="chat_card_date_none">Ohne Datum</string>
-    <string name="chat_save_notice_placed">Zu %1$s hinzugefügt.</string>
-    <string name="chat_save_notice_todo">Es wurde kein Datum genannt.\nIch habe es zu Aufgaben hinzugefügt.</string>
+    <string name="chat_save_notice_placed">Eingeplant: %1$s.</string>
+    <string name="chat_save_notice_todo">Kein Datum angegeben.\nUnter „Aufgaben“ gespeichert.</string>
     <string name="chat_save_notice_open_plan">Im Plan ansehen ›</string>
-    <string name="chat_save_notice_open_todo">Unter Aufgaben ansehen ›</string>
+    <string name="chat_save_notice_open_todo">Unter „Aufgaben“ ansehen ›</string>
     <string name="chat_restart_dialog_title">Ein neues Gespräch beginnen?</string>
     <string name="chat_restart_dialog_body">Dieses Gespräch wird gelöscht\nund eine neue Sitzung beginnt.</string>
     <string name="chat_restart_dialog_confirm">Neu beginnen</string>
@@ -35,7 +35,7 @@
     <string name="chat_error_server_busy">Die KI ist gerade ausgelastet. Bitte versuche es in Kürze erneut.</string>
     <string name="chat_error_bad_request">Die Anfrage konnte nicht verarbeitet werden. Bitte prüfe deine Eingabe.</string>
     <string name="chat_error_too_many_subtasks">„%1$s“ hat mehr als 15 Teilaufgaben. Der Chat kann so nicht fortgesetzt werden. Bitte reduziere die Anzahl der Teilaufgaben.</string>
-    <string name="chat_error_session_expired">Diese Gesprächssitzung ist abgelaufen. Bitte versuche es erneut.</string>
+    <string name="chat_error_session_expired">Diese Chat-Sitzung ist abgelaufen. Bitte versuche es erneut.</string>
     <string name="chat_error_unauthorized">Eine Anmeldung ist erforderlich. Bitte versuche es erneut.</string>
     <string name="chat_error_unknown">Etwas hat nicht geklappt. Bitte versuche es in Kürze erneut.</string>
 
@@ -44,7 +44,7 @@
     <string name="chat_report_type_incomplete_response">Unvollständige Antwort</string>
     <string name="chat_report_type_content_report">Inhalt melden</string>
     <string name="chat_report_type_other">Sonstiges</string>
-    <string name="chat_report_notice">Beim Absenden werden deine Meldung und dieses Gespräch zur Prüfung an die Server von Untangle gesendet, um den Dienst zu verbessern und seine Sicherheit zu gewährleisten.</string>
+    <string name="chat_report_notice">Beim Absenden werden deine Meldung und dieses Gespräch an die Server von Untangle gesendet und zur Verbesserung und Sicherheit des Dienstes geprüft.</string>
     <string name="chat_report_submit_success">Deine Meldung ist eingegangen. Vielen Dank für deine Rückmeldung.</string>
     <string name="chat_report_submit_failure">Deine Meldung konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
 
@@ -62,11 +62,11 @@
     <string name="chat_voice_error_other">Die Spracheingabe ist gerade nicht verfügbar. Bitte tippe deine Nachricht.</string>
 
     <string name="chat_preset_greeting">Hallo!\nWas wollen wir heute gemeinsam planen?</string>
-    <string name="chat_preset_split_intro">Welche Aufgabe fällt dir schwer anzufangen?</string>
+    <string name="chat_preset_split_intro">Bei welcher Aufgabe fällt dir der Anfang schwer?</string>
     <string name="chat_preset_sample_split_intro">Nenne mir eine Aufgabe für heute. Ich teile sie für dich in kleine Schritte auf!</string>
     <string name="chat_preset_dump_intro_1">Erzähle mir alles, was dir gerade einfällt!\nIch helfe dir beim Sortieren.</string>
-    <string name="chat_preset_dump_intro_2">Erzähle mir in beliebiger Reihenfolge von deinen Aufgaben für heute.\nIch helfe dir beim Sortieren.</string>
-    <string name="chat_preset_dump_intro_3">Schreibe einfach, was dir einfällt. Ich sortiere es und füge es deinen Aufgaben hinzu.</string>
+    <string name="chat_preset_dump_intro_2">Erzähl mir einfach, was du heute zu tun hast.\nIch helfe dir beim Sortieren.</string>
+    <string name="chat_preset_dump_intro_3">Schreib einfach auf, was dir einfällt. Ich sortiere es und füge es deinen Aufgaben hinzu.</string>
     <string name="chat_preset_restart_notice">Neues Gespräch begonnen · Dein vorheriges Gespräch wird nicht gespeichert</string>
     <string name="chat_preset_unknown_turn">Bitte aktualisiere die App, um diese Antwort anzuzeigen.</string>
     <string name="chat_preset_saved">%1$s gespeichert</string>

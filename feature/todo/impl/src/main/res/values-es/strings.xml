@@ -8,7 +8,7 @@
     <string name="todo_menu_hide_done">Ocultar tareas completadas</string>
     <string name="todo_menu_show_done">Mostrar tareas completadas</string>
     <string name="todo_empty_title">Aún no hay tareas</string>
-    <string name="todo_empty_description">Cuéntale a Tangle las tareas que tengas en mente</string>
+    <string name="todo_empty_description">Cuéntanos las tareas que tengas en mente</string>
 
     <string name="todo_card_cd_collapse_subtasks">Ocultar subtareas</string>
     <string name="todo_card_cd_expand_subtasks">Mostrar subtareas</string>
@@ -21,7 +21,7 @@
     <string name="todo_selection_select_all">Seleccionar todas</string>
 
     <string name="todo_edit_cd_close">Cerrar</string>
-    <string name="todo_edit_day_none">Ninguna</string>
+    <string name="todo_edit_day_none">Sin fecha</string>
     <string name="todo_edit_day_yesterday">Ayer</string>
     <string name="todo_edit_day_today">Hoy</string>
     <string name="todo_edit_day_tomorrow">Mañana</string>
@@ -44,16 +44,16 @@
     <string name="todo_snackbar_deleted_count">Tareas eliminadas: %1$d</string>
     <string name="todo_snackbar_undo">Deshacer</string>
 
-    <string name="todo_feedback_title">¿Cómo ha sido tu experiencia?</string>
+    <string name="todo_feedback_title">¿Algo te resultó difícil al usar la app?</string>
     <string name="todo_feedback_placeholder">Cuéntanos lo que quieras.</string>
     <string name="todo_feedback_notice">¡Tus comentarios nos ayudan a mejorar tu experiencia!</string>
     <string name="todo_feedback_send">Enviar</string>
     <string name="todo_feedback_done_title">Gracias por tus comentarios</string>
     <string name="todo_feedback_done_body">Tu opinión nos ayuda a mejorar Untangle.</string>
     <string name="todo_feedback_done_hint">Si quieres una respuesta más rápida, usa la opción de abajo.</string>
-    <string name="todo_feedback_done_route">Configuración → Contáctanos → Envía comentarios en el chat abierto cuando quieras</string>
+    <string name="todo_feedback_done_route">Configuración → Contactar → Envía comentarios en el chat abierto cuando quieras</string>
     <string name="todo_feedback_send_failure">No se pudieron enviar tus comentarios. Inténtalo de nuevo en un momento.</string>
 
     <string name="todo_snackbar_moved_date">Se movió a %1$s</string>
-    <string name="todo_snackbar_moved_count_date">Se movieron a %2$s: %1$d</string>
+    <string name="todo_snackbar_moved_count_date">Tareas movidas a %2$s: %1$d</string>
 </resources>

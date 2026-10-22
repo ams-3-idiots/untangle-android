@@ -1,11 +1,11 @@
 <resources>
     <string name="timer_start_button">Iniciar</string>
-    <string name="timer_stop_button">Detener</string>
+    <string name="timer_stop_button">Pausar</string>
     <string name="timer_resume_button">Reanudar</string>
     <string name="timer_reset_button">Restablecer</string>
     <string name="timer_complete_button">Completar tarea</string>
     <string name="timer_done_button">Listo</string>
-    <string name="timer_extend_button">Más tiempo de concentración</string>
+    <string name="timer_extend_button">Seguir concentrándome</string>
     <string name="timer_break_button">Descanso de 5 min</string>
     <string name="timer_break_end_button">Terminar descanso</string>
     <string name="timer_finish_button">Terminar sin completar</string>
@@ -15,7 +15,7 @@
     <string name="timer_mode_pomodoro">Pomodoro</string>
     <string name="timer_mode_stopwatch">Cronómetro</string>
 
-    <string name="timer_ready_subtitle">Empieza ahora para terminar a las %1$s</string>
+    <string name="timer_ready_subtitle">Si empiezas ahora, terminarás a las %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Registra tu tiempo de concentración sin límite de tiempo</string>
     <string name="timer_time_am">%1$d:%2$02d a. m.</string>
     <string name="timer_time_pm">%1$d:%2$02d p. m.</string>
@@ -40,7 +40,7 @@
     <string name="timer_finished_question">¿También terminaste %1$s?</string>
     <string name="timer_break_title">Toma un pequeño descanso</string>
 
-    <string name="timer_finished_body">Se acabó el tiempo</string>
+    <string name="timer_finished_body">Terminó el tiempo de concentración</string>
 
     <string name="timer_channel_name">Temporizador en curso</string>
 

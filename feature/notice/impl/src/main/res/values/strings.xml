@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="notice_screen_title">News</string>
+    <string name="notice_screen_title">Updates</string>
     <string name="notice_personal_label">For you</string>
     <string name="notice_card_cd_unread">Unread</string>
     <string name="notice_card_cd_expanded">Expanded</string>
     <string name="notice_card_cd_collapsed">Collapsed</string>
     <string name="notice_card_cd_expand_action">Show content</string>
     <string name="notice_card_cd_collapse_action">Hide content</string>
-    <string name="notice_empty_title">No news yet</string>
+    <string name="notice_empty_title">No updates yet</string>
     <string name="notice_empty_description">We’ll share updates and fixes here</string>
-    <string name="notice_error_title">Couldn’t load news</string>
+    <string name="notice_error_title">Couldn’t load updates</string>
     <string name="notice_error_description">Check your internet connection and try again</string>
     <string name="notice_error_retry">Try again</string>
     <string name="notice_list_date_pattern">MMM d</string>

@@ -11,6 +11,6 @@
     <string name="notice_empty_description">Aquí te contaremos sobre actualizaciones y correcciones</string>
     <string name="notice_error_title">No se pudieron cargar las novedades</string>
     <string name="notice_error_description">Revisa tu conexión a internet e inténtalo de nuevo</string>
-    <string name="notice_error_retry">Intentar de nuevo</string>
+    <string name="notice_error_retry">Reintentar</string>
     <string name="notice_list_date_pattern">d MMM</string>
 </resources>

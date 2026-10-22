@@ -1,6 +1,6 @@
 <resources>
     <string name="timer_start_button">開始</string>
-    <string name="timer_stop_button">停止</string>
+    <string name="timer_stop_button">一時停止</string>
     <string name="timer_resume_button">再開</string>
     <string name="timer_reset_button">リセット</string>
     <string name="timer_complete_button">タスクを完了</string>
@@ -36,7 +36,7 @@
     <string name="timer_subtask_count_format">%1$d / %2$d</string>
 
     <string name="timer_finished_label">ポモドーロ完了</string>
-    <string name="timer_finished_title">%1$d分間の集中が終わりました</string>
+    <string name="timer_finished_title">%1$d分間集中しました</string>
     <string name="timer_finished_question">%1$sも完了しましたか？</string>
     <string name="timer_break_title">少し休みましょう</string>
 

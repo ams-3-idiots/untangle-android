@@ -1,16 +1,16 @@
 <resources>
-    <string name="login_intro_1_title">Haz más pequeñas las tareas grandes</string>
+    <string name="login_intro_1_title">Dividimos las tareas que te abruman</string>
     <string name="login_intro_1_body">Cuéntanos tu tarea y la dividiremos\nen pequeños pasos para empezar ahora</string>
-    <string name="login_intro_2_title">Descubre cuánto tiempo toma cada paso</string>
+    <string name="login_intro_2_title">Mide cuánto tiempo te toma</string>
     <string name="login_intro_2_body">Marca cada paso para registrar\nel tiempo que realmente te tomó</string>
     <string name="login_intro_3_title">Un recordatorio cuando lo necesitas</string>
-    <string name="login_intro_3_body">Recibe recordatorios a la hora que elijas. Consulta\ny completa tareas desde el widget de inicio</string>
+    <string name="login_intro_3_body">Recibe recordatorios a la hora elegida. Consulta y marca tareas desde el widget de inicio.</string>
     <string name="login_intro_next">Siguiente</string>
 
     <string name="login_guest_start">Empezar</string>
 
-    <string name="login_error_validation">No se pudo procesar la solicitud de inicio de sesión. Inténtalo de nuevo.</string>
-    <string name="login_error_rate_limited">No se puede empezar en este momento. Inténtalo de nuevo en un momento.</string>
+    <string name="login_error_validation">La solicitud de inicio de sesión no es válida. Inténtalo de nuevo.</string>
+    <string name="login_error_rate_limited">Ahora no se puede empezar. Inténtalo de nuevo en un momento.</string>
     <string name="login_error_server">Un problema temporal del servidor impidió iniciar sesión. Inténtalo de nuevo en un momento.</string>
     <string name="login_error_offline">Revisa tu conexión a internet.</string>
     <string name="login_error_generic">No se pudo iniciar sesión. Inténtalo de nuevo en un momento.</string>
@@ -19,7 +19,7 @@
     <string name="login_legal_terms">Términos de servicio</string>
     <string name="login_legal_privacy">Política de privacidad</string>
 
-    <string name="login_sample_split_title">Divide en el chat una tarea que te parezca grande.</string>
+    <string name="login_sample_split_title">En el chat, divide en pasos pequeños las tareas que te cuesta empezar.</string>
     <string name="login_sample_swipe_title">Desliza esta tarea hacia la izquierda.</string>
     <string name="login_sample_widget_title">Agrega un widget a tu pantalla de inicio.</string>
     <string name="login_sample_widget_memo">1. Mantén presionada una zona vacía de la pantalla de inicio\n2. Toca “Widgets”, busca Untangle y arrástralo a su lugar\n3. Consulta y completa tareas desde el widget</string>
