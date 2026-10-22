@@ -15,6 +15,8 @@ import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.SOURCE_FAB
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -30,6 +32,7 @@ import com.untangle.feature.chat.logChatCardEdited
 import com.untangle.feature.chat.logChatCardSaved
 import com.untangle.feature.chat.logChatChipTapped
 import com.untangle.feature.chat.logChatClosed
+import com.untangle.feature.chat.logChatOpened
 import com.untangle.feature.chat.logChatReportSubmitted
 import com.untangle.feature.chat.logChatSplitMoreTapped
 import com.untangle.feature.chat.logChatTurnReceived
@@ -77,9 +80,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// 프로세스 데스 복원은 ChatRoute의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
-// 이 값이 복원 여부의 유일한 표식이다.
-private const val KEY_ENTERED = "chat.entered"
+private const val KEY_LAST_REQUEST_ID = "chat.lastRequestId"
 
 /** 대화 엔드포인트 턴의 TTI trace — 이름은 임시(개요 U8 미결). */
 private const val TTI_TURN = "chat:turn"
@@ -119,6 +120,7 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
+    /** 채팅 탭이 맨 위인 구간. 회전에는 ViewModel과 함께 남아 열림·닫힘을 다시 세지 않는다. */
     private class SheetLifetime(
         val startedAtNanos: Long = System.nanoTime(),
         var turns: Int = 0,
@@ -127,13 +129,26 @@ internal class ChatViewModel @Inject constructor(
 
     private var sheetLifetime: SheetLifetime? = null
 
-    fun onSheetShown(): Boolean {
-        if (sheetLifetime != null) return false
-        sheetLifetime = SheetLifetime()
-        return true
+    /**
+     * 채팅 탭이 맨 위가 될 때마다 부른다. 대화는 그대로 두고 쪼개기 후보만 다시 읽는다. [request]는 키가 처리 뒤에도
+     * 스택에 남으므로 `id`마다 한 번만 처리한다.
+     */
+    fun onShown(request: ChatRequest?) {
+        val fresh = request?.takeIf { it.id != savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) }
+        if (sheetLifetime == null) {
+            sheetLifetime = SheetLifetime()
+            // 직전 열림에서 결과를 못 보고 나간 턴을 회수하지 않으면 이번 열림의 턴 시간에 섞인다.
+            tti.cancelAll()
+            analyticsHelper.logChatOpened(fresh?.source ?: SOURCE_FAB)
+        }
+        enterChat()
+        fresh ?: return
+        savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+        val itemId = fresh.itemId
+        if (itemId != null) onEnterSplitTarget(itemId) else if (fresh.splitIntro) onEnterSplitIntro()
     }
 
-    fun onSheetClosed() {
+    fun onHidden() {
         val lifetime = sheetLifetime ?: return
         sheetLifetime = null
         analyticsHelper.logChatClosed(
@@ -166,14 +181,10 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
         }
-
-        if (savedStateHandle.get<Boolean>(KEY_ENTERED) == true) enterChat()
     }
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            ChatContract.Intent.Enter -> onEnter()
-
             is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
@@ -195,10 +206,6 @@ internal class ChatViewModel @Inject constructor(
                 analyticsHelper.logChatChipTapped(CardType.Split)
                 replaceGreeting(SplitIntro)
             }
-
-            is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
-
-            ChatContract.Intent.EnterSplitIntro -> onEnterSplitIntro()
 
             is ChatContract.Intent.ToggleDumpItem ->
                 currentState.findDumpCard(intent.cardId)?.let { card ->
@@ -380,17 +387,9 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
         }
 
-    private fun onEnter() {
-        // 오버레이 VM은 시트 close를 넘어 살아남는다 — 직전 오픈에서 결과를 못 보고 나간 턴을 여기서
-        // 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
-        tti.cancelAll()
-        savedStateHandle[KEY_ENTERED] = true
-        enterChat()
-    }
-
     /**
      * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
-     * 프로세스 데스 복원 직후엔 State가 비어 있고, 시트가 닫혀 있는 동안 할 일이 바뀌었을 수 있다.
+     * 프로세스 데스 복원 직후엔 State가 비어 있고, 다른 탭에 있는 동안 할 일이 바뀌었을 수 있다.
      */
     private fun enterChat() {
         entryRestoreJob?.cancel()

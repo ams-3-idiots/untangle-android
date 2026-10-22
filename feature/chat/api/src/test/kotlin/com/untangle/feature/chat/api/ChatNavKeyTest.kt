@@ -7,30 +7,11 @@ import org.junit.Test
 class ChatNavKeyTest {
 
     @Test
-    fun chatEntrySource_survivesSerialization() {
-        val route = ChatNavKey(itemId = "task", source = "detail_split_more")
+    fun request_survivesSerialization() {
+        val key = ChatNavKey(ChatRequest(id = "r", source = "detail_split_more", itemId = "task", splitIntro = true))
 
-        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(route))
+        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))
 
-        assertThat(restored).isEqualTo(route)
-    }
-
-    @Test
-    fun olderSavedChatNavKey_canStillBeRestored() {
-        val restored = Json.decodeFromString<ChatNavKey>("""{"itemId":"task"}""")
-
-        assertThat(restored.itemId).isEqualTo("task")
-        assertThat(restored.source).isEqualTo("unknown")
-        assertThat(restored.splitIntro).isFalse()
-    }
-
-    @Test
-    fun splitIntro_survivesSerialization() {
-        val route = ChatNavKey(splitIntro = true)
-
-        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(route))
-
-        assertThat(restored).isEqualTo(route)
-        assertThat(restored.splitIntro).isTrue()
+        assertThat(restored).isEqualTo(key)
     }
 }

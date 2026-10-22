@@ -3,6 +3,7 @@ package com.untangle.feature.chat.presentation
 import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.chat.CardField
+import com.untangle.feature.chat.api.ChatRequest
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.feature.chat.domain.model.ChangeType
@@ -81,6 +82,7 @@ class ChatViewModelTest {
     private fun enteredViewModel(
         cardInTranscript: MessageUiState = card,
         serverSessionId: String? = null,
+        savedState: SavedStateHandle = SavedStateHandle(),
     ): ChatViewModel {
         val window = SessionHistoryWindow(
             conversationId = CONVERSATION_ID,
@@ -89,8 +91,8 @@ class ChatViewModelTest {
             messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
-            .also { it.handleIntent(ChatContract.Intent.Enter) }
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true))
+            .also { it.onShown(null) }
     }
 
     private fun ChatViewModel.edit(parent: TaskUiState = card.parent, subtasks: List<SubtaskUiState> = card.subtasks) =
@@ -129,7 +131,7 @@ class ChatViewModelTest {
 
         enteredViewModel(serverSessionId = "server-1").apply {
             handleIntent(ChatContract.Intent.SendTurn("청소 쪼개줘", targetId = "todo1"))
-            handleIntent(ChatContract.Intent.EnterSplitTarget("todo13"))
+            onShown(ChatRequest(id = "r1", source = "detail_split", itemId = "todo13"))
             handleIntent(ChatContract.Intent.SplitMore(card.id))
         }
 
@@ -382,5 +384,55 @@ class ChatViewModelTest {
 
         assertThat(plan).isEqualTo(ChatContract.SideEffect.NavigateToPlanDay("2026-10-16"))
         assertThat(todo).isEqualTo(ChatContract.SideEffect.NavigateToTodo)
+    }
+
+    @Test
+    fun `쪼개기 요청은 id마다 한 번만 턴을 얹고 재생성 뒤에도 다시 얹지 않는다`() {
+        coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
+        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val savedState = SavedStateHandle()
+
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState).apply {
+            onShown(request)
+            onShown(request)
+        }
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState).onShown(request)
+
+        coVerify(exactly = 1) { chatRepository.getSplitTargetTitle("todo13") }
+    }
+
+    @Test
+    fun `채팅 탭이 살아 있어도 새 요청 id면 새 대상의 턴을 얹는다`() {
+        coEvery { chatRepository.getSplitTargetTitle(any()) } returns "빨래"
+
+        enteredViewModel(serverSessionId = "server-1").apply {
+            onShown(ChatRequest(id = "r1", source = "detail_split", itemId = "a"))
+            onHidden()
+            onShown(ChatRequest(id = "r2", source = "detail_split", itemId = "b"))
+        }
+
+        coVerify(exactly = 1) { chatRepository.getSplitTargetTitle("a") }
+        coVerify(exactly = 1) { chatRepository.getSplitTargetTitle("b") }
+    }
+
+    @Test
+    fun `채팅 탭이 맨 위인 구간마다 열림과 닫힘을 한 번씩 남기고 출처는 요청을 따른다`() {
+        val viewModel = enteredViewModel()
+        viewModel.onShown(null)
+        viewModel.onHidden()
+        viewModel.onShown(ChatRequest(id = "r1", source = "detail_split_more", splitIntro = true))
+
+        verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "fab", "onboarding" to false)) }
+        verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "detail_split_more", "onboarding" to false)) }
+        verify(exactly = 1) { analytics.logEvent("chat_closed", any()) }
+    }
+
+    @Test
+    fun `다른 탭에 다녀오면 쪼개기 후보를 다시 읽는다`() {
+        val viewModel = enteredViewModel()
+        viewModel.onHidden()
+        viewModel.onShown(null)
+
+        coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
     }
 }

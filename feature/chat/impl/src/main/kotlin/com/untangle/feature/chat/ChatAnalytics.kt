@@ -196,6 +196,14 @@ internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardFi
     params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
 )
 
+/** 요청 없이 들어온 열림(하단 바의 탱글 항목)의 `source`. 쪼개기·자동 열기는 요청의 `source`를 싣는다. */
+internal const val SOURCE_FAB = "fab"
+
+internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
+    type = "chat_opened",
+    params = mapOf("source" to source, PARAM_ONBOARDING to false),
+)
+
 internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedMs: Long) = logEvent(
     type = "chat_closed",
     params = mapOf("turns" to turns, "cards_saved" to cardsSaved, "elapsed_ms" to elapsedMs),
