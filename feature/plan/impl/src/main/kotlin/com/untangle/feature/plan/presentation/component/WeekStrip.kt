@@ -30,14 +30,13 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.appLocale
 import com.untangle.core.ui.component.dateLabel
 import com.untangle.core.ui.component.DayNumber
 import com.untangle.core.ui.component.labelRes
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.WEEK_PAGE_COUNT
-import com.untangle.feature.plan.presentation.util.startOfWeekPage
+import com.untangle.feature.plan.presentation.util.mondayOfWeekPage
 import com.untangle.feature.plan.presentation.util.weekPageOf
 import java.time.LocalDate
 import kotlinx.coroutines.flow.drop
@@ -53,8 +52,7 @@ internal fun WeekStrip(
     userScrollEnabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val locale = appLocale()
-    val weekPage = weekPageOf(state.selectedDay, locale)
+    val weekPage = weekPageOf(state.selectedDay)
     val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
     val currentOnShowWeek by rememberUpdatedState(onShowWeek)
 
@@ -64,11 +62,11 @@ internal fun WeekStrip(
     }
     // rememberPagerState가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작하므로, 첫 방출은 보내지 않는다.
     // 같은 페이지라도 멈출 때마다 보낸다. 따라가던 넘김을 손가락이 끊어 옛 주로 되돌아와도 고른 날이 그 주로 맞춰진다.
-    LaunchedEffect(pagerState, locale) {
+    LaunchedEffect(pagerState) {
         snapshotFlow { if (pagerState.isScrollInProgress) null else pagerState.settledPage }
             .filterNotNull()
             .drop(1)
-            .collect { currentOnShowWeek(startOfWeekPage(it, locale)) }
+            .collect { currentOnShowWeek(mondayOfWeekPage(it)) }
     }
 
     HorizontalPager(
@@ -78,7 +76,7 @@ internal fun WeekStrip(
     ) { page ->
         // 가장자리 여백은 페이지 안쪽에 둬야 옆 주가 화면 끝에서 밀려 들어온다.
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space1)) {
-            for (day in state.weekDaysOf(startOfWeekPage(page, locale), locale)) {
+            for (day in state.weekDaysOf(mondayOfWeekPage(page))) {
                 WeekCell(
                     day = day,
                     onClick = { onSelectDay(day.date) },

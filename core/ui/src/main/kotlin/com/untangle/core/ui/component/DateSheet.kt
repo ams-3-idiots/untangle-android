@@ -48,8 +48,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleDimens
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
-import java.util.Locale
-import java.time.temporal.WeekFields
+import java.time.DayOfWeek
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalTime
@@ -337,8 +336,7 @@ private fun CalendarCard(
     onNextMonth: () -> Unit,
 ) {
     val dimens = UntangleTheme.dimens
-    val locale = appLocale()
-    val weeks = remember(month, locale) { weeksOf(month, locale) }
+    val weeks = remember(month) { weeksOf(month) }
 
     SheetCard {
         Column(
@@ -449,10 +447,9 @@ private fun LocalDate.monthIndex(): Int = year * 12 + monthValue - 1
 
 private fun monthOf(index: Int): YearMonth = YearMonth.of(index / 12, index % 12 + 1)
 
-private fun weeksOf(month: YearMonth, locale: Locale): List<List<LocalDate>> {
-    val firstDay = WeekFields.of(locale).firstDayOfWeek
-    val first = month.atDay(1).with(TemporalAdjusters.previousOrSame(firstDay))
-    val last = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(firstDay.minus(1)))
+private fun weeksOf(month: YearMonth): List<List<LocalDate>> {
+    val first = month.atDay(1).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    val last = month.atEndOfMonth().with(TemporalAdjusters.nextOrSame(DayOfWeek.SUNDAY))
     return generateSequence(first) { it.plusWeeks(1) }
         .takeWhile { !it.isAfter(last) }
         .map { monday -> List(DAYS_PER_WEEK) { monday.plusDays(it.toLong()) } }

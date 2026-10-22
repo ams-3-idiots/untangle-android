@@ -88,8 +88,8 @@ internal interface PlanContract {
                 completingTaskIds,
             )
 
-        fun weekDaysOf(day: LocalDate, locale: java.util.Locale = java.util.Locale.getDefault()): List<WeekDay> =
-            weekOf(day, locale).map { date ->
+        fun weekDaysOf(day: LocalDate): List<WeekDay> =
+            weekOf(day).map { date ->
                 WeekDay(
                     date = date,
                     isToday = date == today,
