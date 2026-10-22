@@ -231,6 +231,7 @@ private fun CardTitleRow(
     strikethrough: Boolean = false,
     titleWeight: FontWeight? = null,
 ) {
+    val titleStyle = UntangleTheme.typography.title3.copy(lineHeight = 23.sp)
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
@@ -238,7 +239,8 @@ private fun CardTitleRow(
         leading()
         Text(
             text = title,
-            style = UntangleTheme.typography.title3.copy(lineHeight = 23.sp, fontWeight = titleWeight),
+            // copy(fontWeight = null)은 title3의 SemiBold를 지우므로 굵기를 넘길 때만 바꾼다.
+            style = if (titleWeight != null) titleStyle.copy(fontWeight = titleWeight) else titleStyle,
             color = titleColor,
             textDecoration = if (strikethrough) TextDecoration.LineThrough else null,
             modifier = Modifier.weight(1f),
