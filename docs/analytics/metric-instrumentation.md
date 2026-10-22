@@ -23,7 +23,7 @@
 
 ## 해석 규칙
 
-- `chat_opened.source`는 `fab`(하단 바의 채팅 항목) · `auto_empty` · `detail_split` · `detail_split_more`다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 계획 탭에서 그 할 일의 수정 시트를 여므로 시트를 연 직후 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
+- `chat_opened.source`는 `fab`(하단 바의 채팅 항목) · `auto_empty` · `detail_split` · `detail_split_more` · `todo_select`(할 일 탭 선택 모드의 채팅)다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 계획 탭에서 그 할 일의 수정 시트를 여므로 시트를 연 직후 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
 - 회고와 보관함은 없다. 앱은 `chat_opened(source=revisit)`·`task_status_changed`의 `source=archive_restore`와 회고의 `to=archived`(`reset_date` 동반)·화면 이름 `archive`를 더 보내지 않는다(2026-10-05 이전 수집분에만 있다). `to=archived` 값은 매핑에 남지만 보내는 경로가 없다. 이관(DB 11→12)이 `archived` 상위 행을 `active`로 되돌리는 것은 계측하지 않는다.
 - 챗을 열 때 불러온 과거 대화는 해당 열기의 발화·저장 횟수에 합치지 않는다. 구성 변경을 닫기로 세지 않는다. 프로세스 강제 종료는 정상 dispose/전송을 보장하지 않아 `chat_closed`가 없을 수 있다.
 - `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(챗 로컬 대화 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
