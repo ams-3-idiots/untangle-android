@@ -32,6 +32,8 @@ internal fun placeBlocks(
         .flatMap { it.assignColumns(order) }
         .sortedWith(compareBy<BlockPlacement> { it.startMinute }.thenBy { it.column }.thenBy { it.task.id })
 
+internal fun PlanTask.isPlacedOn(day: LocalDate): Boolean = pieceOn(day) != null
+
 private fun PlanTask.pieceOn(day: LocalDate): Piece? {
     val start = startTime?.let { it.hour * 60 + it.minute } ?: return null
     val end = start + blockMinutes(estimatedMinutes, subtaskMinutesSum)

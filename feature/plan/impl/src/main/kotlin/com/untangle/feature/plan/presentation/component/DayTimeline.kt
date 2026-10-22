@@ -15,6 +15,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
@@ -61,6 +62,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
@@ -131,6 +133,7 @@ internal fun DayTimeline(
             // 설정 화면으로 나가는 전환 중에는 하단 바가 사라져 뷰포트가 커지고 값이 낮아진 maxValue로 깎인다.
             // 그래서 떠날 때 값(onDispose·rememberSaveable)을 쓰지 않고, 스크롤이 멈출 때마다 저장한 값만 복원한다.
             val scrollState = remember { ScrollState(initialScroll) }
+            val cardViewport = rememberPlanCardViewport()
             val visibleHours = remember(scrollState, viewportPx, density, timelineVerticalPadding) {
                 derivedStateOf {
                     with(density) {
@@ -221,18 +224,21 @@ internal fun DayTimeline(
                         }
                         layout(placeable.width, placeable.height) { placeable.place(0, 0) }
                     }
+                    .then(cardViewport.modifier)
                     .verticalScroll(scrollState),
             ) {
-                DayTimelineBody(
-                    blocks = blocks,
-                    visibleHours = { visibleHours.value },
-                    nowMinute = nowMinute,
-                    drag = drag,
-                    onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                    onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
-                    onResizeTask = { taskId, startTime, minutes -> onIntent(PlanContract.Intent.ResizeTask(taskId, startTime, minutes)) },
-                    onOpenTask = onOpenTask,
-                )
+                CompositionLocalProvider(LocalPlanCardViewport provides cardViewport) {
+                    DayTimelineBody(
+                        blocks = blocks,
+                        visibleHours = { visibleHours.value },
+                        nowMinute = nowMinute,
+                        drag = drag,
+                        onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
+                        onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
+                        onResizeTask = { taskId, startTime, minutes -> onIntent(PlanContract.Intent.ResizeTask(taskId, startTime, minutes)) },
+                        onOpenTask = onOpenTask,
+                    )
+                }
             }
         }
     }
@@ -336,6 +342,7 @@ private fun BlockItem(
         onClick = { onOpenTask(block.taskId) },
         modifier = Modifier
             .offset(x = left, y = shown.topDp.dp)
+            .then(planCardBounds(block.taskId))
             .size(width, shown.heightDp.dp)
             .graphicsLayer { alpha = if (isLifted) DRAG_SOURCE_ALPHA else 1f }
             .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.xxs, SELECTED_SHADOW_ALPHA) else Modifier),
@@ -571,8 +578,11 @@ private fun previewTask(
     createdAt = "2026-01-14T00:00:00.000Z",
     droppedAt = null,
     isDone = isDone,
-    subtaskCount = subtaskCount,
-    completedSubtaskCount = completedSubtaskCount,
+    importance = null,
+    sortOrder = 0,
+    subtasks = List(subtaskCount) { index ->
+        PlanSubtask(id = "$id-$index", title = "", isDone = index < completedSubtaskCount, estimatedMinutes = null)
+    },
 )
 
 @Composable

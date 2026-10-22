@@ -15,7 +15,7 @@
 | `untangle_settings` | 여기(`@SettingsDataStore`) | 기기 | 리마인더 토글 | **없음** |
 | `untangle_install` | 여기(`@InstallDataStore`) | 설치 | 설명용 할 일 시드일 | **없음** |
 | `untangle_todo` | `feature:todo` | 계정 | 피드백 요청 마커·완료한 할 일 숨김 | 세션 폐기(`CacheCleaner`) |
-| `untangle_plan` | `feature:plan` | 계정 | 언제든지 줄 접힘 | 세션 폐기(`CacheCleaner`) |
+| `untangle_plan` | `feature:plan` | 계정 | 언제든지 줄 접힘·마지막에 본 보기·목록 섹션 접힘·펼친 카드 id | 세션 폐기(`CacheCleaner`) |
 | `untangle_onboarding` | `feature:login` | 설치 | 온보딩 완료 판정 마커 | **없음** |
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
 | `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |

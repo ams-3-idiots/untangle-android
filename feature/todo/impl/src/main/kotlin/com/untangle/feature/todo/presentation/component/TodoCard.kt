@@ -4,7 +4,6 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.foundation.background
@@ -27,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -44,9 +42,9 @@ import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.component.UntangleIconSize
-import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.ExpandChevron
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.todo.R
@@ -146,7 +144,20 @@ private fun ActiveWithSubtasksCard(
             strikethrough = completing,
             leading = { CardCheck(checked = completing, selected = selected, onToggle = onToggle) },
             trailing = onToggleExpand?.let { toggle ->
-                { ExpandChevron(expanded = expanded, onToggle = toggle) }
+                {
+                    ExpandChevron(
+                        expanded = expanded,
+                        onToggle = toggle,
+                        contentDescription = if (expanded) {
+                            stringResource(R.string.todo_card_cd_collapse_subtasks)
+                        } else {
+                            stringResource(R.string.todo_card_cd_expand_subtasks)
+                        },
+                        size = UntangleIconSize.large,
+                        collapsedTint = UntangleTheme.colors.label.neutral,
+                        expandedTint = UntangleTheme.colors.label.neutral,
+                    )
+                }
             },
         )
 
@@ -359,27 +370,6 @@ private fun Dot() {
         modifier = Modifier
             .size(DotSize)
             .background(UntangleTheme.colors.label.assistive, CircleShape),
-    )
-}
-
-@Composable
-private fun ExpandChevron(expanded: Boolean, onToggle: () -> Unit) {
-    val rotation by animateFloatAsState(
-        targetValue = if (expanded) 180f else 0f,
-        label = "cardChevron",
-    )
-    Icon(
-        imageVector = UntangleIcons.ArrowDown,
-        contentDescription = if (expanded) {
-            stringResource(R.string.todo_card_cd_collapse_subtasks)
-        } else {
-            stringResource(R.string.todo_card_cd_expand_subtasks)
-        },
-        tint = UntangleTheme.colors.label.neutral,
-        modifier = Modifier
-            .pressScaleClickable(onClick = onToggle)
-            .size(UntangleIconSize.large)
-            .rotate(rotation),
     )
 }
 

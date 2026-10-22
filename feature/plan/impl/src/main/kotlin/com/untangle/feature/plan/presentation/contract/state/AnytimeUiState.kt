@@ -13,12 +13,14 @@ internal data class AnytimeUiState(
     val isCollapsed: Boolean,
 )
 
+internal fun PlanTask.isAnytimeOn(day: LocalDate): Boolean = plannedFor == day && startTime == null
+
 internal fun anytimeUiState(
     day: LocalDate,
     tasks: List<PlanTask>,
     storedCollapsed: Boolean,
 ): AnytimeUiState {
-    val anytimeTasks = tasks.filter { it.plannedFor == day && it.startTime == null }
+    val anytimeTasks = tasks.filter { it.isAnytimeOn(day) }
     val showsToggle = anytimeTasks.size >= MIN_CARDS_FOR_TOGGLE
     return AnytimeUiState(
         tasks = anytimeTasks,

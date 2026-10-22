@@ -14,6 +14,7 @@
 | 저장 후 계획을 어떻게 조정하는가 | 할 일 탭·계획 탭 수정 시트의 저장 성공 | `task_edited(task_id,fields,is_split,memo_length,elapsed_ms)` · `todo_edit_opened(task_id,is_split)` |
 | 메모와 수동 하위 작업을 쓰는가 | 저장 성공으로 확정된 행 | `task_created`에 `parent_id` · `memo_length`; 수동 추가 하위 행도 실제 id로 생성 이벤트 발화 |
 | 계획 탭의 입력 시트로 만드는가 | PlanViewModel 저장 성공 | `task_created(source=plan,is_today,has_start_time)` |
+| 계획 탭에서 캘린더와 목록 중 어느 보기를 고르는가 | PlanViewModel 보기 저장 성공(보기 버튼을 누른 때만) | `plan_view_changed(to)` |
 | 피드백·문의·정책 링크를 쓰는가 | 각 피처 VM | `feedback_sent(source,type,text_length)` · `settings_contact_tapped` · `login_link_tapped(which)` |
 | 알림을 허용하고 설정하는가 | Todo 권한 결과 · 토글 저장 | `notification_permission_result(granted,source)` · `notification_toggle_changed(enabled)` |
 | 시스템에서 권한을 바꿨는가 | 할 일 탭·알림 설정 복귀, 권한 결과 | 사용자 속성 `notif_permission=granted/denied/n_a` 갱신 |
