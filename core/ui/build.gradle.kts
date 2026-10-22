@@ -5,6 +5,11 @@ plugins {
 
 android {
     namespace = "com.untangle.core.ui"
+
+    // 문자열을 만드는 함수의 테스트(Robolectric)가 병합된 리소스를 읽는다.
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
 }
 
 dependencies {
@@ -20,4 +25,6 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.junit)
 }

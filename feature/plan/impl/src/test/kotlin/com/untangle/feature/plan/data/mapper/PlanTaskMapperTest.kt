@@ -38,6 +38,23 @@ class PlanTaskMapperTest {
     }
 
     @Test
+    fun `하위 작업은 하루 스트림이 낸 만든 순서가 아니라 sort_order 순으로 싣고 개수도 그 목록에서 센다`() {
+        val tasks = listOf(
+            task("p"),
+            task("s1", parentId = "p", title = "첫째로 만듦", sortOrder = 3072, createdAt = "2026-10-01T00:00:01.000Z"),
+            task("s2", parentId = "p", title = "둘째로 만듦", sortOrder = 1024, status = "done", createdAt = "2026-10-01T00:00:02.000Z"),
+            task("s3", parentId = "p", title = "셋째로 만듦", sortOrder = 2048, createdAt = "2026-10-01T00:00:03.000Z"),
+        ).toRows().toPlanTasks()
+
+        val parent = tasks.single()
+        assertThat(parent.subtasks.map { it.id }).containsExactly("s2", "s3", "s1").inOrder()
+        assertThat(parent.subtasks.map { it.title }).containsExactly("둘째로 만듦", "셋째로 만듦", "첫째로 만듦").inOrder()
+        assertThat(parent.subtasks.map { it.isDone }).containsExactly(true, false, false).inOrder()
+        assertThat(parent.subtaskCount).isEqualTo(3)
+        assertThat(parent.completedSubtaskCount).isEqualTo(1)
+    }
+
+    @Test
     fun `하위가 없으면 둘 다 0이고 완료 상태는 상위 행에서 읽는다`() {
         val tasks = listOf(task("a", status = "done"), task("b")).toRows().toPlanTasks()
 
@@ -77,7 +94,7 @@ class PlanTaskMapperTest {
     fun `원본 값은 그대로 옮긴다`() {
         val tasks = listOf(
             task("b", title = "둘째", plannedFor = "2026-10-04", estimatedMinutes = null, isSample = true, createdAt = "2026-10-01T00:00:02.000Z"),
-            task("a", title = "첫째", plannedFor = "2026-10-05", estimatedMinutes = 25, createdAt = "2026-10-01T00:00:01.000Z"),
+            task("a", title = "첫째", plannedFor = "2026-10-05", estimatedMinutes = 25, importance = 2, sortOrder = 3072, createdAt = "2026-10-01T00:00:01.000Z"),
         ).toRows().toPlanTasks()
 
         val byId = tasks.associateBy { it.id }
@@ -90,6 +107,10 @@ class PlanTaskMapperTest {
         assertThat(b.createdAt).isEqualTo("2026-10-01T00:00:02.000Z")
         assertThat(byId.getValue("a").estimatedMinutes).isEqualTo(25)
         assertThat(byId.getValue("a").isSample).isFalse()
+        assertThat(byId.getValue("a").importance).isEqualTo(2)
+        assertThat(byId.getValue("a").sortOrder).isEqualTo(3072L)
+        assertThat(b.importance).isNull()
+        assertThat(b.subtasks).isEmpty()
     }
 
     @Test

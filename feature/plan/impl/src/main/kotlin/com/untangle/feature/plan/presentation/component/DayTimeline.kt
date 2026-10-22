@@ -61,6 +61,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.feature.plan.R
+import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import com.untangle.feature.plan.presentation.util.COLUMN_GAP_DP
@@ -571,8 +572,11 @@ private fun previewTask(
     createdAt = "2026-01-14T00:00:00.000Z",
     droppedAt = null,
     isDone = isDone,
-    subtaskCount = subtaskCount,
-    completedSubtaskCount = completedSubtaskCount,
+    importance = null,
+    sortOrder = 0,
+    subtasks = List(subtaskCount) { index ->
+        PlanSubtask(id = "$id-$index", title = "", isDone = index < completedSubtaskCount, estimatedMinutes = null)
+    },
 )
 
 @Composable

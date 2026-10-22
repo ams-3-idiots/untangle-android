@@ -7,9 +7,12 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.database.model.PlanDayRow
+import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
+import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
@@ -21,7 +24,9 @@ import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.state.ClockRange
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
+import com.untangle.feature.plan.presentation.contract.state.SubtaskProgress
 import com.untangle.feature.plan.presentation.util.RelativeDay
 import com.untangle.feature.plan.presentation.util.relativeDay
 import io.mockk.Runs
@@ -3695,6 +3700,201 @@ class PlanViewModelTest {
 
     private fun single(type: String) = eventsOf(type).single()
 
+    @Test
+    fun `하위 작업 다섯 가운데 둘을 끝낸 할 일의 진행 숫자는 목록 카드와 타임라인 블록에서 모두 2와 5다`() {
+        val viewModel = viewModel(
+            task("timed", start = "10:00", subtasks = 5, completedSubtasks = 2, order = 1),
+            task("anytime", subtasks = 5, completedSubtasks = 2, order = 2),
+        )
+
+        val planned = viewModel.list.planned.single()
+        assertThat(planned.progress).isEqualTo(SubtaskProgress(completed = 2, total = 5))
+        assertThat(viewModel.list.anytime.single().progress).isEqualTo(SubtaskProgress(completed = 2, total = 5))
+        val block = viewModel.block("timed")
+        assertThat(block.completedSubtaskCount to block.subtaskCount).isEqualTo(2 to 5)
+        assertThat(planned.remainingSubtasks.map { it.id }).containsExactly("timed-s2", "timed-s3", "timed-s4").inOrder()
+    }
+
+    @Test
+    fun `하위 작업이 없는 할 일은 진행 숫자를 갖지 않는다`() {
+        val viewModel = viewModel(task("timed", start = "10:00", order = 1), task("anytime", order = 2))
+
+        assertThat(viewModel.list.planned.single().progress).isNull()
+        assertThat(viewModel.list.anytime.single().progress).isNull()
+        assertThat(viewModel.block("timed").showsSubtaskMeta).isFalse()
+    }
+
+    @Test
+    fun `목록의 할 일 집합은 같은 날 언제든지 줄과 타임라인 블록의 할 일 집합과 같고 할 일마다 섹션 하나에만 있다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(
+            task("anytime", order = 1),
+            task("anytimeDone", isDone = true, order = 2),
+            task("timed", start = "09:00", order = 3),
+            task("timedDone", start = "13:00", isDone = true, order = 4),
+            task("overnight", start = "23:30", estimated = 90, plannedFor = yesterday, order = 5),
+            task("overnightDone", start = "23:00", estimated = 120, plannedFor = yesterday, isDone = true, order = 6),
+            task("yesterdayMorning", start = "10:00", plannedFor = yesterday, order = 7),
+            task("yesterdayAnytime", plannedFor = yesterday, order = 8),
+        )
+
+        val list = viewModel.list
+        val listIds = (list.anytime + list.planned + list.done).map { it.task.id }
+        val calendarIds = viewModel.anytimeRow.tasks.map { it.id } + viewModel.blocks.map { it.taskId }
+        assertThat(listIds).containsNoDuplicates()
+        assertThat(listIds).containsExactlyElementsIn(calendarIds)
+        assertThat(list.anytime.map { it.task.id }).containsExactly("anytime")
+        assertThat(list.planned.map { it.task.id }).containsExactly("overnight", "timed").inOrder()
+        assertThat(list.done.map { it.task.id }).containsExactly("anytimeDone", "timedDone", "overnightDone")
+    }
+
+    @Test
+    fun `시작 시각이 있는 할 일을 끝내면 계획됨에서 빠지고 완료됨에만 있으며 최근에 끝낸 할 일이 위에 있다`() {
+        val viewModel = viewModel(
+            *rows(
+                entity("a", plannedTime = "09:00"),
+                entity("b", plannedTime = "10:00", status = "done", completedAt = "2026-10-05T01:00:00.000Z"),
+            ),
+        )
+        coEvery { repository.setDone("a", DAY, true) } answers {
+            dayFlow(DAY).value = rows(
+                entity("a", plannedTime = "09:00", status = "done", completedAt = "2026-10-05T02:00:00.000Z"),
+                entity("b", plannedTime = "10:00", status = "done", completedAt = "2026-10-05T01:00:00.000Z"),
+            ).toList()
+            true
+        }
+        assertThat(viewModel.list.planned.map { it.task.id }).containsExactly("a")
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+
+        assertThat(viewModel.list.planned).isEmpty()
+        assertThat(viewModel.list.anytime).isEmpty()
+        assertThat(viewModel.list.done.map { it.task.id }).containsExactly("a", "b").inOrder()
+    }
+
+    @Test
+    fun `전날 오후 11시 30분에 시작한 90분짜리 할 일은 계획됨 맨 위에 있고 전날 오전 10시의 60분짜리 할 일은 어느 섹션에도 없다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(
+            task("earlyToday", start = "00:15", order = 1),
+            task("overnight", start = "23:30", estimated = 90, plannedFor = yesterday, order = 2),
+            task("yesterdayMorning", start = "10:00", estimated = 60, plannedFor = yesterday, order = 3),
+        )
+
+        val list = viewModel.list
+        assertThat(list.planned.map { it.task.id }).containsExactly("overnight", "earlyToday").inOrder()
+        assertThat((list.anytime + list.planned + list.done).map { it.task.id }).doesNotContain("yesterdayMorning")
+    }
+
+    @Test
+    fun `전날에서 넘어온 할 일이 둘 이상이면 그 사이도 시작 시각 다음 중요도 순이다`() {
+        val yesterday = DAY.minusDays(1)
+        val viewModel = viewModel(
+            task("lateLow", start = "23:00", estimated = 120, plannedFor = yesterday, importance = 3, order = 1),
+            task("lateHigh", start = "23:00", estimated = 120, plannedFor = yesterday, importance = 1, order = 2),
+            task("earlier", start = "22:30", estimated = 180, plannedFor = yesterday, order = 3),
+            task("today", start = "00:00", importance = 1, order = 4),
+        )
+
+        assertThat(viewModel.list.planned.map { it.task.id })
+            .containsExactly("earlier", "lateHigh", "lateLow", "today").inOrder()
+    }
+
+    @Test
+    fun `시작 시각이 같은 할 일은 중요도 순이고 중요도가 같으면 sortOrder와 id 순이다`() {
+        val viewModel = viewModel(
+            task("low", start = "10:00", importance = 3, order = 1),
+            task("none", start = "10:00", importance = null, order = 2),
+            task("highLater", start = "10:00", importance = 1, sortOrder = 2048, order = 3),
+            task("highB", start = "10:00", importance = 1, sortOrder = 1024, order = 4),
+            task("highA", start = "10:00", importance = 1, sortOrder = 1024, order = 5),
+            task("early", start = "09:00", importance = 3, order = 6),
+        )
+
+        assertThat(viewModel.list.planned.map { it.task.id })
+            .containsExactly("early", "highA", "highB", "highLater", "low", "none").inOrder()
+    }
+
+    @Test
+    fun `시작 시각이 같고 알림 시각만 다른 두 할 일은 알림 시각과 상관없이 중요도 순이다`() {
+        val viewModel = viewModel(
+            *rows(
+                entity("aLow", plannedTime = "10:00", importance = 3, remindAt = "2026-10-05T00:30:00.000Z"),
+                entity("zHigh", plannedTime = "10:00", importance = 1, remindAt = "2026-10-05T00:50:00.000Z"),
+            ),
+        )
+
+        assertThat(viewModel.state.tasks.map { it.id }).containsExactly("aLow", "zHigh").inOrder()
+        assertThat(viewModel.list.planned.map { it.task.id }).containsExactly("zHigh", "aLow").inOrder()
+    }
+
+    @Test
+    fun `계획됨 카드의 끝 시각은 타임라인 블록의 길이로 정한다`() {
+        val viewModel = viewModel(
+            task("ninety", start = "10:00", estimated = 90, order = 1),
+            task("noLength", start = "11:30", estimated = null, order = 2),
+            task("subtaskSum", start = "14:00", estimated = null, subtasks = 2, subtaskMinutes = 45, order = 3),
+        )
+
+        val ranges = viewModel.list.planned.associate { it.task.id to it.timeRange }
+        assertThat(ranges["ninety"]).isEqualTo(ClockRange(LocalTime.of(10, 0), LocalTime.of(11, 30)))
+        assertThat(ranges["noLength"]).isEqualTo(ClockRange(LocalTime.of(11, 30), LocalTime.of(12, 30)))
+        assertThat(ranges["subtaskSum"]).isEqualTo(ClockRange(LocalTime.of(14, 0), LocalTime.of(14, 45)))
+        viewModel.list.planned.forEach { card ->
+            val block = viewModel.block(card.task.id)
+            assertThat(card.timeRange?.end).isEqualTo(card.timeRange?.start?.plusMinutes(block.blockMinutes.toLong()))
+        }
+    }
+
+    @Test
+    fun `전날 오후 11시에 시작한 120분짜리 할 일의 범위는 자정에서 자르지 않고 원래 시작부터 적는다`() {
+        val viewModel = viewModel(task("overnight", start = "23:00", estimated = 120, plannedFor = DAY.minusDays(1)))
+
+        assertThat(viewModel.list.planned.single().timeRange)
+            .isEqualTo(ClockRange(LocalTime.of(23, 0), LocalTime.of(1, 0)))
+    }
+
+    @Test
+    fun `아무 때나 섹션은 같은 날 언제든지 줄의 남은 카드와 같은 순서다`() {
+        val viewModel = viewModel(
+            task("b", order = 2),
+            task("done", isDone = true, order = 3),
+            task("timed", start = "09:00"),
+            task("a", order = 1),
+        )
+
+        val anytimeIds = viewModel.list.anytime.map { it.task.id }
+        assertThat(anytimeIds).containsExactly("b", "a").inOrder()
+        assertThat(anytimeIds).isEqualTo(viewModel.anytimeRow.tasks.filterNot { it.isDone }.map { it.id })
+        assertThat(viewModel.list.anytime.map { it.timeRange }).containsExactly(null, null)
+    }
+
+    private val PlanViewModel.list get() = state.list
+
+    private fun rows(vararg entities: TaskEntity): Array<PlanTask> =
+        entities.map { PlanDayRow(it, droppedAt = null) }.toPlanTasks().toTypedArray()
+
+    private fun entity(
+        id: String,
+        plannedTime: String? = null,
+        status: String = "active",
+        importance: Int? = null,
+        remindAt: String? = null,
+        completedAt: String? = null,
+    ) = TaskEntity(
+        id = id,
+        title = id,
+        importance = importance,
+        plannedTime = plannedTime,
+        plannedFor = DAY.toString(),
+        remindAt = remindAt,
+        status = status,
+        completedAt = completedAt,
+        sortOrder = 1024,
+        createdAt = "2026-10-01T00:00:00.000Z",
+        updatedAt = "2026-10-01T00:00:00.000Z",
+    )
+
     private fun detail(
         id: String,
         plannedFor: LocalDate = DAY,
@@ -3745,6 +3945,8 @@ class PlanViewModelTest {
         subtaskMinutes: Int = 0,
         isSample: Boolean = false,
         droppedAt: String? = null,
+        importance: Int? = null,
+        sortOrder: Long = 1024,
     ) = PlanTask(
         id = id,
         title = id,
@@ -3756,7 +3958,10 @@ class PlanViewModelTest {
         createdAt = "2026-10-01T00:00:0$order.000Z",
         droppedAt = droppedAt,
         isDone = isDone,
-        subtaskCount = subtasks,
-        completedSubtaskCount = completedSubtasks,
+        importance = importance,
+        sortOrder = sortOrder,
+        subtasks = List(subtasks) { index ->
+            subtask("$id-s$index", isDone = index < completedSubtasks, estimated = null)
+        },
     )
 }
