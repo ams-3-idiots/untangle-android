@@ -1,5 +1,6 @@
 package com.untangle.app.ui
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -199,7 +200,9 @@ private fun ChatSoftInputMode(enabled: Boolean) {
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         window.attributes = window.attributes.apply {
-            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
+            // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
+            @SuppressLint("WrongConstant")
+            softInputMode =(previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
         }
         onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
     }
