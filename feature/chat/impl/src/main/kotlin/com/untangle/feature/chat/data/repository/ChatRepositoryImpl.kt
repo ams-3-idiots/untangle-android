@@ -17,6 +17,7 @@ import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.CAPABILITY_QUESTION_BUNDLE
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
@@ -393,7 +394,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
         }
         return callAi { key ->
-            remote.chat(sessionId, ChatTurnRequest(message, tasks.map { it.toRequestDto() }), key).toChatTurn()
+            val body = ChatTurnRequest(message, tasks.map { it.toRequestDto() }, listOf(CAPABILITY_QUESTION_BUNDLE))
+            remote.chat(sessionId, body, key).toChatTurn()
         }.markResponse()
     }
 

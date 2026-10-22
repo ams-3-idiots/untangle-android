@@ -260,6 +260,7 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         assertThat((outcome as ChatOutcome.Success).value).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
+        assertThat(body.captured.capabilities).containsExactly("question_bundle")
         assertThat(body.captured.tasks.map { it.id }).containsExactly("t1")
         assertThat(body.captured.tasks.single().estimatedMinutes).isEqualTo(120)
         assertThat(body.captured.tasks.single().subtasks.map { it.title }).containsExactly("박스 사기")

@@ -59,10 +59,15 @@ class ChatSessionServiceTest {
         val response = service.chat(
             sessionId = "session-1",
             key = "turn-key",
-            body = ChatTurnRequest(message = "내일 오전 9시에 멘토링 준비하기", tasks = emptyList()),
+            body = ChatTurnRequest(
+                message = "내일 오전 9시에 멘토링 준비하기",
+                tasks = emptyList(),
+                capabilities = listOf("question_bundle"),
+            ),
         )
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertThat(request.body.readUtf8()).contains("\"capabilities\":[\"question_bundle\"]")
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/api/v1/ai-sessions/session-1/chat")
         assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("2")
