@@ -3,6 +3,7 @@ package com.untangle.feature.chat.data.remote.dto
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ChatResponseType
+import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -25,7 +26,11 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
     // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
     val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty(), responseType)
     return when (type) {
-        "chat" -> ChatTurn.Chat(text, options.orEmpty())
+        "chat" -> {
+            // 묶음이 있으면 최상위 options는 버린다 — 같은 턴에 선택지 패널과 질문 묶음을 함께 그리지 않는다.
+            val bundle = questions.orEmpty().mapNotNull { it.toQuestion() }
+            ChatTurn.Chat(text, if (bundle.isEmpty()) options.orEmpty() else emptyList(), bundle)
+        }
         "tasks" -> {
             val dtos = tasks ?: return ChatTurn.Unknown(text, responseType)
             val changes = mutableMapOf<String, ChangeType>()
@@ -47,6 +52,10 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     plannedTime = plannedTime,
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
+
+/** 문구 없는 질문은 그 질문만 버린다. 질문 수·선택지 수로는 자르지 않는다(계약에 상한이 없다). */
+private fun QuestionDto.toQuestion(): Question? =
+    text?.takeIf { it.isNotBlank() }?.let { Question(it, options.orEmpty()) }
 
 /** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
 private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {

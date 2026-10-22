@@ -8,7 +8,12 @@ internal sealed interface ChatTurn {
 
     val responseType: ChatResponseType
 
-    data class Chat(val message: String, val options: List<String>) : ChatTurn {
+    /** [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음, #766). */
+    data class Chat(
+        val message: String,
+        val options: List<String>,
+        val questions: List<Question> = emptyList(),
+    ) : ChatTurn {
         override val responseType: ChatResponseType = ChatResponseType.CHAT
     }
 
@@ -29,6 +34,9 @@ internal sealed interface ChatTurn {
         override val responseType: ChatResponseType = ChatResponseType.UNKNOWN,
     ) : ChatTurn
 }
+
+/** 질문 묶음의 질문 하나. 질문·선택지 순서는 응답 그대로다. */
+internal data class Question(val text: String, val options: List<String>)
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UPDATED, UNKNOWN }
 
