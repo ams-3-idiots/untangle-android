@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
+import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackScrollJank
@@ -100,7 +101,10 @@ internal fun TodoScreen(
         ) { home ->
             when (home) {
                 is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                is TodoHomeUiState.Empty -> TodoEmptyBody(modifier = Modifier.fillMaxSize())
+                is TodoHomeUiState.Empty -> TodoEmptyBody(
+                    onOpenChat = { onIntent(TodoContract.Intent.OpenChat) },
+                    modifier = Modifier.fillMaxSize(),
+                )
                 is TodoHomeUiState.Success -> TodoListBody(
                     home = home,
                     swipeOpenId = state.swipeOpenId,
@@ -209,13 +213,14 @@ private fun TodoLoadingBody(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun TodoEmptyBody(modifier: Modifier = Modifier) {
+private fun TodoEmptyBody(onOpenChat: () -> Unit, modifier: Modifier = Modifier) {
     UntangleEmptyState(
         // useMascot 기본 true — icon은 마스코트 미사용 시의 폴백일 뿐이다.
         icon = UntangleIcons.Checkboard,
         title = stringResource(R.string.todo_empty_title),
         description = stringResource(R.string.todo_empty_description),
         modifier = modifier,
+        action = { UntangleButton(text = stringResource(R.string.todo_empty_open_chat), onClick = onOpenChat) },
     )
 }
 
