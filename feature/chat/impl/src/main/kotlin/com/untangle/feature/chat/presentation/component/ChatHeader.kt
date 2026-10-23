@@ -14,11 +14,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import com.untangle.core.designsystem.component.TangleFace
-import com.untangle.core.designsystem.component.UntangleHeaderActionButton
+import com.untangle.core.designsystem.component.UntangleIconButton
+import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -33,14 +35,18 @@ internal fun ChatHeader(
     val colors = UntangleTheme.colors
     Box(modifier = modifier.fillMaxWidth()) {
         if (state.undoVisible) {
-            UntangleHeaderActionButton(
+            UntangleIconButton(
                 icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
-                contentDescription = stringResource(R.string.chat_cd_refresh),
-                // AI 답을 기다리는 동안 새로 시작하면 진행 중인 턴이 꼬인다.
-                onClick = { if (!state.loading) onIntent(ChatContract.Intent.RequestRestart) },
+                onClick = { onIntent(ChatContract.Intent.RequestRestart) },
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space1),
+                    .padding(start = UntangleTheme.dimens.gutter, top = UntangleTheme.dimens.space1)
+                    .shadow(UntangleTheme.dimens.popElevation, CircleShape, ambientColor = colors.label.strong, spotColor = colors.label.strong)
+                    .background(colors.background.basic, CircleShape),
+                contentDescription = stringResource(R.string.chat_cd_refresh),
+                style = UntangleIconButtonStyle.Plain,
+                size = UntangleTheme.dimens.space10,
+                enabled = !state.loading,
             )
         }
         Column(

@@ -58,7 +58,7 @@ internal fun ChatInputStrip(
             start = UntangleTheme.dimens.gutter,
             end = UntangleTheme.dimens.gutter,
             top = UntangleTheme.dimens.space3,
-            bottom = UntangleTheme.dimens.space5,
+            bottom = UntangleTheme.dimens.space4,
         )
     val voiceBar = state.voiceBar
     if (voiceBar != null) {
