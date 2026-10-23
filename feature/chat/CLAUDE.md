@@ -4,7 +4,7 @@
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
 - 채팅은 하단 바 오른쪽 끝의 **탭 목적지**다(`backToOriginKeys`라 루트에서 뒤로 가면 출발한 탭으로 돌아간다, `core/navigation/CLAUDE.md`). `chatEntry`가 이동 콜백을 `PlanNavKey`·`TodoNavKey`로 바꾸고, `ChatRoute`가 ViewModel·권한·계측·스낵바를 배선한다. api는 탭 키 `ChatNavKey(request: ChatRequest?)`를 둔다.
-- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개(머릿속 할 일 정리·밀린 할 일 정리·쪼개기)를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다(옛 행은 둔다). 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. 요청 `ChatRequest`는 용도별 하위 타입이다. `Open`(빈 홈 자동 열기)은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `SplitIntro`(샘플의 대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro` 메시지와 같은 id)를 대화에 덧붙인다. `AttachTasks`(할 일 탭 선택 모드의 채팅)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
+- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개(머릿속 할 일 정리·밀린 할 일 정리·쪼개기)를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다(옛 행은 둔다). 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. 요청 `ChatRequest`는 용도별 하위 타입이다. `Open`(할 일 탭 빈 상태의 버튼)은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `SplitIntro`(샘플의 대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro` 메시지와 같은 id)를 대화에 덧붙인다. `AttachTasks`(할 일 탭 선택 모드의 채팅)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
 - **열림은 채팅 탭이 맨 위인 구간이다** — `NavDisplay`는 맨 위 entry만 그리므로 `ChatRoute`가 컴포지션에 들어오면 `onShown(request)`, 떠나면(회전 제외) `onHidden()`이다. VM은 탭 스택 entry 스코프라 탭 전환을 넘어 살고, `onShown`이 매번 대화 구독을 확인하고 쪼개기 후보를 다시 읽는다. 요청은 `SavedStateHandle`의 마지막 요청 id로 한 번만 처리한다 — 키는 처리 뒤에도 탭 스택에 남아 재생성·탭 복귀 때 다시 들어온다.
 
 ## 대화 한 턴
@@ -40,7 +40,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **꼬리 액션 표면**(쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 대화 바닥의 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 스크롤백이나 목록 꼬리를 따라가면 답할 자리를 잃는다.
 - 빈 대화(`emptyConversation`)·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘 일정과 투두리스트 항목만 읽는 `splitTargetTasks`가 채운다.
 - 입력창은 대화 목록 아래의 별도 영역에 배치하므로 입력창 바깥 여백으로 대화가 비치지 않는다.
-- **키보드**: 채팅 탭이 맨 위인 동안 app이 창의 키보드 조정을 바꾸고 키보드가 보이면 하단 바를 숨긴다(`app/CLAUDE.md`). 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리한다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
+- **키보드**: 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리하고, 키보드는 app의 하단 바를 덮는다(`app/CLAUDE.md`). 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
 - **AI 고지**는 빈 대화가 아닐 때만, 대화가 비쳐 보이는 floating 라벨로 뜨고 고지 자체를 누르면 프로세스 수명 동안 사라진다.
 - **피드백 행은 카드와 결과 버블에만** 붙는다. 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다(실패 = 재신고 허용).
 - 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다(그 자리 KDoc).

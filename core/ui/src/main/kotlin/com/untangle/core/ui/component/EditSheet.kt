@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -227,10 +226,10 @@ fun EditSheet(
         var dateSheetOpen by rememberSaveable { mutableStateOf(false) }
         val hasFloatingButtons = onDelete != null || onStartTimer != null
 
-        // 높이는 열릴 때 잰 가용 높이로 얼린다 — `fillMaxHeight(fraction)`은 키보드 애니메이션 매
-        // 프레임 재측정돼 시트 드래그 앵커가 제스처 도중 재산정된다. 얼린 값은 줄지 않게 최대값으로
-        // 수렴시키되, 갱신은 effect로 미룬다(`BoxWithConstraints`는 `SubcomposeLayout`이라 측정 중에는
-        // 상태를 쓸 수 없다). 가용 높이를 다 쓰지 않고 비율로 묶어야 스크림 띠와 상단 라운드가 남는다.
+        // `ModalBottomSheet`은 키보드만큼 시트 창을 줄이고(그 안에서 키보드 인셋을 소비한다) 펼친 앵커를
+        // `창 높이 - 시트 높이`로 잡는다. 시트 높이를 창 높이에서 위쪽 틈을 뺀 값으로 두어야 앵커가 그 틈에
+        // 머문다 — 고정 높이면 키보드가 뜰 때 앵커가 0으로 눌려 시트가 맨 위로 밀린다. 틈은 열릴 때 잰
+        // 최대 높이로 얼린다(`BoxWithConstraints`는 `SubcomposeLayout`이라 갱신은 effect로 미룬다).
         BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             var availableHeight by remember { mutableStateOf(maxHeight) }
             LaunchedEffect(maxHeight) { availableHeight = maxOf(availableHeight, maxHeight) }
@@ -238,8 +237,7 @@ fun EditSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(availableHeight * SHEET_HEIGHT_RATIO)
-                    .imePadding(),
+                    .height(maxHeight - availableHeight * (1 - SHEET_HEIGHT_RATIO)),
             ) {
                 Column(modifier = Modifier.fillMaxSize()) {
                     EditSheetHeader(
