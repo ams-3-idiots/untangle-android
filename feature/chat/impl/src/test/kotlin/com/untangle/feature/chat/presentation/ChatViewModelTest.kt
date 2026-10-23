@@ -533,7 +533,7 @@ class ChatViewModelTest {
     }
 
     private fun ChatViewModel.showChips(ids: List<String>) =
-        onShown(ChatRequest(id = ids.joinToString(), source = "todo_select", taskIds = ids))
+        onShown(ChatRequest.AttachTasks(taskIds = ids, id = ids.joinToString(), source = "todo_select"))
 
     private fun ChatViewModel.sendFromInputBar(text: String) =
         handleIntent(ChatContract.Intent.SendTurn(text, taskIds = uiState.value.inputChipIds))
