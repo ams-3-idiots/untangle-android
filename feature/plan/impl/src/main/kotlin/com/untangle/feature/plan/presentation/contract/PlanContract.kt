@@ -56,6 +56,9 @@ internal interface PlanContract {
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
+        // null이면 선택 모드가 아니다.
+        val selectedIds: Set<String>? = null,
+        val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
         // 목록 위치는 그대로 둔다 — 줄 순서 키에 시작 시각이 없어 방출 뒤에도 같은 순서다.
         private val shownTasks: List<PlanTask>
@@ -87,6 +90,21 @@ internal interface PlanContract {
                 completingSubtaskIds,
                 completingTaskIds,
             )
+
+        val shownViewMode: PlanViewMode? get() = if (selectedIds != null) PlanViewMode.LIST else viewMode
+
+        val selectableTasks: List<PlanTask>
+            get() = list.sections.filterNot { it.isCollapsed }.flatMap { it.cards }.map { it.task }.filter { it.plannedFor == day }
+
+        // 정렬이 안정적이라 아무 때나(null)와 같은 시각은 목록 순서로 남는다.
+        val selectionChatIds: List<String>
+            get() {
+                val selected = selectedIds ?: return emptyList()
+                return selectableTasks
+                    .filter { it.id in selected && !it.isSample }
+                    .sortedWith(compareBy(nullsFirst()) { it.startTime })
+                    .map { it.id }
+            }
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
@@ -163,6 +181,20 @@ internal interface PlanContract {
         ) : Intent
 
         data class DeleteTasks(val taskIds: List<String>) : Intent
+
+        data object StartSelection : Intent
+
+        data object EndSelection : Intent
+
+        data class ToggleSelected(val taskId: String) : Intent
+
+        data object ToggleSelectAll : Intent
+
+        data object OpenSelectionDateSheet : Intent
+
+        data object CloseSelectionDateSheet : Intent
+
+        data object SendSelectedToChat : Intent
 
         data class Undo(val actionId: Long) : Intent
 
@@ -301,6 +333,14 @@ internal interface PlanContract {
         data object DiscardPromptOpened : Event
 
         data object DiscardPromptClosed : Event
+
+        data object SelectionStarted : Event
+
+        data object SelectionEnded : Event
+
+        data class SelectionChanged(val ids: Set<String>) : Event
+
+        data class SelectionDateSheetChanged(val visible: Boolean) : Event
     }
 
     sealed interface UndoMessage {
@@ -331,6 +371,8 @@ internal interface PlanContract {
             data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
 
             data class SplitIntro(override val source: String) : NavigateToChat
+
+            data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
         }
 
         data class NavigateToTimer(val taskId: String) : SideEffect

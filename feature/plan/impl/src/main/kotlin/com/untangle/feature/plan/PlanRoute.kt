@@ -4,9 +4,11 @@ import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -25,6 +27,8 @@ import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.contract.PlanContract
 import java.time.DayOfWeek
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 
@@ -35,6 +39,7 @@ fun PlanRoute(
     onNavigateToChat: (ChatRequest) -> Unit,
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    onSelectionModeChange: (Boolean) -> Unit,
     request: PlanRequest?,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -50,6 +55,23 @@ fun PlanRoute(
     }
 
     val drag = remember { BlockDragState() }
+
+    // uiState를 직접 수집해 동작 막대와 하단 바가 같은 프레임에 바뀐다.
+    val currentOnSelectionModeChange by rememberUpdatedState(onSelectionModeChange)
+    LaunchedEffect(viewModel) {
+        viewModel.uiState
+            .map { it.selectedIds != null }
+            .distinctUntilChanged()
+            .collect { currentOnSelectionModeChange(it) }
+    }
+    DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
+
+    // ViewModel은 탭을 떠나도 살아남는다.
+    DisposableEffect(viewModel) {
+        onDispose {
+            if (!activity.isChangingConfigurations) viewModel.handleIntent(PlanContract.Intent.EndSelection)
+        }
+    }
 
     LaunchedEffect(viewModel) {
         var undoJob: Job? = null
@@ -153,4 +175,5 @@ private fun String.endsWithBatchim(): Boolean {
 private fun PlanContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
     is PlanContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
     is PlanContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
+    is PlanContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }

@@ -6,6 +6,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.navigation3.runtime.NavKey
@@ -14,16 +15,22 @@ import com.untangle.core.navigation.Navigator
 import com.untangle.core.navigation.rememberNavigationState
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
-import com.untangle.feature.todo.api.TodoNavKey
+import kotlin.reflect.KClass
 
 @Stable
 internal class UntangleAppState(
     val navigator: Navigator,
-    todoSelectingState: MutableState<Boolean>,
+    selectingTabsState: MutableState<Set<String>>,
 ) {
-    // 선택 모드에선 할 일 탭의 동작 막대가 하단 바를 대신한다. Route는 첫 프레임 뒤에야 알리므로, 회전해도
-    // 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
-    var todoSelecting by todoSelectingState
+    // 탭마다 따로 둬야 떠나는 탭이 되돌린 false가 다른 탭의 값을 덮지 않는다.
+    // Route는 첫 프레임 뒤에야 알리므로, 회전해도 선택이 남는 첫 프레임에 두 막대가 겹치지 않게 저장한다.
+    private var selectingTabs by selectingTabsState
+
+    fun setSelecting(tab: KClass<out NavKey>, selecting: Boolean) {
+        selectingTabs = if (selecting) selectingTabs + tab.java.name else selectingTabs - tab.java.name
+    }
+
+    fun isSelecting(tab: KClass<out NavKey>): Boolean = tab.java.name in selectingTabs
 
     val topKey: NavKey? get() = navigator.state.backStack.lastOrNull()
 
@@ -32,7 +39,7 @@ internal class UntangleAppState(
         get() = navigator.state.backStack.lastOrNull { key -> TOP_LEVEL_NAV_ITEMS.keys.any { it::class == key::class } }
 
     val showBottomBar: Boolean
-        get() = currentTopLevel.let { it != null && it == topKey && !(it is TodoNavKey && todoSelecting) }
+        get() = currentTopLevel.let { it != null && it == topKey && !isSelecting(it::class) }
 }
 
 @Composable
@@ -43,6 +50,8 @@ internal fun rememberUntangleAppState(initialKey: NavKey): UntangleAppState {
         backToOriginKeys = setOf(ChatNavKey::class),
         preStartKeys = setOf(LoginNavKey::class),
     )
-    val todoSelecting = rememberSaveable { mutableStateOf(false) }
-    return remember(navigationState) { UntangleAppState(Navigator(navigationState), todoSelecting) }
+    val selectingTabs = rememberSaveable(
+        saver = listSaver<MutableState<Set<String>>, String>(save = { it.value.toList() }, restore = { mutableStateOf(it.toSet()) }),
+    ) { mutableStateOf(emptySet()) }
+    return remember(navigationState) { UntangleAppState(Navigator(navigationState), selectingTabs) }
 }

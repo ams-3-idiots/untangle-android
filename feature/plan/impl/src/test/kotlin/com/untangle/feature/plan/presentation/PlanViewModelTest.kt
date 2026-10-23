@@ -4579,6 +4579,180 @@ class PlanViewModelTest {
 
     private fun heightOf(minutes: Int) = minutes * 96f / 60f - 2f
 
+    @Test
+    fun `고를 수 있는 할 일은 펼친 묶음에 보이는 그날의 할 일이고 전날에서 넘어온 조각은 빠진다`() {
+        val viewModel = viewModel(
+            task("anytime"),
+            task("planned", start = "10:00"),
+            task("carried", start = "23:30", plannedFor = DAY.minusDays(1), estimated = 120),
+            task("done", start = "09:00", isDone = true),
+        )
+        dayFlow(DAY.minusDays(1)).value = listOf(task("carried", start = "23:30", plannedFor = DAY.minusDays(1), estimated = 120))
+
+        assertThat(viewModel.state.list.planned.map { it.task.id }).contains("carried")
+        assertThat(viewModel.state.selectableTasks.map { it.id }).containsExactly("anytime", "planned")
+
+        listSectionsFlow.value = emptySet()
+
+        assertThat(viewModel.state.selectableTasks.map { it.id }).containsExactly("anytime", "planned", "done")
+    }
+
+    @Test
+    fun `고를 할 일이 없으면 선택 모드를 시작하지 않는다`() {
+        val viewModel = viewModel(task("done", isDone = true))
+
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        assertThat(viewModel.state.selectedIds).isNull()
+    }
+
+    @Test
+    fun `선택 모드는 저장된 보기를 바꾸지 않고 목록으로 그린다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        assertThat(viewModel.state.selectedIds).isEmpty()
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(viewModel.state.shownViewMode).isEqualTo(PlanViewMode.LIST)
+        coVerify(exactly = 0) { repository.setViewMode(any()) }
+        assertThat(events.map { it.first }).doesNotContain("plan_view_changed")
+
+        viewModel.handleIntent(PlanContract.Intent.EndSelection)
+
+        assertThat(viewModel.state.selectedIds).isNull()
+        assertThat(viewModel.state.shownViewMode).isEqualTo(PlanViewMode.CALENDAR)
+    }
+
+    @Test
+    fun `선택 중에는 고를 수 있는 할 일만 고르고 다시 누르면 뺀다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "10:00"), task("done", isDone = true))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelected("a"))
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelected("b"))
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelected("done"))
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelected("a"))
+
+        assertThat(viewModel.state.selectedIds).containsExactly("b")
+    }
+
+    @Test
+    fun `모두 선택은 고를 수 있는 할 일을 모두 고르고 이미 모두 골랐으면 비운다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "10:00"), task("done", isDone = true))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelectAll)
+        assertThat(viewModel.state.selectedIds).containsExactly("a", "b")
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelectAll)
+        assertThat(viewModel.state.selectedIds).isEmpty()
+    }
+
+    @Test
+    fun `선택 중에는 날짜 고르기와 완료 체크와 보기 바꾸기와 추가를 받지 않는다`() {
+        val viewModel = viewModel(task("a"))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+
+        assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
+        assertThat(viewModel.state.add).isNull()
+        assertThat(viewModel.state.selectedIds).isEmpty()
+        coVerify(exactly = 0) { repository.setViewMode(any()) }
+    }
+
+    @Test
+    fun `방출에서 사라진 할 일은 고른 집합에서 빠지고 고를 할 일이 없어지면 선택이 끝난다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelectAll)
+
+        dayFlow(DAY).value = listOf(task("b"))
+        assertThat(viewModel.state.selectedIds).containsExactly("b")
+
+        dayFlow(DAY).value = emptyList()
+        assertThat(viewModel.state.selectedIds).isNull()
+    }
+
+    @Test
+    fun `고른 할 일의 날짜를 옮기거나 지우면 선택이 끝난다`() {
+        val viewModel = viewModel(task("a"), task("b"))
+        stubSchedules()
+        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelected("a"))
+        viewModel.handleIntent(PlanContract.Intent.OpenSelectionDateSheet)
+        assertThat(viewModel.state.isSelectionDateSheetVisible).isTrue()
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a"), DAY.plusDays(1), null, null))
+        assertThat(viewModel.state.selectedIds).isNull()
+        assertThat(viewModel.state.isSelectionDateSheetVisible).isFalse()
+
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("b")))
+        assertThat(viewModel.state.selectedIds).isNull()
+    }
+
+    @Test
+    fun `고른 할 일이 없으면 날짜 시트를 열지 않는다`() {
+        val viewModel = viewModel(task("a"))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        viewModel.handleIntent(PlanContract.Intent.OpenSelectionDateSheet)
+
+        assertThat(viewModel.state.isSelectionDateSheetVisible).isFalse()
+    }
+
+    @Test
+    fun `채팅으로는 샘플을 뺀 고른 할 일을 아무 때나 먼저 시작 시각 순으로 열 개까지 plan_select로 넘기고 선택을 끝낸다`() = runTest {
+        val planned = (0 until 11).map { task("p$it", start = "%02d:00".format(12 - it)) }
+        val viewModel = viewModel(*(planned + task("anytime") + task("sample", isSample = true)).toTypedArray())
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        viewModel.handleIntent(PlanContract.Intent.ToggleSelectAll)
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.SendSelectedToChat)
+
+            val effect = awaitItem() as PlanContract.SideEffect.NavigateToChat.AttachTasks
+            assertThat(effect.source).isEqualTo("plan_select")
+            assertThat(effect.taskIds).containsExactly("anytime", "p10", "p9", "p8", "p7", "p6", "p5", "p4", "p3", "p2").inOrder()
+            cancelAndIgnoreRemainingEvents()
+        }
+        assertThat(viewModel.state.selectedIds).isNull()
+    }
+
+    @Test
+    fun `선택 모드를 시작하면 떠 있는 실행 취소를 닫는다`() = runTest {
+        val viewModel = viewModel(task("a"), task("b"))
+        stubSchedules()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a"), DAY, LocalTime.of(9, 0), null))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+
+            viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            cancelAndIgnoreRemainingEvents()
+        }
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+        coVerify(exactly = 1) { repository.setSchedules(any()) }
+    }
+
+    @Test
+    fun `외부 진입은 선택 모드를 끝낸다`() {
+        val viewModel = viewModel(task("a"))
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("r"))
+
+        assertThat(viewModel.state.selectedIds).isNull()
+    }
+
     private fun task(
         id: String,
         start: String? = null,
