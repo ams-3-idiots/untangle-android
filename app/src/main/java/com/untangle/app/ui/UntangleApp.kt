@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -35,7 +34,6 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
-import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackPageJank
@@ -56,7 +54,6 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun UntangleApp(
@@ -115,9 +112,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         ) == SnackbarResult.ActionPerformed
     }
 
-    // 피처 화면의 스코프는 그 탭이 컴포지션을 떠나면 취소되므로, 탭을 넘어 남을 안내는 셸 스코프에서 띄운다.
-    val shellScope = rememberCoroutineScope()
-
     val topKey = appState.topKey
     // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
     val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
@@ -133,7 +127,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            onShowMessage = { message -> shellScope.launch { onShowSnackbar(message, null) } },
             homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )
@@ -151,20 +144,14 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             if (showBottomBar) {
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
-                        val selected = navKey::class == appState.currentTopLevel?.let { it::class }
-                        val onClick = { navigator.navigate(navKey) }
-                        val label = stringResource(navItem.labelTextId)
-                        val icon = navItem.icon
-                        if (icon == null) {
-                            UntangleBottomBarTangleItem(
-                                selected = selected,
-                                onClick = onClick,
-                                label = label,
-                                modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
-                            )
-                        } else {
-                            UntangleBottomBarItem(selected = selected, onClick = onClick, icon = icon(), label = label)
-                        }
+                        UntangleBottomBarItem(
+                            selected = navKey::class == appState.currentTopLevel?.let { it::class },
+                            onClick = { navigator.navigate(navKey) },
+                            icon = navItem.icon(),
+                            label = stringResource(navItem.labelTextId),
+                            modifier = if (navKey is ChatNavKey) Modifier.testTag(CHAT_FAB_TEST_TAG) else Modifier,
+                            keepIconColors = navItem.keepIconColors,
+                        )
                     }
                 }
             }
@@ -208,7 +195,7 @@ private fun ChatSoftInputMode(enabled: Boolean) {
         window.attributes = window.attributes.apply {
             // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
             @SuppressLint("WrongConstant")
-            softInputMode =(previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
+            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
         }
         onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
     }

@@ -210,9 +210,9 @@ internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
     params = mapOf("source" to source, PARAM_ONBOARDING to false),
 )
 
-internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedMs: Long) = logEvent(
+internal fun AnalyticsHelper.logChatClosed(cardsSaved: Int) = logEvent(
     type = "chat_closed",
-    params = mapOf("turns" to turns, "cards_saved" to cardsSaved, "elapsed_ms" to elapsedMs),
+    params = mapOf("cards_saved" to cardsSaved),
 )
 
 internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {

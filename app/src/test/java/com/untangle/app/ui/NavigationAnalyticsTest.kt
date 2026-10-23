@@ -24,7 +24,7 @@ class NavigationAnalyticsTest {
     @Test
     fun `chat tab uses the chat screen name with or without a request`() {
         assertThat(ChatNavKey().analyticsScreenName()).isEqualTo("chat")
-        assertThat(ChatNavKey(ChatRequest(id = "r", source = "detail_split")).analyticsScreenName()).isEqualTo("chat")
+        assertThat(ChatNavKey(ChatRequest.SplitTask(taskId = "task", id = "r", source = "detail_split")).analyticsScreenName()).isEqualTo("chat")
     }
 
     @Test

@@ -310,7 +310,13 @@ internal interface PlanContract {
 
         data object NavigateToSettings : SideEffect
 
-        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        sealed interface NavigateToChat : SideEffect {
+            val source: String
+
+            data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
+
+            data class SplitIntro(override val source: String) : NavigateToChat
+        }
 
         data class NavigateToTimer(val taskId: String) : SideEffect
 

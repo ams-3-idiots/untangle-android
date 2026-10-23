@@ -257,7 +257,7 @@ class UntangleAppStateTest {
     }
 
     private companion object {
-        val CHAT = ChatNavKey(ChatRequest(id = "chat", source = "detail_split", itemId = "task"))
+        val CHAT = ChatNavKey(ChatRequest.SplitTask(taskId = "task", id = "chat", source = "detail_split"))
     }
 
     class AppStateTestActivity : ComponentActivity() {

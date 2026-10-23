@@ -259,6 +259,6 @@ class UntangleAppStartupTest {
     private companion object {
         const val LINK = "untangle://plan"
         const val SECOND_LINK = "untangle://plan/tasks/add"
-        val CHAT = ChatNavKey(ChatRequest(id = "chat", source = "detail_split", itemId = "task"))
+        val CHAT = ChatNavKey(ChatRequest.SplitTask(taskId = "task", id = "chat", source = "detail_split"))
     }
 }
