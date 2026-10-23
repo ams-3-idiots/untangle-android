@@ -75,7 +75,7 @@ internal interface ChatContract {
             val targetId: String? = null,
         ) : Intent
 
-        data object RemoveLastChip : Intent
+        data class RemoveChip(val taskId: String) : Intent
 
         data class ThumbsUp(val target: ReportTargetUiState) : Intent
 

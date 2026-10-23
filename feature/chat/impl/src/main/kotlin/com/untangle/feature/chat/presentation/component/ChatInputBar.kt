@@ -1,7 +1,14 @@
 package com.untangle.feature.chat.presentation.component
 
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -12,23 +19,32 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
@@ -48,13 +64,28 @@ internal fun ChatInputBar(
     placeholder: String,
     /** 글 앞에 놓인 할 일 칩의 제목, 순서대로. 칩이 있으면 글이 비어도 보낼 수 있다. */
     taskChips: List<String>,
-    /** 커서가 글 맨 앞일 때 지우기를 누르면 마지막 칩을 지운다. */
-    onRemoveLastChip: () -> Unit,
+    /** 커서 바로 앞 칩의 순번. 커서는 칩을 눌러 그 칩 뒤에 두고, 글 맨 앞이면 마지막 칩 뒤다. */
+    onRemoveChip: (index: Int) -> Unit,
     /** 칩과 글이 모두 비었을 때 보내기 버튼 대신 그 자리에 그린다. */
     emptyAction: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    // 커서 앞에 놓인 칩 수. 칩 수 이상이면 커서는 글 안에 있다(토큰이 글 앞에만 오므로 글이 칩 사이에 들어가지 않는다).
+    var chipCursor by remember { mutableIntStateOf(Int.MAX_VALUE) }
+    val cursor = chipCursor.coerceAtMost(taskChips.size)
+    val inChips = cursor < taskChips.size
+    val focusRequester = remember { FocusRequester() }
+    // 글 커서가 맨 앞일 때의 지우기다. 앞에 칩이 없으면 false를 돌려 필드가 지우기를 받게 둔다.
+    val removeChipBeforeCursor: () -> Boolean = {
+        if (cursor == 0) {
+            false
+        } else {
+            onRemoveChip(cursor - 1)
+            chipCursor = cursor - 1
+            true
+        }
+    }
 
     val submit: () -> Unit = {
         val trimmed = field.text.trim()
@@ -90,20 +121,53 @@ internal fun ChatInputBar(
                 .align(Alignment.CenterVertically)
                 .padding(start = UntangleTheme.dimens.space5),
         ) {
-            taskChips.forEach { ChatTaskChip(it, ChatTaskChipSurface.Input, Modifier.align(Alignment.CenterVertically)) }
-            RemoveChipOnImeDelete(enabled = taskChips.isNotEmpty(), onRemoveLastChip = onRemoveLastChip) {
+            val caretColor = UntangleTheme.colors.primary.normal
+            val caretAlpha = if (inChips) rememberBlink() else null
+            taskChips.forEachIndexed { index, title ->
+                ChatTaskChip(
+                    title = title,
+                    surface = ChatTaskChipSurface.Input,
+                    modifier = Modifier
+                        .align(Alignment.CenterVertically)
+                        .chipCaret(
+                            side = when {
+                                caretAlpha == null -> null
+                                cursor == index + 1 -> CaretSide.End
+                                cursor == 0 && index == 0 -> CaretSide.Start
+                                else -> null
+                            },
+                            color = caretColor,
+                            alpha = { caretAlpha?.value ?: 0f },
+                            gap = UntangleTheme.dimens.space1,
+                        )
+                        .clickable(interactionSource = null, indication = null) {
+                            chipCursor = index + 1
+                            field = field.copy(selection = TextRange.Zero)
+                            focusRequester.requestFocus()
+                        },
+                )
+            }
+            RemoveChipOnImeDelete(onDeleteAtStart = removeChipBeforeCursor) {
                 UntangleTextField(
                     value = field,
-                    onValueChange = { field = it },
+                    onValueChange = {
+                        if (it.text != field.text || it.selection != field.selection) chipCursor = Int.MAX_VALUE
+                        field = it
+                    },
                     modifier = Modifier
                         .widthIn(min = FIELD_MIN_WIDTH_AFTER_CHIPS)
                         .weight(1f)
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                                chipCursor = Int.MAX_VALUE
+                            }
+                        }
                         .onPreviewKeyEvent {
-                            val removesChip = taskChips.isNotEmpty() && it.type == KeyEventType.KeyDown &&
-                                it.key == Key.Backspace && field.selection == TextRange.Zero
-                            if (removesChip) onRemoveLastChip()
-                            removesChip
+                            it.type == KeyEventType.KeyDown && it.key == Key.Backspace &&
+                                field.selection == TextRange.Zero && removeChipBeforeCursor()
                         },
+                    cursorColor = if (inChips) Color.Transparent else caretColor,
                     placeholder = placeholder,
                     backgroundColor = Color.Transparent,
                     contentPadding = PaddingValues(
@@ -114,6 +178,7 @@ internal fun ChatInputBar(
                     ),
                     singleLine = false,
                     maxLines = MAX_LINES,
+                    focusRequester = focusRequester,
                 )
             }
         }
@@ -137,6 +202,39 @@ internal fun ChatInputBar(
 
 private const val MAX_LINES = 4
 
+private enum class CaretSide { Start, End }
+
+/** 칩 사이 커서를 칩 간격 가운데에 글 커서와 같은 폭으로 그린다. */
+private fun Modifier.chipCaret(side: CaretSide?, color: Color, alpha: () -> Float, gap: Dp): Modifier =
+    if (side == null) {
+        this
+    } else {
+        drawWithContent {
+            drawContent()
+            val x = if (side == CaretSide.End) size.width + gap.toPx() / 2 else -gap.toPx() / 2
+            drawLine(color.copy(alpha = alpha()), Offset(x, 0f), Offset(x, size.height), CARET_WIDTH.toPx())
+        }
+    }
+
+@Composable
+private fun rememberBlink(): State<Float> =
+    rememberInfiniteTransition(label = "chipCaret").animateFloat(
+        initialValue = 1f,
+        targetValue = 0f,
+        animationSpec = infiniteRepeatable(
+            keyframes {
+                durationMillis = CARET_BLINK_MILLIS * 2
+                1f at 0
+                1f at CARET_BLINK_MILLIS - 1
+                0f at CARET_BLINK_MILLIS
+            },
+        ),
+        label = "chipCaretAlpha",
+    )
+
+private val CARET_WIDTH = 2.dp
+private const val CARET_BLINK_MILLIS = 500
+
 /** 칩 뒤 같은 줄에 남은 폭이 이보다 좁으면 글은 다음 줄로 내려간다(Figma TF/Aichat · 할 일 칩의 Hint 폭). */
 private val FIELD_MIN_WIDTH_AFTER_CHIPS = 210.dp
 
@@ -148,7 +246,7 @@ private fun ChatInputBarChipsPreview() {
             onSend = {},
             placeholder = "부탁할 말을 이어서 적어 보세요",
             taskChips = listOf("보고서 쓰기", "장보기"),
-            onRemoveLastChip = {},
+            onRemoveChip = {},
             emptyAction = null,
             modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )
@@ -163,7 +261,7 @@ private fun ChatInputBarEmptyPreview() {
             onSend = {},
             placeholder = "무엇이든 적어 보세요",
             taskChips = emptyList(),
-            onRemoveLastChip = {},
+            onRemoveChip = {},
             emptyAction = null,
             modifier = Modifier.padding(UntangleTheme.dimens.space4),
         )

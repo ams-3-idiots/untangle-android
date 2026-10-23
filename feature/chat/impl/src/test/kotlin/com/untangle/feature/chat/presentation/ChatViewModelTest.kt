@@ -552,13 +552,13 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `지우기는 마지막 칩 하나만 뺀다`() {
+    fun `지우기는 고른 칩 하나만 빼고 나머지 순서를 둔다`() {
         val viewModel = enteredViewModel()
 
         viewModel.showChips(listOf("a", "b", "c"))
-        viewModel.handleIntent(ChatContract.Intent.RemoveLastChip)
+        viewModel.handleIntent(ChatContract.Intent.RemoveChip("b"))
 
-        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a", "b").inOrder()
+        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a", "c").inOrder()
     }
 
     @Test

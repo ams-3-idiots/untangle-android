@@ -201,10 +201,8 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.SendTurn ->
                 onSendTurn(intent.text, taskIds = intent.taskIds, targetId = intent.targetId)
 
-            ChatContract.Intent.RemoveLastChip ->
-                currentState.inputChipIds.lastOrNull()?.let { last ->
-                    dispatch(ChatContract.Event.TaskChipsReplaced(currentState.taskChipIds - last))
-                }
+            is ChatContract.Intent.RemoveChip ->
+                dispatch(ChatContract.Event.TaskChipsReplaced(currentState.taskChipIds - intent.taskId))
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
 
