@@ -406,7 +406,7 @@ class ChatViewModelTest {
     @Test
     fun `쪼개기 요청은 턴을 얹기 전에 프로세스가 끝나면 복원 뒤 다시 처리한다`() {
         coEvery { chatRepository.getSplitTargetTitle("todo13") } coAnswers { CompletableDeferred<String?>().await() }
-        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val request = ChatRequest.SplitTask(taskId = "todo13", id = "r1", source = "detail_split")
         val savedState = SavedStateHandle()
 
         enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request).onShown(request)
@@ -418,7 +418,7 @@ class ChatViewModelTest {
     @Test
     fun `프로세스 복원 뒤 열림은 요청의 출처를 남기고 탭 복귀는 fab을 남긴다`() {
         coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
-        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val request = ChatRequest.SplitTask(taskId = "todo13", id = "r1", source = "detail_split")
         val savedState = SavedStateHandle()
 
         enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request)

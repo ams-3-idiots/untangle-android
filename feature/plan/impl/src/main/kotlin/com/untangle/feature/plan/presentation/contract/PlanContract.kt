@@ -310,7 +310,6 @@ internal interface PlanContract {
 
         data object NavigateToSettings : SideEffect
 
-        /** 요청 id는 Route가 붙인다. */
         sealed interface NavigateToChat : SideEffect {
             val source: String
 
