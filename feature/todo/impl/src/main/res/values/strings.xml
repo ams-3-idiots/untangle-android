@@ -5,8 +5,9 @@
     <string name="todo_home_cd_menu">메뉴</string>
     <string name="todo_menu_hide_done">완료한 할 일 숨기기</string>
     <string name="todo_menu_show_done">완료한 할 일 보기</string>
-    <string name="todo_empty_title">아직 할 일이 없어요</string>
-    <string name="todo_empty_description">머릿속에 떠오르는 할 일들을 탱글이에게 편하게 쏟아내보세요</string>
+    <string name="todo_empty_title">오늘 할 일이 아직 없어요</string>
+    <string name="todo_empty_description">머릿속에 떠다니는 일을 탱글이에게 말해 보세요.\n오늘 할 일로 정리해 드릴게요.</string>
+    <string name="todo_empty_open_chat">탱글이와 오늘 계획하기</string>
 
     <!-- 홈 카드 -->
     <string name="todo_card_cd_collapse_subtasks">하위 작업 접기</string>

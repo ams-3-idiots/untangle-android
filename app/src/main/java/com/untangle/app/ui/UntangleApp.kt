@@ -1,13 +1,7 @@
 package com.untangle.app.ui
 
-import android.annotation.SuppressLint
-import android.os.Build
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -17,10 +11,8 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
@@ -98,7 +90,6 @@ internal fun UntangleApp(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UntangleAppContent(appState: UntangleAppState) {
     val navigator = appState.navigator
@@ -113,21 +104,17 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
-    val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
-    ChatSoftInputMode(enabled = topKey is ChatNavKey)
+    // 채팅 탭에서도 키보드가 떠 있는 동안 하단 바를 숨기지 않는다. 키보드는 바를 덮으며 오르내리고, 채팅의
+    // imePadding은 이 Scaffold가 소비한 바 높이를 뺀 만큼만 늘어 입력바가 끊기지 않고 키보드를 따라간다.
+    val showBottomBar = appState.showBottomBar
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
-    // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey)
     val entryProvider = entryProvider {
         loginEntry(navigator)
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )
         settingsEntry(navigator, onShowSnackbar)
@@ -173,31 +160,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             entryProvider = entryProvider,
             padding = padding,
         )
-    }
-}
-
-/**
- * 채팅 탭이 맨 위인 동안만 창의 키보드 조정을 바꾼다. API 30 이상은 입력바를 `imePadding`이 올리므로 창을 함께 밀지
- * 않고, API 28·29는 IME 인셋을 받으려면 resize가 필요하다. 다른 탭은 매니페스트의 `adjustPan` 위에서 그린다.
- */
-@Composable
-private fun ChatSoftInputMode(enabled: Boolean) {
-    if (!enabled) return
-    val window = checkNotNull(LocalActivity.current).window
-    DisposableEffect(window) {
-        val previous = window.attributes.softInputMode
-        val adjustment = if (Build.VERSION.SDK_INT >= 30) {
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        }
-        window.attributes = window.attributes.apply {
-            // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
-            @SuppressLint("WrongConstant")
-            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
-        }
-        onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
     }
 }
 

@@ -22584,8 +22584,6 @@ HSPLcom/untangle/feature/todo/domain/usecase/SaveTodoEditUseCase;-><clinit>()V
 HSPLcom/untangle/feature/todo/domain/usecase/SaveTodoEditUseCase;-><init>(Lcom/untangle/feature/todo/domain/repository/TodoRepository;)V
 HSPLcom/untangle/feature/todo/domain/usecase/ToggleTodoUseCase;-><clinit>()V
 HSPLcom/untangle/feature/todo/domain/usecase/ToggleTodoUseCase;-><init>(Lcom/untangle/feature/todo/domain/repository/TodoRepository;)V
-HSPLcom/untangle/feature/todo/presentation/ChatAutoOpenGate;-><clinit>()V
-HSPLcom/untangle/feature/todo/presentation/ChatAutoOpenGate;-><init>()V
 HSPLcom/untangle/feature/todo/presentation/TodoScreenKt;->TodoListBody$lambda$71$lambda$70(Lcom/untangle/feature/todo/presentation/contract/state/TodoHomeUiState$Success;Ljava/lang/String;Ljava/util/Set;ZLkotlin/jvm/functions/Function1;Landroidx/compose/foundation/lazy/LazyListScope;)Lkotlin/Unit;
 HSPLcom/untangle/feature/todo/presentation/TodoScreenKt;->TodoListBody(Lcom/untangle/feature/todo/presentation/contract/state/TodoHomeUiState$Success;Ljava/lang/String;Ljava/util/Set;ZLkotlin/jvm/functions/Function1;Landroidx/compose/foundation/lazy/LazyListState;Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
 HSPLcom/untangle/feature/todo/presentation/TodoScreenKt;->TodoLoadingBody(Landroidx/compose/ui/Modifier;Landroidx/compose/runtime/Composer;II)V
@@ -22606,7 +22604,6 @@ HSPLcom/untangle/feature/todo/presentation/TodoScreenKt$TodoListBody$1$1;->invok
 HSPLcom/untangle/feature/todo/presentation/TodoScreenKt$TodoListBody$3$1;-><init>(ZLkotlin/jvm/functions/Function1;)V
 HSPLcom/untangle/feature/todo/presentation/TodoScreenKt$TodoListBody$3$1;->invoke(Landroidx/compose/ui/input/pointer/PointerInputScope;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;-><clinit>()V
-HSPLcom/untangle/feature/todo/presentation/TodoViewModel;-><init>(Lcom/untangle/feature/todo/domain/usecase/AddTodoUseCase;Lcom/untangle/feature/todo/domain/usecase/ToggleTodoUseCase;Lcom/untangle/feature/todo/domain/usecase/SaveTodoEditUseCase;Lcom/untangle/feature/todo/domain/repository/TodoRepository;Lcom/untangle/feature/todo/domain/usecase/CheckFeedbackDueUseCase;Lcom/untangle/feature/todo/domain/repository/FeedbackRepository;Lcom/untangle/feature/todo/presentation/ChatAutoOpenGate;Lcom/untangle/core/analytics/event/api/AnalyticsHelper;Lcom/untangle/core/analytics/crash/api/CrashReporter;)V
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->_init_$dispatch$2(Lcom/untangle/feature/todo/presentation/TodoViewModel;Lcom/untangle/feature/todo/presentation/contract/TodoContract$Event;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->_init_$dispatch(Lcom/untangle/feature/todo/presentation/TodoViewModel;Lcom/untangle/feature/todo/presentation/contract/TodoContract$Event;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->access$_init_$dispatch$2(Lcom/untangle/feature/todo/presentation/TodoViewModel;Lcom/untangle/feature/todo/presentation/contract/TodoContract$Event;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
@@ -22616,7 +22613,6 @@ HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->access$getCheckFeedba
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->askFeedbackIfIdle()V
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->handleIntent(Lcom/untangle/feature/todo/presentation/contract/TodoContract$Intent;)V
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->incompleteIds(Ljava/util/List;)Ljava/util/Set;
-HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->isChatAutoOpenable(Lcom/untangle/feature/todo/presentation/contract/TodoContract$State;)Z
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->isFeedbackSurfaceIdle()Z
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->pruneSelection(Lcom/untangle/feature/todo/presentation/contract/TodoContract$State;)Lcom/untangle/feature/todo/presentation/contract/TodoContract$State;
 HSPLcom/untangle/feature/todo/presentation/TodoViewModel;->reduce(Lcom/untangle/core/common/base/BaseContract$State;Lcom/untangle/core/common/base/BaseContract$ReducerEvent;)Lcom/untangle/core/common/base/BaseContract$State;
@@ -22766,9 +22762,6 @@ HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$CloseMen
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$CloseMenu;-><init>()V
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$ConfirmDiscard;-><clinit>()V
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$ConfirmDiscard;-><init>()V
-HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$ConsiderAutoOpenChat;-><clinit>()V
-HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$ConsiderAutoOpenChat;-><init>()V
-HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$ConsiderAutoOpenChat;->equals(Ljava/lang/Object;)Z
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$DismissDiscardPrompt;-><clinit>()V
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$DismissDiscardPrompt;-><init>()V
 HSPLcom/untangle/feature/todo/presentation/contract/TodoContract$Intent$DismissSheets;-><clinit>()V
