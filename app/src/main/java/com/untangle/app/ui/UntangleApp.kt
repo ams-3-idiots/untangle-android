@@ -150,7 +150,7 @@ private fun UntangleAppContent(appState: UntangleAppState) {
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
                             modifier = if (navKey is ChatNavKey) Modifier.testTag(CHAT_FAB_TEST_TAG) else Modifier,
-                            mascot = navItem.mascot,
+                            keepIconColors = navItem.keepIconColors,
                         )
                     }
                 }

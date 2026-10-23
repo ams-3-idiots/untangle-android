@@ -49,8 +49,8 @@ fun UntangleBottomBar(
 /**
  * [UntangleBottomBar]의 탭 항목. 아이콘은 24 크기로 그리고 선택 상태 색으로 틴트한다.
  *
- * [mascot]이 true면 색 있는 마스코트 아이콘([UntangleIcons.TangleFace])으로 보고 틴트 없이 32 크기로 그린다
- * (Figma Bar/Nav의 Item/채팅 Mascot).
+ * [keepIconColors]가 true면 아이콘 파일에 든 색을 그대로 두고(틴트하지 않음) 32 크기로 그린다 — 색이 든
+ * 탱글 얼굴([UntangleIcons.TangleFace])용이다(Figma Bar/Nav의 Item/채팅 Mascot).
  */
 @Composable
 fun RowScope.UntangleBottomBarItem(
@@ -59,7 +59,7 @@ fun RowScope.UntangleBottomBarItem(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
-    mascot: Boolean = false,
+    keepIconColors: Boolean = false,
 ) {
     val dimens = UntangleTheme.dimens
     BottomBarItem(
@@ -67,7 +67,7 @@ fun RowScope.UntangleBottomBarItem(
         onClick = onClick,
         label = label,
         icon = {
-            if (mascot) {
+            if (keepIconColors) {
                 // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
                 Image(
                     imageVector = icon,
@@ -153,7 +153,7 @@ private fun UntangleBottomBarPreview() {
                 onClick = {},
                 icon = UntangleIcons.TangleFace,
                 label = "채팅",
-                mascot = true,
+                keepIconColors = true,
             )
         }
     }

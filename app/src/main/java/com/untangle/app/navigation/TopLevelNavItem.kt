@@ -15,8 +15,8 @@ internal data class TopLevelNavItem(
     // UntangleIcons의 getter가 @Composable(vectorResource)이라 최상위 val 초기화에서 부를 수 없어 람다로 둔다.
     val icon: @Composable () -> ImageVector,
     @param:StringRes val labelTextId: Int,
-    // true면 색 있는 마스코트 아이콘이라 틴트하지 않고 크게 그린다.
-    val mascot: Boolean = false,
+    // true면 아이콘 파일에 든 색을 그대로 두고(틴트하지 않음) 크게 그린다.
+    val keepIconColors: Boolean = false,
 )
 
 /** 하단 바 탭 목적지와 그 UI 정보. 순서가 바의 순서다. */
@@ -26,6 +26,6 @@ internal val TOP_LEVEL_NAV_ITEMS: Map<NavKey, TopLevelNavItem> = mapOf(
     ChatNavKey() to TopLevelNavItem(
         icon = { UntangleIcons.TangleFace },
         labelTextId = R.string.app_bottom_bar_label_chat,
-        mascot = true,
+        keepIconColors = true,
     ),
 )
