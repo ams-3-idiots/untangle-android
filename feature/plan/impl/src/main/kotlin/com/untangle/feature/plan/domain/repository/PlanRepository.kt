@@ -47,10 +47,6 @@ internal interface PlanRepository {
         dropped: DroppedAtWrite,
     ): PlacedPlanTask?
 
-    fun observeAnytimeCollapsed(): Flow<Boolean>
-
-    suspend fun setAnytimeCollapsed(collapsed: Boolean)
-
     fun observeViewMode(): Flow<PlanViewMode>
 
     suspend fun setViewMode(mode: PlanViewMode)

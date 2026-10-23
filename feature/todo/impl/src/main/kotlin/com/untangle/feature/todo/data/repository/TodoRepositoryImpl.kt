@@ -18,7 +18,9 @@ import com.untangle.feature.todo.data.mapper.toSubtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Clock
 import java.time.Instant
@@ -61,6 +63,8 @@ internal class TodoRepositoryImpl internal constructor(
                     parent.toDomain().copy(subtasks = byParent[parent.id].orEmpty().map(TaskEntity::toSubtask))
                 }
             }
+            // 수집자가 viewModelScope라 그대로 두면 행 수에 비례하는 가공이 메인 스레드에서 돈다.
+            .flowOn(Dispatchers.Default)
 
     override suspend fun add(
         title: String,

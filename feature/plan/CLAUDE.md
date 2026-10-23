@@ -32,10 +32,10 @@
 
 ## 언제든지 줄
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
-- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
+- 접힘 값(`State.anytimeCollapsed`)은 `selectedDay`처럼 ViewModel 메모리에만 두고 기기에 저장하지 않는다. 계획 탭 entry가 새로 생기면 접힌 채 시작하고, 탭을 오가는 동안은 펼친 상태가 남는다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 다시 쓰지 않는다.
 
 ## 목록 보기
-- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
+- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(보기·목록 섹션 접힘·펼친 카드, `PreferencesLoaded` 한 이벤트로 함께 온다)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않고 헤더·주간 줄만 보인다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
 - 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠(`core:ui` `ExpandChevron`)는 펼침(`ToggleTaskExpanded`)이다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
 - 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
@@ -43,7 +43,7 @@
 ## 선택 모드
 - **선택 모드는 `State.selectedIds`(null = 아님)이고 저장하지 않는다** — 화면 상태가 다시 만들어지면 끝난다. `PlanRoute`는 탭을 떠날 때(구성 변경 제외) `EndSelection`을 보내고, app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알리며 `onDispose`에서 false로 되돌린다.
 - 선택 중에는 저장된 보기와 상관없이 목록으로 그린다(`State.shownViewMode`) — `viewMode`를 쓰지 않으므로 `setViewMode`도 `plan_view_changed`도 없다. 헤더는 `core:ui` `SelectionHeader`, 하단 바 자리는 `SelectionActionBar`이고 날짜 줄은 흐리게 막는다(`WeekStrip(enabled = false)`).
-- **고르는 대상은 `State.selectableTasks`다** — 펼친 묶음의 카드 가운데 `plannedFor == day`인 할 일(전날에서 넘어온 조각은 빠진다). `DayLoaded`·`CollapsedListSectionsLoaded`마다 `pruneSelection`이 고른 집합을 줄이고, 고를 할 일이 없어지면 모드를 끝낸다. 선택 중 카드는 체크 자리에 장식 선택 표시를 그리고 꺾쇠·하위 작업 체크를 막는다. 날짜 고르기·완료·펼침·열기·보기 바꾸기·놓기·조절·추가는 `handleIntent`가 버린다(`isIgnoredInSelection`).
+- **고르는 대상은 `State.selectableTasks`다** — 펼친 묶음의 카드 가운데 `plannedFor == day`인 할 일(전날에서 넘어온 조각은 빠진다). `DayLoaded`·`PreferencesLoaded`마다 `pruneSelection`이 고른 집합을 줄이고, 고를 할 일이 없어지면 모드를 끝낸다. 선택 중 카드는 체크 자리에 장식 선택 표시를 그리고 꺾쇠·하위 작업 체크를 막는다. 날짜 고르기·완료·펼침·열기·보기 바꾸기·놓기·조절·추가는 `handleIntent`가 버린다(`isIgnoredInSelection`).
 - 날짜 옮기기·삭제는 `MoveTasks`·`DeleteTasks`를 그대로 쓰고, 이 둘과 채팅은 선택 모드를 **먼저** 끝낸다. 채팅은 `State.selectionChatIds`(아무 때나 목록 순서 먼저, 그다음 시작 시각 순, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘긴다(`source = plan_select`). 시작은 떠 있는 실행 취소를 닫고(`discardUndo`), 외부 진입도 선택을 끝낸다.
 
 ## 보기 전환
@@ -81,7 +81,7 @@
 ## Route·화면 상태
 - 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다.
 - 마지막에 본 보기(`viewMode`)·목록 섹션 접힘(`collapsedListSections`)·펼친 카드(`expandedTaskIds`)는 `untangle_plan`에 저장하고(서버로 보내지 않는다) 화면 상태는 스토어 관찰로만 바뀐다 — 토글은 쓰기만 하고 실패하면 상태가 그대로다. 저장값이 없으면 캘린더, 완료됨만 접힘(`PlanListSection.DEFAULT_COLLAPSED`)이다. 섹션 접힘과 펼침은 날짜·보기와 무관한 값 하나씩이다.
-- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`)은 타임라인 언제든지 줄의 접힘(`planAnytimeCollapsed`)과 다른 키다 — 한쪽을 접어도 다른 쪽은 그대로다.
+- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`, 저장)은 타임라인 언제든지 줄의 접힘(메모리)과 다른 값이다 — 한쪽을 접어도 다른 쪽은 그대로다.
 - 완료한 할 일은 펼침 집합에 넣지 않고(`ToggleTaskExpanded` 무시) 목록 카드도 접힌다(`PlanListCard.isExpanded`). 완료를 취소하면 접힌 채로 돌아온다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
 - 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.

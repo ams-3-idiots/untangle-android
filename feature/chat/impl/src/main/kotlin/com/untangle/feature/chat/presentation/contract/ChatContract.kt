@@ -28,8 +28,15 @@ internal interface ChatContract {
         val voiceAvailable: Boolean = false,
         /** null이 아니면 입력바 대신 녹음 바를 보인다. */
         val voiceBar: VoiceBarUiState? = null,
+        /** 입력바 칩이 가리키는 할 일, 넘겨받은 순서대로. 제목을 찾지 못한 id는 칩이 되지 않는다([inputChipIds]). */
         val taskChipIds: List<String> = emptyList(),
+        /** 입력바 칩과 보낸 말풍선 토큰이 가리키는 할 일의 지금 제목. 값이 null이면 지워진 할 일, 키가 없으면 아직 읽기 전이다. */
+        val taskTitles: Map<String, String?> = emptyMap(),
     ) : BaseContract.State {
+
+        val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
+
+        val inputChipTitles: List<String> get() = taskChipIds.mapNotNull { taskTitles[it] }
 
         val messages: List<MessageUiState> get() = sessionHistory.history + activeSegment(this)
 
@@ -49,8 +56,17 @@ internal interface ChatContract {
 
     sealed interface Intent : BaseContract.Intent {
 
-        /** [targetId]는 쪼갤 할 일이다 — 전송 목록 상한 밖이어도 요청에 실린다. */
-        data class SendTurn(val text: String, val targetId: String? = null) : Intent
+        /**
+         * [taskIds]는 글 앞에 토큰으로 붙일 입력바 칩이고, [targetId]는 쪼갤 할 일이다 — 둘 다 전송 목록 상한
+         * 밖이어도 요청에 실린다.
+         */
+        data class SendTurn(
+            val text: String,
+            val taskIds: List<String> = emptyList(),
+            val targetId: String? = null,
+        ) : Intent
+
+        data class RemoveChip(val taskId: String) : Intent
 
         data class ThumbsUp(val target: ReportTargetUiState) : Intent
 
@@ -112,7 +128,9 @@ internal interface ChatContract {
 
         data class EntryResolved(val targets: List<TaskUiState>) : Event
 
-        data object TurnSent : Event
+        data class TurnSent(val clearsChips: Boolean) : Event
+
+        data class TaskTitlesLoaded(val titles: Map<String, String?>) : Event
 
         data class TurnReceived(val turn: ChatTurn) : Event
 

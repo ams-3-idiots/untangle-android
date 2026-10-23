@@ -192,11 +192,6 @@ internal class PlanRepositoryImpl internal constructor(
         return date.atWallClock(time, clock.zone)
     }
 
-    override fun observeAnytimeCollapsed(): Flow<Boolean> = preferences.anytimeCollapsed
-
-    override suspend fun setAnytimeCollapsed(collapsed: Boolean) =
-        preferences.setAnytimeCollapsed(collapsed)
-
     override fun observeViewMode(): Flow<PlanViewMode> = preferences.viewMode
 
     override suspend fun setViewMode(mode: PlanViewMode) = preferences.setViewMode(mode)

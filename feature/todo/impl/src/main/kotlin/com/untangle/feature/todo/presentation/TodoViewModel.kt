@@ -112,7 +112,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Intent.ToggleDone ->
-                onToggleDone(intent.todo)
+                currentState.items.firstOrNull { it.id == intent.id }?.let(::onToggleDone)
 
             is TodoContract.Intent.EditTodo -> {
                 cancelFeedbackCheck()
@@ -192,7 +192,8 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
 
             is TodoContract.Intent.ToggleSubtask ->
-                onToggleSubtask(intent.subtask)
+                currentState.items.firstNotNullOfOrNull { todo -> todo.subtasks.firstOrNull { it.id == intent.id } }
+                    ?.let(::onToggleSubtask)
 
             TodoContract.Intent.CloseEdit ->
                 dispatch(TodoContract.Event.EditClosed)

@@ -136,7 +136,11 @@ private fun UntangleAppContent(appState: UntangleAppState) {
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
-                            modifier = if (navKey is ChatNavKey) Modifier.testTag(CHAT_FAB_TEST_TAG) else Modifier,
+                            modifier = when (navKey) {
+                                is ChatNavKey -> Modifier.testTag(CHAT_FAB_TEST_TAG)
+                                is PlanNavKey -> Modifier.testTag(PLAN_TAB_TEST_TAG)
+                                else -> Modifier
+                            },
                             keepIconColors = navItem.keepIconColors,
                         )
                     }
@@ -183,4 +187,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
 
 /** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
+
+/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+private const val PLAN_TAB_TEST_TAG = "plan_tab"
 
