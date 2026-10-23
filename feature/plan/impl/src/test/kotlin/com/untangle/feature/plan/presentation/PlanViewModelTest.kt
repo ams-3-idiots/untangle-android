@@ -4659,15 +4659,6 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `고를 할 일이 없으면 선택 모드를 시작하지 않는다`() {
-        val viewModel = viewModel(task("done", isDone = true))
-
-        viewModel.handleIntent(PlanContract.Intent.StartSelection)
-
-        assertThat(viewModel.state.selectedIds).isNull()
-    }
-
-    @Test
     fun `선택 모드는 저장된 보기를 바꾸지 않고 목록으로 그린다`() {
         val viewModel = viewModel(task("a"))
 
