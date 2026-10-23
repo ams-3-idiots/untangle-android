@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -217,6 +219,9 @@ private fun ListCard(
         targetValue = if (looksDone) colors.label.alternative else colors.label.strong,
         label = "planListCardTitle",
     )
+    val selectionCd = selected?.let {
+        stringResource(if (it) R.string.plan_card_cd_selected else R.string.plan_card_cd_unselected)
+    }
     // 그림자·padding·누름 효과는 할 일 탭 카드와 같다.
     UntangleCard(
         onClick = when {
@@ -232,7 +237,10 @@ private fun ListCard(
             top = dimens.space2,
             bottom = dimens.space2,
         ),
-        modifier = modifier.fillMaxWidth(),
+        // 카드의 클릭 노드와 같은 노드여야 TalkBack이 선택 상태를 읽는다.
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { selectionCd?.let { stateDescription = it } },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (selected != null) {

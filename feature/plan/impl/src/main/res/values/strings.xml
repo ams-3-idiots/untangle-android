@@ -6,6 +6,8 @@
     <string name="plan_header_cd_show_calendar">캘린더로 보기</string>
     <string name="plan_week_cd_day">%1$d월 %2$d일 %3$s요일</string>
     <string name="plan_week_cd_has_tasks">할 일 있음</string>
+    <string name="plan_card_cd_selected">선택됨</string>
+    <string name="plan_card_cd_unselected">선택 안 됨</string>
     <string name="plan_hour_am">오전 %1$d시</string>
     <string name="plan_hour_pm">오후 %1$d시</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>

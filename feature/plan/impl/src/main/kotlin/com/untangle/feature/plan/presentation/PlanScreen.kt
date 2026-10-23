@@ -148,16 +148,18 @@ internal fun PlanScreen(
     }
 
     if (selectedIds != null && state.isSelectionDateSheetVisible) {
-        DateSheet(
-            day = null,
-            startTime = null,
-            remindBeforeMinutes = null,
-            today = state.today,
-            onConfirm = { day, startTime, remindBeforeMinutes ->
-                onIntent(PlanContract.Intent.MoveTasks(selectedIds.toList(), day, startTime, remindBeforeMinutes))
-            },
-            onDismiss = { onIntent(PlanContract.Intent.CloseSelectionDateSheet) },
-        )
+        key(state.selectionDateSheetKey) {
+            DateSheet(
+                day = null,
+                startTime = null,
+                remindBeforeMinutes = null,
+                today = state.today,
+                onConfirm = { day, startTime, remindBeforeMinutes ->
+                    onIntent(PlanContract.Intent.MoveTasks(selectedIds.toList(), day, startTime, remindBeforeMinutes))
+                },
+                onDismiss = { onIntent(PlanContract.Intent.CloseSelectionDateSheet) },
+            )
+        }
     }
 
     state.add?.let { add ->

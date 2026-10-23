@@ -46,6 +46,8 @@ internal interface PlanContract {
         val addSheetKey: Long = System.nanoTime(),
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
+        // addSheetKey와 같은 이유로 선택 날짜 시트의 초안이 다음 열림에 되살아나지 않게 한다.
+        val selectionDateSheetKey: Long = System.nanoTime(),
         val anytimeCollapsed: Boolean = false,
         // null이면 저장된 보기를 아직 읽지 않았다 — 저장값이 목록인 사용자에게 캘린더를 먼저 그리지 않는다.
         val viewMode: PlanViewMode? = null,
