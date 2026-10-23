@@ -196,7 +196,7 @@ internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardFi
     params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
 )
 
-/** 요청 없이 들어온 열림(하단 바의 탱글 항목)의 `source`. 쪼개기·자동 열기는 요청의 `source`를 싣는다. */
+/** 요청 없이 들어온 열림(하단 바의 탱글 항목)의 `source`. 쪼개기·할 일 탭 빈 상태의 버튼은 요청의 `source`를 싣는다. */
 internal const val SOURCE_FAB = "fab"
 
 internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(

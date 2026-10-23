@@ -514,6 +514,15 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `빈 상태의 버튼은 요청 출처 empty_state로 챗을 연다`() = runTest {
+        val vm = viewModel(home = flowOf(emptyList()))
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.OpenChat)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "empty_state"))
+        }
+    }
+
+    @Test
     fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
         val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
         vm.sideEffect.test {
