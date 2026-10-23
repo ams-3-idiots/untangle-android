@@ -45,6 +45,8 @@ internal fun Modifier.blurredEdges(top: Boolean, bottom: Boolean): Modifier {
                 1f to Color.Transparent,
             )
             val edge = band / size.height
+            // `record(bandSize)` 안의 `size`는 띠 크기라 전체 높이를 밖에서 잡는다 — 안에서 읽으면 아래 띠에 맨 위 내용이 비친다.
+            val height = size.height
             onDrawWithContent {
                 content.record { this@onDrawWithContent.drawContent() }
                 drawLayer(content)
@@ -65,10 +67,10 @@ internal fun Modifier.blurredEdges(top: Boolean, bottom: Boolean): Modifier {
                 drawLayer(topBand)
                 bottomBand.alpha = bottomStrength
                 bottomBand.record(bandSize) {
-                    translate(top = band - size.height) { drawLayer(content) }
+                    translate(top = band - height) { drawLayer(content) }
                     drawRect(bandMask, blendMode = BlendMode.DstIn)
                 }
-                translate(top = size.height - band) { drawLayer(bottomBand) }
+                translate(top = height - band) { drawLayer(bottomBand) }
             }
         }
 }
