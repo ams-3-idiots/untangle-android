@@ -282,7 +282,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 |---|---|---|---|
 | `chat_opened` | `source`: fab · empty_state · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
 | `chat_closed` | `cards_saved` | 3.1-5 · 3.6 | 채팅 탭이 맨 위에서 내려올 때 `ChatRoute`의 dispose → `ChatViewModel.onHidden()`(구성 변경 제외). 열림 동안의 발화 수는 `chat_opened` 뒤의 `chat_turn_sent`로, 머문 시간은 GA4 화면 체류 시간(`chat` 화면)으로 본다 |
-| `chat_chip_tapped` | `chip`: dump · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip` |
+| `chat_chip_tapped` | `chip`: dump · backlog · split | 3.6-2 | ChatViewModel `TapChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |

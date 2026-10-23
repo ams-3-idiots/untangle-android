@@ -112,7 +112,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
     val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
     ChatSoftInputMode(enabled = topKey is ChatNavKey)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
