@@ -7,6 +7,10 @@ android {
     namespace = "com.untangle.feature.todo"
 }
 
+composeCompiler {
+    stabilityConfigurationFiles.add(layout.projectDirectory.file("compose-stability.conf"))
+}
+
 dependencies {
     implementation(projects.feature.todo.api)
     implementation(projects.feature.chat.api)

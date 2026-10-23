@@ -1423,4 +1423,19 @@ class TodoViewModelTest {
             verify(exactly = 1) { helper.setUserProperty("notif_permission", if (granted) "granted" else "denied") }
         }
     }
+
+    @Test
+    fun `완료 대기 집합이 그대로인 재방출은 이전 Set 인스턴스를 넘긴다`() = runTest {
+        val home = MutableStateFlow(listOf(parent))
+        val vm = viewModel(home = home)
+        vm.handleIntent(TodoContract.Intent.ToggleDone(parent))
+        val before = (vm.uiState.value.home as TodoHomeUiState.Success).completingIds
+
+        home.value = listOf(parent.copy(title = "제목만 바뀜"))
+
+        // 카드는 Set을 동일성으로 비교하므로 새 인스턴스면 모든 카드가 다시 그려진다.
+        val after = (vm.uiState.value.home as TodoHomeUiState.Success).completingIds
+        assertThat(after).containsExactly("p1")
+        assertThat(after).isSameInstanceAs(before)
+    }
 }

@@ -731,11 +731,14 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Event.HomeLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
                 val previous = state.home as? TodoHomeUiState.Success
+                val previousCompleting = previous?.completingIds.orEmpty()
+                // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
+                val completing = previousCompleting.intersect(event.todos.incompleteIds())
                 state.copy(
                     home = event.todos.toUiState(
                         collapsedIds = previous?.collapsedIds.orEmpty(),
-                        // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
-                        completingIds = previous?.completingIds.orEmpty().intersect(event.todos.incompleteIds()),
+                        // 카드는 Set을 동일성으로 비교한다 — 내용이 같은데 새 Set을 넘기면 카드 전부가 다시 그려진다.
+                        completingIds = if (completing == previousCompleting) previousCompleting else completing,
                     ),
                     // 대상이 목록에서 사라지면(삭제/보관) 시트도 접는다. 완료 행도 찾는 범위다 — 활성만 보면 시트 안에서
                     // 완료한 할 일이 시트를 스스로 닫는다. 스냅샷·초안은 갱신하지 않는다 — 재방출이 편집 중인 값을 덮는다.
