@@ -36,11 +36,14 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -653,6 +656,45 @@ class ChatViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.SendTurn("선택지"))
 
         assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a")
+    }
+
+    @Test
+    fun `보낸 말풍선의 토큰은 입력바 칩과 같은 조회로 지금 제목을 읽고, 지워진 할 일은 읽은 뒤 제목이 null이다`() {
+        val viewModel = enteredViewModel(MessageUiState.User("{{task:a}} {{task:gone}} 이거 먼저"))
+
+        viewModel.showChips(listOf("b"))
+        liveTitles.value = mapOf("a" to "보고서 새 제목", "b" to "장보기")
+
+        verify { chatRepository.observeTaskTitles(listOf("b", "a", "gone")) }
+        assertThat(viewModel.uiState.value.taskTitles).containsExactly("a", "보고서 새 제목", "b", "장보기", "gone", null)
+    }
+
+    @Test
+    fun `칩을 실어 보내는 동안 읽어 둔 칩 제목은 한 번도 비지 않는다`() = runTest {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        liveTitles.value = mapOf("a" to "보고서 쓰기")
+        val seen = mutableListOf<ChatContract.State>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.toList(seen) }
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("이거 먼저", taskIds = listOf("a")))
+
+        assertThat(seen.map { it.taskTitles["a"] }.distinct()).containsExactly("보고서 쓰기")
+    }
+
+    @Test
+    fun `칩에서 뺀 할 일을 다시 넘겨받으면 제목을 다시 읽기 전까지 칩도 토큰도 되지 않는다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        viewModel.handleIntent(ChatContract.Intent.RemoveChip("a"))
+        // 빼 둔 동안 지워졌고, 다시 읽은 결과는 아직 오지 않았다.
+        every { chatRepository.observeTaskTitles(listOf("a")) } returns MutableSharedFlow()
+
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("a"), id = "again", source = "todo_select"))
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a")))
+
+        assertThat(viewModel.uiState.value.inputChipIds).isEmpty()
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
     }
 
     private val pointer = MutableStateFlow<SessionHistoryWindow?>(null)

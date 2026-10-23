@@ -75,6 +75,7 @@
     <string name="chat_input_placeholder_split_pick">쪼개고 싶은 일을 직접 적어도 돼요</string>
     <string name="chat_input_placeholder_default">무엇이든 편하게 적어보세요…</string>
     <string name="chat_input_placeholder_task_chips">부탁할 말을 이어서 적어 보세요</string>
+    <string name="chat_task_chip_deleted">지워진 할 일</string>
     <string name="chat_voice_permission_denied">마이크 권한을 허용해주세요</string>
     <string name="chat_voice_permission_action">설정</string>
     <string name="chat_voice_error_no_speech">말을 알아듣지 못했어요. 다시 말해 주세요</string>

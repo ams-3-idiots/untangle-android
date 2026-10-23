@@ -21,11 +21,13 @@ import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.model.taskTokenMessage
+import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.logChatAiFailed
@@ -192,9 +194,9 @@ internal class ChatViewModel @Inject constructor(
                 }
         }
 
-        uiState.map { it.taskChipIds }
+        uiState.map { state -> (state.taskChipIds + state.sessionHistory.history.userTaskIds()).distinct() }
             .distinctUntilChanged()
-            .flatMapLatest(chatRepository::observeTaskTitles)
+            .flatMapLatest { ids -> chatRepository.observeTaskTitles(ids).map { found -> ids.associateWith(found::get) } }
             .map(ChatContract.Event::TaskTitlesLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
@@ -365,7 +367,8 @@ internal class ChatViewModel @Inject constructor(
                     taskChipIds = if (event.clearsChips) emptyList() else state.taskChipIds,
                 )
 
-            is ChatContract.Event.TaskTitlesLoaded -> state.copy(taskTitles = event.titles)
+            // 칩을 비운 직후의 빈 조회가 방금 보낸 말풍선의 제목을 지우지 않게 합친다.
+            is ChatContract.Event.TaskTitlesLoaded -> state.copy(taskTitles = state.taskTitles + event.titles)
 
             is ChatContract.Event.TurnReceived ->
                 state.copy(
@@ -402,7 +405,11 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
 
-            is ChatContract.Event.TaskChipsReplaced -> state.copy(taskChipIds = event.ids)
+            is ChatContract.Event.TaskChipsReplaced -> {
+                // 관찰하지 않던 동안의 제목은 낡았을 수 있어, 다시 읽을 때까지 칩도 토큰도 되지 않게 버린다.
+                val observed = (state.taskChipIds + state.sessionHistory.history.userTaskIds()).toSet()
+                state.copy(taskChipIds = event.ids, taskTitles = state.taskTitles - (event.ids.toSet() - observed))
+            }
         }
 
     /**
@@ -649,7 +656,7 @@ internal class ChatViewModel @Inject constructor(
     ) {
         val state = currentState
         // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
-        val referenced = taskIds.filter { it in state.taskTitles }
+        val referenced = taskIds.filter { state.taskTitles[it] != null }
         if ((text.isBlank() && referenced.isEmpty()) || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
@@ -800,3 +807,8 @@ private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.Ai -> text
     else -> null
 }
+
+private fun List<MessageUiState>.userTaskIds(): List<String> =
+    filterIsInstance<MessageUiState.User>().flatMap { user ->
+        taskTokenSegments(user.text).filterIsInstance<MessageSegment.TaskRef>().map { it.taskId }
+    }

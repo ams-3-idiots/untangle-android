@@ -100,7 +100,8 @@ internal class ChatRepositoryImpl @Inject constructor(
         if (ids.isEmpty()) {
             flowOf(emptyMap())
         } else {
-            dao.observeTasksAmong(ids)
+            // 말풍선 토큰이 쌓이면 id가 SQLite 바인딩 변수 상한(API 30 이하 999개)을 넘을 수 있어 나눠 관찰한다.
+            combine(ids.chunked(TITLE_QUERY_CHUNK).map(dao::observeTasksAmong)) { chunks -> chunks.flatMap { it } }
                 .retryOnError(crashReporter::recordException)
                 .map { rows -> rows.associate { it.id to it.title } }
                 .distinctUntilChanged()
@@ -499,6 +500,7 @@ private fun isSameInstant(a: String?, b: String?): Boolean {
 
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
+private const val TITLE_QUERY_CHUNK = 900
 
 private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = SessionHistoryWindow(
     conversationId = conversationId,
