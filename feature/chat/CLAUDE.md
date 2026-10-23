@@ -9,6 +9,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn(text)` 하나**다 — 입력바·칩·pill·수정 시트 [쪼개기]·카드 저장 뒤 보고 턴이 전부 여기로 모인다. 새 표면도 다른 전송 경로를 만들지 않는다.
+- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**(다른 표면의 턴은 칩을 싣지도 지우지도 않는다). 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만들고 읽는 곳은 `domain/model/TaskToken.kt`뿐이다. 칩 제목은 `observeTaskTitles` 한 조회로 읽고, 제목이 없는(지워진) id는 칩도 토큰도 되지 않는다.
 - **`DumpCard`·`SplitCard`는 저장 전 초안이다** — `appliedTasks()`가 DUMPED·UPDATED에선 `CHANGED`만, SPLIT에선 빈 목록을 주므로 새로 제안한 항목은 CTA를 눌러야 기기에 쓰인다(UPDATED는 카드 없이 고친 것만 반영한다). 저장하면 카드가 잠긴다(`saved`) — 무엇을 저장했는지가 스크롤백에 남아야 한다.
 - **쏟아내기 카드 행과 쪼개기 카드 부모 행의 날짜 줄(`CardDateLine`)은 그릴 때 응답 값에서 만든다** — `TaskUiState`는 표기한 글자가 아니라 `plannedFor`(`YYYY-MM-DD`)·`plannedTime`(`HH:mm`)을 응답 그대로 가져 줄과 저장이 같은 값을 읽는다. 쪼개기 카드의 null은 "날짜 없음" 하나다 — 응답이 기존 부모의 날짜를 돌려주지 않아 `splitCard()`가 보낸 날짜·시각을 채운다(`scheduleCleared` 응답은 채우지 않는다).
 - 쪼개기 카드 저장은 카드를 잠근 뒤 부모 행을 다시 읽어(`getPlacement`) `SaveNotice`를 붙이고 저장 보고 턴을 보낸다. 반영이 실패했거나 부모가 지워졌거나 active가 아니면 안내가 없다.
@@ -21,7 +22,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 
 ## 음성 입력
 - 인식기는 `core:stt`의 `SpeechRecognizer`를 주입받고, 권한 요청·설정 열기·스낵바는 `ChatRoute`, 요청 판정·계측은 `ChatViewModel`이 맡는다. 권한은 마이크를 누를 때만 묻는다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다 — 마이크 권한 화면으로 바로 가는 인텐트(`ACTION_MANAGE_APP_PERMISSION`)는 시스템 전용이다.
-- 마이크는 입력바가 비었을 때 전송 버튼 자리(`UntangleInputBar.emptyAction`)에 있고, AI 답을 기다리는 동안은 비활성이다(그동안 `SendTurn`은 무시돼 말한 내용을 잃는다).
+- 마이크는 입력바가 비었을 때 전송 버튼 자리(`ChatInputBar.emptyAction`)에 있고, AI 답을 기다리는 동안은 비활성이다(그동안 `SendTurn`은 무시돼 말한 내용을 잃는다).
 - **듣는 동안 입력바 대신 녹음 바(`State.voiceBar`)를 그리고, 인식한 글은 입력창을 거치지 않고 `onSendTurn`으로 바로 보낸다.** 녹음 바는 보내기·휴지통·`CancelVoice`(`LifecycleStartEffect`의 stop·dispose: 탭 떠남·백그라운드·회전)로만 닫힌다. 듣는 동안 모은 글(`onText`)을 막대 아래에 보이고, 듣는 중의 보내기는 `stop()` 뒤 최종 결과를 보낸다. 인식기가 먼저 끝나면(12 이하의 무음) 최종 글을 둔 채 보내기를 기다리고, 실패하면 바를 닫고 안내한다. `VOICE_MAX_MILLIS`가 지나면 보내기를 누른 것으로 다룬다.
 - 계측: 보낸 글은 `voice_input_completed`, 실패는 `voice_input_failed`의 네 `reason`, 휴지통은 같은 이벤트의 `cancelled`다. 수명 사건으로 인한 취소는 남기지 않는다.
 
