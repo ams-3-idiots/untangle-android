@@ -22,7 +22,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 
 ## 음성 입력
 - 인식기는 `core:stt`의 `SpeechRecognizer`를 주입받고, 권한 요청·설정 열기·스낵바는 `ChatRoute`, 요청 판정·계측은 `ChatViewModel`이 맡는다. 권한은 마이크를 누를 때만 묻는다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다 — 마이크 권한 화면으로 바로 가는 인텐트(`ACTION_MANAGE_APP_PERMISSION`)는 시스템 전용이다.
-- 마이크는 입력바가 비었을 때 전송 버튼 자리(`UntangleInputBar.emptyAction`)에 있고, AI 답을 기다리는 동안은 비활성이다(그동안 `SendTurn`은 무시돼 말한 내용을 잃는다).
+- 마이크는 입력바가 비었을 때 전송 버튼 자리(`ChatInputBar.emptyAction`)에 있고, AI 답을 기다리는 동안은 비활성이다(그동안 `SendTurn`은 무시돼 말한 내용을 잃는다).
 - **듣는 동안 입력바 대신 녹음 바(`State.voiceBar`)를 그리고, 인식한 글은 입력창을 거치지 않고 `onSendTurn`으로 바로 보낸다.** 녹음 바는 보내기·휴지통·`CancelVoice`(`LifecycleStartEffect`의 stop·dispose: 탭 떠남·백그라운드·회전)로만 닫힌다. 듣는 동안 모은 글(`onText`)을 막대 아래에 보이고, 듣는 중의 보내기는 `stop()` 뒤 최종 결과를 보낸다. 인식기가 먼저 끝나면(12 이하의 무음) 최종 글을 둔 채 보내기를 기다리고, 실패하면 바를 닫고 안내한다. `VOICE_MAX_MILLIS`가 지나면 보내기를 누른 것으로 다룬다.
 - 계측: 보낸 글은 `voice_input_completed`, 실패는 `voice_input_failed`의 네 `reason`, 휴지통은 같은 이벤트의 `cancelled`다. 수명 사건으로 인한 취소는 남기지 않는다.
 

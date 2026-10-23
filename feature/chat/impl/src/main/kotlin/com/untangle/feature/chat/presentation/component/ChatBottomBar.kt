@@ -33,7 +33,6 @@ import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleDeleteButton
-import com.untangle.core.ui.component.UntangleInputBar
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.VOICE_LEVEL_SLOTS
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -42,7 +41,7 @@ import com.untangle.feature.chat.presentation.contract.constants.DUMP_INTRO_ID
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 
 /* --------------------------------------------------------------------------------------
- * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 core:ui UntangleInputBar.
+ * Input strip — 대화 캔버스(background.gray) 위에 그대로 얹히는 ChatInputBar.
  * **흰 표면은 입력바 pill만 소유한다**: 스트립에 배경·상단 hairline을 두면 그 블록이 바로 위의 AI
  * 고지까지 감싸 "고지가 입력바에 묶여 있다"로 읽힌다(필드 가독성은 pill이 이미 담보한다).
  * ------------------------------------------------------------------------------------ */
@@ -71,12 +70,11 @@ internal fun ChatInputStrip(
         )
         return
     }
-    UntangleInputBar(
+    ChatInputBar(
         onSend = { onIntent(ChatContract.Intent.SendTurn(it, taskIds = state.inputChipIds)) },
         placeholder = placeholderFor(state),
         taskChips = state.inputChipTitles,
         onRemoveLastChip = { onIntent(ChatContract.Intent.RemoveLastChip) },
-        maxLines = 4,
         modifier = modifier,
         // AI 답을 기다리는 동안은 전송이 무시되므로 말한 내용을 잃지 않게 막는다.
         emptyAction = if (state.voiceAvailable) {
@@ -154,7 +152,7 @@ private fun VoiceBar(
             UntangleIconButton(
                 icon = UntangleIcons.Send,
                 onClick = onSend,
-                contentDescription = stringResource(R.string.chat_voice_cd_send),
+                contentDescription = stringResource(R.string.chat_cd_send),
                 style = UntangleIconButtonStyle.Solid,
                 size = UntangleTheme.dimens.space10,
             )

@@ -1,4 +1,4 @@
-package com.untangle.core.designsystem.component
+package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -20,19 +20,19 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
 /** Figma Chip/Task mention의 Surface 축 — 입력바([Input])와 보낸 말풍선([Bubble]). */
-enum class UntangleTaskMentionSurface { Input, Bubble }
+internal enum class ChatTaskChipSurface { Input, Bubble }
 
 @Composable
-fun UntangleTaskMentionChip(
+internal fun ChatTaskChip(
     title: String,
-    surface: UntangleTaskMentionSurface,
+    surface: ChatTaskChipSurface,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
     // accent는 체크 원과 제목 글자, onAccent는 원 안의 체크다.
     val (background, accent, onAccent) = when (surface) {
-        UntangleTaskMentionSurface.Input -> Triple(colors.background.lightViolet, colors.primary.dark, colors.staticWhite)
-        UntangleTaskMentionSurface.Bubble -> Triple(colors.primary.dark, colors.staticWhite, colors.primary.dark)
+        ChatTaskChipSurface.Input -> Triple(colors.background.lightViolet, colors.primary.dark, colors.staticWhite)
+        ChatTaskChipSurface.Bubble -> Triple(colors.primary.dark, colors.staticWhite, colors.primary.dark)
     }
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -68,14 +68,14 @@ private val CHECK_ICON_SIZE = 10.dp
 
 @Preview(showBackground = true)
 @Composable
-private fun UntangleTaskMentionChipPreview() {
+private fun ChatTaskChipPreview() {
     UntangleTheme {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(8.dp),
         ) {
-            UntangleTaskMentionChip(title = "보고서 쓰기", surface = UntangleTaskMentionSurface.Input)
-            UntangleTaskMentionChip(title = "보고서 쓰기", surface = UntangleTaskMentionSurface.Bubble)
+            ChatTaskChip(title = "보고서 쓰기", surface = ChatTaskChipSurface.Input)
+            ChatTaskChip(title = "보고서 쓰기", surface = ChatTaskChipSurface.Bubble)
         }
     }
 }

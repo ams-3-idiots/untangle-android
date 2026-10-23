@@ -1,4 +1,4 @@
-package com.untangle.core.ui.component
+package com.untangle.feature.chat.presentation.util
 
 import android.view.View
 import android.view.inputmethod.EditorInfo
@@ -15,6 +15,7 @@ import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.chat.presentation.component.ChatInputBar
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -24,7 +25,7 @@ import org.robolectric.annotation.Config
 /** 소프트 키보드가 키 이벤트 대신 보내는 IME 삭제 명령으로 마지막 칩이 지워지는지를 실제 입력 연결로 잠근다. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class UntangleInputBarImeDeleteTest {
+class RemoveChipOnImeDeleteTest {
 
     @get:Rule
     val compose = createComposeRule()
@@ -36,7 +37,7 @@ class UntangleInputBarImeDeleteTest {
         compose.setContent {
             view = LocalView.current
             UntangleTheme {
-                UntangleInputBar(onSend = {}, taskChips = chips, onRemoveLastChip = { chips = chips.dropLast(1) })
+                ChatInputBar(onSend = {}, placeholder = "", taskChips = chips, onRemoveLastChip = { chips = chips.dropLast(1) }, emptyAction = null)
             }
         }
         compose.onNode(hasSetTextAction()).performClick()

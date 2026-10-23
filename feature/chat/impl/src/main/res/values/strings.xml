@@ -71,7 +71,7 @@
     <string name="chat_voice_error_no_speech">말을 알아듣지 못했어요. 다시 말해 주세요</string>
     <string name="chat_voice_cd_start">음성으로 입력</string>
     <string name="chat_voice_cd_discard">녹음 취소</string>
-    <string name="chat_voice_cd_send">보내기</string>
+    <string name="chat_cd_send">보내기</string>
     <string name="chat_voice_error_network">연결이 불안정해요. 잠시 뒤 다시 시도하거나 키보드로 적어주세요</string>
     <string name="chat_voice_error_busy">잠시 뒤 다시 시도해주세요</string>
     <string name="chat_voice_error_other">지금은 음성 입력을 쓸 수 없어요. 키보드로 적어주세요</string>
