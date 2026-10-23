@@ -4659,7 +4659,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
         viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
-        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
 
         assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
         assertThat(viewModel.state.add).isNull()
