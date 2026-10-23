@@ -230,9 +230,9 @@ internal sealed interface BundleAnswer {
 
 internal enum class BundlePanel { OPEN, CLOSED }
 
-/** 묶음 답에 실릴 답 — 건너뛰었거나 비어 있으면 null. 직접 작성은 한 줄이어야 형식이 깨지지 않는다. */
+/** 묶음 답에 실릴 답 — 건너뛰었거나 비어 있으면 null. 줄바꿈은 [bundleAnswerText]가 편다. */
 internal fun BundleAnswer?.answerText(): String? = when (this) {
     is BundleAnswer.Option -> text
-    is BundleAnswer.Written -> text.replace('\n', ' ').trim().ifEmpty { null }
+    is BundleAnswer.Written -> text.trim().ifEmpty { null }
     BundleAnswer.Skipped, null -> null
 }

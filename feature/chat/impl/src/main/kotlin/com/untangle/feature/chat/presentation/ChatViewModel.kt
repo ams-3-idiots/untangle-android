@@ -120,6 +120,7 @@ internal class ChatViewModel @Inject constructor(
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
+    private var bundleAdvanceJob: Job? = null
 
     private val windowLimit = MutableStateFlow<Int?>(null)
 
@@ -266,6 +267,7 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Intent.ShowBundleQuestion -> {
                 val last = currentState.activeBundle?.questions?.lastIndex ?: return
+                bundleAdvanceJob?.cancel()
                 updateBundle { it.copy(index = intent.index.coerceIn(0, last)) }
             }
 
@@ -277,11 +279,13 @@ internal class ChatViewModel @Inject constructor(
         val progress = currentState.bundleProgress ?: return
         val last = currentState.activeBundle?.questions?.lastIndex ?: return
         val index = progress.index
+        // 넘김은 마지막으로 정한 답만 따른다 — 고른 직후 직접 작성으로 바꾸면 적는 도중에 넘어가지 않는다.
+        bundleAdvanceJob?.cancel()
         updateBundle { it.copy(answers = it.answers + (index to answer)) }
         if (index == last) return
         when (answer) {
             // 고른 체크가 잠깐 보인 뒤 넘어간다 — 그사이 사용자가 직접 옮겼으면 그 자리를 존중한다.
-            is BundleAnswer.Option -> viewModelScope.launch {
+            is BundleAnswer.Option -> bundleAdvanceJob = viewModelScope.launch {
                 delay(BUNDLE_ADVANCE_DELAY_MILLIS)
                 updateBundle { if (it.key == progress.key && it.index == index) it.copy(index = index + 1) else it }
             }

@@ -16,6 +16,7 @@ import com.untangle.core.stt.SpeechRecognizer
 import com.untangle.feature.chat.presentation.contract.BundleAnswer
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.bundleAnswerText
 import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
@@ -244,6 +245,33 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
+    fun `선택지를 고른 직후 직접 작성으로 바꾸면 넘어가지 않는다`() = runTest {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.answer(BundleAnswer.Written("기획서"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
+
+        assertThat(viewModel.progress.index).isEqualTo(0)
+    }
+
+    @Test
+    fun `선택지를 다시 고르면 마지막 선택부터 다시 잰다`() = runTest {
+        window.value = window(bundle3)
+        val viewModel = enteredViewModel()
+
+        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS - 100)
+        viewModel.answer(BundleAnswer.Option("메일 답장"))
+        advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS - 100)
+        assertThat(viewModel.progress.index).isEqualTo(0)
+
+        advanceTimeBy(101)
+        assertThat(viewModel.progress.index).isEqualTo(1)
+    }
+
+    @Test
     fun `건너뛰기는 바로 넘어가고 마지막 질문에서는 답만 정한다`() {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
@@ -400,5 +428,20 @@ class ChatQuestionBundleViewModelTest {
         assertThat(parseBundleAnswer("보고서부터 할게")).isNull()
         assertThat(parseBundleAnswer("언제?\n→ 지금\n\n그리고 하나 더")).isNull()
         assertThat(parseBundleAnswer("언제?\n지금")).isNull()
+    }
+
+    @Test
+    fun `만든 묶음 답은 같은 질문과 답으로 다시 읽힌다`() {
+        val pairs = listOf("이사 날짜는 정해졌어요?" to "다음 달 초예요", "논문 마감은 언제예요?" to "건너뜀")
+
+        assertThat(parseBundleAnswer(bundleAnswerText(pairs))).isEqualTo(pairs)
+    }
+
+    @Test
+    fun `질문과 답에 섞인 줄바꿈은 공백으로 펴서 형식을 지킨다`() {
+        val text = bundleAnswerText(listOf("이사 날짜는\n정해졌어요?" to "다음 달\r\n초예요"))
+
+        assertThat(text).isEqualTo("이사 날짜는 정해졌어요?\n→ 다음 달 초예요")
+        assertThat(parseBundleAnswer(text)).containsExactly("이사 날짜는 정해졌어요?" to "다음 달 초예요")
     }
 }

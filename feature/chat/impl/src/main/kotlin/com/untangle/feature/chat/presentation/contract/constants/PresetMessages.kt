@@ -42,9 +42,14 @@ internal const val BUNDLE_SKIPPED = "건너뜀"
 
 private const val BUNDLE_ANSWER_PREFIX = "→ "
 
-/** 묶음 답 계약 — 질문마다 질문 줄과 `→ 답` 줄, 질문 사이는 빈 줄 하나. 서버·AI·iOS가 같은 형식을 읽는다. */
+/**
+ * 묶음 답 계약 — 질문마다 질문 줄과 `→ 답` 줄, 질문 사이는 빈 줄 하나. 서버·AI·iOS가 같은 형식을 읽는다.
+ * 질문·답에 섞인 줄바꿈은 공백으로 펴서 블록이 늘 두 줄이 되게 한다.
+ */
 internal fun bundleAnswerText(answers: List<Pair<String, String>>): String =
-    answers.joinToString("\n\n") { (question, answer) -> "$question\n$BUNDLE_ANSWER_PREFIX$answer" }
+    answers.joinToString("\n\n") { (question, answer) -> "${question.oneLine()}\n$BUNDLE_ANSWER_PREFIX${answer.oneLine()}" }
+
+private fun String.oneLine(): String = lines().joinToString(" ") { it.trim() }.trim()
 
 /** [bundleAnswerText]의 역 — 모든 블록이 형식에 맞을 때만 (질문, 답) 목록, 아니면 평문 발화라 null. */
 internal fun parseBundleAnswer(text: String): List<Pair<String, String>>? =
