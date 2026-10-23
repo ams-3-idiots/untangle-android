@@ -57,8 +57,6 @@ internal interface ChatContract {
 
     sealed interface Intent : BaseContract.Intent {
 
-        data object Enter : Intent
-
         /** [targetId]는 쪼갤 할 일이다 — 전송 목록 상한 밖이어도 요청에 실린다. */
         data class SendTurn(val text: String, val targetId: String? = null) : Intent
 
@@ -74,11 +72,6 @@ internal interface ChatContract {
         data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
 
         data object TapSplitChip : Intent
-
-        /** 수정 시트 [쪼개기] 진입 — 제목을 읽어 `{제목} 쪼개줘` 턴을 보낸다. */
-        data class EnterSplitTarget(val itemId: String) : Intent
-
-        data object EnterSplitIntro : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 
@@ -117,7 +110,7 @@ internal interface ChatContract {
         /** 녹음 바의 휴지통. */
         data object DiscardVoice : Intent
 
-        /** 시트 닫힘·백그라운드·회전 — 아무것도 보내지 않는다. */
+        /** 탭 떠남·백그라운드·회전 — 아무것도 보내지 않는다. */
         data object CancelVoice : Intent
     }
 

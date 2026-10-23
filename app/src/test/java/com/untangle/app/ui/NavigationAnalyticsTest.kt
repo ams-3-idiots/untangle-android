@@ -2,6 +2,8 @@ package com.untangle.app.ui
 
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.todo.api.TodoNavKey
@@ -17,6 +19,12 @@ class NavigationAnalyticsTest {
     @Test
     fun todoNavKey_keepsHomeScreenName() {
         assertThat(TodoNavKey.analyticsScreenName()).isEqualTo("home")
+    }
+
+    @Test
+    fun `chat tab uses the chat screen name with or without a request`() {
+        assertThat(ChatNavKey().analyticsScreenName()).isEqualTo("chat")
+        assertThat(ChatNavKey(ChatRequest(id = "r", source = "detail_split")).analyticsScreenName()).isEqualTo("chat")
     }
 
     @Test

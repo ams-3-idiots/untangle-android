@@ -15,6 +15,8 @@ import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.SOURCE_FAB
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -30,6 +32,7 @@ import com.untangle.feature.chat.logChatCardEdited
 import com.untangle.feature.chat.logChatCardSaved
 import com.untangle.feature.chat.logChatChipTapped
 import com.untangle.feature.chat.logChatClosed
+import com.untangle.feature.chat.logChatOpened
 import com.untangle.feature.chat.logChatReportSubmitted
 import com.untangle.feature.chat.logChatSplitMoreTapped
 import com.untangle.feature.chat.logChatTurnReceived
@@ -77,9 +80,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
-// 프로세스 데스 복원은 ChatRoute의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
-// 이 값이 복원 여부의 유일한 표식이다.
-private const val KEY_ENTERED = "chat.entered"
+private const val KEY_LAST_REQUEST_ID = "chat.lastRequestId"
+private const val KEY_OPEN_SOURCE = "chat.openSource"
 
 /** 대화 엔드포인트 턴의 TTI trace — 이름은 임시(개요 U8 미결). */
 private const val TTI_TURN = "chat:turn"
@@ -119,32 +121,53 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
-    private class SheetLifetime(
-        val startedAtNanos: Long = System.nanoTime(),
-        var turns: Int = 0,
-        var cardsSaved: Int = 0,
-    )
+    private class Visit(var cardsSaved: Int = 0)
 
-    private var sheetLifetime: SheetLifetime? = null
+    private var visit: Visit? = null
 
-    fun onSheetShown(): Boolean {
-        if (sheetLifetime != null) return false
-        sheetLifetime = SheetLifetime()
-        return true
+    /**
+     * [request]는 처리 뒤에도 스택에 남으므로 `id`마다 한 번만 처리한다. 처리 기록은 턴이 대화에 쓰인 뒤에 남겨,
+     * 그 전에 프로세스가 끝나면 복원 뒤 다시 처리한다.
+     */
+    fun onShown(request: ChatRequest?) {
+        val fresh = request?.takeIf {
+            it.id != savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) && it.id != pendingRequestId
+        }
+        val reentered = visit == null
+        if (reentered) {
+            visit = Visit()
+            // 직전 열림에서 결과를 못 보고 나간 턴을 회수하지 않으면 이번 열림의 턴 시간에 섞인다.
+            tti.cancelAll()
+            // 채팅 탭이 맨 위인 채 프로세스가 끝났다 복원되면 처리한 요청이라도 그 열림의 출처를 잇는다.
+            val source = fresh?.source ?: savedStateHandle.get<String>(KEY_OPEN_SOURCE) ?: SOURCE_FAB
+            savedStateHandle[KEY_OPEN_SOURCE] = source
+            analyticsHelper.logChatOpened(source)
+        }
+        enterChat(reentered)
+        fresh ?: return
+        pendingRequestId = fresh.id
+        val itemId = fresh.itemId
+        if (itemId != null) {
+            onEnterSplitTarget(fresh.id, itemId)
+        } else if (fresh.splitIntro) {
+            onEnterSplitIntro(fresh.id)
+        } else {
+            savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+        }
     }
 
-    fun onSheetClosed() {
-        val lifetime = sheetLifetime ?: return
-        sheetLifetime = null
-        analyticsHelper.logChatClosed(
-            turns = lifetime.turns,
-            cardsSaved = lifetime.cardsSaved,
-            elapsedMs = (System.nanoTime() - lifetime.startedAtNanos) / 1_000_000L,
-        )
+    /** 처리 중인 요청 — 처리 기록이 남기 전의 회전·재진입이 같은 턴을 또 얹지 않게 한다. */
+    private var pendingRequestId: String? = null
+
+    fun onHidden() {
+        val closed = visit ?: return
+        visit = null
+        savedStateHandle.remove<String>(KEY_OPEN_SOURCE)
+        analyticsHelper.logChatClosed(cardsSaved = closed.cardsSaved)
     }
 
     /**
-     * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다. 새 진입은 옛 것을 취소한다.
+     * 진입 준비 — 포인터가 서고 그 대화의 첫 창이 State에 착지할 때까지다.
      */
     private var entryRestoreJob: Job? = null
 
@@ -166,14 +189,10 @@ internal class ChatViewModel @Inject constructor(
                     }
                 }
         }
-
-        if (savedStateHandle.get<Boolean>(KEY_ENTERED) == true) enterChat()
     }
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            ChatContract.Intent.Enter -> onEnter()
-
             is ChatContract.Intent.SendTurn -> onSendTurn(intent.text, targetId = intent.targetId)
 
             is ChatContract.Intent.ThumbsUp -> onThumbsUp(intent.target)
@@ -195,10 +214,6 @@ internal class ChatViewModel @Inject constructor(
                 analyticsHelper.logChatChipTapped(CardType.Split)
                 replaceGreeting(SplitIntro)
             }
-
-            is ChatContract.Intent.EnterSplitTarget -> onEnterSplitTarget(intent.itemId)
-
-            ChatContract.Intent.EnterSplitIntro -> onEnterSplitIntro()
 
             is ChatContract.Intent.ToggleDumpItem ->
                 currentState.findDumpCard(intent.cardId)?.let { card ->
@@ -380,21 +395,17 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
         }
 
-    private fun onEnter() {
-        // 오버레이 VM은 시트 close를 넘어 살아남는다 — 직전 오픈에서 결과를 못 보고 나간 턴을 여기서
-        // 회수하지 않으면 다음 오픈의 턴 시간에 섞인다.
-        tti.cancelAll()
-        savedStateHandle[KEY_ENTERED] = true
-        enterChat()
-    }
-
     /**
      * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
-     * 프로세스 데스 복원 직후엔 State가 비어 있고, 시트가 닫혀 있는 동안 할 일이 바뀌었을 수 있다.
+     * 프로세스 데스 복원 직후엔 State가 비어 있고, 다른 탭에 있는 동안 할 일이 바뀌었을 수 있다.
+     * 도는 진입은 끊지 않는다 — 끊으면 그것을 기다리던 쪼개기가 창이 서기 전에 풀린다. 회전이면 그대로 두고,
+     * 다른 탭에 다녀온 재진입이면 그것이 끝난 뒤 후보를 다시 읽는다.
      */
-    private fun enterChat() {
-        entryRestoreJob?.cancel()
+    private fun enterChat(reentered: Boolean) {
+        val running = entryRestoreJob?.takeIf { it.isActive }
+        if (running != null && !reentered) return
         entryRestoreJob = viewModelScope.launch {
+            running?.join()
             if (windowLimit.value == null) open()
             resolveEntry()
         }
@@ -433,25 +444,30 @@ internal class ChatViewModel @Inject constructor(
      * 수정 시트 [쪼개기] — 세션 유무는 [onSendTurn]이 처리한다. 진입 준비를 **기다린 뒤** 얹는다: 포인터와 첫
      * 창이 서기 전엔 발화를 쓸 대화가 없다.
      */
-    private fun onEnterSplitTarget(itemId: String) {
+    private fun onEnterSplitTarget(requestId: String, itemId: String) {
         viewModelScope.launch {
             entryRestoreJob?.join()
-            val title = chatRepository.getSplitTargetTitle(itemId) ?: return@launch
-            onSendTurn(splitRequestText(title), targetId = itemId)
+            chatRepository.getSplitTargetTitle(itemId)?.let { onSendTurn(splitRequestText(it), targetId = itemId) }
+            savedStateHandle[KEY_LAST_REQUEST_ID] = requestId
         }
     }
 
-    private fun onEnterSplitIntro() {
+    private fun onEnterSplitIntro(requestId: String) {
         viewModelScope.launch {
             entryRestoreJob?.join()
-            // 다시 열어도 안내가 쌓이지 않게, 꼬리에 이미 있으면 건너뛴다.
-            if (currentState.loading || currentState.splitIntroAtTail) return@launch
-            if (currentState.entryChips) {
-                replaceGreeting(SampleSplitIntro)
-            } else {
-                val conversationId = currentState.sessionHistory.conversationId ?: return@launch
-                chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
-            }
+            addSplitIntro()
+            savedStateHandle[KEY_LAST_REQUEST_ID] = requestId
+        }
+    }
+
+    private suspend fun addSplitIntro() {
+        // 다시 열어도 안내가 쌓이지 않게, 꼬리에 이미 있으면 건너뛴다.
+        if (currentState.loading || currentState.splitIntroAtTail) return
+        val conversationId = currentState.sessionHistory.conversationId ?: return
+        if (currentState.entryChips) {
+            chatRepository.replaceMessage(conversationId, Greeting.id, SampleSplitIntro.toStored())
+        } else {
+            chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
         }
     }
 
@@ -464,7 +480,7 @@ internal class ChatViewModel @Inject constructor(
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findDumpCard(cardId) ?: return
         if (card.saved) return
-        val lifetime = sheetLifetime
+        val opened = visit
         val picked = card.items.filter { it.id in card.checked }
         if (picked.isEmpty()) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
@@ -472,14 +488,14 @@ internal class ChatViewModel @Inject constructor(
             val created = chatRepository.applyDump(sessionId, picked.map { it.toTask() })
             created.forEach { analyticsHelper.logTaskCreated(it, CardType.Dump) }
             updateStored(conversationId, card.copy(saved = true))
-            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
+            if (opened != null && visit === opened) opened.cardsSaved += 1
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Dump,
                 offeredCount = card.items.size,
                 savedCount = picked.size,
             )
 
-            onSendTurn(dumpSavedText(picked.map { it.title }), lifetime)
+            onSendTurn(dumpSavedText(picked.map { it.title }))
         }
     }
 
@@ -499,7 +515,7 @@ internal class ChatViewModel @Inject constructor(
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findSplitCard(cardId) ?: return
         if (card.saved || card.superseded) return
-        val lifetime = sheetLifetime
+        val opened = visit
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
             val parent = card.parent
@@ -510,7 +526,7 @@ internal class ChatViewModel @Inject constructor(
             created.filter { it.parentId != null && it.id in completedIds }
                 .forEach { analyticsHelper.logCreatedSubtaskCompleted(it) }
             updateStored(conversationId, card.copy(saved = true))
-            if (lifetime != null && sheetLifetime === lifetime) lifetime.cardsSaved += 1
+            if (opened != null && visit === opened) opened.cardsSaved += 1
             analyticsHelper.logChatCardSaved(
                 cardType = CardType.Split,
                 offeredCount = card.subtasks.size,
@@ -530,7 +546,7 @@ internal class ChatViewModel @Inject constructor(
                 chatRepository.appendMessage(conversationId, notice.toStored())
             }
 
-            onSendTurn(dumpSavedText(listOf(parent.title)), lifetime)
+            onSendTurn(dumpSavedText(listOf(parent.title)))
         }
     }
 
@@ -620,13 +636,12 @@ internal class ChatViewModel @Inject constructor(
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
      * 않고, 새 대화의 화면 상태도 건드리지 않는다.
      */
-    private fun onSendTurn(text: String, lifetime: SheetLifetime? = sheetLifetime, targetId: String? = null) {
+    private fun onSendTurn(text: String, targetId: String? = null) {
         val state = currentState
         if (text.isBlank() || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
-        if (lifetime != null && sheetLifetime === lifetime) lifetime.turns += 1
         // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
         if (state.voiceBar != null) cancelVoice()
         dispatch(ChatContract.Event.TurnSent)

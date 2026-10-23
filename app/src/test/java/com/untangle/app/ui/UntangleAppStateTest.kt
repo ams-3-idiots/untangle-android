@@ -10,6 +10,7 @@ import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
 import com.untangle.feature.chat.api.ChatNavKey
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
@@ -39,7 +40,6 @@ class UntangleAppStateTest {
         assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
         assertThat(appState.showBottomBar).isTrue()
         assertThat(appState.navigator.state.isPreStart).isFalse()
-        assertThat(appState.navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
     }
 
@@ -51,7 +51,6 @@ class UntangleAppStateTest {
             val navigator = controller.get().appState.navigator
             assertThat(navigator.state.isPreStart).isFalse()
             assertThat(navigator.state.backStack).containsExactly(TodoNavKey, selected).inOrder()
-            assertThat(navigator.state.overlay).isNull()
 
             navigator.navigate(TodoNavKey)
             assertThat(navigator.state.backStack).containsExactly(TodoNavKey)
@@ -71,7 +70,6 @@ class UntangleAppStateTest {
             val navigator = controller.get().appState.navigator
             assertThat(navigator.state.isPreStart).isTrue()
             assertThat(navigator.state.backStack).containsExactly(LoginNavKey)
-            assertThat(navigator.state.overlay).isNull()
 
             navigator.removePreStartRoutes()
             assertThat(navigator.state.isPreStart).isFalse()
@@ -98,9 +96,8 @@ class UntangleAppStateTest {
 
         val appState = controller.get().appState
         assertThat(controller.get()).isNotSameInstanceAs(original)
-        assertThat(appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
-        assertThat(appState.navigator.state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
-        assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
+        assertThat(appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
+        assertThat(appState.currentTopLevel).isEqualTo(CHAT)
         assertThat(appState.todoSelecting).isTrue()
         controller.pause().stop().destroy()
     }
@@ -115,8 +112,7 @@ class UntangleAppStateTest {
         val restored = startActivity(savedState)
 
         val state = restored.get().appState.navigator.state
-        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
-        assertThat(state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
+        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
         restored.pause().stop().destroy()
     }
 
@@ -141,7 +137,6 @@ class UntangleAppStateTest {
         navigator.replaceAll(LoginNavKey)
 
         assertThat(navigator.state.backStack).containsExactly(LoginNavKey)
-        assertThat(navigator.state.overlay).isNull()
         controller.pause().stop().destroy()
     }
 
@@ -190,7 +185,7 @@ class UntangleAppStateTest {
         navigator.navigate(SettingsNavKey)
         navigator.navigate(plan)
         navigator.navigate(TimerNavKey(taskId = "task"))
-        navigator.navigate(ChatNavKey(itemId = "task"))
+        navigator.navigate(CHAT)
         appState.todoSelecting = true
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
@@ -199,10 +194,11 @@ class UntangleAppStateTest {
         val restoredState = restored.get().appState
 
         val state = restoredState.navigator.state
-        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey, plan, TimerNavKey(taskId = "task")).inOrder()
-        assertThat(state.overlay).isEqualTo(ChatNavKey(itemId = "task"))
-        assertThat(restoredState.currentTopLevel).isEqualTo(plan)
+        assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey, plan, TimerNavKey(taskId = "task"), CHAT).inOrder()
+        assertThat(restoredState.currentTopLevel).isEqualTo(CHAT)
         assertThat(restoredState.todoSelecting).isTrue()
+        restoredState.navigator.goBack()
+        assertThat(restoredState.currentTopLevel).isEqualTo(plan)
         restoredState.navigator.navigate(TodoNavKey)
         assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey).inOrder()
         restored.pause().stop().destroy()
@@ -233,6 +229,11 @@ class UntangleAppStateTest {
         assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
         assertThat(appState.showBottomBar).isTrue()
 
+        navigator.navigate(ChatNavKey())
+        assertThat(appState.currentTopLevel).isEqualTo(ChatNavKey())
+        assertThat(appState.showBottomBar).isTrue()
+
+        navigator.goBack()
         navigator.navigate(SettingsNavKey)
         assertThat(appState.showBottomBar).isFalse()
         controller.pause().stop().destroy()
@@ -252,7 +253,11 @@ class UntangleAppStateTest {
     private fun openProductScreen(navigator: Navigator) {
         navigator.replaceAll(TodoNavKey)
         navigator.navigate(SettingsNavKey)
-        navigator.navigate(ChatNavKey(itemId = "task"))
+        navigator.navigate(CHAT)
+    }
+
+    private companion object {
+        val CHAT = ChatNavKey(ChatRequest(id = "chat", source = "detail_split", itemId = "task"))
     }
 
     class AppStateTestActivity : ComponentActivity() {

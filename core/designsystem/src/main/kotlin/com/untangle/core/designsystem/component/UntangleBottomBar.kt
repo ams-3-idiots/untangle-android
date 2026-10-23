@@ -1,9 +1,9 @@
 package com.untangle.core.designsystem.component
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
@@ -11,7 +11,6 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -47,7 +46,7 @@ fun UntangleBottomBar(
     )
 }
 
-/** [UntangleBottomBar]의 탭 항목. 아이콘은 24 크기로 그린다. */
+/** [keepIconColors]면 아이콘을 틴트하지 않고 32 크기로 그린다(색이 든 [UntangleIcons.TangleFace]용). */
 @Composable
 fun RowScope.UntangleBottomBarItem(
     selected: Boolean,
@@ -55,48 +54,29 @@ fun RowScope.UntangleBottomBarItem(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
+    keepIconColors: Boolean = false,
 ) {
+    val dimens = UntangleTheme.dimens
     BottomBarItem(
         selected = selected,
         onClick = onClick,
         label = label,
-        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large)) },
-        modifier = modifier,
-    )
-}
-
-/**
- * [UntangleBottomBar]의 탱글 동작 항목. 탭이 아니라 오버레이를 여는 버튼이라 선택되지 않는다.
- * 호출부가 [modifier]로 넘긴 testTag는 시맨틱 정리보다 바깥에 붙어 지워지지 않는다.
- */
-@Composable
-fun RowScope.UntangleBottomBarTangleItem(
-    label: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val dimens = UntangleTheme.dimens
-    BottomBarItem(
-        selected = false,
-        onClick = onClick,
-        label = label,
-        // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
         icon = {
-            TangleFace(
-                eyesUp = true,
-                modifier = Modifier
-                    .size(dimens.space6)
-                    .wrapContentSize(unbounded = true)
-                    .clip(CircleShape),
-                size = dimens.space8,
-            )
+            if (keepIconColors) {
+                // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
+                Image(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(UntangleIconSize.large)
+                        .wrapContentSize(unbounded = true)
+                        .size(dimens.space8),
+                )
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large))
+            }
         },
-        // NavigationBarItem이 붙이는 Tab 역할과 "선택되지 않음" 낭독을 지운다. testTag가 지워지지 않게 modifier를 바깥에 둔다.
-        modifier = modifier.clearAndSetSemantics {
-            role = Role.Button
-            contentDescription = label
-            onClick { onClick(); true }
-        },
+        modifier = modifier,
     )
 }
 
@@ -163,7 +143,13 @@ private fun UntangleBottomBarPreview() {
         UntangleBottomBar {
             UntangleBottomBarItem(selected = true, onClick = {}, icon = UntangleIcons.Checkboard, label = "할 일")
             UntangleBottomBarItem(selected = false, onClick = {}, icon = UntangleIcons.Calendar, label = "계획")
-            UntangleBottomBarTangleItem(label = "채팅", onClick = {})
+            UntangleBottomBarItem(
+                selected = false,
+                onClick = {},
+                icon = UntangleIcons.TangleFace,
+                label = "채팅",
+                keepIconColors = true,
+            )
         }
     }
 }

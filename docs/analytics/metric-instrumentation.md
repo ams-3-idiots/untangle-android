@@ -6,7 +6,7 @@
 
 | 질문 | 수집 경로 | 계약 |
 |---|---|---|
-| 어디서 챗을 열고 아무 행동 없이 닫는가 | `ChatBottomSheet` 안에서 구성되는 `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed(turns,cards_saved,elapsed_ms)` |
+| 어디서 챗을 열고 아무 행동 없이 닫는가 | 채팅 탭이 맨 위인 구간의 `ChatRoute` effect(`onShown`·`onHidden`) → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed(cards_saved)` |
 | 쏟아내기와 쪼개기 중 무엇을 고르는가 | ChatViewModel | `chat_chip_tapped(chip)` |
 | AI 응답이 맞는가 | 챗 Repository/VM | `chat_turn_received(type,task_count,turn_index,onboarding)` |
 | 어떤 AI 응답을 평가·신고했는가 | 응답 카드의 맥락 보존 | `chat_ai_thumbs_up` · `chat_report_submitted(session_id,turn_index,report_type)`에 해당 응답의 맥락 전달 |
@@ -25,7 +25,7 @@
 
 - `chat_opened.source`는 `fab`(하단 바의 채팅 항목) · `auto_empty` · `detail_split` · `detail_split_more`다. 구버전 저장 키에 경로가 없으면 `unknown`이다. 알림 탭은 계획 탭에서 그 할 일의 수정 시트를 여므로 시트를 연 직후 `reminder_opened`로 수집하고 `chat_opened(source=reminder)`를 만들어 내지 않는다.
 - 회고와 보관함은 없다. 앱은 `chat_opened(source=revisit)`·`task_status_changed`의 `source=archive_restore`와 회고의 `to=archived`(`reset_date` 동반)·화면 이름 `archive`를 더 보내지 않는다(2026-10-05 이전 수집분에만 있다). `to=archived` 값은 매핑에 남지만 보내는 경로가 없다. 이관(DB 11→12)이 `archived` 상위 행을 `active`로 되돌리는 것은 계측하지 않는다.
-- 챗을 열 때 불러온 과거 대화는 해당 열기의 발화·저장 횟수에 합치지 않는다. 구성 변경을 닫기로 세지 않는다. 프로세스 강제 종료는 정상 dispose/전송을 보장하지 않아 `chat_closed`가 없을 수 있다.
+- 챗을 열 때 불러온 과거 대화는 해당 열기의 저장 횟수에 합치지 않는다. 열기마다 발화 수·머문 시간은 세지 않는다 — 발화는 `chat_turn_sent`, 머문 시간은 GA4 화면 체류 시간이 맡는다. 구성 변경을 닫기로 세지 않는다. 프로세스 강제 종료는 정상 dispose/전송을 보장하지 않아 `chat_closed`가 없을 수 있다.
 - `session_id`는 해당 응답을 낸 실제 서버 AI 세션이다. `turn_index`는 서버 응답에 ordinal이 없어 클라이언트의 전송 순번을 보존한다(챗 로컬 대화 기준). 실패도 번호를 소비하고 내부 재시도는 같은 번호를 쓰므로 서버 저장 턴 순번과 동일하다고 가정하지 않는다. 서버의 정확한 턴 단위 조인에는 서버 계약 확인이 필요하며, 구버전 저장 메시지의 모르는 값은 생략한다.
 - 온보딩 채팅은 없다. `onboarding_chat_entered`·`onboarding_pick`은 새 버전에서 전송되지 않는다(폐기). `onboarding_completed`는 사용자가 **자기 할 일을 처음 만든 순간**이며 `feature:login`의 `OnboardingCompletion`이 보낸다. 다른 이벤트의 `onboarding` 파라미터는 늘 `false`인 상수이고, GA4 First value·Engaged의 `onboarding = false` 필터가 읽으므로 값을 유지한다.
 - 새 부모·하위 작업의 `task_created`는 저장 트랜잭션이 실제로 삽입한 행만 기록한다. 기존 부모를 다시 쪼개거나 같은 카드를 다시 저장해도 새 생성으로 세지 않는다. 분석 분모는 사용자·논리 날짜·`task_id`별로 중복 제거한다.

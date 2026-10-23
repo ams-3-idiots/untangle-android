@@ -387,7 +387,7 @@ internal class PlanViewModel @Inject constructor(
         copy(subtasks = subtasks.map { if (it.id == subtaskId) transform(it) else it })
 
     /**
-     * 시트는 바로 닫고(열린 ModalBottomSheet은 자체 window라 챗 오버레이를 덮는다) [afterCommit]은 쓰기가 끝난 뒤에 부른다 —
+     * 시트는 바로 닫고(열린 ModalBottomSheet은 자체 window라 채팅 탭으로 넘어가는 동안 그 위를 덮는다) [afterCommit]은 쓰기가 끝난 뒤에 부른다 —
      * 챗은 진입 때 제목을 한 번만 읽고, AI가 붙인 하위 할 일을 낡은 초안이 덮으면 안 된다.
      * 저장 직전 재확인에서 할 일이 사라졌으면 사라진 id로 이동하지 않도록 부르지 않는다.
      */

@@ -8,15 +8,15 @@ import org.junit.Rule
 import org.junit.Test
 
 /**
- * Nodes are located with **single-argument** [By.res], not the `pkg:id/name` overload: the app and
- * sheet roots set `testTagsAsResourceId = true`, surfacing raw `testTag` strings as resource names.
+ * Nodes are located with **single-argument** [By.res], not the `pkg:id/name` overload: since
+ * the app root sets `testTagsAsResourceId = true`, which surfaces raw `testTag` strings as resource names.
  *
  * ### Hardcoded tag duplication — keep in sync
  * A `com.android.test` module cannot depend on any project module, so the constants below are
  * **hardcoded copies** of the originals:
  * - `today_list` / `todo_item` → `feature/todo/.../presentation/TodoScreen.kt`
  * - `chat_fab` (bottom bar chat item) → `app/.../ui/UntangleApp.kt`
- * - `chat_sheet` → `feature/chat/impl/.../presentation/component/ChatBottomSheet.kt`
+ * - `chat_screen` → `feature/chat/impl/.../presentation/ChatScreen.kt`
  * Renaming a tag requires updating both this journey and ChatEntryBenchmarks.
  *
  * No `@RunWith(AndroidJUnit4::class)`: this module intentionally omits `androidx.test.ext:junit`,
@@ -65,15 +65,15 @@ class BaselineProfileGenerator {
         checkNotNull(device.findObject(By.res(CHAT_FAB_TAG))) {
             "채팅 진입 버튼이 사라졌습니다: $CHAT_FAB_TAG"
         }.click()
-        check(device.wait(Until.hasObject(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)) {
-            "채팅 시트가 열리지 않았습니다: $CHAT_SHEET_TAG"
+        check(device.wait(Until.hasObject(By.res(CHAT_SCREEN_TAG)), FIND_TIMEOUT_MS)) {
+            "채팅 탭이 열리지 않았습니다: $CHAT_SCREEN_TAG"
         }
         device.waitForIdle()
 
         // Dismiss so every collect iteration starts from the same state.
-        check(device.pressBack()) { "채팅 시트 닫기 back 입력에 실패했습니다" }
-        check(device.wait(Until.gone(By.res(CHAT_SHEET_TAG)), FIND_TIMEOUT_MS)) {
-            "채팅 시트가 닫히지 않았습니다: $CHAT_SHEET_TAG"
+        check(device.pressBack()) { "채팅 탭 닫기 back 입력에 실패했습니다" }
+        check(device.wait(Until.gone(By.res(CHAT_SCREEN_TAG)), FIND_TIMEOUT_MS)) {
+            "채팅 탭이 닫히지 않았습니다: $CHAT_SCREEN_TAG"
         }
         device.waitForIdle()
     }
@@ -82,10 +82,10 @@ class BaselineProfileGenerator {
         /** Hardcoded copy of `:app` applicationId for the dev flavor (defaultConfig + ".dev" suffix). */
         private const val PACKAGE_NAME = "untangle.ai.kr.dev"
 
-        // Hardcoded copies — originals live in TodoScreen.kt / UntangleApp.kt / ChatBottomSheet.kt (see class KDoc).
+        // Hardcoded copies — originals live in TodoScreen.kt / UntangleApp.kt / ChatScreen.kt (see class KDoc).
         private const val TODAY_LIST_TAG = "today_list"
         private const val CHAT_FAB_TAG = "chat_fab"
-        private const val CHAT_SHEET_TAG = "chat_sheet"
+        private const val CHAT_SCREEN_TAG = "chat_screen"
 
         private const val FIND_TIMEOUT_MS = 10_000L
 

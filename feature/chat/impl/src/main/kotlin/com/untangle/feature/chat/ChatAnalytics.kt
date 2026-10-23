@@ -196,9 +196,16 @@ internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardFi
     params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
 )
 
-internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedMs: Long) = logEvent(
+internal const val SOURCE_FAB = "fab"
+
+internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
+    type = "chat_opened",
+    params = mapOf("source" to source, PARAM_ONBOARDING to false),
+)
+
+internal fun AnalyticsHelper.logChatClosed(cardsSaved: Int) = logEvent(
     type = "chat_closed",
-    params = mapOf("turns" to turns, "cards_saved" to cardsSaved, "elapsed_ms" to elapsedMs),
+    params = mapOf("cards_saved" to cardsSaved),
 )
 
 internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
@@ -224,7 +231,7 @@ internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = log
     ),
 )
 
-/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 시트 닫힘·백그라운드·회전 취소는 남기지 않는다. */
+/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 탭 떠남·백그라운드·회전 취소는 남기지 않는다. */
 internal fun AnalyticsHelper.logVoiceInputStarted() = logEvent(type = "voice_input_started")
 
 internal fun AnalyticsHelper.logVoiceInputCompleted(textLength: Int) = logEvent(

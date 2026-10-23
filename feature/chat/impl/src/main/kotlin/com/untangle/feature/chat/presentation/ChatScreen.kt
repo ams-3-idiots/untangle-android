@@ -1,25 +1,18 @@
 package com.untangle.feature.chat.presentation
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.union
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -33,11 +26,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
-import androidx.compose.ui.input.nestedscroll.NestedScrollSource
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
@@ -45,19 +34,17 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.designsystem.component.UntangleIconButton
 import com.untangle.core.designsystem.component.UntangleIconButtonStyle
-import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.EditSheet
 import com.untangle.core.ui.component.EditSheetSchedule
@@ -87,7 +74,6 @@ import kotlinx.coroutines.flow.filter
 internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
-    onClose: () -> Unit,
     onMicClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -98,8 +84,7 @@ internal fun ChatScreen(
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    // AI 고지는 프로세스 수명 동안 단 1회만 보인다 — `aiDisclosureConsumed`가 top-level 변수라
-    // 시트를 닫고 다시 열어도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
+    // 아래 pointerInput의 첫 상호작용이 끈다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 
@@ -131,9 +116,12 @@ internal fun ChatScreen(
         focusManager.clearFocus(force = true)
     }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
-            .fillMaxWidth()
+            .fillMaxSize()
+            .background(UntangleTheme.colors.background.gray)
+            .statusBarsPadding()
+            .testTag(CHAT_SCREEN_TEST_TAG)
             // 첫 포인터 이벤트에서 AI 고지를 끈다 — Initial 패스에서 관찰만 하고 소비하지
             // 않아야 탭·스크롤·드래그·입력 전부가 그 이벤트를 그대로 받는다.
             .pointerInput(Unit) {
@@ -143,27 +131,9 @@ internal fun ChatScreen(
             },
     ) {
         val density = LocalDensity.current
-        val sheetHeight = if (Build.VERSION.SDK_INT >= 30) {
-            maxHeight * SHEET_HEIGHT_FRACTION
-        } else {
-            // API 28·29는 부모가 IME 인셋을 소비하므로 그 초과분을 기준 높이에 복원한다.
-            val imeBottom = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-            val nonImeBottom = with(density) {
-                WindowInsets.systemBars.union(WindowInsets.displayCutout).getBottom(density).toDp()
-            }
-            var baseHeight by remember {
-                mutableStateOf(resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom))
-            }
-            LaunchedEffect(maxHeight, imeBottom, nonImeBottom) {
-                baseHeight = resolveSheetBaseHeight(maxHeight, imeBottom, nonImeBottom, baseHeight)
-            }
-            resolveSheetContentHeight(maxHeight, baseHeight)
-        }
         Column(
             modifier = Modifier
-                .fillMaxWidth()
-                .height(sheetHeight)
-                .background(UntangleTheme.colors.background.gray)
+                .fillMaxSize()
                 .imePadding(),
         ) {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -173,9 +143,7 @@ internal fun ChatScreen(
                 LazyColumn(
                     state = listState,
                     reverseLayout = true,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .nestedScroll(rememberTranscriptDragGuard(listState)),
+                    modifier = Modifier.fillMaxSize(),
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
@@ -242,13 +210,7 @@ internal fun ChatScreen(
                     }
                 }
 
-                // 투명한 상단 영역의 끌기는 대화 스크롤 대신 시트에 전달한다.
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(topBarHeight)
-                        .pointerInput(Unit) {},
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().height(topBarHeight)) {
                     if (state.undoVisible) {
                         UntangleIconButton(
                             icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
@@ -256,22 +218,12 @@ internal fun ChatScreen(
                             modifier = Modifier
                                 .align(Alignment.TopStart)
                                 .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
-                            contentDescription = stringResource(R.string.chat_sheet_cd_refresh),
+                            contentDescription = stringResource(R.string.chat_cd_refresh),
                             style = UntangleIconButtonStyle.Plain,
                             size = UntangleTheme.dimens.space12,
                             enabled = !state.loading,
                         )
                     }
-                    UntangleIconButton(
-                        icon = UntangleIcons.X,
-                        onClick = onClose,
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(end = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space3),
-                        contentDescription = stringResource(R.string.chat_cd_close),
-                        style = UntangleIconButtonStyle.Plain,
-                        size = UntangleTheme.dimens.space12,
-                    )
                 }
 
                 // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
@@ -351,13 +303,14 @@ internal fun ChatScreen(
     }
 }
 
-private const val SHEET_HEIGHT_FRACTION = 0.9f
-
-/** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 시트를 새로 열어도 초기화되지 않는다. */
+/** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 화면을 다시 만들어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
 
 /** 위쪽 끝으로 치는 거리(항목 수) — 닿기 조금 전에 불러와 스크롤이 벽에 부딪히지 않게 한다. */
 private const val LOAD_MORE_THRESHOLD = 5
+
+// :baselineprofile이 이 문자열을 복제해 채팅 탭 도착을 기다린다.
+private const val CHAT_SCREEN_TEST_TAG = "chat_screen"
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
 private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.historySeqs.getOrNull(index) ?: "typing"
@@ -380,61 +333,6 @@ private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean =
     is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System, is MessageUiState.SaveNotice -> true
     else -> false
 }
-
-private fun resolveSheetBaseHeight(
-    measured: Dp,
-    imeBottom: Dp,
-    nonImeBottom: Dp,
-    previous: Dp = 0.dp,
-): Dp = maxOf(measured + (imeBottom - nonImeBottom).coerceAtLeast(0.dp), previous)
-
-private fun resolveSheetContentHeight(measured: Dp, base: Dp): Dp =
-    (measured - base * (1f - SHEET_HEIGHT_FRACTION)).coerceAtLeast(0.dp)
-
-/**
- * `LazyColumn`은 소비 못 한 잔여 delta를 부모 `ModalBottomSheet`로 넘기는 게 기본이라,
- * 대화 중간에서 아래로 끌다 리스트가 맨 위에 닿는 순간 시트가 닫히고 리스트 끝에선 잔여 delta에
- * 시트가 떨렸다. 판정은 **제스처 시작 시점**에 한 번, 드래그+플링이 끝나는 지점에서 해제한다.
- *
- * 뒤집힌 리스트(`reverseLayout`)에서 화면 위쪽 = 인덱스가 커지는 쪽이라, "더 위로 갈 데가 있는가"는
- * `canScrollForward`가 답한다.
- */
-@Composable
-private fun rememberTranscriptDragGuard(listState: LazyListState): NestedScrollConnection =
-    remember(listState) {
-        object : NestedScrollConnection {
-
-            private var startedScrollable: Boolean? = null
-
-            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-                // source 종류를 따지지 않는다 — 드래그 식별 상수(`UserInput`)가 런타임 값과 어긋나면
-                // 판정이 통째로 건너뛰어져 모든 제스처가 시트로 넘어간다(맨 위에 닿는 순간 닫힘).
-                if (startedScrollable == null) {
-                    startedScrollable = listState.canScrollForward
-                }
-                return Offset.Zero
-            }
-
-            override fun onPostScroll(
-                consumed: Offset,
-                available: Offset,
-                source: NestedScrollSource,
-            ): Offset {
-                val handOffToSheet = startedScrollable == false &&
-                    available.y > 0f &&
-                    !listState.canScrollForward
-                return if (handOffToSheet) Offset.Zero else available
-            }
-
-            override suspend fun onPreFling(available: Velocity): Velocity = Velocity.Zero
-
-            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-                val guarded = startedScrollable != false
-                startedScrollable = null
-                return if (guarded) available else Velocity.Zero
-            }
-        }
-    }
 
 /**
  * [com.untangle.feature.chat.domain.model.ReportType] 선언 순서와 **인덱스 정렬**
@@ -527,7 +425,6 @@ private fun ChatScreenPreview() {
         ChatScreen(
             state = ChatContract.State(),
             onIntent = {},
-            onClose = {},
             onMicClick = {},
         )
     }

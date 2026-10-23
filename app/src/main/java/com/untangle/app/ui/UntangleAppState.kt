@@ -40,7 +40,7 @@ internal fun rememberUntangleAppState(initialKey: NavKey): UntangleAppState {
     val navigationState = rememberNavigationState(
         initialKey = initialKey,
         topLevelRoots = TOP_LEVEL_NAV_ITEMS.keys.toList(),
-        overlayKeys = setOf(ChatNavKey::class),
+        backToOriginKeys = setOf(ChatNavKey::class),
         preStartKeys = setOf(LoginNavKey::class),
     )
     val todoSelecting = rememberSaveable { mutableStateOf(false) }
