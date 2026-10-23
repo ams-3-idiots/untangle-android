@@ -34,6 +34,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -115,6 +116,22 @@ class ChatViewModelTest {
         assertThat(viewModel.uiState.value.splitTargets).containsExactly(today.toUiState())
         coVerify(exactly = 1) { chatRepository.splitTargetTasks() }
         coVerify(exactly = 0) { chatRepository.sessionTasks() }
+    }
+
+    @Test
+    fun `새로 시작 버튼은 대화에 사용자 메시지가 생겨야 보인다`() {
+        val ai = StoredRow(seq = 1, message = MessageUiState.Ai("t1", "안녕하세요").toStored())
+        val window = MutableStateFlow(SessionHistoryWindow(CONVERSATION_ID, null, 1, listOf(ai)))
+        coEvery { chatRepository.observeConversation(any()) } returns window
+        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+            .also { it.onShown(null) }
+
+        assertThat(viewModel.uiState.value.undoVisible).isFalse()
+
+        val user = StoredRow(seq = 2, message = MessageUiState.User("청소해야 해").toStored())
+        window.value = window.value.copy(messages = listOf(ai, user))
+
+        assertThat(viewModel.uiState.value.undoVisible).isTrue()
     }
 
     @Test
