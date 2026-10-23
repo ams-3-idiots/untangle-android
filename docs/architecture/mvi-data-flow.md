@@ -63,10 +63,10 @@ sequenceDiagram
     Note over R,VM: R이 uiState 구독 · sideEffect collect
     U->>S: "채팅 열기" 클릭
     S->>VM: handleIntent(NavigateToChat)
-    VM->>VM: setSideEffect(NavigateToChat(source))
+    VM->>VM: setSideEffect(NavigateToChat.Open(source))
     VM-->>R: sideEffect 방출 (1회)
-    R->>E: onNavigateToChat(source, null, false)
-    E->>E: navigator.navigateToChat(source, null, false)
+    R->>E: onNavigateToChat(ChatRequest.Open(newRequestId(), source))
+    E->>E: navigator.navigateToChat(request)
 
     U->>S: 새로고침
     S->>VM: handleIntent(Refresh)
@@ -130,14 +130,14 @@ Route/Sheet (public, stateful)          Screen (internal, stateless)
 ```kotlin
 // TodoRoute.kt — stateful 진입점
 @Composable
-fun TodoRoute(onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit) {
+fun TodoRoute(onNavigateToChat: (ChatRequest) -> Unit) {
     val viewModel: TodoViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->
             when (effect) {
-                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
             }
         }
     }
@@ -161,7 +161,9 @@ internal interface TodoContract {
         data object NavigateToChat : Intent
     }
     sealed interface SideEffect : BaseContract.SideEffect {
-        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect   // 키가 아니라 의도
+        sealed interface NavigateToChat : SideEffect {   // 키가 아니라 의도 — 요청 id는 Route가 붙인다
+            data class Open(val source: String) : NavigateToChat
+        }
     }
 }
 ```
@@ -174,7 +176,7 @@ internal class TodoViewModel @Inject constructor() :
 
     override fun handleIntent(intent: TodoContract.Intent) = when (intent) {
         TodoContract.Intent.Refresh         -> updateState { copy(isLoading = false) }
-        TodoContract.Intent.NavigateToChat -> setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "home"))
+        TodoContract.Intent.NavigateToChat -> setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "home"))
     }
 }
 ```

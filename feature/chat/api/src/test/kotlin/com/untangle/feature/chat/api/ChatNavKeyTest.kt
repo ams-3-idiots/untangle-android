@@ -7,25 +7,16 @@ import org.junit.Test
 class ChatNavKeyTest {
 
     @Test
-    fun request_survivesSerialization() {
-        val key = ChatNavKey(ChatRequest(id = "r", source = "detail_split_more", itemId = "task", splitIntro = true))
+    fun requests_surviveSerialization() {
+        listOf(
+            ChatRequest.Open(id = "r", source = "auto_empty"),
+            ChatRequest.SplitTask(taskId = "task", id = "r", source = "detail_split_more"),
+            ChatRequest.SplitIntro(id = "r", source = "detail_split"),
+            ChatRequest.AttachTasks(taskIds = listOf("b", "a"), id = "r", source = "todo_select"),
+        ).forEach { request ->
+            val key = ChatNavKey(request)
 
-        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))
-
-        assertThat(restored).isEqualTo(key)
-    }
-
-    @Test
-    fun taskIds_keepOrderThroughSerialization() {
-        val key = ChatNavKey(ChatRequest(id = "r", source = "todo_select", taskIds = listOf("b", "a")))
-
-        assertThat(Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))).isEqualTo(key)
-    }
-
-    @Test
-    fun requestSavedWithoutTaskIds_restoresEmptyList() {
-        val restored = Json.decodeFromString<ChatNavKey>("""{"request":{"id":"r","source":"fab"}}""")
-
-        assertThat(restored.request?.taskIds).isEmpty()
+            assertThat(Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))).isEqualTo(key)
+        }
     }
 }

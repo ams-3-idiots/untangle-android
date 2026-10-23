@@ -199,7 +199,7 @@ internal class TodoViewModel @Inject constructor(
                     // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
                     // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
                     if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
-                        setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
+                        setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "auto_empty"))
                     }
                 }
             }
@@ -296,9 +296,9 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let {
                     val chat = if (isSample) {
-                        TodoContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                        TodoContract.SideEffect.NavigateToChat.SplitIntro(source = source)
                     } else {
-                        TodoContract.SideEffect.NavigateToChat(source = source, itemId = it)
+                        TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source)
                     }
                     setSideEffect(chat)
                 }
@@ -429,10 +429,9 @@ internal class TodoViewModel @Inject constructor(
                 val ids = currentState.selectionChatIds
                 if (ids.isEmpty()) return
                 dispatch(TodoContract.Event.SelectionEnded)
-                setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = ids.take(CHAT_TASK_LIMIT)))
-                if (ids.size > CHAT_TASK_LIMIT) {
-                    setSideEffect(TodoContract.SideEffect.ShowMessage(uiText(R.string.todo_snackbar_chat_task_limit)))
-                }
+                setSideEffect(
+                    TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = ids.take(CHAT_TASK_LIMIT), source = "todo_select"),
+                )
             }
         }
     }
