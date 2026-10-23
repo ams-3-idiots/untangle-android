@@ -282,7 +282,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 |---|---|---|---|
 | `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
 | `chat_closed` | `turns` · `cards_saved` · `elapsed_ms` | 3.1-5 · 3.6 | `ChatRoute`의 시트 콘텐츠 dispose → `ChatViewModel.onSheetClosed()`(구성 변경 제외) |
-| `chat_chip_tapped` | `chip`: dump · split · schedule | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip`/`TapScheduleChip` |
+| `chat_chip_tapped` | `chip`: dump · backlog · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapBacklogChip`/`TapSplitChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |
