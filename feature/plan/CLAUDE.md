@@ -32,7 +32,7 @@
 
 ## 언제든지 줄
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
-- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
+- 접힘 값(`State.anytimeCollapsed`)은 `selectedDay`처럼 ViewModel 메모리에만 두고 기기에 저장하지 않는다. 계획 탭 entry가 새로 생기면 접힌 채 시작하고, 탭을 오가는 동안은 펼친 상태가 남는다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 다시 쓰지 않는다.
 
 ## 목록 보기
 - `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
@@ -75,7 +75,7 @@
 ## Route·화면 상태
 - 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다.
 - 마지막에 본 보기(`viewMode`)·목록 섹션 접힘(`collapsedListSections`)·펼친 카드(`expandedTaskIds`)는 `untangle_plan`에 저장하고(서버로 보내지 않는다) 화면 상태는 스토어 관찰로만 바뀐다 — 토글은 쓰기만 하고 실패하면 상태가 그대로다. 저장값이 없으면 캘린더, 완료됨만 접힘(`PlanListSection.DEFAULT_COLLAPSED`)이다. 섹션 접힘과 펼침은 날짜·보기와 무관한 값 하나씩이다.
-- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`)은 타임라인 언제든지 줄의 접힘(`planAnytimeCollapsed`)과 다른 키다 — 한쪽을 접어도 다른 쪽은 그대로다.
+- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`, 저장)은 타임라인 언제든지 줄의 접힘(메모리)과 다른 값이다 — 한쪽을 접어도 다른 쪽은 그대로다.
 - 완료한 할 일은 펼침 집합에 넣지 않고(`ToggleTaskExpanded` 무시) 목록 카드도 접힌다(`PlanListCard.isExpanded`). 완료를 취소하면 접힌 채로 돌아온다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
 - 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.

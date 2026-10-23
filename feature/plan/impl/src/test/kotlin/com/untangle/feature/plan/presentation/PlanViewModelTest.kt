@@ -78,7 +78,6 @@ class PlanViewModelTest {
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
     private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
-    private val collapsedFlow = MutableStateFlow(false)
     private val viewModeFlow = MutableStateFlow(PlanViewMode.CALENDAR)
     private val listSectionsFlow = MutableStateFlow(PlanListSection.DEFAULT_COLLAPSED)
     private val expandedFlow = MutableStateFlow(emptySet<String>())
@@ -95,8 +94,6 @@ class PlanViewModelTest {
         every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
-        every { repository.observeAnytimeCollapsed() } returns collapsedFlow
-        coEvery { repository.setAnytimeCollapsed(any()) } just Runs
         every { repository.observeViewMode() } returns viewModeFlow
         every { repository.observeCollapsedListSections() } returns listSectionsFlow
         every { repository.observeExpandedTaskIds() } returns expandedFlow
@@ -2252,8 +2249,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `담을 할 일이 없어도 언제든지 줄은 빈 채로 있고 저장값이 접힘이어도 접히지 않는다`() {
-        collapsedFlow.value = true
+    fun `담을 할 일이 없어도 언제든지 줄은 빈 채로 있고 접힌 채 시작해도 접히지 않는다`() {
         val viewModel = viewModel(task("timed", start = "09:00"), task("prev", plannedFor = DAY.minusDays(1)))
 
         assertThat(viewModel.anytimeRow.tasks).isEmpty()
@@ -2264,8 +2260,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `카드가 하나면 완료 여부와 관계없이 토글이 없고 저장값이 접힘이어도 접히지 않는다`() {
-        collapsedFlow.value = true
+    fun `카드가 하나면 완료 여부와 관계없이 토글이 없고 접힌 채 시작해도 접히지 않는다`() {
         val viewModel = viewModel(task("a"))
 
         assertThat(viewModel.anytimeRow.showsToggle).isFalse()
@@ -2279,19 +2274,19 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `카드가 둘 이상이면 접힘이 저장값을 따른다`() {
+    fun `카드가 둘 이상이면 접힌 채 시작하고 ToggleAnytime이 저장 없이 펼치고 접는다`() {
         val viewModel = viewModel(task("a"), task("b"))
 
         assertThat(viewModel.anytimeRow.showsToggle).isTrue()
-        assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
-
-        collapsedFlow.value = true
-
         assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
 
-        collapsedFlow.value = false
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
 
         assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
+
+        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
     }
 
     @Test
@@ -2305,7 +2300,6 @@ class PlanViewModelTest {
 
     @Test
     fun `완료한 할 일만 있는 날도 줄이 있고 남은 수는 0이며 접을 수 있다`() {
-        collapsedFlow.value = true
         val viewModel = viewModel(task("a", isDone = true), task("b", isDone = true))
 
         assertThat(viewModel.anytimeRow.tasks).hasSize(2)
@@ -2316,7 +2310,6 @@ class PlanViewModelTest {
 
     @Test
     fun `넷 중 셋을 완료해 남은 할 일이 하나여도 토글이 남아 접을 수 있다`() {
-        collapsedFlow.value = true
         val viewModel = viewModel(task("a"), task("b", isDone = true), task("c", isDone = true), task("d", isDone = true))
 
         assertThat(viewModel.anytimeRow.remainingCount).isEqualTo(1)
@@ -2325,58 +2318,17 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `날짜를 바꿔도 접힘 저장값이 유지된다`() {
-        collapsedFlow.value = true
+    fun `날짜를 바꿔도 펼친 언제든지 줄이 펼친 채로 남는다`() {
         val viewModel = viewModel(task("a"), task("b"))
         val tuesday = DAY.plusDays(1)
         dayFlow(tuesday).value = listOf(task("c", plannedFor = tuesday), task("d", plannedFor = tuesday))
+        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
 
         assertThat(viewModel.state.day).isEqualTo(tuesday)
-        assertThat(viewModel.state.anytimeCollapsed).isTrue()
         assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("c", "d")
-        assertThat(viewModel.anytimeRow.isCollapsed).isTrue()
-        coVerify(exactly = 0) { repository.setAnytimeCollapsed(any()) }
-    }
-
-    @Test
-    fun `ToggleAnytime은 저장값의 반대를 쓰고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
-        val viewModel = viewModel(task("a"), task("b"))
-
-        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
-
-        coVerify(exactly = 1) { repository.setAnytimeCollapsed(true) }
-        assertThat(viewModel.state.anytimeCollapsed).isFalse()
         assertThat(viewModel.anytimeRow.isCollapsed).isFalse()
-
-        collapsedFlow.value = true
-        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
-
-        coVerify(exactly = 1) { repository.setAnytimeCollapsed(false) }
-        assertThat(viewModel.state.anytimeCollapsed).isTrue()
-    }
-
-    @Test
-    fun `접힘 쓰기가 실패하면 크래시 리포트만 남기고 state는 그대로다`() {
-        val failure = IllegalStateException("disk")
-        coEvery { repository.setAnytimeCollapsed(any()) } throws failure
-        val viewModel = viewModel(task("a"), task("b"))
-
-        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
-
-        verify(exactly = 1) { crashReporter.recordException(failure) }
-        assertThat(viewModel.state.anytimeCollapsed).isFalse()
-    }
-
-    @Test
-    fun `접힘 쓰기 취소는 크래시 리포트로 남기지 않는다`() {
-        coEvery { repository.setAnytimeCollapsed(any()) } throws CancellationException("cancelled")
-        val viewModel = viewModel(task("a"), task("b"))
-
-        viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
-
-        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
@@ -4027,12 +3979,11 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.ToggleListSection(PlanListSection.ANYTIME))
         listSectionsFlow.value = setOf(PlanListSection.ANYTIME, PlanListSection.DONE)
 
-        coVerify(exactly = 0) { repository.setAnytimeCollapsed(any()) }
-        assertThat(viewModel.state.anytimeCollapsed).isFalse()
+        assertThat(viewModel.state.anytimeCollapsed).isTrue()
 
         viewModel.handleIntent(PlanContract.Intent.ToggleAnytime)
-        collapsedFlow.value = true
 
+        assertThat(viewModel.state.anytimeCollapsed).isFalse()
         coVerify(exactly = 1) { repository.setListSectionCollapsed(PlanListSection.ANYTIME, true) }
         assertThat(viewModel.state.list.collapsedSections).containsExactly(PlanListSection.ANYTIME, PlanListSection.DONE)
     }

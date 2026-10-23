@@ -95,11 +95,6 @@ internal class PlanViewModel @Inject constructor(
                 .collect { dispatch(it) }
         }
         viewModelScope.launch {
-            planRepository.observeAnytimeCollapsed().collect {
-                dispatch(PlanContract.Event.AnytimeCollapsedLoaded(it))
-            }
-        }
-        viewModelScope.launch {
             planRepository.observeViewMode().collect { dispatch(PlanContract.Event.ViewModeLoaded(it)) }
         }
         viewModelScope.launch {
@@ -135,7 +130,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.SubmitAdd -> submitAdd(intent.title, intent.memo)
             is PlanContract.Intent.ConfirmAddSchedule ->
                 dispatch(PlanContract.Event.AddScheduleChanged(intent.day, intent.startTime, intent.remindBeforeMinutes))
-            PlanContract.Intent.ToggleAnytime -> toggleAnytime()
+            PlanContract.Intent.ToggleAnytime -> dispatch(PlanContract.Event.AnytimeToggled)
             is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode, intent.isDragging)
             is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
             is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
@@ -274,7 +269,7 @@ internal class PlanViewModel @Inject constructor(
                         remindBeforeMinutes = event.remindBeforeMinutes,
                     ),
                 )
-            is PlanContract.Event.AnytimeCollapsedLoaded -> state.copy(anytimeCollapsed = event.collapsed)
+            PlanContract.Event.AnytimeToggled -> state.copy(anytimeCollapsed = !state.anytimeCollapsed)
             is PlanContract.Event.ViewModeLoaded -> state.copy(viewMode = event.mode)
             is PlanContract.Event.CollapsedListSectionsLoaded -> state.copy(collapsedListSections = event.sections)
             is PlanContract.Event.ExpandedTaskIdsLoaded -> state.copy(expandedTaskIds = event.taskIds)
@@ -632,11 +627,6 @@ internal class PlanViewModel @Inject constructor(
         if (lastDrop == null) return
         lastDrop = null
         setSideEffect(PlanContract.SideEffect.DismissUndo)
-    }
-
-    private fun toggleAnytime() {
-        val collapsed = !currentState.anytimeCollapsed
-        writePreference { planRepository.setAnytimeCollapsed(collapsed) }
     }
 
     // 끄는 도중 캘린더가 빠지면 끌던 블록과 놓을 자리가 함께 사라진다. 읽기 전(null)에는 바꿀 보기가 없다.
