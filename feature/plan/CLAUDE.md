@@ -9,7 +9,7 @@
 
 ## 여기 두는 것
 - **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 파일 아래 private `Navigator` 확장 함수에 잇는다.
-- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(다른 feature의 impl을 의존할 수 없다) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
+- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 `core:ui` `HeaderMenu`로 "작업 선택"(고를 할 일이 있을 때만)·"소식"·"설정" 순서다.
 - **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 정리된다.
 
 ## 데이터
@@ -39,6 +39,12 @@
 - 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠(`core:ui` `ExpandChevron`)는 펼침(`ToggleTaskExpanded`)이다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
 - 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+
+## 선택 모드
+- **선택 모드는 `State.selectedIds`(null = 아님)이고 저장하지 않는다** — 화면 상태가 다시 만들어지면 끝난다. `PlanRoute`는 탭을 떠날 때(구성 변경 제외) `EndSelection`을 보내고, app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알리며 `onDispose`에서 false로 되돌린다.
+- 선택 중에는 저장된 보기와 상관없이 목록으로 그린다(`State.shownViewMode`) — `viewMode`를 쓰지 않으므로 `setViewMode`도 `plan_view_changed`도 없다. 헤더는 `core:ui` `SelectionHeader`, 하단 바 자리는 `SelectionActionBar`이고 날짜 줄은 흐리게 막는다(`WeekStrip(enabled = false)`).
+- **고르는 대상은 `State.selectableTasks`다** — 펼친 묶음의 카드 가운데 `plannedFor == day`인 할 일(전날에서 넘어온 조각은 빠진다). `DayLoaded`·`CollapsedListSectionsLoaded`마다 `pruneSelection`이 고른 집합을 줄이고, 고를 할 일이 없어지면 모드를 끝낸다. 선택 중 카드는 체크 자리에 장식 선택 표시를 그리고 꺾쇠·하위 작업 체크를 막는다. 날짜 고르기·완료·펼침·열기·보기 바꾸기·놓기·조절·추가는 `handleIntent`가 버린다(`isIgnoredInSelection`).
+- 날짜 옮기기·삭제는 `MoveTasks`·`DeleteTasks`를 그대로 쓰고, 이 둘과 채팅은 선택 모드를 **먼저** 끝낸다. 채팅은 `State.selectionChatIds`(아무 때나 목록 순서 먼저, 그다음 시작 시각 순, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘긴다(`source = plan_select`). 시작은 떠 있는 실행 취소를 닫고(`discardUndo`), 외부 진입도 선택을 끝낸다.
 
 ## 보기 전환
 - 끄는 상태는 `PlanRoute`가 쥐므로 보기 버튼은 누른 순간의 `isGesturing`을 `Intent.ChangeViewMode(mode, isDragging)`에 싣는다.
