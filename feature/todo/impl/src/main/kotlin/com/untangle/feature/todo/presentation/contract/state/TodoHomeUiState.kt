@@ -21,8 +21,13 @@ internal sealed interface TodoHomeUiState {
 
         val totalCount: Int get() = items.size
 
+        private val cards: List<TodoCardUiState> = items.map { it.toCardUiState(completingIds) }
+
         /** 목록이 그리는 행의 정본 — 선택 모드의 대상도 이 안에서만 고른다. */
         fun visibleItems(doneHidden: Boolean): List<Todo> = if (doneHidden) active else items
+
+        /** [visibleItems]와 같은 행·순서다. */
+        fun visibleCards(doneHidden: Boolean): List<TodoCardUiState> = if (doneHidden) cards.take(active.size) else cards
 
         /**
          * `TodoCard`의 렌더 규칙(활성 + 펼침 + 미완료 자식)을 그대로 따라야 "화면에 보이는 하위 행 수"라는

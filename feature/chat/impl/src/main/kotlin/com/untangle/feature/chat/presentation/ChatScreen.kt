@@ -1,7 +1,8 @@
 package com.untangle.feature.chat.presentation
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,7 +10,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -64,13 +66,14 @@ internal fun ChatScreen(
 ) {
     val listState = rememberLazyListState()
     val messages = state.messages
-    val disclosureFloatOffset = UntangleTheme.dimens.space2
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    // `aiDisclosureConsumed`가 top-level 변수라 고지를 누른 뒤에는 탭을 떠났다 돌아와도 되살아나지 않는다.
+    // `aiDisclosureConsumed`가 top-level 변수라 화면을 한 번 만진 뒤에는 탭을 떠났다 돌아와도 되살아나지 않는다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
+    val disclosureShown = disclosureVisible && !state.emptyConversation
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
+    var headerHeight by remember { mutableStateOf(0.dp) }
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지 패널이 함께 떠 아래 여백이 늘어 방금 온 응답이
@@ -105,7 +108,17 @@ internal fun ChatScreen(
             .fillMaxSize()
             .background(UntangleTheme.colors.background.gray)
             .statusBarsPadding()
-            .testTag(CHAT_SCREEN_TEST_TAG),
+            .testTag(CHAT_SCREEN_TEST_TAG)
+            // 고지는 화면 어디든 처음 닿는 순간 사라진다 — Initial 패스에서 보기만 하고 소비하지 않아 그 터치는 원래 대상에 그대로 간다.
+            // 빈 대화에서는 고지가 안 보이므로 그때의 터치로 소모하지 않는다.
+            .pointerInput(disclosureShown) {
+                if (!disclosureShown) return@pointerInput
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    disclosureVisible = false
+                    aiDisclosureConsumed = true
+                }
+            },
     ) {
         val density = LocalDensity.current
         Column(
@@ -113,7 +126,6 @@ internal fun ChatScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            ChatHeader(state = state, onIntent = onIntent)
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
                 // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
@@ -127,11 +139,14 @@ internal fun ChatScreen(
                         .blurredEdges(
                             top = listState.canScrollForward,
                             bottom = listState.canScrollBackward,
+                            // 위는 헤더 뒤 전체에서 흐려져 버튼 바로 아래까지 비치고, 아래는 입력바 위 얇은 띠에서만 흐려진다.
+                            topBand = headerHeight + UntangleTheme.dimens.space4,
+                            bottomBand = UntangleTheme.dimens.space4,
                         ),
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
-                        top = UntangleTheme.dimens.space4,
+                        top = headerHeight + UntangleTheme.dimens.space4,
                         bottom = UntangleTheme.dimens.space2 +
                             if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
                     ),
@@ -145,7 +160,7 @@ internal fun ChatScreen(
                                 ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                     dismissKeyboard()
                                     val targetId = state.splitTargets.firstOrNull { it.title == title }?.id
-                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId))
+                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId = targetId))
                                 }
                             }
                         }
@@ -188,7 +203,7 @@ internal fun ChatScreen(
                 }
 
                 if (state.emptyConversation) {
-                    ChatGreeting(modifier = Modifier.align(Alignment.Center))
+                    ChatGreeting(modifier = Modifier.align(Alignment.Center).padding(top = headerHeight))
                 }
 
                 // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
@@ -205,6 +220,31 @@ internal fun ChatScreen(
                             .onSizeChanged { optionsPanelHeight = with(density) { it.height.toDp() } },
                     )
                 }
+
+                // AI 고지(Play·App Store 생성형 AI 정책 C3)는 입력바 밖, 대화 위에 뜬다 — 빈 대화에서는 칩 줄과 겹쳐 띄우지 않는다.
+                if (disclosureShown) {
+                    Text(
+                        text = stringResource(R.string.chat_ai_disclosure),
+                        style = UntangleTheme.typography.caption2,
+                        color = UntangleTheme.colors.label.neutral,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .fillMaxWidth()
+                            .padding(
+                                start = UntangleTheme.dimens.gutter,
+                                end = UntangleTheme.dimens.gutter,
+                                bottom = if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
+                            ),
+                    )
+                }
+
+                // 목록 위에 겹쳐 두어 대화가 헤더 뒤로 지나간다. 클릭이 없는 자리는 스크롤을 목록에 그대로 넘긴다.
+                ChatHeader(
+                    state = state,
+                    onIntent = onIntent,
+                    modifier = Modifier.onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+                )
             }
 
             // 칩은 대화 목록의 꼬리가 아니라 입력바에 붙은 고정 영역이다 — 목록에 넣으면 꼬리 위치를 따라 떠오른다.
@@ -213,27 +253,7 @@ internal fun ChatScreen(
                     onChip = { onIntent(ChatContract.Intent.TapChip(it)) },
                 )
             }
-            Box(modifier = Modifier.fillMaxWidth()) {
-                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
-                // AI 고지(Play·App Store 생성형 AI 정책 C3) — 빈 대화에서는 칩 줄과 겹쳐 띄우지 않는다.
-                if (disclosureVisible && !state.emptyConversation) {
-                    Text(
-                        text = stringResource(R.string.chat_ai_disclosure),
-                        style = UntangleTheme.typography.caption2,
-                        color = UntangleTheme.colors.label.neutral,
-                        textAlign = TextAlign.Center,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .offset(y = -disclosureFloatOffset)
-                            .fillMaxWidth()
-                            .padding(horizontal = UntangleTheme.dimens.gutter)
-                            .clickable(interactionSource = null, indication = null) {
-                                disclosureVisible = false
-                                aiDisclosureConsumed = true
-                            },
-                    )
-                }
-            }
+            ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
         }
     }
 

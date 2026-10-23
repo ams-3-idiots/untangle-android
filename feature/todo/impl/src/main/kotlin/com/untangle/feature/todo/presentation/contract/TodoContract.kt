@@ -2,7 +2,6 @@ package com.untangle.feature.todo.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -53,7 +52,7 @@ internal interface TodoContract {
 
         data class NotificationPermissionResult(val granted: Boolean) : Intent
 
-        data class ToggleDone(val todo: Todo) : Intent
+        data class ToggleDone(val id: String) : Intent
 
         data class EditTodo(val id: String) : Intent
 
@@ -87,7 +86,7 @@ internal interface TodoContract {
         data class ToggleExpand(val id: String) : Intent
 
         /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
-        data class ToggleSubtask(val subtask: Subtask) : Intent
+        data class ToggleSubtask(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
 
