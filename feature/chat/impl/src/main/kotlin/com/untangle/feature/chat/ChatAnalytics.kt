@@ -192,7 +192,12 @@ internal enum class CardField(val wire: String) {
     Title("title"), Estimate("estimate"), Reminder("reminder"), Subtask("subtask"), Memo("memo"),
 }
 
-internal fun AnalyticsHelper.logChatChipTapped(chip: CardType) = logEvent(
+/** 빈 대화의 네모 칩 — 결과 카드가 아니라 진입이라 [CardType]과 어휘를 따로 둔다. iOS와 같은 값이다. */
+internal enum class ChatChip(val wire: String) {
+    Dump("dump"), Split("split"), Backlog("backlog"),
+}
+
+internal fun AnalyticsHelper.logChatChipTapped(chip: ChatChip) = logEvent(
     type = "chat_chip_tapped",
     params = mapOf(PARAM_ONBOARDING to false, "chip" to chip.wire),
 )
@@ -202,7 +207,6 @@ internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardFi
     params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
 )
 
-/** 요청 없이 들어온 열림(하단 바의 탱글 항목)의 `source`. 쪼개기·자동 열기는 요청의 `source`를 싣는다. */
 internal const val SOURCE_FAB = "fab"
 
 internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(

@@ -374,15 +374,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
-    override suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage) {
-        conversations.replace(
-            conversationId = conversationId,
-            oldMessageId = oldMessageId,
-            newMessageId = message.messageId,
-            payload = message.payload,
-        )
-    }
-
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
         conversations.setServerSession(conversationId, serverSessionId)
     }
