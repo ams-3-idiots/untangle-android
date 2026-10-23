@@ -1,18 +1,15 @@
 package com.untangle.core.navigation
 
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.saveable.Saver
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberDecoratedNavEntries
+import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
-import androidx.navigation3.runtime.serialization.NavKeySerializer
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.PairSerializer
-import kotlinx.serialization.json.Json
 import kotlin.reflect.KClass
 
 /**
@@ -51,7 +48,7 @@ class NavigationState internal constructor(
 
 /**
  * [initialKey]는 시작 전 목적지 또는 최상위 제품 목적지다. 첫 최상위 루트가 시작 탭이다.
- * 저장된 상태를 하나라도 읽지 못하면 전부 버리고 [initialKey]부터 시작한다.
+ * 스택마다 [rememberNavBackStack]이 저장·복원하고, 복원된 스택이 있으면 [initialKey]를 쓰지 않는다.
  */
 @Composable
 fun rememberNavigationState(
@@ -59,51 +56,21 @@ fun rememberNavigationState(
     topLevelRoots: List<NavKey>,
     backToOriginKeys: Set<KClass<out NavKey>>,
     preStartKeys: Set<KClass<out NavKey>>,
-): NavigationState = rememberSaveable(saver = navigationStateSaver(topLevelRoots, backToOriginKeys, preStartKeys)) {
-    NavigationState(
-        preStartStack = NavBackStack(),
-        topLevelStack = NavBackStack(),
-        subStacks = topLevelRoots.associate { it::class to NavBackStack() },
-        topLevelRoots = topLevelRoots,
-        backToOriginKeys = backToOriginKeys,
-        preStartKeys = preStartKeys,
-    ).also { Navigator(it).replaceAll(initialKey) }
+): NavigationState {
+    val preStartStack = rememberNavBackStack()
+    val topLevelStack = rememberNavBackStack()
+    // 저장 키를 탭 클래스로 묶어, 탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다.
+    val subStacks = topLevelRoots.associate { root -> root::class to key(root::class) { rememberNavBackStack() } }
+    return remember {
+        NavigationState(preStartStack, topLevelStack, subStacks, topLevelRoots, backToOriginKeys, preStartKeys)
+            .also { it.startAt(initialKey) }
+    }
 }
 
-// 스택마다 따로 저장하면 하나만 읽지 못했을 때 나머지와 어긋난 상태가 남는다.
-private val SavedSerializer = PairSerializer(
-    ListSerializer(ListSerializer(NavKeySerializer<NavKey>())),
-    ListSerializer(NavKeySerializer<NavKey>()),
-)
-
-/** 저장값의 스택 목록은 0번이 시작 전 스택이고 그 뒤는 최상위 루트 순서의 탭 스택이다. */
-internal fun navigationStateSaver(
-    topLevelRoots: List<NavKey>,
-    backToOriginKeys: Set<KClass<out NavKey>>,
-    preStartKeys: Set<KClass<out NavKey>>,
-): Saver<NavigationState, Any> = Saver(
-    save = { state ->
-        val stacks = listOf(state.preStartStack) + topLevelRoots.map { state.subStacks.getValue(it::class) }
-        Json.encodeToString(SavedSerializer, stacks to state.topLevelStack)
-    },
-    restore = { saved ->
-        try {
-            val (stacks, topLevel) = Json.decodeFromString(SavedSerializer, saved as String)
-            val rootClasses = topLevelRoots.map { it::class }
-            require(stacks.size == 1 + topLevelRoots.size && topLevel.all { it::class in rootClasses })
-            NavigationState(
-                preStartStack = NavBackStack(*stacks[0].toTypedArray()),
-                topLevelStack = NavBackStack(*topLevel.toTypedArray()),
-                subStacks = rootClasses.zip(stacks.drop(1)) { root, stack -> root to NavBackStack(*stack.toTypedArray()) }.toMap(),
-                topLevelRoots = topLevelRoots,
-                backToOriginKeys = backToOriginKeys,
-                preStartKeys = preStartKeys,
-            )
-        } catch (e: Exception) {
-            null
-        }
-    },
-)
+/** 처음 만든 상태만 [initialKey]로 채운다. 복원된 상태는 시작 전 스택이나 [NavigationState.topLevelStack]이 비어 있지 않다. */
+internal fun NavigationState.startAt(initialKey: NavKey) {
+    if (preStartStack.isEmpty() && topLevelStack.isEmpty()) Navigator(this).replaceAll(initialKey)
+}
 
 /**
  * `NavDisplay`에 넘길 entry. 그려지지 않는 스택도 매번 꾸며야 그 스택의 entry가 빠진 것으로 보이지 않아
