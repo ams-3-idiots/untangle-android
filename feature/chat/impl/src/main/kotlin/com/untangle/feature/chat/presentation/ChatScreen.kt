@@ -1,8 +1,6 @@
 package com.untangle.feature.chat.presentation
 
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,11 +10,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -29,63 +25,35 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.BlurEffect
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.TileMode
-import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.layer.drawLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import com.untangle.core.common.time.logicalToday
-import com.untangle.core.common.time.toWallClockTime
-import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleDialog
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconButtonStyle
 import com.untangle.core.designsystem.theme.UntangleTheme
-import com.untangle.core.ui.component.EditSheet
-import com.untangle.core.ui.component.EditSheetSchedule
-import com.untangle.core.ui.component.EditSheetSubtask
 import com.untangle.core.ui.component.UntangleReportSheet
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.presentation.component.ChatEntryChips
+import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ChoicePillList
+import com.untangle.feature.chat.presentation.component.SplitCardEditSheet
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
+import com.untangle.feature.chat.presentation.component.TrailingAction
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
-import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
-import com.untangle.feature.chat.presentation.contract.state.TaskUiState
-import com.untangle.feature.chat.presentation.util.applyTo
-import com.untangle.feature.chat.presentation.util.plannedDateLabel
-import com.untangle.feature.chat.presentation.util.schedule
-import com.untangle.feature.chat.presentation.util.toEditDraft
-import com.untangle.feature.chat.presentation.util.updateSchedule
-import java.util.UUID
+import com.untangle.feature.chat.presentation.util.blurredEdges
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
-import androidx.compose.ui.graphics.layer.CompositingStrategy as LayerCompositingStrategy
 
 @Composable
 internal fun ChatScreen(
@@ -310,109 +278,6 @@ internal fun ChatScreen(
     }
 }
 
-// 목록 밖에 두어야 스크롤해도 자리를 지킨다. 탱글 얼굴과 이름에는 클릭을 붙이지 않는다.
-@Composable
-private fun ChatHeader(state: ChatContract.State, onIntent: (ChatContract.Intent) -> Unit) {
-    val colors = UntangleTheme.colors
-    Box(modifier = Modifier.fillMaxWidth()) {
-        if (state.undoVisible) {
-            UntangleIconButton(
-                icon = ImageVector.vectorResource(R.drawable.ic_chat_undo),
-                onClick = { onIntent(ChatContract.Intent.RequestRestart) },
-                modifier = Modifier
-                    .align(Alignment.TopStart)
-                    .padding(start = UntangleTheme.dimens.space5, top = UntangleTheme.dimens.space1),
-                contentDescription = stringResource(R.string.chat_cd_refresh),
-                style = UntangleIconButtonStyle.Plain,
-                size = UntangleTheme.dimens.space12,
-                enabled = !state.loading,
-            )
-        }
-        Column(
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = UntangleTheme.dimens.space1),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
-        ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .size(UntangleTheme.dimens.space10)
-                    .clip(CircleShape)
-                    .background(colors.background.basic)
-                    .border(UntangleTheme.dimens.hairline, colors.line.grid, CircleShape),
-            ) {
-                TangleFace(eyesUp = true, modifier = Modifier.clip(CircleShape), size = UntangleTheme.dimens.space7)
-            }
-            Text(
-                text = stringResource(R.string.chat_header_name),
-                style = UntangleTheme.typography.caption1,
-                color = colors.label.neutral,
-            )
-        }
-    }
-}
-
-/**
- * 대화가 위·아래 끝에서 흐려지며 사라진다 — 끝 띠([EDGE_BAND])에서 선명한 원본은 끝으로 갈수록 투명해지고
- * 그 자리를 흐린 사본이 잠깐 채웠다가 함께 사라진다. 그 끝 너머에 가려진 내용이 있을 때만 켜서, 끝까지 내린
- * 대화의 마지막 메시지는 흐려지지 않는다. RenderEffect가 없는 API 30 이하에서는 흐림 없이 투명해지기만 한다.
- */
-@Composable
-private fun Modifier.blurredEdges(top: Boolean, bottom: Boolean): Modifier {
-    val topStrength by animateFloatAsState(if (top) 1f else 0f, label = "topEdge")
-    val bottomStrength by animateFloatAsState(if (bottom) 1f else 0f, label = "bottomEdge")
-    return graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithCache {
-            val band = EDGE_BAND.toPx().coerceAtMost(size.height / 2)
-            val blur = EDGE_BLUR.toPx()
-            val content = obtainGraphicsLayer()
-            val topBand = obtainGraphicsLayer()
-            val bottomBand = obtainGraphicsLayer()
-            listOf(topBand, bottomBand).forEach {
-                it.renderEffect = BlurEffect(blur, blur, TileMode.Decal)
-                it.compositingStrategy = LayerCompositingStrategy.Offscreen
-            }
-            val bandSize = IntSize(size.width.toInt(), band.toInt())
-            val bandMask = Brush.verticalGradient(
-                0f to Color.Transparent,
-                0.5f to Color.Black.copy(alpha = EDGE_BLUR_PEAK),
-                1f to Color.Transparent,
-            )
-            val edge = band / size.height
-            onDrawWithContent {
-                content.record { this@onDrawWithContent.drawContent() }
-                drawLayer(content)
-                drawRect(
-                    Brush.verticalGradient(
-                        0f to Color.Black.copy(alpha = 1f - topStrength),
-                        edge to Color.Black,
-                        1f - edge to Color.Black,
-                        1f to Color.Black.copy(alpha = 1f - bottomStrength),
-                    ),
-                    blendMode = BlendMode.DstIn,
-                )
-                topBand.alpha = topStrength
-                topBand.record(bandSize) {
-                    drawLayer(content)
-                    drawRect(bandMask, blendMode = BlendMode.DstIn)
-                }
-                drawLayer(topBand)
-                bottomBand.alpha = bottomStrength
-                bottomBand.record(bandSize) {
-                    translate(top = band - size.height) { drawLayer(content) }
-                    drawRect(bandMask, blendMode = BlendMode.DstIn)
-                }
-                translate(top = size.height - band) { drawLayer(bottomBand) }
-            }
-        }
-}
-
-private val EDGE_BAND = 40.dp
-private val EDGE_BLUR = 8.dp
-private const val EDGE_BLUR_PEAK = 0.6f
-
 /** AI 고지를 이미 보여줬는가 — 프로세스 스코프라 화면을 다시 만들어도 초기화되지 않는다. */
 private var aiDisclosureConsumed = false
 
@@ -424,15 +289,6 @@ private const val CHAT_SCREEN_TEST_TAG = "chat_screen"
 
 /** 저장 행은 seq, live 마커는 고정 문자열 — 위로 올려 둔 채 새 행이 붙거나 더 불러와도 보던 항목이 밀리지 않는다. */
 private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.historySeqs.getOrNull(index) ?: "typing"
-
-/**
- * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
- * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
- */
-@Composable
-private fun TrailingAction(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.padding(top = UntangleTheme.dimens.space2)) { content() }
-}
 
 /**
  * 한 턴의 시작인가 — 연속 AI 발화와 그 턴에 딸린 카드·피드백은 이어지는 것으로 본다.
@@ -454,78 +310,6 @@ private fun reportTypeOptions(): List<String> = listOf(
     stringResource(R.string.chat_report_type_content_report),
     stringResource(R.string.chat_report_type_other),
 )
-
-/**
- * 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에 닿지 않으므로 초안은 여기 로컬이고 ✓(확정)만이
- * [onConfirm]으로 되돌려 준다.
- *
- * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린
- * 카드면 연다(기준선 단계는 저장이 지우고, AI가 새로 제안한 단계는 저장하지 않으면 그만이다). 기준선 키가
- * 없던 옛 카드는 저장이 지우지 못해 숨긴다.
- */
-@Composable
-private fun SplitCardEditSheet(
-    parent: TaskUiState,
-    subtasks: List<SubtaskUiState>,
-    canDeleteExistingSubtasks: Boolean,
-    onConfirm: (TaskUiState, List<SubtaskUiState>) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val origin = remember(parent.id) { parent.toEditDraft(subtasks) }
-    var draft by remember(parent.id) { mutableStateOf(origin) }
-    val today = remember { logicalToday() }
-    val isDirty = draft != origin
-    var discardVisible by remember { mutableStateOf(false) }
-    val undeletableIds = remember(origin, canDeleteExistingSubtasks) {
-        if (canDeleteExistingSubtasks) emptySet<String>() else origin.subtasks.map { it.id }.toSet()
-    }
-    fun updateSubtasks(change: (List<SubtaskUiState>) -> List<SubtaskUiState>) {
-        draft = draft.copy(subtasks = change(draft.subtasks))
-    }
-    EditSheet(
-        title = draft.title,
-        onTitleChange = { draft = draft.copy(title = it) },
-        estimatedMinutes = draft.minutes,
-        onEstimateChange = { draft = draft.copy(minutes = it) },
-        // 카드가 실어 나르는 배열 순서(=실행 순서)를 재정렬하지 않는다.
-        subtasks = draft.subtasks.map { EditSheetSubtask(it.id, it.title, it.isDone, canDelete = it.id !in undeletableIds) },
-        onAddSubtask = { title -> updateSubtasks { it + SubtaskUiState(id = UUID.randomUUID().toString(), title = title) } },
-        onRenameSubtask = { id, title -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(title = title) else it } } },
-        onToggleSubtask = { id -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(isDone = !it.isDone) else it } } },
-        onDeleteSubtask = { id -> updateSubtasks { steps -> steps.filterNot { it.id == id } } },
-        memo = draft.memo,
-        onMemoChange = { draft = draft.copy(memo = it) },
-        isDirty = isDirty,
-        isDiscardDialogVisible = discardVisible,
-        onRequestClose = { if (isDirty) discardVisible = true else onDismiss() },
-        onSave = {
-            // 손대지 않은 ✓가 서버 제목의 앞뒤 공백을 trim해 하지 않은 수정으로 기록되지 않게 한다.
-            if (isDirty) {
-                val confirmed = draft.copy(title = draft.title.trim().ifEmpty { origin.title })
-                onConfirm(confirmed.applyTo(parent), confirmed.subtasks)
-            } else {
-                onDismiss()
-            }
-        },
-        onDiscard = onDismiss,
-        schedule = EditSheetSchedule(
-            day = draft.plannedFor,
-            dayLabel = draft.plannedFor?.let { context.plannedDateLabel(it, today) }
-                ?: context.getString(R.string.chat_card_edit_date_none),
-            today = today,
-            startTime = draft.startTime,
-            remindBeforeMinutes = draft.schedule.reminderInterval(),
-            remindAt = draft.remindAt?.toWallClockTime(),
-            onChange = { day, time, before -> draft = draft.updateSchedule { it.withSchedule(day, time, before) } },
-            onStartTimeChange = { time ->
-                draft = draft.updateSchedule { it.withSchedule(it.day, time, it.reminderInterval()) }
-            },
-            onReminderChange = { before -> draft = draft.updateSchedule { it.withReminderBefore(before) } },
-            onClear = { draft = draft.updateSchedule { it.withSchedule(null, null, null) } },
-        ),
-    )
-}
 
 @Preview
 @Composable

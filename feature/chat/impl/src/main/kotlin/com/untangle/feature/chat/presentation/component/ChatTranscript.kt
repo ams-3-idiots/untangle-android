@@ -157,6 +157,15 @@ private fun SystemLine(text: String) {
 }
 
 /**
+ * 대화 꼬리의 액션 표면(진입 칩·쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
+ * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
+ */
+@Composable
+internal fun TrailingAction(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.padding(top = UntangleTheme.dimens.space2)) { content() }
+}
+
+/**
  * 인사 아래 진입 칩 2개(디자인 Chip/Quick-Int) — [쪼개기]는 쪼갤 것이 있을 때만.
  *
  * 보라 라벨은 `label.neutral` 슬롯을 이 서브트리에서만 바꿔 얻는다. `UntangleChip`이 라벨 색
