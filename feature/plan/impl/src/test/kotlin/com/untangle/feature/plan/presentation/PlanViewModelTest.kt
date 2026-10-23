@@ -4650,19 +4650,23 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `선택 중에는 날짜 고르기와 완료 체크와 보기 바꾸기와 추가를 받지 않는다`() {
-        val viewModel = viewModel(task("a"))
+    fun `선택 중에는 날짜 고르기와 완료 체크와 보기 바꾸기와 추가와 하위 작업 펼치기·체크를 받지 않는다`() {
+        val viewModel = viewModel(task("a", subtasks = 1))
         viewModel.handleIntent(PlanContract.Intent.StartSelection)
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
         viewModel.handleIntent(PlanContract.Intent.ChangeViewMode(PlanViewMode.LIST, isDragging = false))
         viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        viewModel.handleIntent(PlanContract.Intent.ToggleTaskExpanded("a"))
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s1"))
 
         assertThat(viewModel.state.selectedDay).isEqualTo(DAY)
         assertThat(viewModel.state.add).isNull()
         assertThat(viewModel.state.selectedIds).isEmpty()
         coVerify(exactly = 0) { repository.setViewMode(any()) }
+        coVerify(exactly = 0) { repository.setTaskExpanded(any(), any()) }
+        assertThat(viewModel.list.completingSubtaskIds).isEmpty()
     }
 
     @Test
