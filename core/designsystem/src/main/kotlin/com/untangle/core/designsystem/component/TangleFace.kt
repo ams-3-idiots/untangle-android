@@ -37,9 +37,9 @@ fun TangleFace(
     val colors = UntangleTheme.colors
     val glowStops = arrayOf(
         0f to colors.primary.light,
-        0.375f to colors.primary.lighter,
+        0.375f to colors.tangleGlow,
         0.841346f to colors.background.lightViolet,
-        1f to colors.primary.lighter,
+        1f to colors.tangleGlow,
     )
     val eyeColor = colors.primary.dark
     Canvas(modifier = modifier.size(size)) {
