@@ -755,8 +755,9 @@ internal class ChatViewModel @Inject constructor(
         targets: List<TangleTarget>,
     ) {
         // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 같은 대화에 다른 세션을 또 만들지 않게.
+        // 옛 대화의 세션 id가 UUID 표준 표기가 아니면 백엔드가 422로 거절하므로 새로 만든다.
         val sessionId = currentState.sessionHistory.serverSessionId
-            ?.takeIf { currentState.sessionHistory.conversationId == conversationId }
+            ?.takeIf { currentState.sessionHistory.conversationId == conversationId && it.isCanonicalUuid() }
             ?: UUID.randomUUID().toString().also { chatRepository.setServerSession(conversationId, it) }
         val turnId = UUID.randomUUID().toString()
         val poller = viewModelScope.launch {
@@ -939,6 +940,9 @@ private fun ChatContract.State.findProposalCard(id: String): MessageUiState.Prop
 
 private fun ChatContract.State.findQuestionCard(id: String): MessageUiState.QuestionCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.QuestionCard>().find { it.id == id }
+
+private fun String.isCanonicalUuid(): Boolean =
+    length == 36 && runCatching { UUID.fromString(this).toString() == lowercase() }.getOrDefault(false)
 
 /** 제안 안내 말풍선의 턴 스코프 id 기준 — 결과 버블(`turn#n`)과 겹치지 않는다. */
 private const val TANGLE_ASK_BASE = "ask"

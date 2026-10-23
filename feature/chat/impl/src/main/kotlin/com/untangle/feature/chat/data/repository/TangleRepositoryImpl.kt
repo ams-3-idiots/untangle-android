@@ -57,7 +57,7 @@ import java.time.Duration
 import java.time.OffsetDateTime
 import java.time.ZoneId
 import java.time.ZonedDateTime
-import java.time.temporal.ChronoUnit
+import java.time.format.DateTimeFormatter
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -101,7 +101,7 @@ internal class TangleRepositoryImpl @Inject constructor(
                 )
             },
             context = TangleContextDto(
-                requestedAt = OffsetDateTime.now().truncatedTo(ChronoUnit.SECONDS).toString(),
+                requestedAt = OffsetDateTime.now().format(REQUESTED_AT_FORMAT),
                 timeZone = ZoneId.systemDefault().id,
                 selectedTargets = targets.map { TangleTargetDto(category = it.category, id = it.id) },
             ),
@@ -479,6 +479,9 @@ internal class TangleRepositoryImpl @Inject constructor(
         const val ERROR_APPLY_FAILED = "apply_failed"
     }
 }
+
+// `OffsetDateTime.toString()`은 초가 0이면 초를 빼고 적는다 — 초까지 늘 적어 서버의 시각 파싱이 표기에 흔들리지 않게 한다.
+private val REQUESTED_AT_FORMAT: DateTimeFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ssXXX")
 
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val ERROR_JSON = Json { ignoreUnknownKeys = true }
