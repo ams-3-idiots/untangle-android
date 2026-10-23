@@ -576,7 +576,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
+    fun `설명용 할 일의 쪼개기는 대상 없는 쪼개기 요청으로 챗을 연다`() = runTest {
         val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))

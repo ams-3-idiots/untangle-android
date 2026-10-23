@@ -3584,7 +3584,7 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗 키를 만든다`() = kotlinx.coroutines.test.runTest {
+    fun `설명용 할 일의 쪼개기는 대상 없는 쪼개기 요청으로 챗을 연다`() = kotlinx.coroutines.test.runTest {
         val viewModel = editViewModel(parent.copy(isSample = true))
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
