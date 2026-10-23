@@ -28,7 +28,6 @@ import com.untangle.core.ui.LocalAnalyticsHelper
 import com.untangle.core.ui.LocalSessionRecorder
 import com.untangle.core.ui.jank.JankReporter
 import com.untangle.core.ui.jank.LocalJankReporter
-import com.untangle.feature.todo.TodayTodos
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -49,9 +48,6 @@ class MainActivity : ComponentActivity() {
 
     @Inject
     lateinit var entryLinkHandlers: Set<@JvmSuppressWildcards EntryLinkHandler>
-
-    @Inject
-    lateinit var todayTodos: TodayTodos
 
     @OptIn(ExperimentalComposeUiApi::class)
     private val viewModel: MainActivityViewModel by viewModels()
@@ -89,7 +85,6 @@ class MainActivity : ComponentActivity() {
                             entryLinkHandlers = entryLinkHandlers,
                             pendingDeepLink = pendingDeepLink,
                             onPendingDeepLinkTaken = viewModel::consumePendingDeepLink,
-                            todayTodosExist = todayTodos::exist,
                         )
                     }
                 }
