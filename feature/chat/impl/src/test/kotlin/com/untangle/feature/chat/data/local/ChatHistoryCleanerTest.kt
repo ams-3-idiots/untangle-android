@@ -41,7 +41,7 @@ class ChatHistoryCleanerTest {
         dao.upsertPointer(ChatPointerEntity(kind = KIND, conversationId = "A", serverSessionId = "s1", turnSeq = 0))
         dao.append("A", "m0", "payload-m0")
 
-        ChatHistoryCleaner(db).clear()
+        ChatHistoryCleaner(db, mockk(relaxed = true)).clear()
 
         assertThat(dao.observePointer(KIND).first()).isNull()
         assertThat(dao.observeNewest("A", limit = 10).first()).isEmpty()
@@ -51,7 +51,7 @@ class ChatHistoryCleanerTest {
     fun `삭제 실패를 호출자에게 전달한다`() = runTest {
         val failing: ChatDatabase = mockk { every { clearAllTables() } throws IllegalStateException("disk") }
 
-        assertThat(runCatching { ChatHistoryCleaner(failing).clear() }.isFailure).isTrue()
+        assertThat(runCatching { ChatHistoryCleaner(failing, mockk(relaxed = true)).clear() }.isFailure).isTrue()
     }
 
     private companion object {

@@ -313,7 +313,8 @@ private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.hist
  * 한 턴의 시작인가 — 연속 AI 발화와 그 턴에 딸린 카드·피드백은 이어지는 것으로 본다.
  */
 private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
-    is MessageUiState.Ai -> previous !is MessageUiState.Ai
+    // 브리핑 뒤의 제안 안내는 같은 턴이다.
+    is MessageUiState.Ai -> previous !is MessageUiState.Ai && previous !is MessageUiState.BriefingCard
     is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System, is MessageUiState.SaveNotice -> true
     else -> false
 }

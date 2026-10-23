@@ -24,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -62,7 +63,7 @@ internal fun ChatMessageItem(
     when (message) {
         is MessageUiState.Ai -> AiBubble(message.text)
         is MessageUiState.User -> UserMessage(message.text, state.taskTitles)
-        MessageUiState.Typing -> TypingIndicator()
+        MessageUiState.Typing -> TypingIndicator(label = state.progressLabel)
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
                 card = message,
@@ -82,6 +83,15 @@ internal fun ChatMessageItem(
         }
         is MessageUiState.System -> SystemLine(message.text)
         is MessageUiState.SaveNotice -> SaveNoticeMessage(message, onIntent)
+        is MessageUiState.ProposalCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            ProposalCardView(card = message, onIntent = onIntent)
+        }
+        is MessageUiState.QuestionCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            QuestionCardView(card = message, loading = state.loading, onIntent = onIntent)
+        }
+        is MessageUiState.BriefingCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            BriefingCardView(card = message)
+        }
     }
 }
 
@@ -318,10 +328,25 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
     }
 }
 
+/** [label]은 탱글이 지금 하는 일(진행 상황 조회) — 대기 말풍선 오른쪽에 붙는다. */
 @Composable
-internal fun TypingIndicator() {
+internal fun TypingIndicator(label: String? = null) {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
+    ) {
+        TypingBubble(shape)
+        if (label != null) {
+            Text(text = label, style = UntangleTheme.typography.caption1, color = colors.label.alternative)
+        }
+    }
+}
+
+@Composable
+private fun TypingBubble(shape: Shape) {
+    val colors = UntangleTheme.colors
     Box(
         modifier = Modifier
             .clip(shape)

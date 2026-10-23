@@ -85,4 +85,46 @@
     <string name="chat_voice_error_network">연결이 불안정해요. 잠시 뒤 다시 시도하거나 키보드로 적어주세요</string>
     <string name="chat_voice_error_busy">잠시 뒤 다시 시도해주세요</string>
     <string name="chat_voice_error_other">지금은 음성 입력을 쓸 수 없어요. 키보드로 적어주세요</string>
+
+    <!--
+      새 탱글 카드(피그마 D11 제안 카드 · 질문 카드 · D12 오늘 브리핑). 동작 태그는 카드 제목 오른쪽 위에 붙고,
+      변경 줄은 바뀐 칸만 이전 → 이후로 보인다. 날짜·시간 없음 표시는 `chat_card_date_none`·`chat_card_edit_date_none`을 쓴다.
+    -->
+    <string name="chat_proposal_tag_add">추가</string>
+    <string name="chat_proposal_tag_change">변경</string>
+    <string name="chat_proposal_tag_delete">삭제</string>
+    <string name="chat_proposal_tag_to_plan">계획으로</string>
+    <string name="chat_proposal_tag_to_todo">할 일로</string>
+    <string name="chat_proposal_field_title">제목</string>
+    <string name="chat_proposal_field_date">날짜</string>
+    <string name="chat_proposal_field_time">시간</string>
+    <string name="chat_proposal_field_estimate">소요시간</string>
+    <string name="chat_proposal_field_reminder">알림</string>
+    <string name="chat_proposal_field_memo">메모</string>
+    <string name="chat_proposal_minutes">%1$d분</string>
+    <string name="chat_proposal_reminder_before">%1$d분 전</string>
+    <string name="chat_proposal_reminder_at_start">시작할 때</string>
+    <string name="chat_proposal_subtask_new">새로</string>
+    <string name="chat_proposal_accept">수락</string>
+    <string name="chat_proposal_reject">거절</string>
+    <string name="chat_proposal_applying">적용하는 중…</string>
+    <string name="chat_proposal_accepted">적용했어요</string>
+    <string name="chat_proposal_rejected">거절했어요</string>
+    <string name="chat_proposal_failed">적용하지 못했어요</string>
+    <string name="chat_proposal_retry">다시 시도</string>
+    <string name="chat_tangle_apply_failed">제안을 적용하지 못했어요. 할 일이 바뀌었는지 확인해주세요</string>
+    <string name="chat_question_page">%1$d/%2$d</string>
+    <string name="chat_question_cd_previous">이전 질문</string>
+    <string name="chat_question_cd_next">다음 질문</string>
+    <string name="chat_question_write">직접 적기</string>
+    <string name="chat_question_cd_write_done">답 적기 끝</string>
+    <string name="chat_question_skip">건너뛰기</string>
+    <string name="chat_question_skipped">건너뛰었어요</string>
+    <string name="chat_question_submit">답변 보내기</string>
+    <string name="chat_question_submitted">답변을 보냈어요</string>
+    <string name="chat_question_closed">다른 이야기로 넘어갔어요</string>
+    <string name="chat_briefing_title">오늘 할 일</string>
+    <string name="chat_briefing_plans">계획 · 시간순</string>
+    <string name="chat_briefing_todos">할 일</string>
+    <string name="chat_briefing_cd_play">집중 시작</string>
 </resources>

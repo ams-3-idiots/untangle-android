@@ -6,6 +6,10 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TangleAnswer
+import com.untangle.feature.chat.domain.model.TangleBriefing
+import com.untangle.feature.chat.domain.model.TangleProposal
+import com.untangle.feature.chat.domain.model.TangleQuestion
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -88,6 +92,50 @@ internal sealed interface MessageUiState {
     @SerialName("system")
     data class System(val text: String) : MessageUiState
 
+    /**
+     * 새 탱글의 제안 카드 하나 — 상위 항목 하나의 변경. 수락하면 [TangleProposal.content]의 연산을 기기에 적용하고,
+     * 수락·거절 결과는 채팅이 아니라 동기화로만 보낸다(새 턴·탱글 답변 없음).
+     */
+    @Serializable
+    @SerialName("tangle_proposal")
+    data class ProposalCard(
+        val id: String,
+        val proposal: TangleProposal,
+        val status: ProposalStatus = ProposalStatus.PENDING,
+        val sessionId: String? = null,
+        val turnIndex: Int? = null,
+        /** 적용한 뒤 상위 항목이 놓인 날짜 — null이면 할 일 탭(삭제면 쓰지 않는다). */
+        val placedFor: String? = null,
+    ) : MessageUiState
+
+    /**
+     * 질문 묶음(1~3개). 넘겨보며 답을 고르고 모두 답하면 한 번에 보낸다. [submitted]나 [closed](답하기 전에 새 메시지를
+     * 보냄)면 읽기만 한다.
+     */
+    @Serializable
+    @SerialName("tangle_questions")
+    data class QuestionCard(
+        val id: String,
+        val questions: List<TangleQuestion>,
+        val answers: Map<String, TangleAnswer> = emptyMap(),
+        val index: Int = 0,
+        val submitted: Boolean = false,
+        val closed: Boolean = false,
+        val sessionId: String? = null,
+        val turnIndex: Int? = null,
+    ) : MessageUiState {
+        val complete: Boolean get() = questions.all { it.questionId in answers }
+        val answerable: Boolean get() = !submitted && !closed
+    }
+
+    /** 오늘 브리핑 — 제안이 아닌 정보 카드라 수락·거절이 없다. */
+    @Serializable
+    @SerialName("tangle_briefing")
+    data class BriefingCard(
+        val id: String,
+        val briefing: TangleBriefing,
+    ) : MessageUiState
+
     /** 쪼개기 카드를 저장한 뒤 부모가 놓인 자리 — 문구는 그릴 때 만든다. [plannedFor]가 null이면 할 일 탭이다. */
     @Serializable
     @SerialName("save_notice")
@@ -114,6 +162,9 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
         is MessageUiState.Ai -> id
         is MessageUiState.DumpCard -> id
         is MessageUiState.SplitCard -> id
+        is MessageUiState.ProposalCard -> id
+        is MessageUiState.QuestionCard -> id
+        is MessageUiState.BriefingCard -> id
         is MessageUiState.User, is MessageUiState.System, is MessageUiState.SaveNotice, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
@@ -181,6 +232,8 @@ internal val MessageUiState.sessionId: String?
         is MessageUiState.Ai -> sessionId
         is MessageUiState.DumpCard -> sessionId
         is MessageUiState.SplitCard -> sessionId
+        is MessageUiState.ProposalCard -> sessionId
+        is MessageUiState.QuestionCard -> sessionId
         else -> null
     }
 
@@ -189,5 +242,11 @@ internal val MessageUiState.turnIndex: Int?
         is MessageUiState.Ai -> turnIndex
         is MessageUiState.DumpCard -> turnIndex
         is MessageUiState.SplitCard -> turnIndex
+        is MessageUiState.ProposalCard -> turnIndex
+        is MessageUiState.QuestionCard -> turnIndex
         else -> null
     }
+
+/** 저장 계약이라 이름을 바꾸지 않는다. APPLYING은 저장하지 않는 순간 상태지만, 쓰기 도중 프로세스가 끝나면 남을 수 있어 수락 가능으로 다룬다. */
+@Serializable
+internal enum class ProposalStatus { PENDING, APPLYING, ACCEPTED, REJECTED, FAILED }

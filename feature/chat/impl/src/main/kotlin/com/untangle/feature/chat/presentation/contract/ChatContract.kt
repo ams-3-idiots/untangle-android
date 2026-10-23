@@ -32,6 +32,8 @@ internal interface ChatContract {
         val taskChipIds: List<String> = emptyList(),
         /** 입력바 칩과 보낸 말풍선 토큰이 가리키는 할 일의 지금 제목. 값이 null이면 지워진 할 일, 키가 없으면 아직 읽기 전이다. */
         val taskTitles: Map<String, String?> = emptyMap(),
+        /** 탱글이 지금 하는 일(진행 상황 조회의 `label`) — 대기 말풍선 옆에 그대로 보인다. */
+        val progressLabel: String? = null,
     ) : BaseContract.State {
 
         val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
@@ -99,6 +101,24 @@ internal interface ChatContract {
 
         data object LoadMore : Intent
 
+        /* ===== 새 탱글 카드 ===== */
+
+        data class AcceptProposal(val cardId: String) : Intent
+
+        data class RejectProposal(val cardId: String) : Intent
+
+        /** 질문 카드에서 선택지를 고른다 — 보내기 전까지 바꿀 수 있다. */
+        data class SelectQuestionOption(val cardId: String, val questionId: String, val optionId: String) : Intent
+
+        data class AnswerQuestionText(val cardId: String, val questionId: String, val text: String) : Intent
+
+        data class SkipQuestion(val cardId: String, val questionId: String) : Intent
+
+        data class ShowQuestion(val cardId: String, val index: Int) : Intent
+
+        /** 모든 질문에 답한 묶음을 한 번에 보낸다. */
+        data class SubmitAnswers(val cardId: String) : Intent
+
         data object RequestRestart : Intent
 
         data object DismissRestart : Intent
@@ -135,6 +155,11 @@ internal interface ChatContract {
         data class TurnReceived(val turn: ChatTurn) : Event
 
         data object TurnFailed : Event
+
+        /** 탱글 턴이 착지했다 — 결과는 전사 행으로 온다. */
+        data object TangleTurnLanded : Event
+
+        data class ProgressChanged(val label: String?) : Event
 
         data class ThumbsUpToggled(val id: String) : Event
 

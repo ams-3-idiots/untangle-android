@@ -73,6 +73,7 @@ class ChatVoiceInputViewModelTest {
         mockk(relaxed = true),
         SavedStateHandle(),
         recognizer,
+        mockk(relaxed = true),
     ).also { it.onShown(null) }
 
     private fun listeningViewModel() = viewModel().apply {

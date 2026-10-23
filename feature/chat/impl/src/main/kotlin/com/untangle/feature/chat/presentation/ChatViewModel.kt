@@ -18,18 +18,21 @@ import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
-import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ReportType
-import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.TurnOutcome
-import com.untangle.feature.chat.domain.model.appliedTasks
+import com.untangle.feature.chat.domain.model.TANGLE_SKIP_ANSWER
+import com.untangle.feature.chat.domain.model.TangleAnswer
+import com.untangle.feature.chat.domain.model.TangleApplyResult
+import com.untangle.feature.chat.domain.model.TangleInput
+import com.untangle.feature.chat.domain.model.TangleTarget
+import com.untangle.feature.chat.domain.model.TangleTurn
 import com.untangle.feature.chat.domain.model.taskTokenMessage
 import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.domain.repository.TangleRepository
 import com.untangle.feature.chat.logChatAiFailed
 import com.untangle.feature.chat.logChatAiThumbsUp
 import com.untangle.feature.chat.logChatCardEdited
@@ -39,7 +42,6 @@ import com.untangle.feature.chat.logChatClosed
 import com.untangle.feature.chat.logChatOpened
 import com.untangle.feature.chat.logChatReportSubmitted
 import com.untangle.feature.chat.logChatSplitMoreTapped
-import com.untangle.feature.chat.logChatTurnReceived
 import com.untangle.feature.chat.logChatTurnSent
 import com.untangle.feature.chat.logCreatedSubtaskCompleted
 import com.untangle.feature.chat.logTaskCreated
@@ -57,13 +59,12 @@ import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ProposalStatus
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
 import com.untangle.feature.chat.presentation.contract.state.baselineTask
-import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
 import com.untangle.feature.chat.presentation.contract.state.sessionId
-import com.untangle.feature.chat.presentation.contract.state.splitCard
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
@@ -81,10 +82,17 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import java.util.UUID
 import javax.inject.Inject
 
 private const val KEY_LAST_REQUEST_ID = "chat.lastRequestId"
 private const val KEY_OPEN_SOURCE = "chat.openSource"
+
+/** 탱글 진행 상황 조회 간격 — 백엔드 문서의 앱 권장값(1초). */
+private const val TANGLE_PROGRESS_INTERVAL_MILLIS = 1_000L
+
+/** 질문 직접 입력 상한(탱글 계약 `answers[].text` 1~500자). */
+private const val TANGLE_ANSWER_MAX_LENGTH = 500
 
 /** 대화 엔드포인트 턴의 TTI trace — 이름은 임시(개요 U8 미결). */
 private const val TTI_TURN = "chat:turn"
@@ -109,6 +117,7 @@ internal class ChatViewModel @Inject constructor(
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
+    private val tangleRepository: TangleRepository,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
@@ -239,6 +248,26 @@ internal class ChatViewModel @Inject constructor(
                 intent.plannedFor?.let(ChatContract.SideEffect::NavigateToPlanDay) ?: ChatContract.SideEffect.NavigateToTodo,
             )
 
+            is ChatContract.Intent.AcceptProposal -> onAcceptProposal(intent.cardId)
+
+            is ChatContract.Intent.RejectProposal -> onRejectProposal(intent.cardId)
+
+            is ChatContract.Intent.SelectQuestionOption ->
+                answerQuestion(intent.cardId, intent.questionId, TangleAnswer(optionId = intent.optionId))
+
+            is ChatContract.Intent.AnswerQuestionText -> intent.text.trim().take(TANGLE_ANSWER_MAX_LENGTH)
+                .takeIf { it.isNotEmpty() }
+                ?.let { answerQuestion(intent.cardId, intent.questionId, TangleAnswer(text = it)) }
+
+            is ChatContract.Intent.SkipQuestion ->
+                answerQuestion(intent.cardId, intent.questionId, TangleAnswer(text = TANGLE_SKIP_ANSWER))
+
+            is ChatContract.Intent.ShowQuestion -> currentState.findQuestionCard(intent.cardId)
+                ?.takeIf { intent.index in it.questions.indices && it.index != intent.index }
+                ?.let { rewrite(it.copy(index = intent.index)) }
+
+            is ChatContract.Intent.SubmitAnswers -> onSubmitAnswers(intent.cardId)
+
             ChatContract.Intent.LoadMore -> {
                 val limit = windowLimit.value
                 if (limit != null) {
@@ -364,6 +393,7 @@ internal class ChatViewModel @Inject constructor(
                 state.copy(
                     loading = true,
                     options = emptyList(),
+                    progressLabel = null,
                     taskChipIds = if (event.clearsChips) emptyList() else state.taskChipIds,
                 )
 
@@ -380,7 +410,11 @@ internal class ChatViewModel @Inject constructor(
                     },
                 )
 
-            ChatContract.Event.TurnFailed -> state.copy(loading = false)
+            ChatContract.Event.TurnFailed -> state.copy(loading = false, progressLabel = null)
+
+            ChatContract.Event.TangleTurnLanded -> state.copy(loading = false, options = emptyList(), progressLabel = null)
+
+            is ChatContract.Event.ProgressChanged -> if (state.loading) state.copy(progressLabel = event.label) else state
 
             is ChatContract.Event.ThumbsUpToggled ->
                 state.copy(thumbsUpIds = state.thumbsUpIds.toggle(event.id))
@@ -647,7 +681,8 @@ internal class ChatViewModel @Inject constructor(
 
     /**
      * 턴의 쓰기는 전부 보낸 순간의 대화에 간다 — 답이 늦게 와 그사이 대화가 바뀌어도 새 대화에 섞이지
-     * 않고, 새 대화의 화면 상태도 건드리지 않는다.
+     * 않고, 새 대화의 화면 상태도 건드리지 않는다. 새 탱글(`/api/v2/tangle/chat`)로 보낸다: 세션 id는 앱이 만들고,
+     * 칩·쪼갤 대상은 `selected_targets`로 싣는다.
      */
     private fun onSendTurn(
         text: String,
@@ -656,16 +691,24 @@ internal class ChatViewModel @Inject constructor(
     ) {
         val state = currentState
         // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
-        val referenced = taskIds.filter { state.taskTitles[it] != null }
-        if ((text.isBlank() && referenced.isEmpty()) || state.loading) return
+        val chipped = taskIds.filter { state.taskTitles[it] != null }
+        if ((text.isBlank() && chipped.isEmpty()) || state.loading) return
         val conversationId = state.sessionHistory.conversationId ?: return
         // 이 턴의 번호(1부터) — 결과 버블·카드 id와 `turn_index`가 함께 쓴다. 새 대화는 0부터 다시 센다.
         val turnSeq = state.sessionHistory.turnSeq + 1
         // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
         if (state.voiceBar != null) cancelVoice()
         dispatch(ChatContract.Event.TurnSent(clearsChips = taskIds.isNotEmpty()))
-        val message = taskTokenMessage(referenced, text)
         viewModelScope.launch {
+            // 탱글이 모르는 항목(샘플·지운 할 일)을 가리키면 요청 전체가 거절된다 — 토큰째 뺀다.
+            val targets = tangleRepository.selectedTargets(chipped + listOfNotNull(targetId))
+            val known = targets.map { it.id }.toSet()
+            val referenced = chipped.filter { it in known }
+            val message = taskTokenMessage(referenced, text)
+            if (message.isBlank()) {
+                if (currentState.sessionHistory.conversationId == conversationId) dispatch(ChatContract.Event.TurnFailed)
+                return@launch
+            }
             analyticsHelper.logChatTurnSent(
                 turnIndex = turnSeq,
                 textLength = text.length,
@@ -674,70 +717,158 @@ internal class ChatViewModel @Inject constructor(
             tti.start(TTI_TURN)
             chatRepository.appendMessage(conversationId, MessageUiState.User(message).toStored())
             chatRepository.setTurnSeq(conversationId, turnSeq)
-            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
-                // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
-                is ChatOutcome.Success -> opened.value.also { chatRepository.setServerSession(conversationId, it) }
-                is ChatOutcome.Failure -> {
-                    failTurn(conversationId, opened, sessionExpired = false)
-                    return@launch
-                }
-            }
-            // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
-            when (val outcome = chatRepository.chat(sessionId, message, sent)) {
-                is ChatOutcome.Success -> {
-                    val turn = outcome.value
-                    analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
-                    if (turn is ChatTurn.Tasks) {
-                        val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
-                        created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
-                    }
-                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
-                    if (currentState.sessionHistory.conversationId == conversationId) {
-                        dispatch(ChatContract.Event.TurnReceived(turn))
-                    }
-                    tti.end(TTI_TURN, TtiOutcome.SUCCESS)
-                }
-                is ChatOutcome.Failure -> failTurn(
-                    conversationId,
-                    outcome,
-                    sessionExpired = outcome.status == HttpResponseStatus.NotFound,
-                )
-            }
+            // 답하지 않은 질문 묶음은 새 메시지로 넘어간 것이다 — 뒤늦게 답을 보내면 탱글이 다른 묶음으로 거절한다.
+            currentState.sessionHistory.history.filterIsInstance<MessageUiState.QuestionCard>()
+                .filter { it.answerable }
+                .forEach { updateStored(conversationId, it.copy(closed = true)) }
+            runTangleTurn(conversationId, turnSeq, TangleInput.Text(message), targets)
         }
     }
 
-    private suspend fun writeAnswer(
+    /** 질문 묶음의 답을 한 번에 보낸다 — 새 턴이다. 사용자 말풍선에는 고른 답을 줄마다 남긴다. */
+    private fun onSubmitAnswers(cardId: String) {
+        val state = currentState
+        if (state.loading) return
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findQuestionCard(cardId)?.takeIf { it.answerable && it.complete } ?: return
+        val turnSeq = state.sessionHistory.turnSeq + 1
+        if (state.voiceBar != null) cancelVoice()
+        dispatch(ChatContract.Event.TurnSent(clearsChips = false))
+        viewModelScope.launch {
+            updateStored(conversationId, card.copy(submitted = true))
+            val summary = card.questions.joinToString("\n") { question ->
+                val answer = card.answers.getValue(question.questionId)
+                answer.optionId?.let { id -> question.options.orEmpty().firstOrNull { it.optionId == id }?.text }
+                    ?: answer.text.orEmpty()
+            }
+            tti.start(TTI_TURN)
+            chatRepository.appendMessage(conversationId, MessageUiState.User(summary).toStored())
+            chatRepository.setTurnSeq(conversationId, turnSeq)
+            runTangleTurn(conversationId, turnSeq, TangleInput.Answers(card.answers), emptyList())
+        }
+    }
+
+    private suspend fun runTangleTurn(
         conversationId: String,
         turnSeq: Int,
-        sessionId: String,
-        sent: List<Task>,
-        turn: ChatTurn,
+        input: TangleInput,
+        targets: List<TangleTarget>,
     ) {
-        val text = when (turn) {
-            is ChatTurn.Chat -> turn.message
-            is ChatTurn.Tasks -> turn.message
-            is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
-        }
-        chatRepository.appendMessage(
-            conversationId,
-            MessageUiState.Ai(
-                id = resultId(TURN_RESULT_BASE, turnSeq),
-                text = text,
-                sessionId = sessionId,
-                turnIndex = turnSeq,
-            ).toStored(),
-        )
-        if (turn !is ChatTurn.Tasks) return
-        when (turn.outcome) {
-            TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
+        // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 같은 대화에 다른 세션을 또 만들지 않게.
+        val sessionId = currentState.sessionHistory.serverSessionId
+            ?.takeIf { currentState.sessionHistory.conversationId == conversationId }
+            ?: UUID.randomUUID().toString().also { chatRepository.setServerSession(conversationId, it) }
+        val turnId = UUID.randomUUID().toString()
+        val poller = viewModelScope.launch {
+            var lastStep = -1
+            while (true) {
+                delay(TANGLE_PROGRESS_INTERVAL_MILLIS)
+                val progress = tangleRepository.progress(sessionId, turnId) ?: continue
+                // 늦게 도착한 조회(직전보다 작은 step)는 버린다.
+                val step = progress.step ?: lastStep
+                if (step < lastStep) continue
+                lastStep = step
+                if (currentState.sessionHistory.conversationId == conversationId) {
+                    progress.label?.let { dispatch(ChatContract.Event.ProgressChanged(it)) }
+                }
             }
-            TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
-            }
-            TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> Unit
         }
+        val outcome = try {
+            tangleRepository.chat(sessionId, turnId, input, targets)
+        } finally {
+            poller.cancel()
+        }
+        when (outcome) {
+            is ChatOutcome.Success -> {
+                writeTangleAnswer(conversationId, turnSeq, sessionId, outcome.value)
+                if (currentState.sessionHistory.conversationId == conversationId) {
+                    dispatch(ChatContract.Event.TangleTurnLanded)
+                }
+                tti.end(TTI_TURN, TtiOutcome.SUCCESS)
+            }
+            is ChatOutcome.Failure -> failTurn(conversationId, outcome, sessionExpired = outcome.sessionRejected)
+        }
+    }
+
+    /** 답변 → 브리핑 → 제안 안내 → 제안 카드 → 질문 묶음 순서로 쓴다. 그릴 것이 하나도 없으면 업데이트 안내를 남긴다. */
+    private suspend fun writeTangleAnswer(conversationId: String, turnSeq: Int, sessionId: String, turn: TangleTurn) {
+        val rows = buildList {
+            turn.answerText?.let {
+                add(MessageUiState.Ai(id = resultId(TURN_RESULT_BASE, turnSeq), text = it, sessionId = sessionId, turnIndex = turnSeq))
+            }
+            turn.briefing?.let { add(MessageUiState.BriefingCard(id = "briefing#$turnSeq", briefing = it)) }
+            turn.askText?.let {
+                add(MessageUiState.Ai(id = resultId(TANGLE_ASK_BASE, turnSeq), text = it, sessionId = sessionId, turnIndex = turnSeq))
+            }
+            turn.proposals.forEach { proposal ->
+                add(
+                    MessageUiState.ProposalCard(
+                        id = "proposal#${proposal.proposalId}",
+                        proposal = proposal,
+                        sessionId = sessionId,
+                        turnIndex = turnSeq,
+                    ),
+                )
+            }
+            if (turn.questions.isNotEmpty()) {
+                add(
+                    MessageUiState.QuestionCard(
+                        id = "questions#${turn.responseId}",
+                        questions = turn.questions,
+                        sessionId = sessionId,
+                        turnIndex = turnSeq,
+                    ),
+                )
+            }
+        }.ifEmpty {
+            listOf(MessageUiState.Ai(id = resultId(TURN_RESULT_BASE, turnSeq), text = UNKNOWN_TURN_TEXT, sessionId = sessionId, turnIndex = turnSeq))
+        }
+        rows.forEach { chatRepository.appendMessage(conversationId, it.toStored()) }
+    }
+
+    /** 수락 — 연산을 기기에 적용하고 결과를 보관한 뒤, 동기화는 기다리지 않고 뒤에서 보낸다. */
+    private fun onAcceptProposal(cardId: String) {
+        val conversationId = currentState.sessionHistory.conversationId ?: return
+        val card = currentState.findProposalCard(cardId) ?: return
+        if (card.status == ProposalStatus.ACCEPTED || card.status == ProposalStatus.REJECTED) return
+        val opened = visit
+        launchWrite {
+            updateStored(conversationId, card.copy(status = ProposalStatus.APPLYING))
+            when (val result = tangleRepository.accept(card.sessionId, card.proposal)) {
+                is TangleApplyResult.Applied -> {
+                    val placedFor = if (result.deleted) null else chatRepository.getPlacement(result.itemId)?.plannedFor
+                    updateStored(conversationId, card.copy(status = ProposalStatus.ACCEPTED, placedFor = placedFor))
+                    if (opened != null && visit === opened) opened.cardsSaved += 1
+                }
+                is TangleApplyResult.Failed -> {
+                    updateStored(conversationId, card.copy(status = ProposalStatus.FAILED))
+                    setSideEffect(ChatContract.SideEffect.ShowMessage(uiText(R.string.chat_tangle_apply_failed)))
+                }
+            }
+            viewModelScope.launch { tangleRepository.sync() }
+        }
+    }
+
+    private fun onRejectProposal(cardId: String) {
+        val conversationId = currentState.sessionHistory.conversationId ?: return
+        val card = currentState.findProposalCard(cardId) ?: return
+        if (card.status != ProposalStatus.PENDING) return
+        launchWrite {
+            updateStored(conversationId, card.copy(status = ProposalStatus.REJECTED))
+            tangleRepository.reject(card.proposal.proposalId)
+            viewModelScope.launch { tangleRepository.sync() }
+        }
+    }
+
+    /** 답을 남기고, 아직 답하지 않은 다음 질문으로 넘어간다(없으면 그 자리). */
+    private fun answerQuestion(cardId: String, questionId: String, answer: TangleAnswer) {
+        val card = currentState.findQuestionCard(cardId)?.takeIf { it.answerable } ?: return
+        val answers = card.answers + (questionId to answer)
+        val current = card.questions.indexOfFirst { it.questionId == questionId }.takeIf { it >= 0 } ?: return
+        val next = (card.questions.indices.drop(current + 1) + card.questions.indices.take(current))
+            .firstOrNull { card.questions[it].questionId !in answers }
+            ?: current
+        rewrite(card.copy(answers = answers, index = next))
     }
 
     private suspend fun failTurn(
@@ -756,7 +887,9 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
-        null -> uiText(R.string.chat_error_offline)
+        null -> uiText(if (tangleErrorCode != null) R.string.chat_error_unknown else R.string.chat_error_offline)
+        // 다른 사용자의 탱글 세션 — 세션을 비웠으므로 다음 전송이 새 세션으로 이어진다.
+        HttpResponseStatus.Forbidden.takeIf { sessionRejected } -> uiText(R.string.chat_error_session_expired)
         HttpResponseStatus.TooManyRequests -> uiText(
             if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
         )
@@ -801,10 +934,23 @@ private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
 
+private fun ChatContract.State.findProposalCard(id: String): MessageUiState.ProposalCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.ProposalCard>().find { it.id == id }
+
+private fun ChatContract.State.findQuestionCard(id: String): MessageUiState.QuestionCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.QuestionCard>().find { it.id == id }
+
+/** 제안 안내 말풍선의 턴 스코프 id 기준 — 결과 버블(`turn#n`)과 겹치지 않는다. */
+private const val TANGLE_ASK_BASE = "ask"
+
 private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }
     is MessageUiState.SplitCard -> (listOf(parent.title) + subtasks.map { "- ${it.title}" }).joinToString("\n")
     is MessageUiState.Ai -> text
+    is MessageUiState.ProposalCard -> listOfNotNull(
+        proposal.proposalType,
+        (proposal.content?.after ?: proposal.content?.before)?.title,
+    ).joinToString("\n")
     else -> null
 }
 

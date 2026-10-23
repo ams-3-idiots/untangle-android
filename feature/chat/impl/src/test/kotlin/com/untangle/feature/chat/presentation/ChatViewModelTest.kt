@@ -108,7 +108,7 @@ class ChatViewModelTest {
             messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true), mockk(relaxed = true))
             .also { it.onShown(request) }
     }
 
@@ -137,7 +137,7 @@ class ChatViewModelTest {
         val ai = StoredRow(seq = 1, message = MessageUiState.Ai("t1", "안녕하세요").toStored())
         val window = MutableStateFlow(SessionHistoryWindow(CONVERSATION_ID, null, 1, listOf(ai)))
         coEvery { chatRepository.observeConversation(any()) } returns window
-        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true), mockk(relaxed = true))
             .also { it.onShown(null) }
 
         assertThat(viewModel.uiState.value.undoVisible).isFalse()
@@ -715,7 +715,7 @@ class ChatViewModelTest {
             pointer.value = conversation("c2")
             "c2"
         }
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true), mockk(relaxed = true))
             .also { it.onShown(null) }
     }
 

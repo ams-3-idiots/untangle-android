@@ -410,6 +410,27 @@ interface TaskDao {
     suspend fun getPendingSync(limit: Int): List<TaskEntity>
 
     /**
+     * 탱글 동기화(`/v2/tangle/sync`)가 보낼 상위 항목 — 자신이나 하위 작업의 `updated_at`이 [since]보다 뒤인 것.
+     * 하위 작업은 상위 단위로 함께 보내므로 상위 행만 고른다. soft delete 가드의 예외다 — 지워진 상위 행도
+     * 탱글 사본에서 빼도록 `deleted_at`을 실어 보내야 한다. 샘플 행은 사용자 일이 아니라 뺀다.
+     * 하위 작업 쪽 서브쿼리는 지워진 하위 행도 센다 — 하위 작업 삭제도 상위의 최신 상태를 바꾼다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND is_sample = 0
+          AND (updated_at > :since
+               OR id IN (SELECT parent_id FROM tasks WHERE parent_id IS NOT NULL AND updated_at > :since))
+        ORDER BY updated_at, id
+        """,
+    )
+    suspend fun getParentsChangedSince(since: String): List<TaskEntity>
+
+    /** 같은 형제 안의 실행 순서만 바꾼다 — 탱글 제안의 하위 작업 최종 목록 반영 전용. `edited_at`은 건드리지 않는다. */
+    @Query("UPDATE tasks SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Long, updatedAt: String)
+
+    /**
      * 동기화의 ID 대조가 "서버에만 있는 id"를 가려내는 입력. soft delete 가드의 예외다 — 지워진
      * 행도 기기에 **있는** 행이라, 빠지면 그 id 를 새로 내려받아 살아 있는 행으로 되살린다.
      */
