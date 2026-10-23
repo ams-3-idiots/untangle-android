@@ -335,7 +335,14 @@ internal class ChatRepositoryImpl @Inject constructor(
                 serverSessionId = null,
                 turnSeq = 0,
             ),
-            seed = seed.toRows(conversationId),
+            seed = seed.mapIndexed { seq, message ->
+                ChatMessageEntity(
+                    conversationId = conversationId,
+                    seq = seq,
+                    messageId = message.messageId,
+                    payload = message.payload,
+                )
+            },
         )
         return conversationId
     }
@@ -343,9 +350,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun appendMessage(conversationId: String, message: StoredMessage) {
         conversations.append(conversationId, message.messageId, message.payload)
     }
-
-    override suspend fun appendToEmpty(conversationId: String, messages: List<StoredMessage>): Boolean =
-        conversations.insertIfEmpty(conversationId, messages.toRows(conversationId))
 
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
@@ -482,7 +486,3 @@ private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = S
     turnSeq = turnSeq,
     messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
 )
-
-private fun List<StoredMessage>.toRows(conversationId: String) = mapIndexed { seq, message ->
-    ChatMessageEntity(conversationId = conversationId, seq = seq, messageId = message.messageId, payload = message.payload)
-}

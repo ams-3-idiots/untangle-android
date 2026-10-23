@@ -1844,21 +1844,6 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `appendToEmpty seeds only a conversation without rows`() = runTest {
-        val conversation = repo.startConversation(emptyList())
-
-        val first = repo.appendToEmpty(conversation, listOf(StoredMessage("", "q"), StoredMessage("dump_intro", "i")))
-        val second = repo.appendToEmpty(conversation, listOf(StoredMessage("", "q2")))
-
-        assertThat(first).isTrue()
-        assertThat(second).isFalse()
-        assertThat(window()!!.messages).containsExactly(
-            StoredRow(0, StoredMessage("", "q")),
-            StoredRow(1, StoredMessage("dump_intro", "i")),
-        ).inOrder()
-    }
-
-    @Test
     fun `observeConversation emits the new conversation's window when the pointer moves`() = runTest {
         repo.observeConversation(limit = 10).test {
             assertThat(awaitItem()).isNull()

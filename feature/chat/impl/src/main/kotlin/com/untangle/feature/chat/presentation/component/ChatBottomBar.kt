@@ -21,7 +21,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
@@ -53,7 +52,6 @@ internal fun ChatInputStrip(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
-    focusRequester: FocusRequester,
 ) {
     val modifier = Modifier
         .fillMaxWidth()
@@ -78,7 +76,6 @@ internal fun ChatInputStrip(
         placeholder = placeholderFor(state),
         maxLines = 4,
         modifier = modifier,
-        focusRequester = focusRequester,
         // AI 답을 기다리는 동안은 전송이 무시되므로 말한 내용을 잃지 않게 막는다.
         emptyAction = if (state.voiceAvailable) {
             {

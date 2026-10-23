@@ -41,13 +41,6 @@ internal interface ChatConversationDao {
         )
     }
 
-    @Transaction
-    suspend fun insertIfEmpty(conversationId: String, rows: List<ChatMessageEntity>): Boolean {
-        if (maxSeq(conversationId) != null) return false
-        insert(rows)
-        return true
-    }
-
     @Query(
         "UPDATE chat_messages SET payload = :payload " +
             "WHERE conversation_id = :conversationId AND message_id = :messageId AND payload != :payload",

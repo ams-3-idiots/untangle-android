@@ -3,6 +3,7 @@ package com.untangle.feature.chat.presentation
 import androidx.lifecycle.SavedStateHandle
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.chat.CardField
+import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.api.ChatRequest
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
@@ -19,12 +20,6 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
-import com.untangle.feature.chat.presentation.contract.constants.BacklogChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.BacklogIntro
-import com.untangle.feature.chat.presentation.contract.constants.DumpChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
-import com.untangle.feature.chat.presentation.contract.constants.SplitChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -40,6 +35,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -47,7 +43,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
-import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -468,7 +463,7 @@ class ChatViewModelTest {
         messages = rows.mapIndexed { seq, message -> StoredRow(seq = seq, message = message.toStored()) },
     )
 
-    /** 포인터가 [current]를 가리킨 채 연다 — 새 대화는 행 0개로 "c2"에 만들어지고, 칩이 넣은 행은 포인터의 창에 반영된다. */
+    /** 포인터가 [current]를 가리킨 채 연다 — 새 대화는 행 0개로 "c2"에 만들어진다. */
     private fun openedOn(current: SessionHistoryWindow?, splitTargets: List<Task> = emptyList()): ChatViewModel {
         pointer.value = current
         coEvery { chatRepository.splitTargetTasks() } returns splitTargets
@@ -476,13 +471,6 @@ class ChatViewModelTest {
         coEvery { chatRepository.startConversation(any()) } answers {
             pointer.value = conversation("c2")
             "c2"
-        }
-        coEvery { chatRepository.appendToEmpty(any(), any()) } answers {
-            val window = pointer.value
-            val rows = secondArg<List<StoredMessage>>()
-            if (window == null || window.messages.isNotEmpty()) return@answers false
-            pointer.value = window.copy(messages = rows.mapIndexed { seq, row -> StoredRow(seq, row) })
-            true
         }
         return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
             .also { it.onShown(null) }
@@ -543,68 +531,45 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `쏟아내기 칩은 질문과 고른 안내를 덧붙이고 요청은 보내지 않는다`() {
+    fun `칩은 정해진 질문을 첫 턴으로 보내고 칩 값을 남긴다`() {
+        coEvery { chatRepository.createSession() } returns ChatOutcome.Success("server-1")
+        coEvery { chatRepository.setServerSession(any(), any()) } just Runs
+        val questions = mapOf(
+            ChatChip.Dump to "머릿속 할 일 정리하기가 무엇을 하는 건가요?",
+            ChatChip.Backlog to "밀린 할 일 정리하기가 무엇을 하는 건가요?",
+            ChatChip.Split to "할 일 쪼개주기가 무엇을 하는 건가요?",
+        )
+
+        questions.forEach { (chip, question) ->
+            openedOn(current = conversation(CONVERSATION_ID)).handleIntent(ChatContract.Intent.TapChip(chip))
+
+            coVerify(exactly = 1) { chatRepository.chat("server-1", question, any()) }
+            verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to chip.wire)) }
+        }
+        assertThat(ChatChip.entries.map { it.wire }).containsExactly("dump", "backlog", "split")
+    }
+
+    @Test
+    fun `답을 기다리는 동안 다시 누른 칩은 보내지 않는다`() {
+        coEvery { chatRepository.createSession() } returns ChatOutcome.Success("server-1")
+        coEvery { chatRepository.setServerSession(any(), any()) } just Runs
+        coEvery { chatRepository.chat(any(), any(), any()) } coAnswers { awaitCancellation() }
         val viewModel = openedOn(current = conversation(CONVERSATION_ID))
 
-        viewModel.handleIntent(ChatContract.Intent.TapDumpChip(introIndex = 1))
+        viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Dump))
+        viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Split))
 
-        assertThat(viewModel.uiState.value.messages).containsExactly(DumpChipQuestion, DumpIntros[1]).inOrder()
-        assertThat(viewModel.uiState.value.emptyConversation).isFalse()
-        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "dump")) }
-        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        coVerify(exactly = 1) { chatRepository.chat(any(), any(), any()) }
+        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", any()) }
     }
 
     @Test
-    fun `쪼개기 칩은 후보가 없어도 안내를 덧붙인다`() {
-        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
-
-        viewModel.handleIntent(ChatContract.Intent.TapSplitChip)
-
-        assertThat(viewModel.uiState.value.messages).containsExactly(SplitChipQuestion, SplitIntro).inOrder()
-        assertThat(viewModel.uiState.value.splitPickVisible).isFalse()
-    }
-
-    @Test
-    fun `쪼개기 칩은 후보가 있으면 안내 뒤 후보를 보인다`() {
-        val target = Task(id = "t1", title = "청소", plannedFor = "2026-10-22")
-        val viewModel = openedOn(current = conversation(CONVERSATION_ID), splitTargets = listOf(target))
-
-        viewModel.handleIntent(ChatContract.Intent.TapSplitChip)
-
-        assertThat(viewModel.uiState.value.messages).containsExactly(SplitChipQuestion, SplitIntro).inOrder()
-        assertThat(viewModel.uiState.value.splitPickVisible).isTrue()
-        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "split")) }
-    }
-
-    @Test
-    fun `밀린 할 일 칩은 질문과 안내를 덧붙이고 입력바에 포커스를 준다`() = runTest {
-        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
-
-        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
-
-        assertThat(viewModel.uiState.value.messages).containsExactly(BacklogChipQuestion, BacklogIntro).inOrder()
-        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.FocusInput)
-        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "backlog")) }
-    }
-
-    @Test
-    fun `다른 쓰기가 먼저 행을 넣었으면 밀린 할 일 칩은 포커스를 주지 않는다`() = runTest {
-        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
-        coEvery { chatRepository.appendToEmpty(any(), any()) } returns false
-
-        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
-
-        assertThat(withTimeoutOrNull(1_000) { viewModel.sideEffect.first() }).isNull()
-    }
-
-    @Test
-    fun `행이 생긴 대화에서는 칩이 아무것도 넣거나 남기지 않는다`() {
+    fun `행이 생긴 대화에서는 칩이 아무것도 보내거나 남기지 않는다`() {
         val viewModel = openedOn(current = conversation(CONVERSATION_ID, MessageUiState.User("안녕")))
 
-        viewModel.handleIntent(ChatContract.Intent.TapDumpChip())
-        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
+        viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Dump))
 
-        coVerify(exactly = 0) { chatRepository.appendToEmpty(any(), any()) }
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
         verify(exactly = 0) { analytics.logEvent("chat_chip_tapped", any()) }
     }
 }

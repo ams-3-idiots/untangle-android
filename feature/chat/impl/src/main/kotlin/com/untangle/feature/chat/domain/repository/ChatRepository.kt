@@ -73,9 +73,6 @@ internal interface ChatRepository {
 
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
 
-    /** 행이 하나도 없는 대화에만 [messages]를 순서대로 넣고, 넣었으면 true — 빈 대화의 칩을 두 번 눌러도 한 벌만 남는다. */
-    suspend fun appendToEmpty(conversationId: String, messages: List<StoredMessage>): Boolean
-
     // 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
     suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean
 

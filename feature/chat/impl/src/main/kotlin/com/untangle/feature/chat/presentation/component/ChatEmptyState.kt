@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.R
 
 private val FEATURE_CARD_WIDTH = 156.dp
@@ -58,9 +59,7 @@ internal fun ChatGreeting(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun ChatFeatureChips(
-    onDump: () -> Unit,
-    onBacklog: () -> Unit,
-    onSplit: () -> Unit,
+    onChip: (ChatChip) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -83,19 +82,19 @@ internal fun ChatFeatureChips(
                 icon = UntangleIcons.Message,
                 title = stringResource(R.string.chat_chip_dump),
                 description = stringResource(R.string.chat_chip_dump_desc),
-                onClick = onDump,
+                onClick = { onChip(ChatChip.Dump) },
             )
             FeatureCard(
                 icon = UntangleIcons.Refresh,
                 title = stringResource(R.string.chat_chip_backlog),
                 description = stringResource(R.string.chat_chip_backlog_desc),
-                onClick = onBacklog,
+                onClick = { onChip(ChatChip.Backlog) },
             )
             FeatureCard(
                 icon = UntangleIcons.Scissors,
                 title = stringResource(R.string.chat_chip_split),
                 description = stringResource(R.string.chat_chip_split_desc),
-                onClick = onSplit,
+                onClick = { onChip(ChatChip.Split) },
             )
         }
     }
@@ -141,7 +140,7 @@ private fun ChatEmptyStatePreview() {
     UntangleTheme {
         Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space10)) {
             ChatGreeting(modifier = Modifier.fillMaxWidth())
-            ChatFeatureChips(onDump = {}, onBacklog = {}, onSplit = {})
+            ChatFeatureChips(onChip = {})
         }
     }
 }

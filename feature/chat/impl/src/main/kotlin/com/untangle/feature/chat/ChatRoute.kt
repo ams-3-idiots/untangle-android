@@ -16,7 +16,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -48,7 +47,6 @@ fun ChatRoute(
         snackbarJob?.cancel()
         snackbarJob = snackbarScope.launch { block() }
     }
-    val inputFocus = remember { FocusRequester() }
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
     }
@@ -75,7 +73,6 @@ fun ChatRoute(
                     showSnackbar { onShowSnackbar(effect.message.resolve(context), null) }
                 is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
                 ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
-                ChatContract.SideEffect.FocusInput -> inputFocus.requestFocus()
                 ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 ChatContract.SideEffect.ShowMicPermissionSnackbar -> showSnackbar {
                     val openSettings = onShowSnackbar(
@@ -100,6 +97,5 @@ fun ChatRoute(
                 PackageManager.PERMISSION_GRANTED
             viewModel.handleIntent(ChatContract.Intent.TapMic(granted))
         },
-        inputFocus = inputFocus,
     )
 }

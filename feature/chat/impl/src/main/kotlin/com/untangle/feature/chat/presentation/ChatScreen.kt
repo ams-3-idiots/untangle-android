@@ -27,7 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
@@ -76,7 +75,6 @@ internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
-    inputFocus: FocusRequester,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -238,13 +236,11 @@ internal fun ChatScreen(
             // 칩은 대화 목록의 꼬리가 아니라 입력바에 붙은 고정 영역이다 — 목록에 넣으면 꼬리 위치를 따라 떠오른다.
             if (state.emptyConversation) {
                 ChatFeatureChips(
-                    onDump = { onIntent(ChatContract.Intent.TapDumpChip()) },
-                    onSplit = { onIntent(ChatContract.Intent.TapSplitChip) },
-                    onBacklog = { onIntent(ChatContract.Intent.TapBacklogChip) },
+                    onChip = { onIntent(ChatContract.Intent.TapChip(it)) },
                 )
             }
             Box(modifier = Modifier.fillMaxWidth()) {
-                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick, focusRequester = inputFocus)
+                ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
                 // AI 고지(Play·App Store 생성형 AI 정책 C3) — 빈 대화에서는 칩 줄과 겹쳐 띄우지 않는다.
                 if (disclosureVisible && !state.emptyConversation) {
                     Text(
@@ -430,7 +426,6 @@ private fun ChatScreenPreview() {
             state = ChatContract.State(),
             onIntent = {},
             onMicClick = {},
-            inputFocus = remember { FocusRequester() },
         )
     }
 }

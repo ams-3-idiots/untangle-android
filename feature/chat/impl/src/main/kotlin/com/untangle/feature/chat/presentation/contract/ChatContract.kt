@@ -2,10 +2,10 @@ package com.untangle.feature.chat.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
+import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
-import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
@@ -59,13 +59,8 @@ internal interface ChatContract {
 
         data object DismissReport : Intent
 
-        // 빈 대화의 네모 칩 — 사용자 질문과 탱글의 안내를 덧붙이기만 하고 요청은 보내지 않는다.
-
-        data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
-
-        data object TapSplitChip : Intent
-
-        data object TapBacklogChip : Intent
+        // 빈 대화의 네모 칩 — 칩마다 정해진 질문을 첫 턴으로 보낸다.
+        data class TapChip(val chip: ChatChip) : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 
@@ -147,8 +142,6 @@ internal interface ChatContract {
         data class NavigateToPlanDay(val date: String) : SideEffect
 
         data object NavigateToTodo : SideEffect
-
-        data object FocusInput : SideEffect
 
         data object RequestMicPermission : SideEffect
 

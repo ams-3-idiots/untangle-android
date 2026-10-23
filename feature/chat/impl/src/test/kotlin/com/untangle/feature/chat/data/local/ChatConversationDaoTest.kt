@@ -80,21 +80,6 @@ class ChatConversationDaoTest {
     }
 
     @Test
-    fun insertIfEmpty_writesOnlyIntoAConversationWithoutRows() = runTest {
-        append("A", "m0")
-
-        val first = dao.insertIfEmpty("B", listOf(row("B", 0, "q"), row("B", 1, "intro")))
-        val second = dao.insertIfEmpty("B", listOf(row("B", 0, "q2")))
-        val occupied = dao.insertIfEmpty("A", listOf(row("A", 1, "x")))
-
-        assertThat(first).isTrue()
-        assertThat(second).isFalse()
-        assertThat(occupied).isFalse()
-        assertThat(rows("B")).containsExactly(row("B", 0, "q"), row("B", 1, "intro")).inOrder()
-        assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
-    }
-
-    @Test
     fun writesAimedAtAMissingMessage_changeNothing() = runTest {
         append("A", "m0")
 

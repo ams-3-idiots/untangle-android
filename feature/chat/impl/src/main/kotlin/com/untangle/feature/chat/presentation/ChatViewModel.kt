@@ -47,14 +47,9 @@ import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
-import com.untangle.feature.chat.presentation.contract.constants.BacklogChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.BacklogIntro
-import com.untangle.feature.chat.presentation.contract.constants.DumpChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
-import com.untangle.feature.chat.presentation.contract.constants.SplitChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
+import com.untangle.feature.chat.presentation.contract.constants.chipQuestionText
 import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
@@ -200,15 +195,7 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Intent.DismissReport ->
                 dispatch(ChatContract.Event.ReportClosed)
 
-            is ChatContract.Intent.TapDumpChip ->
-                startWithChip(ChatChip.Dump, DumpChipQuestion, DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() })
-
-            ChatContract.Intent.TapSplitChip -> startWithChip(ChatChip.Split, SplitChipQuestion, SplitIntro)
-
-            ChatContract.Intent.TapBacklogChip -> startWithChip(ChatChip.Backlog, BacklogChipQuestion, BacklogIntro) {
-                // 녹음 바가 입력바를 대신하는 동안에는 포커스를 받을 필드가 없다.
-                if (currentState.voiceBar == null) setSideEffect(ChatContract.SideEffect.FocusInput)
-            }
+            is ChatContract.Intent.TapChip -> onTapChip(intent.chip)
 
             is ChatContract.Intent.ToggleDumpItem ->
                 currentState.findDumpCard(intent.cardId)?.let { card ->
@@ -429,19 +416,10 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
-    private fun startWithChip(
-        chip: ChatChip,
-        question: MessageUiState.User,
-        intro: MessageUiState.Ai,
-        onStarted: () -> Unit = {},
-    ) {
-        val state = currentState
-        val conversationId = state.sessionHistory.conversationId ?: return
-        if (!state.emptyConversation) return
+    private fun onTapChip(chip: ChatChip) {
+        if (!currentState.emptyConversation) return
         analyticsHelper.logChatChipTapped(chip)
-        viewModelScope.launch {
-            if (chatRepository.appendToEmpty(conversationId, listOf(question, intro).map { it.toStored() })) onStarted()
-        }
+        onSendTurn(chipQuestionText(chip))
     }
 
     /**
