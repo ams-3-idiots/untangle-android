@@ -1,9 +1,5 @@
 package com.untangle.app.ui
 
-import android.annotation.SuppressLint
-import android.os.Build
-import android.view.WindowManager
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
@@ -17,7 +13,6 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -114,7 +109,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
 
     val topKey = appState.topKey
     val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
-    ChatSoftInputMode(enabled = topKey is ChatNavKey)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -172,31 +166,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             entryProvider = entryProvider,
             padding = padding,
         )
-    }
-}
-
-/**
- * 채팅 탭이 맨 위인 동안만 창의 키보드 조정을 바꾼다. API 30 이상은 입력바를 `imePadding`이 올리므로 창을 함께 밀지
- * 않고, API 28·29는 IME 인셋을 받으려면 resize가 필요하다. 다른 탭은 매니페스트의 `adjustPan` 위에서 그린다.
- */
-@Composable
-private fun ChatSoftInputMode(enabled: Boolean) {
-    if (!enabled) return
-    val window = checkNotNull(LocalActivity.current).window
-    DisposableEffect(window) {
-        val previous = window.attributes.softInputMode
-        val adjustment = if (Build.VERSION.SDK_INT >= 30) {
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_NOTHING
-        } else {
-            @Suppress("DEPRECATION")
-            WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-        }
-        window.attributes = window.attributes.apply {
-            // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
-            @SuppressLint("WrongConstant")
-            softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
-        }
-        onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }
     }
 }
 
