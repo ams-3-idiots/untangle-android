@@ -107,10 +107,11 @@ internal fun ChatScreen(
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지 패널이 함께 떠 아래 여백이 늘어 방금 온 응답이
-    // 패널 뒤에 가린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다. 다시 보기는 꼬리 아래에 새로 끼어
-    // 들어 리스트가 보던 항목을 붙잡으면 화면 밖에 생기므로 함께 본다.
+    // 패널 뒤에 가린 채 남는다). 뒤집힌 리스트에서 대화의 끝은 0이다. 패널을 닫으면 다시 보기가 꼬리 아래에
+    // 새로 끼어 리스트가 보던 항목을 붙잡은 채 화면 밖에 생기므로 닫힘도 함께 본다(응답 대기로 다시 보기가
+    // 잠깐 숨는 것에는 내리지 않는다).
     val tailKey = messages.lastIndex.takeIf { it >= 0 }?.let { state.messageKey(it) }
-    LaunchedEffect(tailKey, state.bundleReopenVisible) {
+    LaunchedEffect(tailKey, state.bundleProgress?.panel == BundlePanel.CLOSED) {
         listState.scrollToItem(0)
     }
 

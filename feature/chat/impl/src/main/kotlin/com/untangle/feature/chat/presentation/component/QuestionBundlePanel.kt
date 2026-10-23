@@ -12,9 +12,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -77,6 +79,8 @@ internal fun QuestionBundlePanel(
             .clip(shape)
             .background(colors.background.basic)
             .border(dimens.hairline, colors.line.normal, shape)
+            // 큰 글꼴·키보드로 남은 높이가 모자라면 건너뛰기·완료가 잘리지 않게 본문이 스크롤된다.
+            .verticalScroll(rememberScrollState())
             .padding(start = dimens.space3, end = dimens.space3, top = dimens.space2, bottom = dimens.space4),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
