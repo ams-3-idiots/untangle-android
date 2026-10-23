@@ -22,6 +22,7 @@ import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -283,23 +284,39 @@ internal class PlanRepositoryImpl internal constructor(
         return id
     }
 
-    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
+    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean =
+        setSchedules(listOf(PlanTaskSchedule(id, day, startTime, remindAt))).isEmpty()
+
+    override suspend fun setSchedules(schedules: List<PlanTaskSchedule>): Set<String> {
         val now = nowStamp()
-        val remindAtKey = remindAt?.toUtcIsoMillis()
         return transactionRunner.run {
-            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
-            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
-            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
-            taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
-            taskDao.setRemindAt(id, remindAtKey.takeUnless { isRejected }, now)
-            !isRejected
+            val nowInstant = clock.instant()
+            schedules.mapNotNullTo(mutableSetOf()) { (id, day, startTime, remindAt) ->
+                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+                // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) &&
+                    remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
+                taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
+                taskDao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
+                id.takeIf { isRejected }
+            }
         }
     }
 
     override suspend fun delete(id: String) {
         val now = nowStamp()
         taskDao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
+    }
+
+    override suspend fun deleteAll(ids: List<String>): String {
+        val now = nowStamp()
+        transactionRunner.run { ids.forEach { taskDao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) } }
+        return now
+    }
+
+    override suspend fun restoreAll(ids: List<String>, deletedAt: String) {
+        val now = nowStamp()
+        transactionRunner.run { ids.forEach { taskDao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
     private fun nowStamp(): String = Instant.now(clock).toUtcIsoMillis()

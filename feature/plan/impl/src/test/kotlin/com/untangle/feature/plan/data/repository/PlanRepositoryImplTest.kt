@@ -11,6 +11,7 @@ import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.ReminderMove
@@ -742,6 +743,73 @@ class PlanRepositoryImplTest {
         assertThat(accepted).isTrue()
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:59:59.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `일괄 일정 저장은 모든 행을 한 트랜잭션에서 같은 now로 쓰고 행마다 제 알림을 쓴다`() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+        coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        val rejected = repository.setSchedules(
+            listOf(
+                PlanTaskSchedule("a", DAY.plusDays(1), LocalTime.of(9, 30), Instant.parse("2026-10-06T00:00:00Z")),
+                PlanTaskSchedule("b", DAY.plusDays(1), LocalTime.of(9, 30), null),
+            ),
+        )
+
+        assertThat(rejected).isEmpty()
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "09:30", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-06", "09:30", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T00:00:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("b", null, NOW_ISO) }
+        assertThat(writtenInTransaction).containsExactly(true, true, true, true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun `일괄 일정 저장은 저장된 값과 다른 지난 알림만 null로 쓰고 그 id를 돌려준다`() = runTest {
+        val past = Instant.parse("2026-10-05T02:59:59Z")
+        coEvery { dao.getTask("a") } returns row("a", remindAt = "2026-10-05T05:00:00.000Z")
+        coEvery { dao.getTask("b") } returns row("b", remindAt = "2026-10-05T02:59:59.000Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val rejected = repository.setSchedules(
+            listOf(PlanTaskSchedule("a", DAY, LocalTime.NOON, past), PlanTaskSchedule("b", DAY, null, past)),
+        )
+
+        assertThat(rejected).containsExactly("a")
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "12:00", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-05", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("b", "2026-10-05T02:59:59.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `일괄 삭제는 하위까지 한 트랜잭션에서 같은 시각으로 소프트 삭제하고 그 시각을 돌려준다`() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        val deletedAt = repository.deleteAll(listOf("a", "b"))
+
+        assertThat(deletedAt).isEqualTo(NOW_ISO)
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("a", NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("b", NOW_ISO, NOW_ISO) }
+        assertThat(writtenInTransaction).containsExactly(true, true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun `되살리기는 받은 삭제 시각으로 지운 행만 한 트랜잭션에서 되살린다`() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        repository.restoreAll(listOf("a", "b"), deletedAt = "2026-10-05T02:00:00.000Z")
+
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("a", "2026-10-05T02:00:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("b", "2026-10-05T02:00:00.000Z", NOW_ISO) }
+        assertThat(writtenInTransaction).containsExactly(true, true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
     }
 
     @Test

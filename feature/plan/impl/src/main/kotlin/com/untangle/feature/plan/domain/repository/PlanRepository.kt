@@ -7,6 +7,7 @@ import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import java.time.Instant
@@ -77,5 +78,16 @@ internal interface PlanRepository {
     /** @return false면 [remindAt]이 지난 시각이라 알림을 null로 썼다(기존 알림도 지워진다). */
     suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean
 
+    /**
+     * 같은 입력이면 todo `TodoRepository.setSchedules`와 같은 값을 남긴다. `day`가 `null`이면 `startTime`도 `null`이어야 한다.
+     * 저장된 값과 다른 지난 알림만 null로 쓰고 그 id를 돌려준다.
+     */
+    suspend fun setSchedules(schedules: List<PlanTaskSchedule>): Set<String>
+
     suspend fun delete(id: String)
+
+    suspend fun deleteAll(ids: List<String>): String
+
+    /** [deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살린다. */
+    suspend fun restoreAll(ids: List<String>, deletedAt: String)
 }
