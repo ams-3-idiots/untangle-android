@@ -5,6 +5,7 @@ import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
@@ -80,9 +81,9 @@ internal interface PlanRepository {
 
     /**
      * 같은 입력이면 todo `TodoRepository.setSchedules`와 같은 값을 남긴다. `day`가 `null`이면 `startTime`도 `null`이어야 한다.
-     * 저장된 값과 다른 지난 알림만 null로 쓰고 그 id를 돌려준다.
+     * 저장된 값과 다른 지난 알림만 null로 쓴다. 같은 트랜잭션에서 읽은 쓰기 전 일정을 행마다 돌려주고, 없는 행은 건너뛴다.
      */
-    suspend fun setSchedules(schedules: List<PlanTaskSchedule>): Set<String>
+    suspend fun setSchedules(schedules: List<PlanTaskSchedule>): List<PlanScheduleChange>
 
     suspend fun delete(id: String)
 

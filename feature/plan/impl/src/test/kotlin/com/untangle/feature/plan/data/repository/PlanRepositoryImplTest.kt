@@ -11,6 +11,7 @@ import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
@@ -689,6 +690,7 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `일정 저장은 날짜와 시각과 알림을 한 트랜잭션에서 같은 now로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers {
             callsInTransaction["setRemindAt"] = inTransaction
         }
@@ -703,17 +705,18 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `일정 저장은 시각이 없으면 planned_time을, 알림이 없으면 remind_at을 null로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
 
         assertThat(repository.setSchedule("a", DAY, null, null)).isTrue()
 
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
-        coVerify(exactly = 0) { dao.getTask(any()) }
     }
 
     @Test
     fun `날짜를 지운 일정 저장은 planned_for와 planned_time과 remind_at을 한 트랜잭션에서 null로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         assertThat(repository.setSchedule("a", null, null, null)).isTrue()
 
         assertThat(callsInTransaction).containsAtLeast("setPlannedDateTime", true, "setRemindAt", true)
@@ -746,8 +749,11 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `일괄 일정 저장은 모든 행을 한 트랜잭션에서 같은 now로 쓰고 행마다 제 알림을 쓴다`() = runTest {
+    fun `일괄 일정 저장은 모든 행을 한 트랜잭션에서 같은 now로 쓰고 행마다 제 알림과 쓰기 전 일정을 돌려준다`() = runTest {
         val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTask("a") } returns row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.000Z")
+        coEvery { dao.getTask("b") } returns row("b", plannedFor = null)
+        coEvery { dao.getTask("gone") } returns null
         coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
         coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
 
@@ -755,10 +761,15 @@ class PlanRepositoryImplTest {
             listOf(
                 PlanTaskSchedule("a", DAY.plusDays(1), LocalTime.of(9, 30), Instant.parse("2026-10-06T00:00:00Z")),
                 PlanTaskSchedule("b", DAY.plusDays(1), LocalTime.of(9, 30), null),
+                PlanTaskSchedule("gone", DAY.plusDays(1), LocalTime.of(9, 30), null),
             ),
         )
 
-        assertThat(rejected).isEmpty()
+        assertThat(rejected).containsExactly(
+            PlanScheduleChange(PlanTaskSchedule("a", DAY, LocalTime.of(11, 0), Instant.parse("2026-10-05T01:50:00Z")), false),
+            PlanScheduleChange(PlanTaskSchedule("b", null, null, null), false),
+        ).inOrder()
+        coVerify(exactly = 0) { dao.setPlannedDateTime("gone", any(), any(), any()) }
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "09:30", NOW_ISO) }
         coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-06", "09:30", NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T00:00:00.000Z", NOW_ISO) }
@@ -778,7 +789,7 @@ class PlanRepositoryImplTest {
             listOf(PlanTaskSchedule("a", DAY, LocalTime.NOON, past), PlanTaskSchedule("b", DAY, null, past)),
         )
 
-        assertThat(rejected).containsExactly("a")
+        assertThat(rejected.filter { it.isReminderRejected }.map { it.before.id }).containsExactly("a")
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "12:00", NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-05", null, NOW_ISO) }

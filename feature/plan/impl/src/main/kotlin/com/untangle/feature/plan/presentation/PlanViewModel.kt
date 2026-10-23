@@ -315,6 +315,8 @@ internal class PlanViewModel @Inject constructor(
                 } else {
                     state
                 }
+            is PlanContract.Event.PendingPlacementsCleared ->
+                state.copy(pendingStarts = state.pendingStarts - event.taskIds, pendingResizes = state.pendingResizes - event.taskIds)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
             is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
@@ -622,19 +624,21 @@ internal class PlanViewModel @Inject constructor(
             }
             PlanTaskSchedule(task.id, day, startTime, remindAt)
         }
+        // 옮기기가 앞선 놓기·조절을 대신한다. 남은 대기 값은 같은 시각의 방출을 기다리며 옮긴 값을 덮는다.
+        dispatch(PlanContract.Event.PendingPlacementsCleared(tasks.mapTo(mutableSetOf()) { it.id }))
+        val tasksById = tasks.associateBy { it.id }
+        val schedulesById = schedules.associateBy { it.id }
         startAction { actionId ->
-            val rejected = planRepository.setSchedules(schedules)
-            val moved = tasks.zip(schedules) { task, schedule ->
-                val remindAtAfter = schedule.remindAt.takeIf { task.id !in rejected }
-                analyticsHelper.logPlanReminderChanged(task.id, task.isSample, before = task.remindAt, after = remindAtAfter)
-                MovedTask(
-                    before = PlanTaskSchedule(task.id, task.plannedFor, task.startTime, task.remindAt),
-                    isSample = task.isSample,
-                    remindAtAfter = remindAtAfter,
-                )
+            val changes = planRepository.setSchedules(schedules)
+            val moved = changes.map { change ->
+                val id = change.before.id
+                val remindAtAfter = schedulesById.getValue(id).remindAt.takeUnless { change.isReminderRejected }
+                val isSample = tasksById.getValue(id).isSample
+                analyticsHelper.logPlanReminderChanged(id, isSample, before = change.before.remindAt, after = remindAtAfter)
+                MovedTask(before = change.before, isSample = isSample, remindAtAfter = remindAtAfter)
             }
             LastAction.Moved(actionId, moved) to
-                PlanContract.UndoMessage.TasksMoved(day, count = tasks.size, isReminderRejected = rejected.isNotEmpty())
+                PlanContract.UndoMessage.TasksMoved(day, count = tasks.size, isReminderRejected = changes.any { it.isReminderRejected })
         }
     }
 
@@ -691,6 +695,8 @@ internal class PlanViewModel @Inject constructor(
         }
         is LastAction.Moved -> {
             val rejected = planRepository.setSchedules(action.tasks.map { it.before })
+                .filter { it.isReminderRejected }
+                .mapTo(mutableSetOf()) { it.before.id }
             action.tasks.forEach { moved ->
                 analyticsHelper.logPlanReminderChanged(
                     moved.before.id,

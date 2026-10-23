@@ -10,3 +10,5 @@ internal data class PlanTaskSchedule(
     val startTime: LocalTime?,
     val remindAt: Instant?,
 )
+
+internal data class PlanScheduleChange(val before: PlanTaskSchedule, val isReminderRejected: Boolean)

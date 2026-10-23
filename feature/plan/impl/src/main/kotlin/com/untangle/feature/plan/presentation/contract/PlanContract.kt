@@ -290,6 +290,8 @@ internal interface PlanContract {
 
         data class ResizeReverted(val taskId: String, val resize: PendingResize) : Event
 
+        data class PendingPlacementsCleared(val taskIds: Set<String>) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event

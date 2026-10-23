@@ -21,6 +21,7 @@ import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
@@ -1065,9 +1066,13 @@ class PlanViewModelTest {
         coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
 
-    private fun stubSchedules(rejected: Set<String> = emptySet()) =
+    private fun stubSchedules(rejected: Set<String> = emptySet(), before: Map<String, PlanTaskSchedule> = emptyMap()) =
         mutableListOf<List<PlanTaskSchedule>>().also { writes ->
-            coEvery { repository.setSchedules(capture(writes)) } returns rejected
+            coEvery { repository.setSchedules(capture(writes)) } answers {
+                firstArg<List<PlanTaskSchedule>>().map {
+                    PlanScheduleChange(before[it.id] ?: PlanTaskSchedule(it.id, DAY, null, null), isReminderRejected = it.id in rejected)
+                }
+            }
         }
 
     @Test
@@ -1122,17 +1127,23 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `일괄 옮기기의 실행 취소는 할 일마다 옮기기 전의 날짜와 시작 시각과 알림으로 한 번에 쓴다`() {
+    fun `일괄 옮기기의 실행 취소는 저장소가 쓰기 직전에 읽은 날짜와 시작 시각과 알림으로 한 번에 쓴다`() {
         val remindA = instant(DAY, 9, 0)
-        val viewModel = viewModel(task("a", start = "10:00", remindAt = remindA), task("b"))
-        val writes = stubSchedules()
+        // 앞선 놓기의 방출이 아직 오지 않아 화면 상태는 10시지만 행은 이미 11시다.
+        val viewModel = viewModel(task("a", start = "10:00"), task("b"))
+        val writes = stubSchedules(
+            before = mapOf(
+                "a" to PlanTaskSchedule("a", DAY, LocalTime.of(11, 0), remindA),
+                "b" to PlanTaskSchedule("b", DAY, null, null),
+            ),
+        )
         viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b"), DAY.plusDays(3), LocalTime.of(14, 0), 10))
 
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         assertThat(writes).hasSize(2)
         assertThat(writes[1]).containsExactly(
-            PlanTaskSchedule("a", DAY, LocalTime.of(10, 0), remindA),
+            PlanTaskSchedule("a", DAY, LocalTime.of(11, 0), remindA),
             PlanTaskSchedule("b", DAY, null, null),
         )
     }
@@ -1275,6 +1286,20 @@ class PlanViewModelTest {
         assertThat(viewModel.state.pendingStarts).isEmpty()
         assertThat(viewModel.block("a").startMinute).isEqualTo(900)
         assertThat(viewModel.anytimeRow.tasks).isEmpty()
+    }
+
+    @Test
+    fun `같은 할 일을 일괄 옮기면 앞선 놓기와 조절의 대기 값이 빈다`() {
+        val viewModel = viewModel(task("a"), task("b", start = "09:00"))
+        holdWrite()
+        stubSchedules()
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+        viewModel.handleIntent(PlanContract.Intent.ResizeTask("b", LocalTime.of(9, 0), 90))
+
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b"), DAY, LocalTime.of(16, 0), null))
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.state.pendingResizes).isEmpty()
     }
 
     @Test

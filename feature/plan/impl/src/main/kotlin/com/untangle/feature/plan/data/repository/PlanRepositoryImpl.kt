@@ -20,6 +20,7 @@ import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
@@ -285,20 +286,29 @@ internal class PlanRepositoryImpl internal constructor(
     }
 
     override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean =
-        setSchedules(listOf(PlanTaskSchedule(id, day, startTime, remindAt))).isEmpty()
+        setSchedules(listOf(PlanTaskSchedule(id, day, startTime, remindAt))).none { it.isReminderRejected }
 
-    override suspend fun setSchedules(schedules: List<PlanTaskSchedule>): Set<String> {
+    override suspend fun setSchedules(schedules: List<PlanTaskSchedule>): List<PlanScheduleChange> {
         val now = nowStamp()
         return transactionRunner.run {
             val nowInstant = clock.instant()
-            schedules.mapNotNullTo(mutableSetOf()) { (id, day, startTime, remindAt) ->
-                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+            schedules.mapNotNull { (id, day, startTime, remindAt) ->
+                val row = taskDao.getTask(id) ?: return@mapNotNull null
                 // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
-                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) &&
-                    remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
+                val remindAtBefore = row.remindAt.toInstantOrNull()
+                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) && remindAt != remindAtBefore
                 taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
                 taskDao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
-                id.takeIf { isRejected }
+                PlanScheduleChange(
+                    before = PlanTaskSchedule(
+                        id,
+                        row.plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                        row.plannedTime.toLocalTimeOrNull(),
+                        remindAtBefore,
+                    ),
+                    isReminderRejected = isRejected,
+                )
             }
         }
     }
