@@ -168,9 +168,6 @@ internal class TodoRepositoryImpl internal constructor(
         transactionRunner.run { ids.forEach { dao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
-    override suspend fun hasTodayTodos(): Boolean =
-        dao.getTasksPlannedFor(logicalTodayKey(clock)).isNotEmpty()
-
     override fun observeDoneHidden(): Flow<Boolean> = preferences.doneHidden
 
     override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
