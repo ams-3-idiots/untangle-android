@@ -71,6 +71,7 @@ internal fun ChatScreen(
     // `aiDisclosureConsumed`가 top-level 변수라 고지를 누른 뒤에는 탭을 떠났다 돌아와도 되살아나지 않는다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
+    var headerHeight by remember { mutableStateOf(0.dp) }
 
     // 대화 꼬리가 **다른 항목**이 될 때만 끝으로 내린다 — 개수로 보면 위로 더 불러온 행에도 끌려 내려가고,
     // 타이핑→결과처럼 개수가 같은 교체를 놓친다(그 턴은 선택지 패널이 함께 떠 아래 여백이 늘어 방금 온 응답이
@@ -113,7 +114,6 @@ internal fun ChatScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            ChatHeader(state = state, onIntent = onIntent)
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
                 // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
@@ -127,11 +127,14 @@ internal fun ChatScreen(
                         .blurredEdges(
                             top = listState.canScrollForward,
                             bottom = listState.canScrollBackward,
+                            // 위는 헤더 뒤 전체에서 흐려져 버튼 바로 아래까지 비치고, 아래는 입력바 위 얇은 띠에서만 흐려진다.
+                            topBand = headerHeight + UntangleTheme.dimens.space4,
+                            bottomBand = UntangleTheme.dimens.space4,
                         ),
                     contentPadding = PaddingValues(
                         start = UntangleTheme.dimens.gutter,
                         end = UntangleTheme.dimens.gutter,
-                        top = UntangleTheme.dimens.space4,
+                        top = headerHeight + UntangleTheme.dimens.space4,
                         bottom = UntangleTheme.dimens.space2 +
                             if (state.options.isNotEmpty()) optionsPanelHeight else 0.dp,
                     ),
@@ -188,7 +191,7 @@ internal fun ChatScreen(
                 }
 
                 if (state.emptyConversation) {
-                    ChatGreeting(modifier = Modifier.align(Alignment.Center))
+                    ChatGreeting(modifier = Modifier.align(Alignment.Center).padding(top = headerHeight))
                 }
 
                 // 턴 선택지는 전사가 아니라 입력바 위 고정 패널이다 — 액션 표면이라 스크롤백을 따라
@@ -205,6 +208,13 @@ internal fun ChatScreen(
                             .onSizeChanged { optionsPanelHeight = with(density) { it.height.toDp() } },
                     )
                 }
+
+                // 목록 위에 겹쳐 두어 대화가 헤더 뒤로 지나간다. 클릭이 없는 자리는 스크롤을 목록에 그대로 넘긴다.
+                ChatHeader(
+                    state = state,
+                    onIntent = onIntent,
+                    modifier = Modifier.onSizeChanged { headerHeight = with(density) { it.height.toDp() } },
+                )
             }
 
             // 칩은 대화 목록의 꼬리가 아니라 입력바에 붙은 고정 영역이다 — 목록에 넣으면 꼬리 위치를 따라 떠오른다.
