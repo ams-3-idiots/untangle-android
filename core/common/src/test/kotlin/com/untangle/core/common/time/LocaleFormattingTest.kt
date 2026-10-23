@@ -15,11 +15,16 @@ class LocaleFormattingTest {
     }
 
     @Test
-    fun `hour cycle comes from the same pattern as the clock label`() {
-        assertThat(uses24HourClock(Locale.GERMANY)).isTrue()
-        assertThat(uses24HourClock(Locale.JAPAN)).isTrue()
-        assertThat(uses24HourClock(Locale.KOREA)).isFalse()
-        assertThat(uses24HourClock(Locale.US)).isFalse()
+    fun `wheel fields come from the same pattern as the clock label`() {
+        for ((locale, fields) in listOf(
+            Locale.KOREA to ClockFields(is24Hour = false, meridiemFirst = true, padsHour = false),
+            Locale.US to ClockFields(is24Hour = false, meridiemFirst = false, padsHour = false),
+            Locale.JAPAN to ClockFields(is24Hour = true, meridiemFirst = false, padsHour = false),
+            Locale.GERMANY to ClockFields(is24Hour = true, meridiemFirst = false, padsHour = true),
+            Locale.forLanguageTag("es") to ClockFields(is24Hour = true, meridiemFirst = false, padsHour = false),
+        )) {
+            assertThat(clockFields(locale)).isEqualTo(fields)
+        }
     }
 
     @Test

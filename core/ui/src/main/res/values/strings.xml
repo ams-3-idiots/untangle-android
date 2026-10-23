@@ -21,7 +21,7 @@
     <string name="ui_wheel_meridiem_am">AM</string>
     <string name="ui_wheel_meridiem_pm">PM</string>
     <string name="ui_wheel_hour_number">%1$d</string>
-    <string name="ui_wheel_minute_two_digit">%1$02d</string>
+    <string name="ui_wheel_two_digit">%1$02d</string>
     <!-- 소요시간 휠 두 열 — 숫자와 단위를 띄운다, 열 안에서 두 조각이 각각 정렬돼야 읽힌다. -->
     <string name="ui_wheel_hours">@string/ui_duration_hours</string>
     <string name="ui_wheel_minutes">@string/ui_duration_minutes</string>

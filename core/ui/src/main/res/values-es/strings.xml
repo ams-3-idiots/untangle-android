@@ -15,7 +15,7 @@
     <string name="ui_wheel_meridiem_am">a. m.</string>
     <string name="ui_wheel_meridiem_pm">p. m.</string>
     <string name="ui_wheel_hour_number">%1$d</string>
-    <string name="ui_wheel_minute_two_digit">%1$02d</string>
+    <string name="ui_wheel_two_digit">%1$02d</string>
     <string name="ui_wheel_hours">%1$d h</string>
     <string name="ui_wheel_minutes">%1$d min</string>
 

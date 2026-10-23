@@ -27,10 +27,22 @@ fun Context.appLocale(): Locale = resources.configuration.locales.let { locales 
 fun formatClock(time: LocalTime, locale: Locale): String =
     time.format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
 
-// formatClock과 같은 패턴에서 판정해야 시각 휠과 시각 라벨의 12/24시간제가 갈라지지 않는다.
-fun uses24HourClock(locale: Locale): Boolean =
-    DateTimeFormatterBuilder.getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale)
-        .let { 'H' in it || 'k' in it }
+data class ClockFields(val is24Hour: Boolean, val meridiemFirst: Boolean, val padsHour: Boolean)
+
+// formatClock과 같은 패턴에서 읽어야 시각 휠과 시각 라벨의 시간제·열 순서·시 자릿수가 갈라지지 않는다.
+fun clockFields(locale: Locale): ClockFields {
+    val pattern = DateTimeFormatterBuilder
+        .getLocalizedDateTimePattern(null, FormatStyle.SHORT, IsoChronology.INSTANCE, locale)
+        .replace(Regex("'[^']*'"), "")
+    val hourAt = pattern.indexOfFirst { it in "HhKk" }
+    val hour = pattern[hourAt]
+    val meridiemAt = pattern.indexOf('a')
+    return ClockFields(
+        is24Hour = hour == 'H' || hour == 'k',
+        meridiemFirst = meridiemAt in 0 until hourAt,
+        padsHour = pattern.getOrNull(hourAt + 1) == hour,
+    )
+}
 
 fun formatDate(date: LocalDate, skeleton: String, locale: Locale): String =
     DateFormat.getInstanceForSkeleton(skeleton, locale)
