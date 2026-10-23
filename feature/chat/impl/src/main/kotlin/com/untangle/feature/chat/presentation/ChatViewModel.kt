@@ -14,6 +14,7 @@ import com.untangle.core.stt.SpeechRecognizer
 import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.CardField
 import com.untangle.feature.chat.CardType
+import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
@@ -46,13 +47,9 @@ import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
-import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
-import com.untangle.feature.chat.presentation.contract.constants.Greeting
-import com.untangle.feature.chat.presentation.contract.constants.GreetingHistory
-import com.untangle.feature.chat.presentation.contract.constants.RestartNotice
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
-import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
+import com.untangle.feature.chat.presentation.contract.constants.chipQuestionText
 import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
@@ -205,15 +202,7 @@ internal class ChatViewModel @Inject constructor(
             ChatContract.Intent.DismissReport ->
                 dispatch(ChatContract.Event.ReportClosed)
 
-            is ChatContract.Intent.TapDumpChip -> {
-                analyticsHelper.logChatChipTapped(CardType.Dump)
-                replaceGreeting(DumpIntros.getOrElse(intent.introIndex) { DumpIntros.first() })
-            }
-
-            ChatContract.Intent.TapSplitChip -> {
-                analyticsHelper.logChatChipTapped(CardType.Split)
-                replaceGreeting(SplitIntro)
-            }
+            is ChatContract.Intent.TapChip -> onTapChip(intent.chip)
 
             is ChatContract.Intent.ToggleDumpItem ->
                 currentState.findDumpCard(intent.cardId)?.let { card ->
@@ -412,32 +401,32 @@ internal class ChatViewModel @Inject constructor(
     }
 
     /**
-     * 포인터를 세우고(없으면 시드로 새 대화) 구독한 뒤, 그 대화의 창이 State에 착지해야 돌아온다 —
-     * 발화는 창이 준 conversationId에만 쓸 수 있다.
+     * 포인터를 세우고(없거나 그리지 않는 옛 행만 있으면 행 0개인 새 대화) 구독한 뒤, 그 대화의 창이 State에 착지해야
+     * 돌아온다 — 발화는 창이 준 conversationId에만 쓸 수 있다.
      */
     private suspend fun open() {
-        val conversationId = chatRepository.observeConversation(1).first()?.conversationId
-            ?: chatRepository.startConversation(GreetingHistory.map { it.toStored() })
+        val conversationId = chatRepository.observeConversation(TRANSCRIPT_PAGE_SIZE).first()?.toUiState()
+            ?.takeUnless { it.retiredOnly }?.conversationId
+            ?: chatRepository.startConversation(emptyList())
         windowLimit.value = TRANSCRIPT_PAGE_SIZE
         uiState.first { it.sessionHistory.conversationId == conversationId }
     }
 
-    /** 되돌리기 확인 — 새 대화로 옮기고 무슨 일이 있었는지 한 줄 남긴다. 옛 대화 행은 지우지 않는다. */
     private fun onConfirmRestart() {
         if (currentState.loading) return
         dispatch(ChatContract.Event.RestartConfirmed)
         viewModelScope.launch {
-            chatRepository.startConversation((listOf(RestartNotice) + GreetingHistory).map { it.toStored() })
+            chatRepository.startConversation(emptyList())
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             windowLimit.value = TRANSCRIPT_PAGE_SIZE
             resolveEntry()
         }
     }
 
-    /** 칩을 고른 순간 인사는 자리를 안내 문구에 내준다. */
-    private fun replaceGreeting(intro: MessageUiState.Ai) {
-        val conversationId = currentState.sessionHistory.conversationId ?: return
-        viewModelScope.launch { chatRepository.replaceMessage(conversationId, Greeting.id, intro.toStored()) }
+    private fun onTapChip(chip: ChatChip) {
+        if (!currentState.emptyConversation) return
+        analyticsHelper.logChatChipTapped(chip)
+        onSendTurn(chipQuestionText(chip))
     }
 
     /**
@@ -464,11 +453,7 @@ internal class ChatViewModel @Inject constructor(
         // 다시 열어도 안내가 쌓이지 않게, 꼬리에 이미 있으면 건너뛴다.
         if (currentState.loading || currentState.splitIntroAtTail) return
         val conversationId = currentState.sessionHistory.conversationId ?: return
-        if (currentState.entryChips) {
-            chatRepository.replaceMessage(conversationId, Greeting.id, SampleSplitIntro.toStored())
-        } else {
-            chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
-        }
+        chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
     }
 
     /**
