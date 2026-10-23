@@ -24,11 +24,11 @@ internal data class TodoCardUiState(
     val progress: SubtaskProgress?,
     val remindAt: Instant?,
     val focusedSeconds: Int,
-    val pendingSubtasks: List<SubtaskRowUiState>,
+    val pendingSubtasks: List<SubtaskUiState>,
 )
 
 @Immutable
-internal data class SubtaskRowUiState(
+internal data class SubtaskUiState(
     val id: String,
     val title: String,
     val completing: Boolean,
@@ -56,7 +56,7 @@ internal fun Todo.toCardUiState(completingIds: Set<String>): TodoCardUiState {
         pendingSubtasks = if (progress == null) {
             emptyList()
         } else {
-            subtasks.filter { !it.isDone }.map { SubtaskRowUiState(it.id, it.title, it.id in completingIds) }
+            subtasks.filter { !it.isDone }.map { SubtaskUiState(it.id, it.title, it.id in completingIds) }
         },
     )
 }

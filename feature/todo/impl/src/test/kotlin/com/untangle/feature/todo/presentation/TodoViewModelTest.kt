@@ -18,7 +18,7 @@ import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 import com.untangle.feature.todo.presentation.contract.state.SubtaskProgress
-import com.untangle.feature.todo.presentation.contract.state.SubtaskRowUiState
+import com.untangle.feature.todo.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
@@ -1434,7 +1434,7 @@ class TodoViewModelTest {
         val card = (vm.uiState.value.home as TodoHomeUiState.Success).visibleCards(doneHidden = false).single()
         assertThat(card.minutes).isEqualTo(35)
         assertThat(card.progress).isEqualTo(SubtaskProgress(done = 1, total = 2))
-        assertThat(card.pendingSubtasks).containsExactly(SubtaskRowUiState(id = "s2", title = "Step", completing = true))
+        assertThat(card.pendingSubtasks).containsExactly(SubtaskUiState(id = "s2", title = "Step", completing = true))
         assertThat(card.completing).isFalse()
     }
 }
