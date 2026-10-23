@@ -11,6 +11,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
@@ -34,6 +36,8 @@ import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.EditSheet
 import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
+import com.untangle.core.ui.component.SelectionActionBar
+import com.untangle.core.ui.component.SelectionHeader
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
@@ -41,8 +45,8 @@ import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
-import com.untangle.feature.todo.presentation.component.SelectionActionBar
-import com.untangle.feature.todo.presentation.component.SelectionHeader
+import com.untangle.feature.todo.presentation.component.HeaderHeight
+import com.untangle.feature.todo.presentation.component.HomeTitle
 import com.untangle.feature.todo.presentation.component.dayLabel
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
@@ -80,7 +84,16 @@ internal fun TodoScreen(
             .statusBarsPadding(),
     ) {
         if (selectedIds != null) {
-            SelectionHeader(count = selectedIds.size, onIntent = onIntent)
+            SelectionHeader(
+                count = selectedIds.size,
+                onClose = { onIntent(TodoContract.Intent.EndSelection) },
+                onToggleSelectAll = { onIntent(TodoContract.Intent.ToggleSelectAll) },
+            )
+            HomeTitle(
+                modifier = Modifier
+                    .height(HeaderHeight)
+                    .padding(start = UntangleTheme.dimens.space6, top = UntangleTheme.dimens.space3),
+            )
         } else {
             HomeHeader(
                 state = state,
@@ -117,7 +130,9 @@ internal fun TodoScreen(
             SelectionActionBar(
                 enabled = selectedIds.isNotEmpty(),
                 chatEnabled = state.selectionChatIds.isNotEmpty(),
-                onIntent = onIntent,
+                onMoveDate = { onIntent(TodoContract.Intent.OpenSelectionDateSheet) },
+                onChat = { onIntent(TodoContract.Intent.SendSelectedToChat) },
+                onDelete = { onIntent(TodoContract.Intent.DeleteSelected) },
             )
         }
     }
