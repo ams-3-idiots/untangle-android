@@ -307,7 +307,7 @@ fun EditSheet(
                                 dismissKeyboard()
                                 confirmDelete = true
                             },
-                            contentDescription = stringResource(R.string.ui_edit_sheet_delete),
+                            contentDescription = stringResource(R.string.ui_delete),
                             modifier = Modifier
                                 .align(Alignment.BottomStart)
                                 .padding(start = UntangleTheme.dimens.space7, bottom = UntangleTheme.dimens.space5),
@@ -347,7 +347,7 @@ fun EditSheet(
                     UntangleDialog(
                         title = stringResource(R.string.ui_edit_sheet_delete_dialog_title),
                         text = stringResource(R.string.ui_edit_sheet_delete_dialog_body),
-                        confirmLabel = stringResource(R.string.ui_edit_sheet_delete),
+                        confirmLabel = stringResource(R.string.ui_delete),
                         dismissLabel = stringResource(R.string.ui_cancel),
                         destructive = true,
                         onConfirm = {
@@ -976,7 +976,7 @@ private fun SubtaskRowMenu(
                 DropdownMenuItem(
                     text = {
                         Text(
-                            text = stringResource(R.string.ui_edit_sheet_delete),
+                            text = stringResource(R.string.ui_delete),
                             style = typography.body1,
                             color = colors.priorityHigh.strong,
                         )
