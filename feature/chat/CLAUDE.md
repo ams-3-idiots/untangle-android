@@ -40,7 +40,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **꼬리 액션 표면**(쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 대화 바닥의 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 스크롤백이나 목록 꼬리를 따라가면 답할 자리를 잃는다.
 - 빈 대화(`emptyConversation`)·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘 일정과 투두리스트 항목만 읽는 `splitTargetTasks`가 채운다.
 - 입력창은 대화 목록 아래의 별도 영역에 배치하므로 입력창 바깥 여백으로 대화가 비치지 않는다.
-- **키보드**: 채팅 탭이 맨 위인 동안 app이 창의 키보드 조정을 바꾸고 키보드가 보이면 하단 바를 숨긴다(`app/CLAUDE.md`). 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리한다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
+- **키보드**: 채팅 탭이 맨 위인 동안 키보드가 보이면 app이 하단 바를 숨긴다(`app/CLAUDE.md`). 창은 `adjustResize`라 줄지 않고, 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리한다. 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
 - **AI 고지**는 빈 대화가 아닐 때만, 대화가 비쳐 보이는 floating 라벨로 뜨고 고지 자체를 누르면 프로세스 수명 동안 사라진다.
 - **피드백 행은 카드와 결과 버블에만** 붙는다. 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다(실패 = 재신고 허용).
 - 신고 payload: `sessionId`는 **서버 AI 세션 id**여야 한다(AI 턴 전이면 null). `sessionText`는 대화 전체가 아니라 **신고 버튼이 붙은 카드 내용**이고, 카드가 `ReportTargetUiState`로 자신을 넘기므로 ViewModel은 전사를 뒤지지 않는다. 신고와 👍·신고 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다(그 자리 KDoc).
