@@ -71,6 +71,6 @@
 **예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
-`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`와 카드 꺾쇠 `ExpandChevron`은 plan과 공유한다. 할 일 카드 꺾쇠는 24dp·`label.neutral` 한 색으로 넘긴다) · 각 feature api의 키(`ChatNavKey`·`NoticeNavKey`·`TimerNavKey`·`SettingsNavKey`) · `:app`(`todoEntry`를 start destination으로 조립).
+`:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`, 카드 꺾쇠 `ExpandChevron`, 선택 막대 `SelectionHeader`·동작 막대 `SelectionActionBar`·⋯ 메뉴 `HeaderMenu`는 plan과 공유한다. 선택 막대 아래의 탭 제목 `HomeTitle`은 이 모듈이 그린다. 할 일 카드 꺾쇠는 24dp·`label.neutral` 한 색으로 넘긴다) · 각 feature api의 키(`ChatNavKey`·`NoticeNavKey`·`TimerNavKey`·`SettingsNavKey`) · `:app`(`todoEntry`를 start destination으로 조립).
 
 알림 계측 지표의 계산 계약과 한계: `docs/analytics/planning-metrics.md`.
