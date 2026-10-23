@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Figma Btn/FAB `112:647` 안의 Etc/Tangle(Eye=Up)을 SVG로 export해 옮긴 색 있는 얼굴.
+     다른 UntangleIcons 자산과 달리 틴트로 칠하지 않으므로 색 값을 여기 적는다 — 색 하드코딩 금지의
+     문서화 예외다. 값은 Canvas로 그리는 TangleFace(색 슬롯 tangleGlow = Violet200 #D5C9FF 등)와
+     위젯 사본 ic_widget_tangle과 같으므로 한쪽을 고치면 나머지도 고친다.
+     좌표는 원본 68×68 그리드 그대로이며, 원 안에만 그리므로 호출부가 클립하지 않아도 된다. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="68dp"
+    android:height="68dp"
+    android:viewportWidth="68"
+    android:viewportHeight="68">
+    <path android:pathData="M34,0 A34,34 0 1,1 33.99,0 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:centerX="5"
+                android:centerY="-9.5"
+                android:gradientRadius="100.262"
+                android:type="radial">
+                <item
+                    android:color="#FFB9A6FE"
+                    android:offset="0" />
+                <item
+                    android:color="#FFD5C9FF"
+                    android:offset="0.375" />
+                <item
+                    android:color="#FFF4F2FF"
+                    android:offset="0.841346" />
+                <item
+                    android:color="#FFD5C9FF"
+                    android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#FF6A45E7"
+        android:pathData="M19,20 a4,4 0 0 1 4,4 V29 a4,4 0 0 1 -4,4 a4,4 0 0 1 -4,-4 V24 a4,4 0 0 1 4,-4 Z" />
+    <path
+        android:fillColor="#FF6A45E7"
+        android:pathData="M34,20 a4,4 0 0 1 4,4 V29 a4,4 0 0 1 -4,4 a4,4 0 0 1 -4,-4 V24 a4,4 0 0 1 4,-4 Z" />
+</vector>

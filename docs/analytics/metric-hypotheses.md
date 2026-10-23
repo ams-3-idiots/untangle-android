@@ -281,7 +281,7 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
 | `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
-| `chat_closed` | `turns` · `cards_saved` · `elapsed_ms` | 3.1-5 · 3.6 | `ChatRoute`의 시트 콘텐츠 dispose → `ChatViewModel.onSheetClosed()`(구성 변경 제외) |
+| `chat_closed` | `cards_saved` | 3.1-5 · 3.6 | 채팅 탭이 맨 위에서 내려올 때 `ChatRoute`의 dispose → `ChatViewModel.onHidden()`(구성 변경 제외). 열림 동안의 발화 수는 `chat_opened` 뒤의 `chat_turn_sent`로, 머문 시간은 GA4 화면 체류 시간(`chat` 화면)으로 본다 |
 | `chat_chip_tapped` | `chip`: dump · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
@@ -571,7 +571,7 @@ flowchart LR
   C["💬 Chat 오버레이"]
   C --> Q1["쏟아내기 vs 쪼개기 칩 비율 · 누른 뒤 반응"]
   Q1 --> M1["chat_chip_tapped 비율 🆕 →②③"]
-  Q1 --> M2["칩별 30초 내 발화·닫기율 🆕 chat_closed"]
+  Q1 --> M2["칩별 30초 내 발화·닫기율 🆕 chat_opened → chat_turn_sent · 화면 체류 시간"]
   C --> Q2["문구에 따라 계획율이 달라지나"]
   Q2 --> M3["chat_variant별 열기→발화→저장 🆕 A/B"]
   C --> Q3["몇 개를 저장하나 · 무엇을 수정하나 · 삭제를 원하나"]
