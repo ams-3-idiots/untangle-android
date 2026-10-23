@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 채팅 · 계획)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
+- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것

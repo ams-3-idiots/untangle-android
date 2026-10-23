@@ -56,7 +56,6 @@ class Navigator(val state: NavigationState) {
         }
     }
 
-    /** 출발 탭으로 돌아가는 탭은 지금 탭들 뒤에 덧붙어, 뒤로 가면 들어오기 직전의 탭이 다시 맨 위가 된다. */
     private fun showTopLevel(key: NavKey) {
         val root = state.topLevelRoots.first { it::class == key::class }
         state.topLevelStack.apply {

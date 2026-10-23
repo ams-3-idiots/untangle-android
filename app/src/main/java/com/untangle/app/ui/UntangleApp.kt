@@ -1,5 +1,6 @@
 package com.untangle.app.ui
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.LocalActivity
@@ -33,7 +34,6 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
-import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackPageJank
@@ -113,7 +113,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
     val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
     ChatSoftInputMode(enabled = topKey is ChatNavKey)
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
@@ -144,20 +143,14 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             if (showBottomBar) {
                 UntangleBottomBar {
                     TOP_LEVEL_NAV_ITEMS.forEach { (navKey, navItem) ->
-                        val selected = navKey::class == appState.currentTopLevel?.let { it::class }
-                        val onClick = { navigator.navigate(navKey) }
-                        val label = stringResource(navItem.labelTextId)
-                        val icon = navItem.icon
-                        if (icon == null) {
-                            UntangleBottomBarTangleItem(
-                                selected = selected,
-                                onClick = onClick,
-                                label = label,
-                                modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
-                            )
-                        } else {
-                            UntangleBottomBarItem(selected = selected, onClick = onClick, icon = icon(), label = label)
-                        }
+                        UntangleBottomBarItem(
+                            selected = navKey::class == appState.currentTopLevel?.let { it::class },
+                            onClick = { navigator.navigate(navKey) },
+                            icon = navItem.icon(),
+                            label = stringResource(navItem.labelTextId),
+                            modifier = if (navKey is ChatNavKey) Modifier.testTag(CHAT_FAB_TEST_TAG) else Modifier,
+                            keepIconColors = navItem.keepIconColors,
+                        )
                     }
                 }
             }
@@ -199,6 +192,8 @@ private fun ChatSoftInputMode(enabled: Boolean) {
             WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
         }
         window.attributes = window.attributes.apply {
+            // 조정 비트만 바꾸고 상태 비트는 남긴다. lint는 마스크 상수를 허용 값이 아니라고 오판한다.
+            @SuppressLint("WrongConstant")
             softInputMode = (previous and WindowManager.LayoutParams.SOFT_INPUT_MASK_ADJUST.inv()) or adjustment
         }
         onDispose { window.attributes = window.attributes.apply { softInputMode = previous } }

@@ -68,8 +68,7 @@ internal fun ChatScreen(
     // 「할 일 수정」 시트가 열린 쪼개기 카드 — 시트는 순수 UI라 상태를 ViewModel로 올릴 것이 없고,
     // 편집은 한 번에 하나라 화면이 id 하나만 든다.
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
-    // AI 고지는 프로세스 수명 동안 단 1회만 보인다 — `aiDisclosureConsumed`가 top-level 변수라
-    // 탭을 떠났다 돌아와도 되살아나지 않는다. 아래 pointerInput의 첫 상호작용이 끈다.
+    // 아래 pointerInput의 첫 상호작용이 끈다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
 

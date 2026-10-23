@@ -31,6 +31,7 @@ import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -84,6 +85,7 @@ class ChatViewModelTest {
         cardInTranscript: MessageUiState = card,
         serverSessionId: String? = null,
         savedState: SavedStateHandle = SavedStateHandle(),
+        request: ChatRequest? = null,
     ): ChatViewModel {
         val window = SessionHistoryWindow(
             conversationId = CONVERSATION_ID,
@@ -93,7 +95,7 @@ class ChatViewModelTest {
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
         return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true))
-            .also { it.onShown(null) }
+            .also { it.onShown(request) }
     }
 
     private fun ChatViewModel.edit(parent: TaskUiState = card.parent, subtasks: List<SubtaskUiState> = card.subtasks) =
@@ -419,6 +421,34 @@ class ChatViewModelTest {
     }
 
     @Test
+    fun `쪼개기 요청은 턴을 얹기 전에 프로세스가 끝나면 복원 뒤 다시 처리한다`() {
+        coEvery { chatRepository.getSplitTargetTitle("todo13") } coAnswers { CompletableDeferred<String?>().await() }
+        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val savedState = SavedStateHandle()
+
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request).onShown(request)
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request)
+
+        coVerify(exactly = 2) { chatRepository.getSplitTargetTitle("todo13") }
+    }
+
+    @Test
+    fun `프로세스 복원 뒤 열림은 요청의 출처를 남기고 탭 복귀는 fab을 남긴다`() {
+        coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
+        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val savedState = SavedStateHandle()
+
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request)
+        enteredViewModel(serverSessionId = "server-1", savedState = savedState, request = request).apply {
+            onHidden()
+            onShown(request)
+        }
+
+        verify(exactly = 2) { analytics.logEvent("chat_opened", mapOf("source" to "detail_split", "onboarding" to false)) }
+        verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "fab", "onboarding" to false)) }
+    }
+
+    @Test
     fun `채팅 탭이 살아 있어도 새 요청 id면 새 대상의 턴을 얹는다`() {
         coEvery { chatRepository.getSplitTargetTitle(any()) } returns "빨래"
 
@@ -449,6 +479,20 @@ class ChatViewModelTest {
         val viewModel = enteredViewModel()
         viewModel.onHidden()
         viewModel.onShown(null)
+
+        coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
+    }
+
+    @Test
+    fun `진입이 도는 중에 다른 탭에 다녀오면 끝난 뒤 후보를 다시 읽고 회전은 다시 읽지 않는다`() {
+        val firstRead = CompletableDeferred<List<Task>>()
+        coEvery { chatRepository.splitTargetTasks() } coAnswers { firstRead.await() }
+        val viewModel = enteredViewModel()
+
+        viewModel.onShown(null)
+        viewModel.onHidden()
+        viewModel.onShown(null)
+        firstRead.complete(emptyList())
 
         coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
     }
