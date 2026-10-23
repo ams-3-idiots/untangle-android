@@ -418,7 +418,11 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
 
-            is ChatContract.Event.TaskChipsReplaced -> state.copy(taskChipIds = event.ids)
+            is ChatContract.Event.TaskChipsReplaced -> {
+                // 관찰하지 않던 동안의 제목은 낡았을 수 있어, 다시 읽을 때까지 칩도 토큰도 되지 않게 버린다.
+                val observed = (state.taskChipIds + state.sessionHistory.history.userTaskIds()).toSet()
+                state.copy(taskChipIds = event.ids, taskTitles = state.taskTitles - (event.ids.toSet() - observed))
+            }
         }
 
     /**

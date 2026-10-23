@@ -35,6 +35,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
@@ -661,5 +662,20 @@ class ChatViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.SendTurn("이거 먼저", taskIds = listOf("a")))
 
         assertThat(seen.map { it.taskTitles["a"] }.distinct()).containsExactly("보고서 쓰기")
+    }
+
+    @Test
+    fun `칩에서 뺀 할 일을 다시 넘겨받으면 제목을 다시 읽기 전까지 칩도 토큰도 되지 않는다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        viewModel.handleIntent(ChatContract.Intent.RemoveChip("a"))
+        // 빼 둔 동안 지워졌고, 다시 읽은 결과는 아직 오지 않았다.
+        every { chatRepository.observeTaskTitles(listOf("a")) } returns MutableSharedFlow()
+
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("a"), id = "again", source = "todo_select"))
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a")))
+
+        assertThat(viewModel.uiState.value.inputChipIds).isEmpty()
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
     }
 }
