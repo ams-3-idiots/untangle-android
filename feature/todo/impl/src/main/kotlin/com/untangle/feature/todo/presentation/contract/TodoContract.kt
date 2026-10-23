@@ -35,6 +35,12 @@ internal interface TodoContract {
 
         val visibleItems: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
+
+        val selectionChatIds: List<String>
+            get() {
+                val selected = selectedIds ?: return emptyList()
+                return visibleItems.filter { it.id in selected && !it.isSample }.map { it.id }
+            }
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -157,6 +163,8 @@ internal interface TodoContract {
         data object OpenSelectionDateSheet : Intent
 
         data object DeleteSelected : Intent
+
+        data object SendSelectedToChat : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -230,7 +238,17 @@ internal interface TodoContract {
 
         data object NavigateToSettings : SideEffect
 
-        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        sealed interface NavigateToChat : SideEffect {
+            val source: String
+
+            data class Open(override val source: String) : NavigateToChat
+
+            data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
+
+            data class SplitIntro(override val source: String) : NavigateToChat
+
+            data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
+        }
 
         data class NavigateToTimer(val taskId: String) : SideEffect
 

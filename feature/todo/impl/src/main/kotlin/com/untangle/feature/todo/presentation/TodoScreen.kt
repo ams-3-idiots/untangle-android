@@ -118,7 +118,11 @@ internal fun TodoScreen(
         }
 
         if (selectedIds != null) {
-            SelectionActionBar(enabled = selectedIds.isNotEmpty(), onIntent = onIntent)
+            SelectionActionBar(
+                enabled = selectedIds.isNotEmpty(),
+                chatEnabled = state.selectionChatIds.isNotEmpty(),
+                onIntent = onIntent,
+            )
         }
     }
 

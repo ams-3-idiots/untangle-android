@@ -500,7 +500,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
+                TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split_more"),
             )
 
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -508,7 +508,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split", itemId = "p1"),
+                TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split"),
             )
         }
     }
@@ -518,12 +518,12 @@ class TodoViewModelTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.OpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "empty_state"))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat.Open(source = "empty_state"))
         }
     }
 
     @Test
-    fun `설명용 할 일의 쪼개기는 id 없이 splitIntro로 챗을 연다`() = runTest {
+    fun `설명용 할 일의 쪼개기는 대상 없는 쪼개기 요청으로 챗을 연다`() = runTest {
         val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -531,7 +531,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split", splitIntro = true),
+                TodoContract.SideEffect.NavigateToChat.SplitIntro(source = "detail_split"),
             )
         }
     }
@@ -1245,6 +1245,58 @@ class TodoViewModelTest {
             assertThat(selectedAtWrite).isNull()
             assertThat(vm.uiState.value.selectedIds).isNull()
             assertThat(awaitUndo().message).isEqualTo(TodoContract.UndoMessage.Deleted(count = 2))
+        }
+    }
+
+    @Test
+    fun `채팅은 고른 순서와 무관하게 목록 순서로 샘플 없이 넘기고 선택 모드를 먼저 끝낸다`() = runTest {
+        val done = todo(id = "d", status = TaskStatus.DONE, completedAt = remindedAt)
+        val vm = viewModel(home = flowOf(listOf(todo(id = "a"), todo(id = "s", isSample = true), todo(id = "b"), done)))
+        vm.sideEffect.test {
+            vm.select("d", "b", "s", "a")
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(vm.uiState.value.selectedIds).isNull()
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = listOf("a", "b", "d"), source = "todo_select"),
+            )
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `채팅은 10개를 넘으면 목록 순서로 앞의 10개만 넘긴다`() = runTest {
+        val ids = (1..11).map { "t%02d".format(it) }
+        val vm = viewModel(home = flowOf(listOf(todo(id = "s", isSample = true)) + ids.map { todo(id = it) }))
+        vm.sideEffect.test {
+            vm.select(*(ids + "s").reversed().toTypedArray())
+            awaitDismissUndo()
+
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(awaitItem()).isEqualTo(
+                TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = ids.take(10), source = "todo_select"),
+            )
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `넘길 할 일이 없으면 채팅을 누를 수 없고 눌러도 선택 모드에 머문다`() = runTest {
+        val vm = viewModel(home = flowOf(listOf(todo(id = "s", isSample = true), todo(id = "p2"))))
+        vm.sideEffect.test {
+            vm.select()
+            awaitDismissUndo()
+            assertThat(vm.uiState.value.selectionChatIds).isEmpty()
+
+            vm.handleIntent(TodoContract.Intent.ToggleSelected("s"))
+            assertThat(vm.uiState.value.selectionChatIds).isEmpty()
+            vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
+
+            assertThat(vm.uiState.value.selectedIds).containsExactly("s")
+            expectNoEvents()
         }
     }
 

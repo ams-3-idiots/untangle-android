@@ -143,13 +143,14 @@ internal class ChatViewModel @Inject constructor(
         enterChat(reentered)
         fresh ?: return
         pendingRequestId = fresh.id
-        val itemId = fresh.itemId
-        if (itemId != null) {
-            onEnterSplitTarget(fresh.id, itemId)
-        } else if (fresh.splitIntro) {
-            onEnterSplitIntro(fresh.id)
-        } else {
-            savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+        when (fresh) {
+            is ChatRequest.SplitTask -> onEnterSplitTarget(fresh.id, fresh.taskId)
+            is ChatRequest.SplitIntro -> onEnterSplitIntro(fresh.id)
+            is ChatRequest.Open -> savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+            is ChatRequest.AttachTasks -> {
+                savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+                dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
+            }
         }
     }
 
@@ -382,6 +383,8 @@ internal class ChatViewModel @Inject constructor(
                 )
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
+
+            is ChatContract.Event.TaskChipsReplaced -> state.copy(taskChipIds = event.ids)
         }
 
     /**

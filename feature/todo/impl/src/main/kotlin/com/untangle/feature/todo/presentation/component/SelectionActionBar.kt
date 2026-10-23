@@ -12,6 +12,7 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 @Composable
 internal fun SelectionActionBar(
     enabled: Boolean,
+    chatEnabled: Boolean,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     UntangleBottomBar {
@@ -20,6 +21,14 @@ internal fun SelectionActionBar(
             icon = UntangleIcons.Calendar,
             onClick = { onIntent(TodoContract.Intent.OpenSelectionDateSheet) },
             enabled = enabled,
+        )
+        UntangleBottomBarActionItem(
+            label = stringResource(R.string.todo_selection_chat),
+            icon = UntangleIcons.TangleFace,
+            onClick = { onIntent(TodoContract.Intent.SendSelectedToChat) },
+            enabled = chatEnabled,
+            color = UntangleTheme.colors.primary.strong,
+            keepIconColors = true,
         )
         UntangleBottomBarActionItem(
             label = stringResource(R.string.todo_delete),

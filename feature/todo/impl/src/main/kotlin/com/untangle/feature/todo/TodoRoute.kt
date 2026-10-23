@@ -21,8 +21,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
@@ -37,7 +39,7 @@ import java.time.DayOfWeek
 fun TodoRoute(
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToChat: (ChatRequest) -> Unit,
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
@@ -100,7 +102,7 @@ fun TodoRoute(
             when (effect) {
                 TodoContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
                 TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
-                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -168,4 +170,11 @@ private fun TodoContract.UndoMessage.resolve(context: Context): String = when (t
         }
         if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
     }
+}
+
+private fun TodoContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
+    is TodoContract.SideEffect.NavigateToChat.Open -> ChatRequest.Open(id, source)
+    is TodoContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
+    is TodoContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
+    is TodoContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }

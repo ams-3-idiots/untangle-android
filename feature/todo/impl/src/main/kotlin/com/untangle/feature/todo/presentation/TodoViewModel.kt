@@ -269,7 +269,7 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.DiscardPromptClosed)
 
             TodoContract.Intent.OpenChat ->
-                setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "empty_state"))
+                setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "empty_state"))
 
             TodoContract.Intent.SplitTodo -> {
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
@@ -283,9 +283,9 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let {
                     val chat = if (isSample) {
-                        TodoContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                        TodoContract.SideEffect.NavigateToChat.SplitIntro(source = source)
                     } else {
-                        TodoContract.SideEffect.NavigateToChat(source = source, itemId = it)
+                        TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source)
                     }
                     setSideEffect(chat)
                 }
@@ -410,6 +410,15 @@ internal class TodoViewModel @Inject constructor(
                 if (ids.isEmpty()) return
                 dispatch(TodoContract.Event.SelectionEnded)
                 startDelete(ids) { todoRepository.deleteAll(ids) }
+            }
+
+            TodoContract.Intent.SendSelectedToChat -> {
+                val ids = currentState.selectionChatIds
+                if (ids.isEmpty()) return
+                dispatch(TodoContract.Event.SelectionEnded)
+                setSideEffect(
+                    TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = ids.take(CHAT_TASK_LIMIT), source = "todo_select"),
+                )
             }
         }
     }
@@ -899,6 +908,9 @@ internal class TodoViewModel @Inject constructor(
     internal companion object {
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
         const val COMPLETION_HOLD_MS = 200L
+
+        /** 채팅 한 메시지에 담을 수 있는 할 일 토큰 수. */
+        const val CHAT_TASK_LIMIT = 10
     }
 }
 

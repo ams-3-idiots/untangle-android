@@ -13,8 +13,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.resolve
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
@@ -28,7 +30,7 @@ import kotlin.math.abs
 fun PlanRoute(
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToChat: (ChatRequest) -> Unit,
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     request: PlanRequest?,
@@ -57,7 +59,7 @@ fun PlanRoute(
                     is PlanContract.SideEffect.ShowMessage -> activity.lifecycleScope.launch { onShowSnackbar(effect.message.resolve(context), null) }
                     PlanContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
                     PlanContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
-                    is PlanContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                    is PlanContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
                     is PlanContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
@@ -124,4 +126,9 @@ private fun PlanContract.UndoMessage.resolve(context: Context): String = when (t
 private fun String.endsWithBatchim(): Boolean {
     val last = lastOrNull() ?: return false
     return last in '가'..'힣' && (last - '가') % 28 != 0
+}
+
+private fun PlanContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
+    is PlanContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
+    is PlanContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
 }

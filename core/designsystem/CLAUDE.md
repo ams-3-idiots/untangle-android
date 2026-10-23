@@ -16,7 +16,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 - **모션은 토큰이 아니다** — 쓰는 쪽이 `tween`을 직접 선언한다(`UntangleDialog` 등장 180ms). `tween`의 기본 이징이 `FastOutSlowInEasing`이라 이징은 적지 않는다. 화면 전환 spec은 `core:navigation`의 `util/ScreenTransitions.kt`이고 designsystem은 Nav3를 모른다. 값 목록은 `docs/design/designer-token-mapping-confirmation.md`에 있다.
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(`feature:todo`의 삭제 동작과 `feature:plan`의 지금 시각 표시·드래그 시각 라벨).
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
-- **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `ui/UntangleApp`), 선택 모드의 동작 막대는 `feature:todo`. 채팅 탭도 `UntangleBottomBarItem`이며 `keepIconColors = true`로 색 있는 탱글 얼굴 아이콘(`UntangleIcons.TangleFace`)을 틴트 없이 32로 그리고, `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다.
+- **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `ui/UntangleApp`), 선택 모드의 동작 막대는 `feature:todo`. 채팅 탭도 `UntangleBottomBarItem`이며 `keepIconColors = true`로 색 있는 탱글 얼굴 아이콘(`UntangleIcons.TangleFace`)을 틴트 없이 32로 그리고, `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다. 동작 항목도 `keepIconColors = true`면 탱글 얼굴을 틴트 없이 22로 그리고, 비활성이면 단색으로 칠하지 않고 흐리게 그린다(선택 모드의 채팅).
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
 
 ### Figma 변수 ↔ 팔레트·색 슬롯

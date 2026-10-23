@@ -7,11 +7,16 @@ import org.junit.Test
 class ChatNavKeyTest {
 
     @Test
-    fun request_survivesSerialization() {
-        val key = ChatNavKey(ChatRequest(id = "r", source = "detail_split_more", itemId = "task", splitIntro = true))
+    fun requests_surviveSerialization() {
+        listOf(
+            ChatRequest.Open(id = "r", source = "empty_state"),
+            ChatRequest.SplitTask(taskId = "task", id = "r", source = "detail_split_more"),
+            ChatRequest.SplitIntro(id = "r", source = "detail_split"),
+            ChatRequest.AttachTasks(taskIds = listOf("b", "a"), id = "r", source = "todo_select"),
+        ).forEach { request ->
+            val key = ChatNavKey(request)
 
-        val restored = Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))
-
-        assertThat(restored).isEqualTo(key)
+            assertThat(Json.decodeFromString<ChatNavKey>(Json.encodeToString(key))).isEqualTo(key)
+        }
     }
 }

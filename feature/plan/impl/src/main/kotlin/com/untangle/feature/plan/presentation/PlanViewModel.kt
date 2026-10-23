@@ -197,9 +197,9 @@ internal class PlanViewModel @Inject constructor(
                 // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
                 val chat = if (edit.origin.isSample) {
-                    PlanContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                    PlanContract.SideEffect.NavigateToChat.SplitIntro(source = source)
                 } else {
-                    PlanContract.SideEffect.NavigateToChat(source = source, itemId = edit.origin.id)
+                    PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = edit.origin.id, source = source)
                 }
                 setSideEffect(chat)
             }

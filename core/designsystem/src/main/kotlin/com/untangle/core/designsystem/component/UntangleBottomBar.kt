@@ -1,6 +1,7 @@
 package com.untangle.core.designsystem.component
 
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentSize
@@ -11,6 +12,7 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -22,6 +24,7 @@ import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 
@@ -80,7 +83,12 @@ fun RowScope.UntangleBottomBarItem(
     )
 }
 
-/** [UntangleBottomBar]의 동작 항목. 탭이 아니라 버튼이라 선택 상태가 없다. */
+/**
+ * [UntangleBottomBar]의 동작 항목. 탭이 아니라 버튼이라 선택 상태가 없다.
+ *
+ * [keepIconColors]가 true면 아이콘 파일에 든 색을 그대로 두고 22 크기로 그리며(Figma Bar/Select action의 Btn/FAB · 탱글),
+ * 비활성이면 단색으로 다시 칠하지 않고 흐리게 그린다.
+ */
 @Composable
 fun RowScope.UntangleBottomBarActionItem(
     label: String,
@@ -89,22 +97,46 @@ fun RowScope.UntangleBottomBarActionItem(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     color: Color = UntangleTheme.colors.label.strong,
+    keepIconColors: Boolean = false,
 ) {
     BottomBarItem(
         selected = false,
         onClick = onClick,
         label = label,
-        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large)) },
-        // Tab 역할과 "선택되지 않음" 낭독을 지운다.
-        modifier = modifier.clearAndSetSemantics {
-            role = Role.Button
-            contentDescription = label
-            if (enabled) onClick { onClick(); true } else disabled()
+        icon = {
+            if (keepIconColors) {
+                // 라벨 높이가 옆 동작 항목과 맞도록 레이아웃은 다른 아이콘과 같은 24로 둔다.
+                Image(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(UntangleIconSize.large)
+                        .wrapContentSize()
+                        .size(KEEP_COLORS_ACTION_ICON_SIZE)
+                        .alpha(if (enabled) 1f else DISABLED_ICON_ALPHA),
+                )
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large))
+            }
         },
+        modifier = modifier.actionSemantics(label, enabled, onClick),
         enabled = enabled,
         color = color,
     )
 }
+
+private val KEEP_COLORS_ACTION_ICON_SIZE = 22.dp
+
+/** 흰 바탕에서 `label.disable`(Gray200)이 `label.strong`(Gray900)을 흐린 정도와 같다. */
+private const val DISABLED_ICON_ALPHA = 0.12f
+
+// Tab 역할과 "선택되지 않음" 낭독을 지운다.
+private fun Modifier.actionSemantics(label: String, enabled: Boolean, onClick: () -> Unit) =
+    clearAndSetSemantics {
+        role = Role.Button
+        contentDescription = label
+        if (enabled) onClick { onClick(); true } else disabled()
+    }
 
 @Composable
 private fun RowScope.BottomBarItem(
@@ -150,6 +182,35 @@ private fun UntangleBottomBarPreview() {
                 label = "채팅",
                 keepIconColors = true,
             )
+        }
+    }
+}
+
+@Preview(showBackground = true)
+@Composable
+private fun UntangleBottomBarActionPreview() {
+    UntangleTheme {
+        Column {
+            listOf(true, false).forEach { enabled ->
+                UntangleBottomBar {
+                    UntangleBottomBarActionItem(label = "날짜 옮기기", icon = UntangleIcons.Calendar, onClick = {}, enabled = enabled)
+                    UntangleBottomBarActionItem(
+                        label = "채팅",
+                        icon = UntangleIcons.TangleFace,
+                        onClick = {},
+                        enabled = enabled,
+                        color = UntangleTheme.colors.primary.strong,
+                        keepIconColors = true,
+                    )
+                    UntangleBottomBarActionItem(
+                        label = "삭제",
+                        icon = UntangleIcons.Trash,
+                        onClick = {},
+                        enabled = enabled,
+                        color = UntangleTheme.colors.redVivid,
+                    )
+                }
+            }
         }
     }
 }
