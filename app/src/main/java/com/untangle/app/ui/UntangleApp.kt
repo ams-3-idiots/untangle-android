@@ -20,7 +20,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -56,7 +55,6 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun UntangleApp(
@@ -115,9 +113,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         ) == SnackbarResult.ActionPerformed
     }
 
-    // 피처 화면의 스코프는 그 탭이 컴포지션을 떠나면 취소되므로, 탭을 넘어 남을 안내는 셸 스코프에서 띄운다.
-    val shellScope = rememberCoroutineScope()
-
     val topKey = appState.topKey
     // 채팅 입력바는 키보드 위로 올라가므로, 하단 바가 남으면 그 사이에 끼어 입력바를 가린다.
     val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
@@ -133,7 +128,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            onShowMessage = { message -> shellScope.launch { onShowSnackbar(message, null) } },
             homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )

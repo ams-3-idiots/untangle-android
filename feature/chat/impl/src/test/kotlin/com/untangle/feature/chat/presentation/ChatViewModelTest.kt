@@ -132,7 +132,7 @@ class ChatViewModelTest {
 
         enteredViewModel(serverSessionId = "server-1").apply {
             handleIntent(ChatContract.Intent.SendTurn("청소 쪼개줘", targetId = "todo1"))
-            onShown(ChatRequest(id = "r1", source = "detail_split", itemId = "todo13"))
+            onShown(ChatRequest.SplitTask(taskId = "todo13", id = "r1", source = "detail_split"))
             handleIntent(ChatContract.Intent.SplitMore(card.id))
         }
 
@@ -390,7 +390,7 @@ class ChatViewModelTest {
     @Test
     fun `쪼개기 요청은 id마다 한 번만 턴을 얹고 재생성 뒤에도 다시 얹지 않는다`() {
         coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
-        val request = ChatRequest(id = "r1", source = "detail_split", itemId = "todo13")
+        val request = ChatRequest.SplitTask(taskId = "todo13", id = "r1", source = "detail_split")
         val savedState = SavedStateHandle()
 
         enteredViewModel(serverSessionId = "server-1", savedState = savedState).apply {
@@ -407,9 +407,9 @@ class ChatViewModelTest {
         coEvery { chatRepository.getSplitTargetTitle(any()) } returns "빨래"
 
         enteredViewModel(serverSessionId = "server-1").apply {
-            onShown(ChatRequest(id = "r1", source = "detail_split", itemId = "a"))
+            onShown(ChatRequest.SplitTask(taskId = "a", id = "r1", source = "detail_split"))
             onHidden()
-            onShown(ChatRequest(id = "r2", source = "detail_split", itemId = "b"))
+            onShown(ChatRequest.SplitTask(taskId = "b", id = "r2", source = "detail_split"))
         }
 
         coVerify(exactly = 1) { chatRepository.getSplitTargetTitle("a") }
@@ -421,7 +421,7 @@ class ChatViewModelTest {
         val viewModel = enteredViewModel()
         viewModel.onShown(null)
         viewModel.onHidden()
-        viewModel.onShown(ChatRequest(id = "r1", source = "detail_split_more", splitIntro = true))
+        viewModel.onShown(ChatRequest.SplitIntro(id = "r1", source = "detail_split_more"))
 
         verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "fab", "onboarding" to false)) }
         verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "detail_split_more", "onboarding" to false)) }
@@ -434,10 +434,10 @@ class ChatViewModelTest {
         val messages = viewModel.uiState.value.messages
         viewModel.onHidden()
 
-        viewModel.onShown(ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("b", "a")))
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("b", "a"), id = "r1", source = "todo_select"))
         assertThat(viewModel.uiState.value.taskChipIds).containsExactly("b", "a").inOrder()
 
-        viewModel.onShown(ChatRequest(id = "r2", source = "todo_select", taskIds = listOf("c")))
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("c"), id = "r2", source = "todo_select"))
         assertThat(viewModel.uiState.value.taskChipIds).containsExactly("c")
 
         assertThat(viewModel.uiState.value.messages).isEqualTo(messages)
@@ -447,7 +447,7 @@ class ChatViewModelTest {
 
     @Test
     fun `할 일 목록 요청은 id마다 한 번만 칩을 채우고 재생성 뒤에도 다시 채우지 않는다`() {
-        val request = ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("a"))
+        val request = ChatRequest.AttachTasks(taskIds = listOf("a"), id = "r1", source = "todo_select")
         val savedState = SavedStateHandle()
         enteredViewModel(savedState = savedState).onShown(request)
 
@@ -458,12 +458,12 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `할 일 목록이 빈 요청이나 요청 없는 진입은 칩을 건드리지 않는다`() {
+    fun `다른 요청이나 요청 없는 진입은 칩을 건드리지 않는다`() {
         val viewModel = enteredViewModel()
-        viewModel.onShown(ChatRequest(id = "r1", source = "todo_select", taskIds = listOf("a")))
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("a"), id = "r1", source = "todo_select"))
 
         viewModel.onShown(null)
-        viewModel.onShown(ChatRequest(id = "r2", source = "detail_split", splitIntro = true))
+        viewModel.onShown(ChatRequest.SplitIntro(id = "r2", source = "detail_split"))
 
         assertThat(viewModel.uiState.value.taskChipIds).containsExactly("a")
     }

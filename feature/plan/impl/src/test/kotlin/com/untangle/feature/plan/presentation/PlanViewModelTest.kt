@@ -3569,7 +3569,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split_more"),
             )
             assertThat(viewModel.uiState.value.edit).isNull()
 
@@ -3578,7 +3578,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.NavigateToChat(source = "detail_split", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split"),
             )
         }
     }
@@ -3593,7 +3593,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
 
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.NavigateToChat(source = "detail_split", splitIntro = true),
+                PlanContract.SideEffect.NavigateToChat.SplitIntro(source = "detail_split"),
             )
         }
     }
@@ -3613,7 +3613,7 @@ class PlanViewModelTest {
 
             titleWritten.complete(Unit)
             assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
+                PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split_more"),
             )
         }
         coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }

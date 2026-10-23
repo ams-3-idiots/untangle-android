@@ -145,9 +145,12 @@ internal class ChatViewModel @Inject constructor(
         enterChat(reentered)
         fresh ?: return
         savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
-        if (fresh.taskIds.isNotEmpty()) dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
-        val itemId = fresh.itemId
-        if (itemId != null) onEnterSplitTarget(itemId) else if (fresh.splitIntro) onEnterSplitIntro()
+        when (fresh) {
+            is ChatRequest.Open -> Unit
+            is ChatRequest.SplitTask -> onEnterSplitTarget(fresh.taskId)
+            is ChatRequest.SplitIntro -> onEnterSplitIntro()
+            is ChatRequest.AttachTasks -> dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
+        }
     }
 
     fun onHidden() {

@@ -500,7 +500,7 @@ class TodoViewModelTest {
         val vm = viewModel(home = flowOf(emptyList()))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat.Open(source = "auto_empty"))
         }
     }
 
@@ -524,7 +524,7 @@ class TodoViewModelTest {
             expectNoEvents()
 
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat.Open(source = "auto_empty"))
         }
     }
 
@@ -542,7 +542,7 @@ class TodoViewModelTest {
 
             home.value = emptyList()
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat.Open(source = "auto_empty"))
         }
     }
 
@@ -562,7 +562,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split_more", itemId = "p1"),
+                TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split_more"),
             )
 
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -570,7 +570,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split", itemId = "p1"),
+                TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split"),
             )
         }
     }
@@ -584,7 +584,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "detail_split", splitIntro = true),
+                TodoContract.SideEffect.NavigateToChat.SplitIntro(source = "detail_split"),
             )
         }
     }
@@ -1091,7 +1091,7 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.UndoClosed(actionId))
             vm.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
 
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.NavigateToChat.Open(source = "auto_empty"))
         }
     }
 
@@ -1428,14 +1428,14 @@ class TodoViewModelTest {
 
             assertThat(vm.uiState.value.selectedIds).isNull()
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = listOf("a", "b", "d")),
+                TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = listOf("a", "b", "d"), source = "todo_select"),
             )
             expectNoEvents()
         }
     }
 
     @Test
-    fun `채팅은 10개를 넘으면 목록 순서로 앞의 10개만 넘기고 안내를 띄운다`() = runTest {
+    fun `채팅은 10개를 넘으면 목록 순서로 앞의 10개만 넘긴다`() = runTest {
         val ids = (1..11).map { "t%02d".format(it) }
         val vm = viewModel(home = flowOf(listOf(todo(id = "s", isSample = true)) + ids.map { todo(id = it) }))
         vm.sideEffect.test {
@@ -1445,9 +1445,9 @@ class TodoViewModelTest {
             vm.handleIntent(TodoContract.Intent.SendSelectedToChat)
 
             assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat(source = "todo_select", taskIds = ids.take(10)),
+                TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = ids.take(10), source = "todo_select"),
             )
-            assertThat(awaitItem()).isInstanceOf(TodoContract.SideEffect.ShowMessage::class.java)
+            expectNoEvents()
         }
     }
 
