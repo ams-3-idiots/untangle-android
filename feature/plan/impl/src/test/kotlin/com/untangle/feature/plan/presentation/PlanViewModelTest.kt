@@ -21,6 +21,7 @@ import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -701,7 +702,7 @@ class PlanViewModelTest {
         stubPlace(placedBefore(start = "10:05", estimated = 45, remindAt = remindAt, droppedAt = "2026-10-01T00:00:00.000Z"))
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask(
@@ -722,7 +723,7 @@ class PlanViewModelTest {
         stubPlace(placedBefore(start = "10:05", estimated = 45))
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask(
@@ -743,7 +744,7 @@ class PlanViewModelTest {
         stubPlace(placedBefore(start = "22:00"))
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(21, 0)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask("a", yesterday, LocalTime.of(22, 0), EstimatedMinutesWrite.Set(null), any(), any())
@@ -757,17 +758,17 @@ class PlanViewModelTest {
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 0)))
             viewModel.handleIntent(PlanContract.Intent.DropTask("b", LocalTime.of(13, 0)))
-            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(1)
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).actionId).isEqualTo(1)
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
-            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(2)
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).actionId).isEqualTo(2)
             cancelAndIgnoreRemainingEvents()
         }
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(2))
+        viewModel.handleIntent(PlanContract.Intent.Undo(2))
 
         coVerify(exactly = 1) { repository.placeTask("b", DAY, any(), EstimatedMinutesWrite.Set(null), any(), any()) }
         coVerify(exactly = 3) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
@@ -784,15 +785,15 @@ class PlanViewModelTest {
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 0)))
-            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(1)
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).actionId).isEqualTo(1)
 
             viewModel.handleIntent(PlanContract.Intent.DropTask("b", LocalTime.of(13, 0)))
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
-            viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
             coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
             second.complete(placedBefore(start = "12:00"))
-            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).dropId).isEqualTo(2)
+            assertThat((awaitItem() as PlanContract.SideEffect.ShowUndo).actionId).isEqualTo(2)
             cancelAndIgnoreRemainingEvents()
         }
     }
@@ -817,11 +818,11 @@ class PlanViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(2))
+        viewModel.handleIntent(PlanContract.Intent.Undo(2))
 
         coVerify(exactly = 1) {
             repository.placeTask("b", DAY, LocalTime.of(12, 0), EstimatedMinutesWrite.Set(null), any(), any())
@@ -834,8 +835,8 @@ class PlanViewModelTest {
         stubPlace(placedBefore(start = "10:05"))
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 2) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
@@ -846,7 +847,7 @@ class PlanViewModelTest {
         coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns null
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
@@ -864,7 +865,7 @@ class PlanViewModelTest {
                 .isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.Placed("a", LocalTime.of(15, 0))))
             cancelAndIgnoreRemainingEvents()
         }
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Set(null), ReminderMove.Set(remindAt), DroppedAtWrite.Set(null))
@@ -883,7 +884,7 @@ class PlanViewModelTest {
                 .isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.ToAnytime))
             cancelAndIgnoreRemainingEvents()
         }
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask(
@@ -913,7 +914,7 @@ class PlanViewModelTest {
             )
             cancelAndIgnoreRemainingEvents()
         }
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask("a", DAY, LocalTime.of(10, 0), EstimatedMinutesWrite.Set(null), ReminderMove.Set(null), DroppedAtWrite.Set(null))
@@ -951,7 +952,7 @@ class PlanViewModelTest {
             )
             cancelAndIgnoreRemainingEvents()
         }
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
             repository.placeTask(
@@ -973,7 +974,7 @@ class PlanViewModelTest {
         dayFlow(DAY).value = listOf(task("a", start = "15:00", droppedAt = "2026-10-06T00:00:00.000Z"))
         assertThat(viewModel.block("a").startMinute).isEqualTo(900)
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         assertThat(viewModel.state.pendingStarts).isEmpty()
         assertThat(viewModel.state.pendingResizes).isEmpty()
@@ -993,7 +994,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
             assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
 
-            viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
             expectNoEvents()
@@ -1011,7 +1012,7 @@ class PlanViewModelTest {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
             assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
 
-            viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
             expectNoEvents()
@@ -1034,7 +1035,7 @@ class PlanViewModelTest {
         val viewModel = viewModel(task("a", start = "10:05"))
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
         viewModel.viewModelScope.cancel()
         gate.complete(Unit)
 
@@ -1058,10 +1059,135 @@ class PlanViewModelTest {
             cancelAndIgnoreRemainingEvents()
         }
 
-        viewModel.handleIntent(PlanContract.Intent.UndoDrop(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) { repository.updateDetails("a", "고친 제목", any(), any()) }
         coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+    }
+
+    private fun stubSchedules(rejected: Set<String> = emptySet()) =
+        mutableListOf<List<PlanTaskSchedule>>().also { writes ->
+            coEvery { repository.setSchedules(capture(writes)) } returns rejected
+        }
+
+    @Test
+    fun `시작 시각 없이 옮기면 모두 고른 날짜의 시작 시각 없는 할 일이 되고 각자의 알림은 그대로다`() {
+        val remindA = instant(DAY, 9, 0)
+        val viewModel = viewModel(task("a", start = "10:00", remindAt = remindA), task("b"), task("c", start = "15:00"))
+        val writes = stubSchedules()
+
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b", "c"), DAY.plusDays(2), null, 10))
+
+        assertThat(writes.single()).containsExactly(
+            PlanTaskSchedule("a", DAY.plusDays(2), null, remindA),
+            PlanTaskSchedule("b", DAY.plusDays(2), null, null),
+            PlanTaskSchedule("c", DAY.plusDays(2), null, null),
+        )
+    }
+
+    @Test
+    fun `시작 시각과 간격을 골라 옮기면 모두 같은 시작 시각이고 알림은 간격만큼 앞선다`() {
+        val viewModel = viewModel(task("a", remindAt = instant(DAY, 8, 0)), task("b"), task("c"))
+        val writes = stubSchedules()
+        val day = DAY.plusDays(1)
+
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b", "c"), day, LocalTime.of(14, 0), 30))
+
+        assertThat(writes.single().map { it.startTime }.toSet()).containsExactly(LocalTime.of(14, 0))
+        assertThat(writes.single().map { it.remindAt }.toSet()).containsExactly(instant(day, 13, 30))
+    }
+
+    @Test
+    fun `시작 시각만 고르고 간격을 고르지 않으면 모든 알림을 지운다`() {
+        val viewModel = viewModel(task("a", remindAt = instant(DAY, 8, 0)), task("b", remindAt = instant(DAY, 9, 0)))
+        val writes = stubSchedules()
+
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b"), DAY, LocalTime.of(14, 0), null))
+
+        assertThat(writes.single().map { it.remindAt }).containsExactly(null, null)
+    }
+
+    @Test
+    fun `일괄 옮기기는 개수와 알림 거절 여부를 담은 실행 취소 안내를 낸다`() = runTest {
+        val viewModel = viewModel(task("a"), task("b"))
+        stubSchedules(rejected = setOf("a"))
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b"), DAY, LocalTime.of(9, 0), 10))
+
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.TasksMoved(DAY, count = 2, isReminderRejected = true)),
+            )
+        }
+    }
+
+    @Test
+    fun `일괄 옮기기의 실행 취소는 할 일마다 옮기기 전의 날짜와 시작 시각과 알림으로 한 번에 쓴다`() {
+        val remindA = instant(DAY, 9, 0)
+        val viewModel = viewModel(task("a", start = "10:00", remindAt = remindA), task("b"))
+        val writes = stubSchedules()
+        viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b"), DAY.plusDays(3), LocalTime.of(14, 0), 10))
+
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        assertThat(writes).hasSize(2)
+        assertThat(writes[1]).containsExactly(
+            PlanTaskSchedule("a", DAY, LocalTime.of(10, 0), remindA),
+            PlanTaskSchedule("b", DAY, null, null),
+        )
+    }
+
+    @Test
+    fun `일괄 삭제는 개수를 담은 안내를 내고 실행 취소는 지운 할 일을 그 삭제 시각으로 모두 되살린다`() = runTest {
+        val viewModel = viewModel(task("a"), task("b"), task("c"))
+        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("a", "b", "c")))
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.TasksDeleted(count = 3)))
+        }
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        coVerify(exactly = 1) { repository.deleteAll(listOf("a", "b", "c")) }
+        coVerify(exactly = 1) { repository.restoreAll(listOf("a", "b", "c"), "2026-10-05T03:00:00.000Z") }
+    }
+
+    @Test
+    fun `놓기 뒤에 일괄 삭제를 하면 실행 취소는 일괄 삭제만 되돌리고 놓기는 남긴다`() {
+        val viewModel = viewModel(task("a", start = "10:05"), task("b"))
+        stubPlace(placedBefore(start = "10:05", estimated = 60))
+        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+        viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("b")))
+
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+        viewModel.handleIntent(PlanContract.Intent.Undo(2))
+
+        coVerify(exactly = 1) { repository.restoreAll(listOf("b"), any()) }
+        coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `일괄 옮기기 뒤 수정 시트 저장은 안내를 닫고 그 일괄 옮기기는 되돌릴 수 없다`() = runTest {
+        val viewModel = editViewModel(detail("a", startTime = LocalTime.of(10, 5), estimated = 60))
+        dayFlow(DAY).value = listOf(task("a", start = "10:05"))
+        val writes = stubSchedules()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a"), DAY.plusDays(1), null, null))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            cancelAndIgnoreRemainingEvents()
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        assertThat(writes).hasSize(1)
     }
 
     private fun holdWrite() = CompletableDeferred<PlacedPlanTask?>().also { write ->
@@ -4422,11 +4548,13 @@ class PlanViewModelTest {
         droppedAt: String? = null,
         importance: Int? = null,
         sortOrder: Long = 1024,
+        remindAt: Instant? = null,
     ) = PlanTask(
         id = id,
         title = id,
         plannedFor = plannedFor,
         startTime = start?.let(LocalTime::parse),
+        remindAt = remindAt,
         estimatedMinutes = estimated,
         subtaskMinutesSum = subtaskMinutes,
         isSample = isSample,

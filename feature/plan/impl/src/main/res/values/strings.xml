@@ -31,6 +31,12 @@
     <string name="plan_snackbar_moved">%1$s로 옮겼어요</string>
     <string name="plan_snackbar_moved_minute">%1$s으로 옮겼어요</string>
     <string name="plan_snackbar_moved_anytime">아무 때나로 옮겼어요</string>
+    <string name="plan_snackbar_moved_day_ro">%1$d월 %2$d일(%3$s)로 옮겼어요</string>
+    <string name="plan_snackbar_moved_day_euro">%1$d월 %2$d일(%3$s)으로 옮겼어요</string>
+    <string name="plan_snackbar_moved_count">할 일 %1$d개를 %2$d월 %3$d일로 옮겼어요</string>
+    <string name="plan_snackbar_moved_reminder_skipped">%1$s · 이미 지난 시각이라 알림은 저장하지 않았어요</string>
+    <string name="plan_snackbar_deleted">할 일을 삭제했어요</string>
+    <string name="plan_snackbar_deleted_count">할 일 %1$d개를 삭제했어요</string>
     <string name="plan_snackbar_lengthened_until">%1$d분 늘렸어요 · %2$s까지</string>
     <string name="plan_snackbar_shortened_until">%1$d분 줄였어요 · %2$s까지</string>
     <string name="plan_snackbar_lengthened_from">%1$d분 늘렸어요 · %2$s부터</string>
