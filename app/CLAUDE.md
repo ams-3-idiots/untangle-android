@@ -66,4 +66,4 @@
 - **새 백스택 목적지는 `entryProvider` 등록과 `analyticsScreenName()` 등재가 짝**이다 — 후자가 빠지면 화면 집계가 `unknown`으로 뭉친다.
 
 ## 관련 모듈
-- `:baselineprofile` — `com.android.test` 모듈이라 프로젝트 모듈에 의존할 수 없어 testTag 문자열(`chat_fab`=`ui/UntangleApp`, `chat_screen`=`feature:chat`의 `ChatScreen`, `today_list`·`todo_item`=`feature:todo`)을 하드코딩으로 복제한다(리네임 시 동반 수정).
+- `:baselineprofile` — `com.android.test` 모듈이라 프로젝트 모듈에 의존할 수 없어 testTag 문자열(`chat_fab`·`plan_tab`=`ui/UntangleApp`, `chat_screen`=`feature:chat`의 `ChatScreen`, `plan_body`=`feature:plan`의 `PlanScreen`, `today_list`·`todo_item`=`feature:todo`)을 하드코딩으로 복제한다(리네임 시 동반 수정).

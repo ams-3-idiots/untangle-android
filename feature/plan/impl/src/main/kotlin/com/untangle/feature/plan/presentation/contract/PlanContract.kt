@@ -36,6 +36,7 @@ internal interface PlanContract {
         val selectedDay: LocalDate = today,
         val day: LocalDate = today,
         val tasks: List<PlanTask> = emptyList(),
+        val isDayLoaded: Boolean = false,
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
@@ -46,8 +47,10 @@ internal interface PlanContract {
         val addSheetKey: Long = System.nanoTime(),
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
-        val anytimeCollapsed: Boolean = false,
+        // 저장하지 않는다 — 탭 entry가 새로 생길 때마다 접힌 채 시작한다.
+        val anytimeCollapsed: Boolean = true,
         // null이면 저장된 보기를 아직 읽지 않았다 — 저장값이 목록인 사용자에게 캘린더를 먼저 그리지 않는다.
+        // 아래 두 저장값과 함께 도착하므로 null이 아니면 셋 다 읽었다.
         val viewMode: PlanViewMode? = null,
         val collapsedListSections: Set<PlanListSection> = PlanListSection.DEFAULT_COLLAPSED,
         val expandedTaskIds: Set<String> = emptySet(),
@@ -257,13 +260,13 @@ internal interface PlanContract {
             val startTime: LocalTime?,
             val remindBeforeMinutes: Int?,
         ) : Event
-        data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
+        data object AnytimeToggled : Event
 
-        data class ViewModeLoaded(val mode: PlanViewMode) : Event
-
-        data class CollapsedListSectionsLoaded(val sections: Set<PlanListSection>) : Event
-
-        data class ExpandedTaskIdsLoaded(val taskIds: Set<String>) : Event
+        data class PreferencesLoaded(
+            val mode: PlanViewMode,
+            val sections: Set<PlanListSection>,
+            val taskIds: Set<String>,
+        ) : Event
 
         data class SubtaskCompletionStarted(val subtaskId: String) : Event
 
