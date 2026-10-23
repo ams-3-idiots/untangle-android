@@ -13,6 +13,7 @@ import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -699,6 +700,7 @@ internal class PlanViewModel @Inject constructor(
         val schedulesById = schedules.associateBy { it.id }
         startAction { actionId ->
             val changes = planRepository.setSchedules(schedules)
+            if (changes.isEmpty()) return@startAction null
             val moved = changes.map { change ->
                 val id = change.before.id
                 val remindAtAfter = schedulesById.getValue(id).remindAt.takeUnless { change.isReminderRejected }
@@ -707,26 +709,28 @@ internal class PlanViewModel @Inject constructor(
                 MovedTask(before = change.before, isSample = isSample, remindAtAfter = remindAtAfter)
             }
             LastAction.Moved(actionId, moved) to
-                PlanContract.UndoMessage.TasksMoved(day, count = tasks.size, isReminderRejected = changes.any { it.isReminderRejected })
+                PlanContract.UndoMessage.TasksMoved(day, count = changes.size, isReminderRejected = changes.any { it.isReminderRejected })
         }
     }
 
     private fun deleteTasks(taskIds: List<String>) {
         if (taskIds.isEmpty()) return
         startAction { actionId ->
-            LastAction.Deleted(actionId, taskIds, planRepository.deleteAll(taskIds)) to
-                PlanContract.UndoMessage.TasksDeleted(count = taskIds.size)
+            val deletion = planRepository.deleteAll(taskIds)
+            if (deletion.ids.isEmpty()) return@startAction null
+            LastAction.Deleted(actionId, deletion) to PlanContract.UndoMessage.TasksDeleted(count = deletion.ids.size)
         }
     }
 
-    private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, PlanContract.UndoMessage>) {
+    private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, PlanContract.UndoMessage>?) {
         val actionId = ++actionSeq
         invalidateUndo()
         viewModelScope.launch {
             runCatchingCancellable { withContext(NonCancellable) { write(actionId) } }
-                .onSuccess { (action, message) ->
+                .onSuccess { result ->
                     // 저장 완료 순서가 뒤집혀도 마지막 의도의 동작만 되돌릴 기록으로 남긴다.
-                    if (actionId != actionSeq) return@onSuccess
+                    if (result == null || actionId != actionSeq) return@onSuccess
+                    val (action, message) = result
                     lastAction = action
                     setSideEffect(PlanContract.SideEffect.ShowUndo(actionId, message))
                 }
@@ -763,23 +767,19 @@ internal class PlanViewModel @Inject constructor(
             ) != null
         }
         is LastAction.Moved -> {
-            val rejected = planRepository.setSchedules(action.tasks.map { it.before })
-                .filter { it.isReminderRejected }
-                .mapTo(mutableSetOf()) { it.before.id }
+            val changes = planRepository.setSchedules(action.tasks.map { it.before }).associateBy { it.before.id }
             action.tasks.forEach { moved ->
+                val change = changes[moved.before.id] ?: return@forEach
                 analyticsHelper.logPlanReminderChanged(
                     moved.before.id,
                     moved.isSample,
                     before = moved.remindAtAfter,
-                    after = moved.before.remindAt.takeIf { moved.before.id !in rejected },
+                    after = moved.before.remindAt.takeUnless { change.isReminderRejected },
                 )
             }
-            true
+            changes.isNotEmpty()
         }
-        is LastAction.Deleted -> {
-            planRepository.restoreAll(action.taskIds, action.deletedAt)
-            true
-        }
+        is LastAction.Deleted -> planRepository.restoreAll(action.deletion.ids, action.deletion.deletedAt) > 0
     }
 
     private fun discardUndo() {
@@ -929,7 +929,7 @@ internal class PlanViewModel @Inject constructor(
 
         data class Moved(override val id: Long, val tasks: List<MovedTask>) : LastAction
 
-        data class Deleted(override val id: Long, val taskIds: List<String>, val deletedAt: String) : LastAction
+        data class Deleted(override val id: Long, val deletion: PlanDeletion) : LastAction
     }
 
     private data class MovedTask(val before: PlanTaskSchedule, val isSample: Boolean, val remindAtAfter: Instant?)

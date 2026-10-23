@@ -18,6 +18,7 @@ import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanScheduleChange
@@ -318,15 +319,22 @@ internal class PlanRepositoryImpl internal constructor(
         taskDao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
 
-    override suspend fun deleteAll(ids: List<String>): String {
+    override suspend fun deleteAll(ids: List<String>): PlanDeletion {
         val now = nowStamp()
-        transactionRunner.run { ids.forEach { taskDao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) } }
-        return now
+        val deleted = transactionRunner.run {
+            ids.filter { taskDao.getTask(it) != null }
+                .onEach { taskDao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) }
+        }
+        return PlanDeletion(deleted, now)
     }
 
-    override suspend fun restoreAll(ids: List<String>, deletedAt: String) {
+    override suspend fun restoreAll(ids: List<String>, deletedAt: String): Int {
         val now = nowStamp()
-        transactionRunner.run { ids.forEach { taskDao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
+        return transactionRunner.run {
+            ids.filter { taskDao.getTaskIncludingDeleted(it)?.deletedAt == deletedAt }
+                .onEach { taskDao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) }
+                .size
+        }
     }
 
     private fun nowStamp(): String = Instant.now(clock).toUtcIsoMillis()

@@ -17,6 +17,7 @@ import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
@@ -1127,6 +1128,45 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `일괄 옮기기는 그새 사라진 할 일을 빼고 세며 옮긴 할 일이 없으면 안내를 내지 않는다`() = runTest {
+        val viewModel = viewModel(task("a"), task("b"), task("c"))
+        coEvery { repository.setSchedules(any()) } returnsMany listOf(
+            listOf(PlanScheduleChange(PlanTaskSchedule("a", DAY, null, null), isReminderRejected = false)),
+            emptyList(),
+        )
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a", "b", "c"), DAY, null, null))
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.TasksMoved(DAY, count = 1, isReminderRejected = false)),
+            )
+
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("b", "c"), DAY, null, null))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            expectNoEvents()
+        }
+    }
+
+    @Test
+    fun `일괄 옮기기의 실행 취소가 되돌린 할 일이 없으면 되돌리지 못했다고 알린다`() = runTest {
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setSchedules(any()) } returnsMany listOf(
+            listOf(PlanScheduleChange(PlanTaskSchedule("a", DAY, null, null), isReminderRejected = false)),
+            emptyList(),
+        )
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.MoveTasks(listOf("a"), DAY.plusDays(1), null, null))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+            expectNoEvents()
+        }
+    }
+
+    @Test
     fun `일괄 옮기기의 실행 취소는 저장소가 쓰기 직전에 읽은 날짜와 시작 시각과 알림으로 한 번에 쓴다`() {
         val remindA = instant(DAY, 9, 0)
         // 앞선 놓기의 방출이 아직 오지 않아 화면 상태는 10시지만 행은 이미 11시다.
@@ -1151,7 +1191,8 @@ class PlanViewModelTest {
     @Test
     fun `일괄 삭제는 개수를 담은 안내를 내고 실행 취소는 지운 할 일을 그 삭제 시각으로 모두 되살린다`() = runTest {
         val viewModel = viewModel(task("a"), task("b"), task("c"))
-        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+        coEvery { repository.deleteAll(any()) } returns PlanDeletion(listOf("a", "b", "c"), "2026-10-05T03:00:00.000Z")
+        coEvery { repository.restoreAll(any(), any()) } returns 3
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("a", "b", "c")))
@@ -1165,10 +1206,30 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `일괄 삭제는 실제로 지운 할 일만 세고 실행 취소가 되살린 할 일이 없으면 되돌리지 못했다고 알린다`() = runTest {
+        val viewModel = viewModel(task("a"), task("b"), task("c"))
+        coEvery { repository.deleteAll(any()) } returns PlanDeletion(listOf("a", "c"), "2026-10-05T03:00:00.000Z")
+        coEvery { repository.restoreAll(any(), any()) } returns 0
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("a", "b", "c")))
+            assertThat(awaitItem())
+                .isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.TasksDeleted(count = 2)))
+
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+            expectNoEvents()
+        }
+        coVerify(exactly = 1) { repository.restoreAll(listOf("a", "c"), "2026-10-05T03:00:00.000Z") }
+    }
+
+    @Test
     fun `놓기 뒤에 일괄 삭제를 하면 실행 취소는 일괄 삭제만 되돌리고 놓기는 남긴다`() {
         val viewModel = viewModel(task("a", start = "10:05"), task("b"))
         stubPlace(placedBefore(start = "10:05", estimated = 60))
-        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+        coEvery { repository.deleteAll(any()) } returns PlanDeletion(listOf("b"), "2026-10-05T03:00:00.000Z")
+        coEvery { repository.restoreAll(any(), any()) } returns 1
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
         viewModel.handleIntent(PlanContract.Intent.DeleteTasks(listOf("b")))
 

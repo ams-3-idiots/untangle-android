@@ -3,6 +3,7 @@ package com.untangle.feature.plan.domain.repository
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanScheduleChange
@@ -87,8 +88,8 @@ internal interface PlanRepository {
 
     suspend fun delete(id: String)
 
-    suspend fun deleteAll(ids: List<String>): String
+    suspend fun deleteAll(ids: List<String>): PlanDeletion
 
-    /** [deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살린다. */
-    suspend fun restoreAll(ids: List<String>, deletedAt: String)
+    /** [deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살리고, 되살린 할 일 수를 돌려준다. */
+    suspend fun restoreAll(ids: List<String>, deletedAt: String): Int
 }
