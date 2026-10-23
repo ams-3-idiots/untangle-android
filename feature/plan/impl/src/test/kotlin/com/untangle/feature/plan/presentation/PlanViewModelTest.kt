@@ -3844,6 +3844,35 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `저장값 셋은 모두 읽어야 함께 반영된다`() {
+        val expanded = MutableSharedFlow<Set<String>>(extraBufferCapacity = 1)
+        every { repository.observeExpandedTaskIds() } returns expanded
+        listSectionsFlow.value = emptySet()
+        val viewModel = viewModel()
+
+        assertThat(viewModel.state.viewMode).isNull()
+        assertThat(viewModel.state.collapsedListSections).isEqualTo(PlanListSection.DEFAULT_COLLAPSED)
+
+        expanded.tryEmit(setOf("p1"))
+
+        assertThat(viewModel.state.viewMode).isEqualTo(PlanViewMode.CALENDAR)
+        assertThat(viewModel.state.collapsedListSections).isEmpty()
+        assertThat(viewModel.state.expandedTaskIds).containsExactly("p1")
+    }
+
+    @Test
+    fun `그날 할 일을 읽기 전에는 isDayLoaded가 false이고 읽으면 true다`() {
+        val held = holdDay(DAY)
+        val viewModel = viewModel()
+
+        assertThat(viewModel.state.isDayLoaded).isFalse()
+
+        held.tryEmit(emptyList())
+
+        assertThat(viewModel.state.isDayLoaded).isTrue()
+    }
+
+    @Test
     fun `보기를 바꾸면 저장하고 스토어가 방출하기 전까지 state를 바꾸지 않는다`() {
         val viewModel = viewModel()
 

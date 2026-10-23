@@ -35,7 +35,7 @@
 - 접힘 값(`State.anytimeCollapsed`)은 `selectedDay`처럼 ViewModel 메모리에만 두고 기기에 저장하지 않는다. 계획 탭 entry가 새로 생기면 접힌 채 시작하고, 탭을 오가는 동안은 펼친 상태가 남는다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 다시 쓰지 않는다.
 
 ## 목록 보기
-- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
+- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(보기·목록 섹션 접힘·펼친 카드, `PreferencesLoaded` 한 이벤트로 함께 온다)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않고 헤더·주간 줄만 보인다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
 - 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠(`core:ui` `ExpandChevron`)는 펼침(`ToggleTaskExpanded`)이다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
 - 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.

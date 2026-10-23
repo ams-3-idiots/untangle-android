@@ -21,6 +21,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
@@ -92,13 +93,20 @@ internal fun PlanScreen(
                     .background(colors.line.normal),
             )
             val viewMode = state.viewMode
-            if (viewMode == null) {
-                // 저장된 보기를 읽기 전에는 어느 보기도 그리지 않는다. 읽은 첫 보기는 전환 없이 그린다.
+            if (viewMode == null || !state.isDayLoaded) {
+                // 첫 상태를 모두 읽기 전에는 본문을 그리지 않는다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다.
+                // 읽은 첫 보기는 전환 없이 그린다.
                 Spacer(Modifier.weight(1f))
             } else {
                 val area = remember { PlanViewTransitionArea() }
                 // 넘어가는 카드가 헤더·날짜 줄 위로 그려지지 않게 전환 영역에서 자른다.
-                SharedTransitionLayout(modifier = Modifier.weight(1f).clipToBounds().onPlaced { area.coordinates = it }) {
+                SharedTransitionLayout(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clipToBounds()
+                        .onPlaced { area.coordinates = it }
+                        .testTag(PLAN_BODY_TEST_TAG),
+                ) {
                     AnimatedContent(
                         targetState = viewMode,
                         transitionSpec = { fadeIn(planViewTransitionSpec()) togetherWith fadeOut(planViewTransitionSpec()) },
@@ -246,6 +254,9 @@ private fun PlanCalendarBody(state: PlanContract.State, onIntent: (PlanContract.
         )
     }
 }
+
+/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
+private const val PLAN_BODY_TEST_TAG = "plan_body"
 
 /** 완료 시각이 없는 행은 순서를 판정할 근거가 없어 맨 아래로 간다. */
 private fun <T> List<T>.recentlyCompletedFirst(completedAt: (T) -> Instant?): List<T> =

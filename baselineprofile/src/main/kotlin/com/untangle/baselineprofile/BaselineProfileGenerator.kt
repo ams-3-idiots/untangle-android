@@ -17,6 +17,8 @@ import org.junit.Test
  * - `today_list` / `todo_item` → `feature/todo/.../presentation/TodoScreen.kt`
  * - `chat_fab` (bottom bar chat item) → `app/.../ui/UntangleApp.kt`
  * - `chat_screen` → `feature/chat/impl/.../presentation/ChatScreen.kt`
+ * - `plan_tab` (bottom bar plan item) → `app/.../ui/UntangleApp.kt`
+ * - `plan_body` → `feature/plan/impl/.../presentation/PlanScreen.kt`
  * Renaming a tag requires updating both this journey and ChatEntryBenchmarks.
  *
  * No `@RunWith(AndroidJUnit4::class)`: this module intentionally omits `androidx.test.ext:junit`,
@@ -76,16 +78,37 @@ class BaselineProfileGenerator {
             "채팅 탭이 닫히지 않았습니다: $CHAT_SCREEN_TAG"
         }
         device.waitForIdle()
+
+        checkNotNull(device.findObject(By.res(PLAN_TAB_TAG))) {
+            "계획 탭 버튼을 찾지 못했습니다: $PLAN_TAB_TAG"
+        }.click()
+        check(device.wait(Until.hasObject(By.res(PLAN_BODY_TAG)), FIND_TIMEOUT_MS)) {
+            "계획 탭 본문이 그려지지 않았습니다: $PLAN_BODY_TAG"
+        }
+        device.findObject(By.res(PLAN_BODY_TAG))?.findObject(By.scrollable(true))?.let { timeline ->
+            timeline.setGestureMargin(device.displayWidth / 5)
+            timeline.fling(Direction.DOWN)
+            device.waitForIdle()
+        }
+
+        // Back on the plan tab returns to the todo tab, so the next iteration starts from home.
+        check(device.pressBack()) { "계획 탭 닫기 back 입력에 실패했습니다" }
+        check(device.wait(Until.hasObject(By.res(TODAY_LIST_TAG)), FIND_TIMEOUT_MS)) {
+            "계획 탭에서 홈으로 돌아오지 못했습니다: $TODAY_LIST_TAG"
+        }
+        device.waitForIdle()
     }
 
     companion object {
         /** Hardcoded copy of `:app` applicationId for the dev flavor (defaultConfig + ".dev" suffix). */
         private const val PACKAGE_NAME = "untangle.ai.kr.dev"
 
-        // Hardcoded copies — originals live in TodoScreen.kt / UntangleApp.kt / ChatScreen.kt (see class KDoc).
+        // Hardcoded copies — originals live in TodoScreen.kt / UntangleApp.kt / ChatScreen.kt / PlanScreen.kt (see class KDoc).
         private const val TODAY_LIST_TAG = "today_list"
         private const val CHAT_FAB_TAG = "chat_fab"
         private const val CHAT_SCREEN_TAG = "chat_screen"
+        private const val PLAN_TAB_TAG = "plan_tab"
+        private const val PLAN_BODY_TAG = "plan_body"
 
         private const val FIND_TIMEOUT_MS = 10_000L
 
