@@ -95,8 +95,7 @@ internal interface PlanContract {
 
         val shownViewMode: PlanViewMode? get() = if (selectedIds != null) PlanViewMode.LIST else viewMode
 
-        val selectableTasks: List<PlanTask>
-            get() = list.sections.filterNot { it.isCollapsed }.flatMap { it.cards }.map { it.task }.filter { it.plannedFor == day }
+        val selectableTasks: List<PlanTask> get() = list.selectableTasks(day)
 
         // 정렬이 안정적이라 아무 때나(null)와 같은 시각은 목록 순서로 남는다.
         val selectionChatIds: List<String>

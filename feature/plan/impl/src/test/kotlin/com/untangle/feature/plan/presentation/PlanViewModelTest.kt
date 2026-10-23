@@ -4747,7 +4747,7 @@ class PlanViewModelTest {
     fun `고른 할 일의 날짜를 옮기거나 지우면 선택이 끝난다`() {
         val viewModel = viewModel(task("a"), task("b"))
         stubSchedules()
-        coEvery { repository.deleteAll(any()) } returns "2026-10-05T03:00:00.000Z"
+        coEvery { repository.deleteAll(any()) } returns PlanDeletion(listOf("b"), "2026-10-05T03:00:00.000Z")
 
         viewModel.handleIntent(PlanContract.Intent.StartSelection)
         viewModel.handleIntent(PlanContract.Intent.ToggleSelected("a"))

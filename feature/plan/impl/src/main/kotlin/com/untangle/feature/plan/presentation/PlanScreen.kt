@@ -48,6 +48,7 @@ import com.untangle.feature.plan.presentation.component.WeekStrip
 import com.untangle.feature.plan.presentation.component.planViewTransitionSpec
 import com.untangle.feature.plan.presentation.component.dayLabel
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
 import com.untangle.feature.plan.presentation.util.schedule
 import java.time.Instant
 
@@ -65,6 +66,17 @@ internal fun PlanScreen(
     val colors = UntangleTheme.colors
     val weekScrollEnabled by remember(drag) { derivedStateOf { !drag.isGesturing } }
     val selectedIds = state.selectedIds
+    val list = remember(
+        state.day,
+        state.tasks,
+        state.collapsedListSections,
+        state.expandedTaskIds,
+        state.completingSubtaskIds,
+        state.completingTaskIds,
+        state.pendingStarts,
+        state.pendingResizes,
+    ) { state.list }
+    val selectableIds = remember(list, state.day) { list.selectableTasks(state.day).mapTo(mutableSetOf()) { it.id } }
 
     BackHandler(enabled = selectedIds != null) { onIntent(PlanContract.Intent.EndSelection) }
 
@@ -91,7 +103,7 @@ internal fun PlanScreen(
                     onNavigateToSettings = { onIntent(PlanContract.Intent.NavigateToSettings) },
                     onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
                     onSelectTasks = { onIntent(PlanContract.Intent.StartSelection) }
-                        .takeIf { state.selectableTasks.isNotEmpty() },
+                        .takeIf { selectableIds.isNotEmpty() },
                 )
             }
             WeekStrip(
@@ -127,7 +139,7 @@ internal fun PlanScreen(
                         }
                         CompositionLocalProvider(LocalPlanViewTransition provides transition) {
                             when (mode) {
-                                PlanViewMode.LIST -> PlanListBody(state = state, onIntent = onIntent)
+                                PlanViewMode.LIST -> PlanListBody(state, list, selectableIds, onIntent)
                                 PlanViewMode.CALENDAR -> PlanCalendarBody(state = state, onIntent = onIntent, drag = drag)
                             }
                         }
@@ -227,23 +239,18 @@ internal fun PlanScreen(
 }
 
 @Composable
-private fun PlanListBody(state: PlanContract.State, onIntent: (PlanContract.Intent) -> Unit) {
-    val list = remember(
-        state.day,
-        state.tasks,
-        state.collapsedListSections,
-        state.expandedTaskIds,
-        state.completingSubtaskIds,
-        state.completingTaskIds,
-        state.pendingStarts,
-        state.pendingResizes,
-    ) { state.list }
+private fun PlanListBody(
+    state: PlanContract.State,
+    list: PlanListUiState,
+    selectableIds: Set<String>,
+    onIntent: (PlanContract.Intent) -> Unit,
+) {
     // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
     key(state.day) {
         PlanListView(
             list = list,
             selectedIds = state.selectedIds,
-            selectableIds = remember(list, state.day) { state.selectableTasks.mapTo(mutableSetOf()) { it.id } },
+            selectableIds = selectableIds,
             onToggleSelected = { onIntent(PlanContract.Intent.ToggleSelected(it)) },
             onToggleSection = { onIntent(PlanContract.Intent.ToggleListSection(it)) },
             onToggleDone = { onIntent(PlanContract.Intent.ToggleDone(it)) },
