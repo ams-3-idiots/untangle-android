@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.domain.model
 
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 
@@ -8,6 +9,7 @@ internal data class PlanTask(
     val title: String,
     val plannedFor: LocalDate,
     val startTime: LocalTime?,
+    val remindAt: Instant?,
     val estimatedMinutes: Int?,
     val subtaskMinutesSum: Int,
     val isSample: Boolean,

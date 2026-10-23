@@ -13,10 +13,12 @@ import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
@@ -39,6 +41,7 @@ import com.untangle.feature.plan.presentation.util.weekOf
 import com.untangle.feature.plan.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
@@ -72,8 +75,8 @@ internal class PlanViewModel @Inject constructor(
     private val requestedDay = MutableStateFlow(currentState.selectedDay)
     private var openJob: Job? = null
     private var addInFlight = false
-    private var dropSeq = 0L
-    private var lastDrop: LastDrop? = null
+    private var actionSeq = 0L
+    private var lastAction: LastAction? = null
     private val subtaskCompletionJobs = mutableMapOf<String, Job>()
     private val taskCompletionJobs = mutableMapOf<String, Job>()
 
@@ -113,7 +116,10 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
-            is PlanContract.Intent.UndoDrop -> undoDrop(intent.dropId)
+            is PlanContract.Intent.MoveTasks ->
+                moveTasks(intent.taskIds, intent.day, intent.startTime, intent.remindBeforeMinutes)
+            is PlanContract.Intent.DeleteTasks -> deleteTasks(intent.taskIds)
+            is PlanContract.Intent.Undo -> undo(intent.actionId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.NavigateToNotice -> setSideEffect(PlanContract.SideEffect.NavigateToNotice)
             PlanContract.Intent.NavigateToSettings -> setSideEffect(PlanContract.SideEffect.NavigateToSettings)
@@ -303,6 +309,8 @@ internal class PlanViewModel @Inject constructor(
                 } else {
                     state
                 }
+            is PlanContract.Event.PendingPlacementsCleared ->
+                state.copy(pendingStarts = state.pendingStarts - event.taskIds, pendingResizes = state.pendingResizes - event.taskIds)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
             PlanContract.Event.EditClosed -> state.copy(edit = null)
             is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
@@ -395,10 +403,12 @@ internal class PlanViewModel @Inject constructor(
 
     /** 할 일이 그새 사라져 쓰지 못했으면 false. */
     private suspend fun commitEdit(edit: PlanEditUiState): Boolean {
-        // 시트에서 저장한 값을 실행 취소가 놓기 전 값으로 덮지 않게 한다.
-        invalidateUndo()
+        // 시트에서 저장한 값을 실행 취소가 동작 전 값으로 덮지 않게 한다. 저장 앞뒤에 진행 중이던 동작도 기록하지 않는다.
+        discardUndo()
         // 순차 쓰기를 NonCancellable로 끝내 VM이 지워져도 반쯤 남기지 않는다.
-        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return false
+        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) }
+        discardUndo()
+        if (result == null) return false
         val saved = result.task
         val origin = edit.origin
         val existingIds = origin.subtasks.mapTo(mutableSetOf()) { it.id }
@@ -568,7 +578,7 @@ internal class PlanViewModel @Inject constructor(
         failed: PlanContract.SideEffect,
         message: (PlacedPlanTask) -> PlanContract.UndoMessage,
     ) {
-        val dropId = ++dropSeq
+        val dropId = ++actionSeq
         invalidateUndo()
         viewModelScope.launch {
             runCatchingCancellable {
@@ -578,8 +588,8 @@ internal class PlanViewModel @Inject constructor(
                     when {
                         placed == null -> revertPlacement(revert, failed)
                         // 저장 완료 순서가 뒤집혀도 마지막 의도의 놓기만 되돌릴 기록으로 남긴다.
-                        dropId == dropSeq -> {
-                            lastDrop = LastDrop(dropId, task.id, task.plannedFor, placed)
+                        dropId == actionSeq -> {
+                            lastAction = LastAction.Drop(dropId, task.id, task.plannedFor, placed)
                             setSideEffect(PlanContract.SideEffect.ShowUndo(dropId, message(placed)))
                         }
                     }
@@ -596,23 +606,69 @@ internal class PlanViewModel @Inject constructor(
         setSideEffect(failed)
     }
 
-    private fun undoDrop(dropId: Long) {
-        val drop = lastDrop?.takeIf { it.id == dropId } ?: return
-        lastDrop = null
-        val before = drop.placed
+    private fun moveTasks(taskIds: List<String>, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
+        val tasks = currentState.tasks.filter { it.id in taskIds }
+        if (tasks.isEmpty()) return
+        val schedules = tasks.map { task ->
+            val remindAt = if (startTime == null) {
+                // 시작 시각이 없으면 알림 시각의 기준이 없어 지금 알림을 그대로 둔다.
+                task.remindAt
+            } else {
+                remindBeforeMinutes?.let { day.atWallClock(startTime).minus(Duration.ofMinutes(it.toLong())) }
+            }
+            PlanTaskSchedule(task.id, day, startTime, remindAt)
+        }
+        // 옮기기가 앞선 놓기·조절을 대신한다. 남은 대기 값은 같은 시각의 방출을 기다리며 옮긴 값을 덮는다.
+        dispatch(PlanContract.Event.PendingPlacementsCleared(tasks.mapTo(mutableSetOf()) { it.id }))
+        val tasksById = tasks.associateBy { it.id }
+        val schedulesById = schedules.associateBy { it.id }
+        startAction { actionId ->
+            val changes = planRepository.setSchedules(schedules)
+            if (changes.isEmpty()) return@startAction null
+            val moved = changes.map { change ->
+                val id = change.before.id
+                val remindAtAfter = schedulesById.getValue(id).remindAt.takeUnless { change.isReminderRejected }
+                val isSample = tasksById.getValue(id).isSample
+                analyticsHelper.logPlanReminderChanged(id, isSample, before = change.before.remindAt, after = remindAtAfter)
+                MovedTask(before = change.before, isSample = isSample, remindAtAfter = remindAtAfter)
+            }
+            LastAction.Moved(actionId, moved) to
+                PlanContract.UndoMessage.TasksMoved(day, count = changes.size, isReminderRejected = changes.any { it.isReminderRejected })
+        }
+    }
+
+    private fun deleteTasks(taskIds: List<String>) {
+        if (taskIds.isEmpty()) return
+        startAction { actionId ->
+            val deletion = planRepository.deleteAll(taskIds)
+            if (deletion.ids.isEmpty()) return@startAction null
+            LastAction.Deleted(actionId, deletion) to PlanContract.UndoMessage.TasksDeleted(count = deletion.ids.size)
+        }
+    }
+
+    private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, PlanContract.UndoMessage>?) {
+        val actionId = ++actionSeq
+        invalidateUndo()
+        viewModelScope.launch {
+            runCatchingCancellable { withContext(NonCancellable) { write(actionId) } }
+                .onSuccess { result ->
+                    // 저장 완료 순서가 뒤집혀도 마지막 의도의 동작만 되돌릴 기록으로 남긴다.
+                    if (result == null || actionId != actionSeq) return@onSuccess
+                    val (action, message) = result
+                    lastAction = action
+                    setSideEffect(PlanContract.SideEffect.ShowUndo(actionId, message))
+                }
+                .onFailure { crashReporter.recordException(it) }
+        }
+    }
+
+    private fun undo(actionId: Long) {
+        val action = lastAction?.takeIf { it.id == actionId } ?: return
+        lastAction = null
         viewModelScope.launch {
             withContext(NonCancellable) {
-                runCatchingCancellable {
-                    planRepository.placeTask(
-                        drop.taskId,
-                        drop.day,
-                        before.startTimeBefore,
-                        EstimatedMinutesWrite.Set(before.estimatedMinutesBefore),
-                        ReminderMove.Set(before.remindAtBefore),
-                        DroppedAtWrite.Set(before.droppedAtBefore),
-                    )
-                }
-                    .onSuccess { if (it == null) setSideEffect(PlanContract.SideEffect.UndoFailed) }
+                runCatchingCancellable { revert(action) }
+                    .onSuccess { if (!it) setSideEffect(PlanContract.SideEffect.UndoFailed) }
                     .onFailure {
                         crashReporter.recordException(it)
                         setSideEffect(PlanContract.SideEffect.UndoFailed)
@@ -621,9 +677,43 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
+    /** 되돌릴 할 일이 그새 사라졌으면 false. */
+    private suspend fun revert(action: LastAction): Boolean = when (action) {
+        is LastAction.Drop -> {
+            val before = action.placed
+            planRepository.placeTask(
+                action.taskId,
+                action.day,
+                before.startTimeBefore,
+                EstimatedMinutesWrite.Set(before.estimatedMinutesBefore),
+                ReminderMove.Set(before.remindAtBefore),
+                DroppedAtWrite.Set(before.droppedAtBefore),
+            ) != null
+        }
+        is LastAction.Moved -> {
+            val changes = planRepository.setSchedules(action.tasks.map { it.before }).associateBy { it.before.id }
+            action.tasks.forEach { moved ->
+                val change = changes[moved.before.id] ?: return@forEach
+                analyticsHelper.logPlanReminderChanged(
+                    moved.before.id,
+                    moved.isSample,
+                    before = moved.remindAtAfter,
+                    after = moved.before.remindAt.takeUnless { change.isReminderRejected },
+                )
+            }
+            changes.isNotEmpty()
+        }
+        is LastAction.Deleted -> planRepository.restoreAll(action.deletion.ids, action.deletion.deletedAt) > 0
+    }
+
+    private fun discardUndo() {
+        actionSeq++
+        invalidateUndo()
+    }
+
     private fun invalidateUndo() {
-        if (lastDrop == null) return
-        lastDrop = null
+        if (lastAction == null) return
+        lastAction = null
         setSideEffect(PlanContract.SideEffect.DismissUndo)
     }
 
@@ -751,7 +841,17 @@ internal class PlanViewModel @Inject constructor(
         }
     }
 
-    private data class LastDrop(val id: Long, val taskId: String, val day: LocalDate, val placed: PlacedPlanTask)
+    private sealed interface LastAction {
+        val id: Long
+
+        data class Drop(override val id: Long, val taskId: String, val day: LocalDate, val placed: PlacedPlanTask) : LastAction
+
+        data class Moved(override val id: Long, val tasks: List<MovedTask>) : LastAction
+
+        data class Deleted(override val id: Long, val deletion: PlanDeletion) : LastAction
+    }
+
+    private data class MovedTask(val before: PlanTaskSchedule, val isSample: Boolean, val remindAtAfter: Instant?)
 
     companion object {
         const val SUBTASK_COMPLETION_HOLD_MS = 500L

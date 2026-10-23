@@ -158,7 +158,16 @@ internal interface PlanContract {
 
         data class ResizeTask(val taskId: String, val startTime: LocalTime, val minutes: Int) : Intent
 
-        data class UndoDrop(val dropId: Long) : Intent
+        data class MoveTasks(
+            val taskIds: List<String>,
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
+
+        data class DeleteTasks(val taskIds: List<String>) : Intent
+
+        data class Undo(val actionId: Long) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
@@ -284,6 +293,8 @@ internal interface PlanContract {
 
         data class ResizeReverted(val taskId: String, val resize: PendingResize) : Event
 
+        data class PendingPlacementsCleared(val taskIds: Set<String>) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event
@@ -304,6 +315,10 @@ internal interface PlanContract {
 
         /** [edge]는 위쪽 점이면 새 시작 시각, 아래쪽 점이면 새 끝 시각이다. */
         data class Resized(val minutesDelta: Int, val edge: LocalTime, val fromTop: Boolean) : UndoMessage
+
+        data class TasksMoved(val day: LocalDate, val count: Int, val isReminderRejected: Boolean) : UndoMessage
+
+        data class TasksDeleted(val count: Int) : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -326,8 +341,8 @@ internal interface PlanContract {
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect
 
-        /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
-        data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
+        /** [Intent.Undo]는 [actionId]가 아직 마지막 동작일 때만 되돌리고 아니면 무시된다. */
+        data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
 
         data object DismissUndo : SideEffect
 

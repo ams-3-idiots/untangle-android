@@ -15,6 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.clockLabel
+import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.plan.api.PlanRequest
@@ -22,6 +23,7 @@ import com.untangle.feature.plan.presentation.PlanScreen
 import com.untangle.feature.plan.presentation.PlanViewModel
 import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import java.time.DayOfWeek
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlin.math.abs
@@ -75,7 +77,7 @@ fun PlanRoute(
                                 if (effect.message is PlanContract.UndoMessage.Placed || effect.message is PlanContract.UndoMessage.ToAnytime) {
                                     drag.dropResizePending = true
                                 }
-                                viewModel.handleIntent(PlanContract.Intent.UndoDrop(effect.dropId))
+                                viewModel.handleIntent(PlanContract.Intent.Undo(effect.actionId))
                             }
                         }
                     }
@@ -121,6 +123,26 @@ private fun PlanContract.UndoMessage.resolve(context: Context): String = when (t
         abs(minutesDelta),
         context.clockLabel(edge),
     )
+    is PlanContract.UndoMessage.TasksDeleted ->
+        if (count > 1) {
+            context.getString(R.string.plan_snackbar_deleted_count, count)
+        } else {
+            context.getString(R.string.plan_snackbar_deleted)
+        }
+    is PlanContract.UndoMessage.TasksMoved -> {
+        val moved = if (count > 1) {
+            // 날짜가 늘 '일'로 끝나 "로"가 붙는다.
+            context.getString(R.string.plan_snackbar_moved_count, count, day.monthValue, day.dayOfMonth)
+        } else {
+            // 받침이 ㄹ이 아닌 요일(목·금) 뒤에는 "으로", 나머지(ㄹ 받침인 월·일 포함)는 "로"가 붙는다.
+            val movedRes = when (day.dayOfWeek) {
+                DayOfWeek.THURSDAY, DayOfWeek.FRIDAY -> R.string.plan_snackbar_moved_day_euro
+                else -> R.string.plan_snackbar_moved_day_ro
+            }
+            context.getString(movedRes, day.monthValue, day.dayOfMonth, context.getString(day.dayOfWeek.labelRes()))
+        }
+        if (isReminderRejected) context.getString(R.string.plan_snackbar_moved_reminder_skipped, moved) else moved
+    }
 }
 
 private fun String.endsWithBatchim(): Boolean {
