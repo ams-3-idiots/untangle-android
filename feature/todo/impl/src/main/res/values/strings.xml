@@ -3,9 +3,6 @@
     <string name="todo_home_title">할 일</string>
     <string name="todo_home_cd_add">할 일 추가</string>
     <string name="todo_home_cd_menu">메뉴</string>
-    <string name="todo_menu_select_tasks">작업 선택</string>
-    <string name="todo_menu_notice">소식</string>
-    <string name="todo_menu_settings">설정</string>
     <string name="todo_menu_hide_done">완료한 할 일 숨기기</string>
     <string name="todo_menu_show_done">완료한 할 일 보기</string>
     <string name="todo_empty_title">오늘 할 일이 아직 없어요</string>
@@ -19,10 +16,6 @@
     <string name="todo_card_action_move_date">날짜 옮기기</string>
     <string name="todo_card_cd_selected">선택됨</string>
     <string name="todo_card_cd_unselected">선택 안 됨</string>
-
-    <string name="todo_selection_count">%1$d개 선택됨</string>
-    <string name="todo_selection_select_all">모두 선택</string>
-    <string name="todo_selection_chat">채팅</string>
 
     <!-- 상세/편집 시트 -->
     <string name="todo_edit_cd_close">닫기</string>
