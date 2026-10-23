@@ -46,7 +46,12 @@ fun UntangleBottomBar(
     )
 }
 
-/** [UntangleBottomBar]의 탭 항목. 아이콘은 24 크기로 그린다. */
+/**
+ * [UntangleBottomBar]의 탭 항목. 아이콘은 24 크기로 그리고 선택 상태 색으로 틴트한다.
+ *
+ * [mascot]이 true면 색 있는 마스코트 아이콘([UntangleIcons.TangleFace])으로 보고 틴트 없이 32 크기로 그린다
+ * (Figma Bar/Nav의 Item/채팅 Mascot).
+ */
 @Composable
 fun RowScope.UntangleBottomBarItem(
     selected: Boolean,
@@ -54,39 +59,27 @@ fun RowScope.UntangleBottomBarItem(
     icon: ImageVector,
     label: String,
     modifier: Modifier = Modifier,
-) {
-    BottomBarItem(
-        selected = selected,
-        onClick = onClick,
-        label = label,
-        icon = { Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large)) },
-        modifier = modifier,
-    )
-}
-
-/** [UntangleBottomBar]의 탱글 탭 항목. 단색 아이콘 대신 색 있는 탱글 얼굴 아이콘을 그린다. */
-@Composable
-fun RowScope.UntangleBottomBarTangleItem(
-    selected: Boolean,
-    onClick: () -> Unit,
-    label: String,
-    modifier: Modifier = Modifier,
+    mascot: Boolean = false,
 ) {
     val dimens = UntangleTheme.dimens
     BottomBarItem(
         selected = selected,
         onClick = onClick,
         label = label,
-        // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
         icon = {
-            Image(
-                imageVector = UntangleIcons.TangleFace,
-                contentDescription = null,
-                modifier = Modifier
-                    .size(dimens.space6)
-                    .wrapContentSize(unbounded = true)
-                    .size(dimens.space8),
-            )
+            if (mascot) {
+                // M3는 아이콘 높이로 표시기 높이를 잡아 라벨을 내리므로, 레이아웃은 다른 아이콘과 같은 24로 두고 32로 넘쳐 그린다.
+                Image(
+                    imageVector = icon,
+                    contentDescription = null,
+                    modifier = Modifier
+                        .size(UntangleIconSize.large)
+                        .wrapContentSize(unbounded = true)
+                        .size(dimens.space8),
+                )
+            } else {
+                Icon(icon, contentDescription = null, modifier = Modifier.size(UntangleIconSize.large))
+            }
         },
         modifier = modifier,
     )
@@ -154,8 +147,14 @@ private fun UntangleBottomBarPreview() {
     UntangleTheme {
         UntangleBottomBar {
             UntangleBottomBarItem(selected = true, onClick = {}, icon = UntangleIcons.Checkboard, label = "할 일")
-            UntangleBottomBarTangleItem(selected = false, onClick = {}, label = "채팅")
             UntangleBottomBarItem(selected = false, onClick = {}, icon = UntangleIcons.Calendar, label = "계획")
+            UntangleBottomBarItem(
+                selected = false,
+                onClick = {},
+                icon = UntangleIcons.TangleFace,
+                label = "채팅",
+                mascot = true,
+            )
         }
     }
 }
