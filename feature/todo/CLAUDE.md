@@ -13,9 +13,9 @@
 | --- | --- |
 | `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey`를 둔다 |
 
-- `todoEntry`의 `homeUncovered`는 값 캡처가 굳지 않도록 `State<…>`로 받는다. contentKey는 `clazzContentKey`로 고정한다.
-- `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫고 챗 게이트를 소비한다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
-- app의 `homeUncovered`가 참이어야 빈 홈의 챗 자동 오픈·피드백 시트를 허용한다. 알림 권한 대화상자의 응답은 기다리지 않는다.
+- `todoEntry`의 contentKey는 `clazzContentKey`로 고정한다.
+- `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫는다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
+- 피드백 시트 확인은 할 일 탭이 RESUMED일 때만 한다(`withResumed`) — 전환·예측 뒤로 가기 중에는 뒤에 깔린 할 일 탭도 컴포즈된다. 알림 권한 대화상자가 떠 있는 동안은 RESUMED가 아니므로 응답 뒤로 미뤄진다.
 
 ### 알림 권한 자동 요청
 - `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 거부 상태면 한 번 요청한다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
@@ -38,14 +38,13 @@
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 의도 효과(`NavigateToChat`·`NavigateToNotice`·`NavigateToSettings`·`NavigateToTimer`) → Route 콜백 → `todoEntry`의 `Navigator` 확장 함수다. `NavigateToChat`은 `ChatRequest`와 같은 용도별 하위 타입이고, Route가 새 요청 id를 붙여 `ChatRequest`로 바꾼다. ViewModel과 화면은 NavKey·`Navigator`를 모른다. 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
-- **날짜 없는 홈의 `Empty`만으로 챗을 열지 않는다** — 계획 탭에 오늘 할 일이 있을 수 있어 `TodoRepository.hasTodayTodos()`도 false여야 한다. `undoActionId != null`이면 열지 않는다. 조회 뒤 조건을 다시 확인하고 마지막에 `ChatAutoOpenGate`를 소비한다.
+- **빈 홈은 챗을 저절로 열지 않는다** — 빈 상태의 버튼(`Intent.OpenChat`, `source = empty_state`)으로만 연다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
-- **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 되돌린 행 중 하나라도 홈에 다시 보인 뒤에 비운다 — 기다림은 `UNDO_REAPPEAR_TIMEOUT_MS`까지다. Route는 앞 실행 취소 스낵바를 `undoJob` 취소로 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄운다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.
+- **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 실행 취소를 쓴 뒤 비운다. Route는 앞 실행 취소 스낵바를 `undoJob` 취소로 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄운다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.
 - **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 `topKey is TodoNavKey`일 때만 이 값을 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 완료·수정·밀기·날짜·삭제 같은 의도는 `handleIntent`가 버린다(`isIgnoredInSelection`) — 화면이 내지 않는 것에 대한 안전망이다. 일괄 옮기기·지우기·채팅은 선택 모드를 **먼저** 끝낸 뒤 실행한다 — 옮기기·지우기의 스낵바가 돌아온 하단 바 위에 뜨고, 채팅 탭에는 하단 바가 돌아와 있다. 채팅은 `State.selectionChatIds`(목록 순서, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘기고(`source = todo_select`), 넘친 할 일은 안내 없이 버린다. 그 목록이 비면 동작 막대의 채팅은 비활성이다. 추가 시트 열기와 `SheetsDismissed`(떠날 때의 `DismissSheets`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
 - **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
-- `OpenAddSheet`·`DismissSheets`는 `ChatAutoOpenGate`를 먼저 소비한다.
 - **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다.
 - 시트 편집은 **초안 커밋**이다: `EditSheetUiState`가 `origin`(연 시점 스냅샷)과 `draft`를 들고 `SaveTodoEditUseCase`가 diff만 쓴다. 초안은 프로세스 데스에서 폐기(재개 의미론 = "저장된 값에서 다시 연다"). Room 재방출은 초안을 덮지 않는다. `feature:plan`이 `SaveTodoEditUseCase`의 사본(`SavePlanEditUseCase`)을 갖는다 — 저장 의미를 바꾸면 사본도 함께 고친다. 시트는 `core:ui`의 `EditSheet`이고 계획 탭·채팅과 같은 일정 줄을 그린다. 일정 규칙은 `core:ui`의 `ScheduleDraft`이고 `presentation/util/EditSchedule.kt`가 `Todo`와 그 값을 오간다. 날짜가 없으면 새 알림을 걸지 못하고 저장된 알림은 끄기만 된다. 날짜·시작 시각·알림은 셋 중 하나라도 바뀌면 `setSchedules` 한 번으로 쓴다.
 - `ModalBottomSheet`은 자체 window다 — 시트 **바깥**에서 읽은 `LocalFocusManager`/`LocalSoftwareKeyboardController`는 메인 window를 가리켜 무동작이고, 스낵바는 시트에 가려 보이지 않는다(그래서 시트 안 삭제는 실행취소 없이 다이얼로그 확인).
@@ -60,7 +59,7 @@
 - 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘긴다.
 - 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**.
 - 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다).
-- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `Success.visibleItems`가 `done`을 빼는 것이고 `homeItems`와 선택 대상이 함께 쓴다 — `visible_count`·`Empty` 판정·챗 자동 오픈은 저장된 할 일 기준이라 숨겨도 그대로다.
+- **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `Success.visibleItems`가 `done`을 빼는 것이고 `homeItems`와 선택 대상이 함께 쓴다 — `visible_count`·`Empty` 판정은 저장된 할 일 기준이라 숨겨도 그대로다.
 
 **정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다.
 

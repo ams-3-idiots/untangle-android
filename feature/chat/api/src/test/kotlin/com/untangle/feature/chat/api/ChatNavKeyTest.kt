@@ -9,7 +9,7 @@ class ChatNavKeyTest {
     @Test
     fun requests_surviveSerialization() {
         listOf(
-            ChatRequest.Open(id = "r", source = "auto_empty"),
+            ChatRequest.Open(id = "r", source = "empty_state"),
             ChatRequest.SplitTask(taskId = "task", id = "r", source = "detail_split_more"),
             ChatRequest.SplitIntro(id = "r", source = "detail_split"),
             ChatRequest.AttachTasks(taskIds = listOf("b", "a"), id = "r", source = "todo_select"),

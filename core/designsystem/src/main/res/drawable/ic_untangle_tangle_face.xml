@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Figma Btn/FAB `112:647` 안의 Etc/Tangle(Eye=Up)을 SVG로 export해 옮긴 색 있는 얼굴.
-     다른 UntangleIcons 자산과 달리 틴트로 칠하지 않으므로 색 값을 여기 적는다 — 색 하드코딩 금지의
-     문서화 예외다. 값은 Canvas로 그리는 TangleFace(색 슬롯 tangleGlow = Violet200 #D5C9FF 등)와
-     위젯 사본 ic_widget_tangle과 같으므로 한쪽을 고치면 나머지도 고친다.
-     좌표는 원본 68×68 그리드 그대로이며, 원 안에만 그리므로 호출부가 클립하지 않아도 된다. -->
+<!-- 틴트하지 않는 자산이라 색 값을 여기 적는다(색 하드코딩 금지의 예외).
+     위젯 사본 ic_widget_tangle과 값이 같으므로 한쪽을 고치면 다른 쪽도 고친다. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:aapt="http://schemas.android.com/aapt"
     android:width="68dp"
