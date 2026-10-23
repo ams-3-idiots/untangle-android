@@ -9,18 +9,11 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Icon
-import androidx.compose.material3.MenuDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -30,26 +23,25 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.tooling.preview.Preview
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleHeaderActionButton
 import com.untangle.core.designsystem.component.UntangleHeaderActionIcon
-import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.R as UiR
+import com.untangle.core.ui.component.HeaderMenu
+import com.untangle.core.ui.component.HeaderMenuItem
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import java.time.LocalDate
 
-// UntangleHeaderActionButton의 한 변과 같아야 한다 — 연월 줄의 최소 높이와 메뉴 오프셋 계산에 쓴다.
+// UntangleHeaderActionButton의 한 변과 같아야 한다 — 연월 줄의 최소 높이에 쓴다.
 private val ActionButtonSize = 44.dp
-private val MenuWidth = 240.dp
 private const val ICON_SWAP_MS = 200
 private const val ICON_SWAP_DEGREES = 90f
 
@@ -62,6 +54,8 @@ internal fun PlanHeader(
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
     onOpenAdd: () -> Unit,
+    // null이면 고를 할 일이 없어 작업 선택 항목을 두지 않는다.
+    onSelectTasks: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -99,15 +93,23 @@ internal fun PlanHeader(
                 )
                 HeaderMenu(
                     expanded = menuExpanded,
+                    items = buildList {
+                        if (onSelectTasks != null) {
+                            add(HeaderMenuItem(stringResource(UiR.string.ui_menu_select_tasks), UntangleIcons.Check) {
+                                menuExpanded = false
+                                onSelectTasks()
+                            })
+                        }
+                        add(HeaderMenuItem(stringResource(UiR.string.ui_menu_notice), UntangleIcons.Megaphone) {
+                            menuExpanded = false
+                            onNavigateToNotice()
+                        })
+                        add(HeaderMenuItem(stringResource(UiR.string.ui_menu_settings), UntangleIcons.Setting) {
+                            menuExpanded = false
+                            onNavigateToSettings()
+                        })
+                    },
                     onDismissRequest = { menuExpanded = false },
-                    onNoticeClick = {
-                        menuExpanded = false
-                        onNavigateToNotice()
-                    },
-                    onSettingsClick = {
-                        menuExpanded = false
-                        onNavigateToSettings()
-                    },
                 )
             }
             UntangleHeaderActionButton(
@@ -155,80 +157,6 @@ private fun ViewModeButton(viewMode: PlanViewMode?, onChangeViewMode: (PlanViewM
     }
 }
 
-@Composable
-private fun HeaderMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    onNoticeClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-    val defaultItemPadding = MenuDefaults.DropdownMenuItemContentPadding
-    val itemPadding = PaddingValues(
-        start = dimens.space3,
-        top = defaultItemPadding.calculateTopPadding(),
-        end = dimens.space3,
-        bottom = defaultItemPadding.calculateBottomPadding(),
-    )
-
-    DropdownMenu(
-        expanded = expanded,
-        onDismissRequest = onDismissRequest,
-        modifier = Modifier.width(MenuWidth),
-        // 앵커는 ⋯ 버튼이지만 메뉴는 오른쪽 끝을 + 버튼에, 위쪽 끝을 두 버튼 상단에 맞춘다.
-        offset = DpOffset(
-            x = -(MenuWidth - ActionButtonSize * 2 - dimens.space2),
-            y = -ActionButtonSize,
-        ),
-        shape = UntangleTheme.shapes.card,
-        containerColor = colors.background.basic,
-        tonalElevation = 0.dp,
-    ) {
-        HeaderMenuItem(
-            label = stringResource(R.string.plan_header_menu_notice),
-            icon = UntangleIcons.Megaphone,
-            contentPadding = itemPadding,
-            onClick = onNoticeClick,
-        )
-        HeaderMenuItem(
-            label = stringResource(R.string.plan_header_menu_settings),
-            icon = UntangleIcons.Setting,
-            contentPadding = itemPadding,
-            onClick = onSettingsClick,
-        )
-    }
-}
-
-@Composable
-private fun HeaderMenuItem(
-    label: String,
-    icon: ImageVector,
-    contentPadding: PaddingValues,
-    onClick: () -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    DropdownMenuItem(
-        text = {
-            Text(
-                text = label,
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
-            )
-        },
-        leadingIcon = {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = colors.label.normal,
-                modifier = Modifier.size(UntangleIconSize.medium),
-            )
-        },
-        contentPadding = contentPadding,
-        onClick = onClick,
-    )
-}
-
 @Preview(showBackground = true, widthDp = 402)
 @Composable
 private fun PlanHeaderPreview() {
@@ -241,6 +169,7 @@ private fun PlanHeaderPreview() {
             onNavigateToNotice = {},
             onNavigateToSettings = {},
             onOpenAdd = {},
+            onSelectTasks = {},
         )
     }
 }

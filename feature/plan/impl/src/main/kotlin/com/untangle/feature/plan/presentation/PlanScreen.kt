@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.presentation
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.fadeIn
@@ -26,9 +27,12 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onPlaced
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.DateSheet
 import com.untangle.core.ui.component.EditSheet
 import com.untangle.core.ui.component.EditSheetSchedule
 import com.untangle.core.ui.component.EditSheetSubtask
+import com.untangle.core.ui.component.SelectionActionBar
+import com.untangle.core.ui.component.SelectionHeader
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.presentation.component.AnytimeRow
 import com.untangle.feature.plan.presentation.component.BlockDragOverlay
@@ -60,6 +64,9 @@ internal fun PlanScreen(
 ) {
     val colors = UntangleTheme.colors
     val weekScrollEnabled by remember(drag) { derivedStateOf { !drag.isGesturing } }
+    val selectedIds = state.selectedIds
+
+    BackHandler(enabled = selectedIds != null) { onIntent(PlanContract.Intent.EndSelection) }
 
     Box(modifier = modifier.fillMaxSize()) {
         Column(
@@ -68,20 +75,31 @@ internal fun PlanScreen(
                 .background(colors.background.gray)
                 .statusBarsPadding(),
         ) {
-            PlanHeader(
-                selectedDay = state.selectedDay,
-                viewMode = state.viewMode,
-                onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
-                onChangeViewMode = { onIntent(PlanContract.Intent.ChangeViewMode(it, isDragging = drag.isGesturing)) },
-                onNavigateToNotice = { onIntent(PlanContract.Intent.NavigateToNotice) },
-                onNavigateToSettings = { onIntent(PlanContract.Intent.NavigateToSettings) },
-                onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
-            )
+            if (selectedIds != null) {
+                SelectionHeader(
+                    count = selectedIds.size,
+                    onClose = { onIntent(PlanContract.Intent.EndSelection) },
+                    onToggleSelectAll = { onIntent(PlanContract.Intent.ToggleSelectAll) },
+                )
+            } else {
+                PlanHeader(
+                    selectedDay = state.selectedDay,
+                    viewMode = state.viewMode,
+                    onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
+                    onChangeViewMode = { onIntent(PlanContract.Intent.ChangeViewMode(it, isDragging = drag.isGesturing)) },
+                    onNavigateToNotice = { onIntent(PlanContract.Intent.NavigateToNotice) },
+                    onNavigateToSettings = { onIntent(PlanContract.Intent.NavigateToSettings) },
+                    onOpenAdd = { onIntent(PlanContract.Intent.OpenAdd) },
+                    onSelectTasks = { onIntent(PlanContract.Intent.StartSelection) }
+                        .takeIf { state.selectableTasks.isNotEmpty() },
+                )
+            }
             WeekStrip(
                 state = state,
                 onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
                 onShowWeek = { onIntent(PlanContract.Intent.ShowWeek(it)) },
                 userScrollEnabled = weekScrollEnabled,
+                enabled = selectedIds == null,
                 modifier = Modifier.padding(top = UntangleTheme.dimens.space2),
             )
             Box(
@@ -91,7 +109,7 @@ internal fun PlanScreen(
                     .height(UntangleTheme.dimens.hairline)
                     .background(colors.line.normal),
             )
-            val viewMode = state.viewMode
+            val viewMode = state.shownViewMode
             if (viewMode == null) {
                 // 저장된 보기를 읽기 전에는 어느 보기도 그리지 않는다. 읽은 첫 보기는 전환 없이 그린다.
                 Spacer(Modifier.weight(1f))
@@ -116,8 +134,30 @@ internal fun PlanScreen(
                     }
                 }
             }
+            if (selectedIds != null) {
+                SelectionActionBar(
+                    enabled = selectedIds.isNotEmpty(),
+                    chatEnabled = state.selectionChatIds.isNotEmpty(),
+                    onMoveDate = { onIntent(PlanContract.Intent.OpenSelectionDateSheet) },
+                    onChat = { onIntent(PlanContract.Intent.SendSelectedToChat) },
+                    onDelete = { onIntent(PlanContract.Intent.DeleteTasks(selectedIds.toList())) },
+                )
+            }
         }
         BlockDragOverlay(drag)
+    }
+
+    if (selectedIds != null && state.isSelectionDateSheetVisible) {
+        DateSheet(
+            day = null,
+            startTime = null,
+            remindBeforeMinutes = null,
+            today = state.today,
+            onConfirm = { day, startTime, remindBeforeMinutes ->
+                onIntent(PlanContract.Intent.MoveTasks(selectedIds.toList(), day, startTime, remindBeforeMinutes))
+            },
+            onDismiss = { onIntent(PlanContract.Intent.CloseSelectionDateSheet) },
+        )
     }
 
     state.add?.let { add ->
@@ -200,6 +240,9 @@ private fun PlanListBody(state: PlanContract.State, onIntent: (PlanContract.Inte
     key(state.day) {
         PlanListView(
             list = list,
+            selectedIds = state.selectedIds,
+            selectableIds = remember(list, state.day) { state.selectableTasks.mapTo(mutableSetOf()) { it.id } },
+            onToggleSelected = { onIntent(PlanContract.Intent.ToggleSelected(it)) },
             onToggleSection = { onIntent(PlanContract.Intent.ToggleListSection(it)) },
             onToggleDone = { onIntent(PlanContract.Intent.ToggleDone(it)) },
             onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
