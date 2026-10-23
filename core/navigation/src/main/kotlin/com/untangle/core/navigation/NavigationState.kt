@@ -59,8 +59,11 @@ fun rememberNavigationState(
 ): NavigationState {
     val preStartStack = rememberNavBackStack()
     val topLevelStack = rememberNavBackStack()
-    // 저장 키를 탭 클래스로 묶어, 탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다.
-    val subStacks = topLevelRoots.associate { root -> root::class to key(root::class) { rememberNavBackStack() } }
+    // 저장 키를 탭 클래스 이름으로 묶어, 탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다. key()는 값의 hashCode로
+    // 저장 키를 만들므로 프로세스마다 달라지는 KClass가 아니라 이름 문자열을 넘긴다.
+    val subStacks = topLevelRoots.associate { root ->
+        root::class to key(root::class.java.name) { rememberNavBackStack() }
+    }
     return remember {
         NavigationState(preStartStack, topLevelStack, subStacks, topLevelRoots, backToOriginKeys, preStartKeys)
             .also { it.startAt(initialKey) }
