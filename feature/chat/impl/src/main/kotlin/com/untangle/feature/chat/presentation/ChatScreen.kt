@@ -238,10 +238,9 @@ internal fun ChatScreen(
             // 칩은 대화 목록의 꼬리가 아니라 입력바에 붙은 고정 영역이다 — 목록에 넣으면 꼬리 위치를 따라 떠오른다.
             if (state.emptyConversation) {
                 ChatFeatureChips(
-                    splitVisible = state.splitChipVisible,
                     onDump = { onIntent(ChatContract.Intent.TapDumpChip()) },
                     onSplit = { onIntent(ChatContract.Intent.TapSplitChip) },
-                    onSchedule = { onIntent(ChatContract.Intent.TapScheduleChip) },
+                    onBacklog = { onIntent(ChatContract.Intent.TapBacklogChip) },
                 )
             }
             Box(modifier = Modifier.fillMaxWidth()) {

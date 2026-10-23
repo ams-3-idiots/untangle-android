@@ -58,10 +58,9 @@ internal fun ChatGreeting(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun ChatFeatureChips(
-    splitVisible: Boolean,
     onDump: () -> Unit,
+    onBacklog: () -> Unit,
     onSplit: () -> Unit,
-    onSchedule: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxWidth()) {
@@ -86,19 +85,17 @@ internal fun ChatFeatureChips(
                 description = stringResource(R.string.chat_chip_dump_desc),
                 onClick = onDump,
             )
-            if (splitVisible) {
-                FeatureCard(
-                    icon = UntangleIcons.Scissors,
-                    title = stringResource(R.string.chat_chip_split),
-                    description = stringResource(R.string.chat_chip_split_desc),
-                    onClick = onSplit,
-                )
-            }
             FeatureCard(
-                icon = UntangleIcons.Calendar,
-                title = stringResource(R.string.chat_chip_schedule),
-                description = stringResource(R.string.chat_chip_schedule_desc),
-                onClick = onSchedule,
+                icon = UntangleIcons.Refresh,
+                title = stringResource(R.string.chat_chip_backlog),
+                description = stringResource(R.string.chat_chip_backlog_desc),
+                onClick = onBacklog,
+            )
+            FeatureCard(
+                icon = UntangleIcons.Scissors,
+                title = stringResource(R.string.chat_chip_split),
+                description = stringResource(R.string.chat_chip_split_desc),
+                onClick = onSplit,
             )
         }
     }
@@ -129,11 +126,14 @@ private fun FeatureCard(
             modifier = Modifier.size(UntangleTheme.dimens.space5),
         )
         Spacer(modifier = Modifier.height(UntangleTheme.dimens.space2))
-        Text(text = title, style = UntangleTheme.typography.label1, color = UntangleTheme.colors.label.strong)
+        Text(text = title.keepWords(), style = UntangleTheme.typography.label1, color = UntangleTheme.colors.label.strong)
         Spacer(modifier = Modifier.height(UntangleTheme.dimens.space2))
-        Text(text = description, style = UntangleTheme.typography.caption2, color = UntangleTheme.colors.label.neutral)
+        Text(text = description.keepWords(), style = UntangleTheme.typography.caption2, color = UntangleTheme.colors.label.neutral)
     }
 }
+
+// 한글은 음절마다 줄이 바뀌어 좁은 카드에서 "정리하/기"로 끊긴다 — 음절 사이에 WORD JOINER를 넣어 띄어쓰기에서만 바꾼다.
+private fun String.keepWords(): String = split(' ').joinToString(" ") { it.toList().joinToString("\u2060") }
 
 @Preview(showBackground = true)
 @Composable
@@ -141,7 +141,7 @@ private fun ChatEmptyStatePreview() {
     UntangleTheme {
         Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space10)) {
             ChatGreeting(modifier = Modifier.fillMaxWidth())
-            ChatFeatureChips(splitVisible = true, onDump = {}, onSplit = {}, onSchedule = {})
+            ChatFeatureChips(onDump = {}, onBacklog = {}, onSplit = {})
         }
     }
 }

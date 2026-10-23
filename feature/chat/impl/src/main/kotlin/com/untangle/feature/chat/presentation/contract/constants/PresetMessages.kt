@@ -26,18 +26,18 @@ internal val DumpIntros: List<MessageUiState.Ai> = listOf(
     "아무렇게나 적으시면 정리해서 할 일에 추가해드릴게요.",
 ).map { MessageUiState.Ai(DUMP_INTRO_ID, it) }
 
-internal val ScheduleIntro = MessageUiState.Ai(
-    "schedule_intro",
-    "할 일과 날짜·시각을 함께 말씀해주시면 일정에 넣어드릴게요.\n예: 내일 오후 3시에 병원 가기",
+internal val BacklogIntro = MessageUiState.Ai(
+    "backlog_intro",
+    "미뤄 둔 일을 말씀해주시면 언제 할지 다시 정리해드릴게요.\n예: 지난주에 못 한 보고서 정리",
 )
 
 // 빈 대화의 칩이 탱글의 안내 앞에 남기는 사용자 질문 — 서버로 보내지 않는다.
 
-internal val DumpChipQuestion = MessageUiState.User("할 일 쏟아내기가 무엇을 하는 건가요?")
+internal val DumpChipQuestion = MessageUiState.User("머릿속 할 일 정리하기가 무엇을 하는 건가요?")
 
-internal val SplitChipQuestion = MessageUiState.User("할 일 쪼개기가 무엇을 하는 건가요?")
+internal val SplitChipQuestion = MessageUiState.User("할 일 쪼개주기가 무엇을 하는 건가요?")
 
-internal val ScheduleChipQuestion = MessageUiState.User("날짜·시각 정하기가 무엇을 하는 건가요?")
+internal val BacklogChipQuestion = MessageUiState.User("밀린 할 일 정리하기가 무엇을 하는 건가요?")
 
 /** 그릴 수 없는 턴의 말풍선 카피 — id는 턴 스코프라 문구만 둔다. */
 internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업데이트해 주세요."

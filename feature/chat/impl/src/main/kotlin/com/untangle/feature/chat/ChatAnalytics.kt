@@ -188,7 +188,7 @@ internal enum class CardField(val wire: String) {
 
 /** 빈 대화의 네모 칩 — 결과 카드가 아니라 진입이라 [CardType]과 어휘를 따로 둔다. iOS와 같은 값이다. */
 internal enum class ChatChip(val wire: String) {
-    Dump("dump"), Split("split"), Schedule("schedule"),
+    Dump("dump"), Split("split"), Backlog("backlog"),
 }
 
 internal fun AnalyticsHelper.logChatChipTapped(chip: ChatChip) = logEvent(

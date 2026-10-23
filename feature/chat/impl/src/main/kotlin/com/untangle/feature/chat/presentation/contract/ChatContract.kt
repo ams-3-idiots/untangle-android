@@ -38,9 +38,6 @@ internal interface ChatContract {
         val emptyConversation: Boolean
             get() = sessionHistory.conversationId != null && sessionHistory.empty && !loading
 
-        /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
-        val splitChipVisible: Boolean get() = emptyConversation && splitTargets.isNotEmpty()
-
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
         val splitPickVisible: Boolean get() = !loading && splitTargets.isNotEmpty() && splitIntroAtTail
 
@@ -68,7 +65,7 @@ internal interface ChatContract {
 
         data object TapSplitChip : Intent
 
-        data object TapScheduleChip : Intent
+        data object TapBacklogChip : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 

@@ -11,14 +11,14 @@
     <!-- 빈 대화의 가운데 인사 두 줄 -->
     <string name="chat_greeting_title">안녕하세요!</string>
     <string name="chat_greeting_body">오늘 해야하는 일은 무엇인가요?</string>
-    <!-- 빈 대화에서 입력바 위에 가로로 놓는 네모 칩 3개(쏟아내기 · 쪼개기 · 날짜·시각)와 그 위 라벨. -->
-    <string name="chat_chip_label">✨ 탱글에게 이렇게 맡겨 보세요</string>
-    <string name="chat_chip_dump">할 일 쏟아내기</string>
+    <!-- 빈 대화에서 입력바 위에 가로로 놓는 네모 칩 3개(머릿속 할 일 정리 · 밀린 할 일 정리 · 쪼개기)와 그 위 라벨. -->
+    <string name="chat_chip_label">✨ 탱글이는 이런 일을 할 수 있어요</string>
+    <string name="chat_chip_dump">머릿속 할 일 정리하기</string>
     <string name="chat_chip_dump_desc">떠오르는 일을 한 번에 말하면 정리해 드려요</string>
-    <string name="chat_chip_split">할 일 쪼개기</string>
+    <string name="chat_chip_backlog">밀린 할 일 정리하기</string>
+    <string name="chat_chip_backlog_desc">미뤄 둔 일을 말하면 다시 계획해 드려요</string>
+    <string name="chat_chip_split">할 일 쪼개주기</string>
     <string name="chat_chip_split_desc">막막한 일을 바로 할 수 있는 단계로 나눠요</string>
-    <string name="chat_chip_schedule">날짜·시각 정하기</string>
-    <string name="chat_chip_schedule_desc">말로 날짜와 시각을 정해 일정에 넣어요</string>
     <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
     <string name="chat_dump_card_save_empty">저장할 할 일을 선택해주세요</string>
     <string name="chat_card_saved">저장 완료</string>

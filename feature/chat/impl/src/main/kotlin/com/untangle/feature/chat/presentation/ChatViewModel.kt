@@ -47,11 +47,11 @@ import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
+import com.untangle.feature.chat.presentation.contract.constants.BacklogChipQuestion
+import com.untangle.feature.chat.presentation.contract.constants.BacklogIntro
 import com.untangle.feature.chat.presentation.contract.constants.DumpChipQuestion
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
-import com.untangle.feature.chat.presentation.contract.constants.ScheduleChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.ScheduleIntro
 import com.untangle.feature.chat.presentation.contract.constants.SplitChipQuestion
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
@@ -205,7 +205,7 @@ internal class ChatViewModel @Inject constructor(
 
             ChatContract.Intent.TapSplitChip -> startWithChip(ChatChip.Split, SplitChipQuestion, SplitIntro)
 
-            ChatContract.Intent.TapScheduleChip -> startWithChip(ChatChip.Schedule, ScheduleChipQuestion, ScheduleIntro) {
+            ChatContract.Intent.TapBacklogChip -> startWithChip(ChatChip.Backlog, BacklogChipQuestion, BacklogIntro) {
                 // 녹음 바가 입력바를 대신하는 동안에는 포커스를 받을 필드가 없다.
                 if (currentState.voiceBar == null) setSideEffect(ChatContract.SideEffect.FocusInput)
             }

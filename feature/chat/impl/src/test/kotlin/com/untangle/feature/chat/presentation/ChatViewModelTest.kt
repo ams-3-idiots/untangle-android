@@ -19,10 +19,10 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.BacklogChipQuestion
+import com.untangle.feature.chat.presentation.contract.constants.BacklogIntro
 import com.untangle.feature.chat.presentation.contract.constants.DumpChipQuestion
 import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
-import com.untangle.feature.chat.presentation.contract.constants.ScheduleChipQuestion
-import com.untangle.feature.chat.presentation.contract.constants.ScheduleIntro
 import com.untangle.feature.chat.presentation.contract.constants.SplitChipQuestion
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
@@ -555,11 +555,19 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `쪼개기 칩은 후보가 있을 때만 보이고 누르면 안내 뒤 후보를 보인다`() {
-        assertThat(openedOn(current = conversation(CONVERSATION_ID)).uiState.value.splitChipVisible).isFalse()
+    fun `쪼개기 칩은 후보가 없어도 안내를 덧붙인다`() {
+        val viewModel = openedOn(current = conversation(CONVERSATION_ID))
+
+        viewModel.handleIntent(ChatContract.Intent.TapSplitChip)
+
+        assertThat(viewModel.uiState.value.messages).containsExactly(SplitChipQuestion, SplitIntro).inOrder()
+        assertThat(viewModel.uiState.value.splitPickVisible).isFalse()
+    }
+
+    @Test
+    fun `쪼개기 칩은 후보가 있으면 안내 뒤 후보를 보인다`() {
         val target = Task(id = "t1", title = "청소", plannedFor = "2026-10-22")
         val viewModel = openedOn(current = conversation(CONVERSATION_ID), splitTargets = listOf(target))
-        assertThat(viewModel.uiState.value.splitChipVisible).isTrue()
 
         viewModel.handleIntent(ChatContract.Intent.TapSplitChip)
 
@@ -569,22 +577,22 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `날짜·시각 칩은 질문과 안내를 덧붙이고 입력바에 포커스를 준다`() = runTest {
+    fun `밀린 할 일 칩은 질문과 안내를 덧붙이고 입력바에 포커스를 준다`() = runTest {
         val viewModel = openedOn(current = conversation(CONVERSATION_ID))
 
-        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
 
-        assertThat(viewModel.uiState.value.messages).containsExactly(ScheduleChipQuestion, ScheduleIntro).inOrder()
+        assertThat(viewModel.uiState.value.messages).containsExactly(BacklogChipQuestion, BacklogIntro).inOrder()
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.FocusInput)
-        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "schedule")) }
+        verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to "backlog")) }
     }
 
     @Test
-    fun `다른 쓰기가 먼저 행을 넣었으면 날짜·시각 칩은 포커스를 주지 않는다`() = runTest {
+    fun `다른 쓰기가 먼저 행을 넣었으면 밀린 할 일 칩은 포커스를 주지 않는다`() = runTest {
         val viewModel = openedOn(current = conversation(CONVERSATION_ID))
         coEvery { chatRepository.appendToEmpty(any(), any()) } returns false
 
-        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
 
         assertThat(withTimeoutOrNull(1_000) { viewModel.sideEffect.first() }).isNull()
     }
@@ -594,7 +602,7 @@ class ChatViewModelTest {
         val viewModel = openedOn(current = conversation(CONVERSATION_ID, MessageUiState.User("안녕")))
 
         viewModel.handleIntent(ChatContract.Intent.TapDumpChip())
-        viewModel.handleIntent(ChatContract.Intent.TapScheduleChip)
+        viewModel.handleIntent(ChatContract.Intent.TapBacklogChip)
 
         coVerify(exactly = 0) { chatRepository.appendToEmpty(any(), any()) }
         verify(exactly = 0) { analytics.logEvent("chat_chip_tapped", any()) }
