@@ -17,6 +17,8 @@ import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
+import com.untangle.feature.todo.presentation.contract.state.SubtaskProgress
+import com.untangle.feature.todo.presentation.contract.state.SubtaskRowUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.subtask
 import com.untangle.feature.todo.todo
@@ -436,7 +438,7 @@ class TodoViewModelTest {
         }
         val vm = viewModel(home)
 
-        vm.handleIntent(TodoContract.Intent.ToggleDone(parent))
+        vm.handleIntent(TodoContract.Intent.ToggleDone(parent.id))
         advanceUntilIdle()
         assertThat(analytics.ofType("task_status_changed")).isEmpty()
         written.complete(Unit)
@@ -454,7 +456,7 @@ class TodoViewModelTest {
         assertThrows(IllegalStateException::class.java) {
             runTest {
                 val vm = viewModel()
-                vm.handleIntent(TodoContract.Intent.ToggleSubtask(parent.subtasks.last()))
+                vm.handleIntent(TodoContract.Intent.ToggleSubtask(parent.subtasks.last().id))
                 advanceUntilIdle()
             }
         }
@@ -482,7 +484,7 @@ class TodoViewModelTest {
         }
         val vm = viewModel(home)
 
-        vm.handleIntent(TodoContract.Intent.ToggleSubtask(lastStepParent.subtasks.single()))
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(lastStepParent.subtasks.single().id))
         advanceUntilIdle()
 
         val events = analytics.ofType("task_status_changed")
@@ -1016,10 +1018,10 @@ class TodoViewModelTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.StartSelection)
 
-        vm.handleIntent(TodoContract.Intent.ToggleDone(parent))
+        vm.handleIntent(TodoContract.Intent.ToggleDone(parent.id))
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
         vm.handleIntent(TodoContract.Intent.ToggleExpand("p1"))
-        vm.handleIntent(TodoContract.Intent.ToggleSubtask(parent.subtasks.last()))
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask(parent.subtasks.last().id))
         vm.handleIntent(TodoContract.Intent.OpenSwipe("p1"))
         vm.handleIntent(TodoContract.Intent.OpenDateSheet("p1"))
         vm.handleIntent(TodoContract.Intent.SwipeDelete("p1"))
@@ -1425,17 +1427,14 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `완료 대기 집합이 그대로인 재방출은 이전 Set 인스턴스를 넘긴다`() = runTest {
-        val home = MutableStateFlow(listOf(parent))
-        val vm = viewModel(home = home)
-        vm.handleIntent(TodoContract.Intent.ToggleDone(parent))
-        val before = (vm.uiState.value.home as TodoHomeUiState.Success).completingIds
+    fun `홈 카드는 남은 시간·진행도·미완료 하위와 커밋 전 완료를 담는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.ToggleSubtask("s2"))
 
-        home.value = listOf(parent.copy(title = "제목만 바뀜"))
-
-        // 카드는 Set을 동일성으로 비교하므로 새 인스턴스면 모든 카드가 다시 그려진다.
-        val after = (vm.uiState.value.home as TodoHomeUiState.Success).completingIds
-        assertThat(after).containsExactly("p1")
-        assertThat(after).isSameInstanceAs(before)
+        val card = (vm.uiState.value.home as TodoHomeUiState.Success).visibleCards(doneHidden = false).single()
+        assertThat(card.minutes).isEqualTo(35)
+        assertThat(card.progress).isEqualTo(SubtaskProgress(done = 1, total = 2))
+        assertThat(card.pendingSubtasks).containsExactly(SubtaskRowUiState(id = "s2", title = "Step", completing = true))
+        assertThat(card.completing).isFalse()
     }
 }
