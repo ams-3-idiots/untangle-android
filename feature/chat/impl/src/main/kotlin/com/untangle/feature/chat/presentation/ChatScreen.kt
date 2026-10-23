@@ -71,6 +71,7 @@ internal fun ChatScreen(
     var editingCardId by rememberSaveable { mutableStateOf<String?>(null) }
     // `aiDisclosureConsumed`가 top-level 변수라 화면을 한 번 만진 뒤에는 탭을 떠났다 돌아와도 되살아나지 않는다.
     var disclosureVisible by remember { mutableStateOf(!aiDisclosureConsumed) }
+    val disclosureShown = disclosureVisible && !state.emptyConversation
     var optionsPanelHeight by remember { mutableStateOf(0.dp) }
     var headerHeight by remember { mutableStateOf(0.dp) }
 
@@ -109,8 +110,9 @@ internal fun ChatScreen(
             .statusBarsPadding()
             .testTag(CHAT_SCREEN_TEST_TAG)
             // 고지는 화면 어디든 처음 닿는 순간 사라진다 — Initial 패스에서 보기만 하고 소비하지 않아 그 터치는 원래 대상에 그대로 간다.
-            .pointerInput(disclosureVisible) {
-                if (!disclosureVisible) return@pointerInput
+            // 빈 대화에서는 고지가 안 보이므로 그때의 터치로 소모하지 않는다.
+            .pointerInput(disclosureShown) {
+                if (!disclosureShown) return@pointerInput
                 awaitEachGesture {
                     awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
                     disclosureVisible = false
@@ -220,7 +222,7 @@ internal fun ChatScreen(
                 }
 
                 // AI 고지(Play·App Store 생성형 AI 정책 C3)는 입력바 밖, 대화 위에 뜬다 — 빈 대화에서는 칩 줄과 겹쳐 띄우지 않는다.
-                if (disclosureVisible && !state.emptyConversation) {
+                if (disclosureShown) {
                     Text(
                         text = stringResource(R.string.chat_ai_disclosure),
                         style = UntangleTheme.typography.caption2,
