@@ -161,15 +161,11 @@ object UntangleIcons {
 
     /**
      * Figma Etc/Tangle `112:572`의 단색 실루엣 — 색이 살아남지 못하는 표면(알림 small icon)용이다.
-     * 색이 있는 마스코트가 필요하면 [TangleFace]를 쓴다.
      */
     val Tangle: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_tangle)
 
-    /**
-     * Figma Btn/FAB `112:647` 안의 Etc/Tangle(Eye=Up) — 그라데이션과 눈 색이 자산에 들어 있는 원형 얼굴이다.
-     * 틴트하면 색이 지워지므로 `Image`로 그리거나 `Icon(tint = Color.Unspecified)`로 그린다.
-     */
+    /** 색이 자산에 들어 있어, 틴트하면 지워진다. `Image`나 `Icon(tint = Color.Unspecified)`로 그린다. */
     val TangleFace: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_tangle_face)
 }

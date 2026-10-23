@@ -11,7 +11,7 @@
 | 파일 | 내용 |
 | --- | --- |
 | `request/NavRequest.kt` | 요청 타입의 인터페이스 `NavRequest`, 요청을 싣는 키의 인터페이스 `RequestKey`, `newRequestId()`. 구현은 목적지 feature의 api가 갖는다(plan api의 `PlanNavKey`·`PlanRequest`). |
-| `NavigationState.kt` | 시작 전 스택, 최상위 루트 클래스마다 하나인 탭 스택(`subStacks`), 그리는 최상위 루트를 담은 `topLevelStack`(시작 탭 루트, 그 뒤에 지금 탭 루트, `backToOriginKeys` 탭이면 그 사이에 출발 탭 루트), app이 넘긴 최상위 루트와 `backToOriginKeys`·시작 전 키 집합, `rememberNavigationState(initialKey, topLevelRoots, backToOriginKeys, preStartKeys)`, `NavDisplay`에 넘길 entry를 만드는 `rememberStackEntries(state, entryProvider)`. 한 클래스가 최상위 루트와 시작 전 집합에 함께 있거나 `backToOriginKeys`에 시작 탭·탭 밖 클래스가 있으면 만들 때 실패한다. 저장은 스택마다 `rememberNavBackStack`이 하고, 탭 스택의 저장 키는 루트 클래스로 가른다(탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다). |
+| `NavigationState.kt` | 시작 전 스택, 최상위 루트 클래스마다 하나인 탭 스택(`subStacks`), 그리는 최상위 루트를 담은 `topLevelStack`(시작 탭 루트, 그 뒤에 지금 탭 루트, `backToOriginKeys` 탭이면 그 사이에 출발 탭 루트), app이 넘긴 최상위 루트와 `backToOriginKeys`·시작 전 키 집합, `rememberNavigationState(initialKey, topLevelRoots, backToOriginKeys, preStartKeys)`, `NavDisplay`에 넘길 entry를 만드는 `rememberStackEntries(state, entryProvider)`. 한 클래스가 최상위 루트와 시작 전 집합에 함께 있거나 `backToOriginKeys`에 시작 탭·탭 밖 클래스가 있으면 만들 때 실패한다. 저장은 스택마다 `rememberNavBackStack`이 하고, 탭 스택의 저장 키는 루트 클래스 이름으로 가른다(`key()`가 값의 `hashCode`로 저장 키를 만들어 `KClass`는 프로세스마다 달라질 수 있다, 탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다). |
 | `Navigator.kt` | 백스택 조작, 일반 이동 `navigate`, 시작 전 이동 `replaceAll`·`removePreStartRoutes`, 뒤로 가기 `goBack`. |
 | `util/ScreenTransitions.kt` | 화면 전환 3종 `pushTransition()`·`popTransition()`·`predictivePopTransition()` — app이 `NavDisplay`의 세 spec 인자에 그대로 꽂는다. 목적지별 오버라이드(`entry(metadata = …)`)는 두지 않는다: 같은 back이 화면마다 다르게 보인다. 템포 250ms는 이 파일의 private 값이다(designsystem 토큰이 아니다). |
 

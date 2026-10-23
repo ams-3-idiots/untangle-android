@@ -77,12 +77,8 @@ internal interface ChatRepository {
 
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
 
-    // 아래 둘은 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
+    // 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
     suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean
-
-    /** 같은 자리(seq)에서 id와 내용을 함께 바꾼다 — 쪼개기 초안 교체용. */
-    suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage)
-
 
     /** 포인터가 [conversationId]를 가리킬 때만 갱신한다([setTurnSeq]도 같다) — 늦게 온 답이 새 대화의 포인터를 건드리지 않게. */
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)

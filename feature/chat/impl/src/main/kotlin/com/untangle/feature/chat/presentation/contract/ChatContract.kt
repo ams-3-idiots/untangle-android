@@ -2,11 +2,10 @@ package com.untangle.feature.chat.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
+import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
-import com.untangle.feature.chat.presentation.contract.constants.DumpIntros
-import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
@@ -44,16 +43,8 @@ internal interface ChatContract {
         /** 되돌리기 아이콘 노출 — 이번 대화에 되돌릴 사용자 발화가 있을 때만. */
         val undoVisible: Boolean get() = sessionHistory.history.any { it is MessageUiState.User }
 
-        /**
-         * 인사 아래 진입 칩([쏟아내기]·[쪼개기]) — 인사가 남아 있고 사용자 발화가 아직 없을 때만. 칩을 고르면
-         * 인사가 안내 문구로 바뀌어 칩도 함께 내려간다.
-         */
-        val entryChips: Boolean
-            get() = sessionHistory.history.none { it is MessageUiState.User } &&
-                sessionHistory.history.any { it is MessageUiState.Ai && it.id == Greeting.id }
-
-        /** [쪼개기] 칩은 쪼갤 것이 있을 때만 — 오늘 활성이 0개면 고를 대상이 없다. */
-        val splitChipVisible: Boolean get() = entryChips && splitTargets.isNotEmpty()
+        val emptyConversation: Boolean
+            get() = sessionHistory.conversationId != null && sessionHistory.empty && !loading
 
         /** 쪼개기 후보 pill 노출 — [쏟아내기] 플레이스홀더와 같은 전사 꼬리 판정, Room에 저장돼 프로세스 데스 뒤에도 복원된다. */
         val splitPickVisible: Boolean get() = !loading && splitTargets.isNotEmpty() && splitIntroAtTail
@@ -85,10 +76,8 @@ internal interface ChatContract {
 
         data object DismissReport : Intent
 
-        /** [쏟아내기] 칩. [introIndex]는 안내 3종 중 뽑힌 자리 — 기본값이 뽑는다. */
-        data class TapDumpChip(val introIndex: Int = DumpIntros.indices.random()) : Intent
-
-        data object TapSplitChip : Intent
+        // 빈 대화의 네모 칩 — 칩마다 정해진 질문을 첫 턴으로 보낸다.
+        data class TapChip(val chip: ChatChip) : Intent
 
         data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
 

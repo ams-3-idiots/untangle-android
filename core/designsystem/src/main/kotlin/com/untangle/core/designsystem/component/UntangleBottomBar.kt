@@ -49,12 +49,7 @@ fun UntangleBottomBar(
     )
 }
 
-/**
- * [UntangleBottomBar]의 탭 항목. 아이콘은 24 크기로 그리고 선택 상태 색으로 틴트한다.
- *
- * [keepIconColors]가 true면 아이콘 파일에 든 색을 그대로 두고(틴트하지 않음) 32 크기로 그린다 — 색이 든
- * 탱글 얼굴([UntangleIcons.TangleFace])용이다(Figma Bar/Nav의 Item/채팅 Mascot).
- */
+/** [keepIconColors]면 아이콘을 틴트하지 않고 32 크기로 그린다(색이 든 [UntangleIcons.TangleFace]용). */
 @Composable
 fun RowScope.UntangleBottomBarItem(
     selected: Boolean,
