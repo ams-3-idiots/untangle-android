@@ -1,9 +1,7 @@
 package com.untangle.app.ui
 
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -93,7 +91,6 @@ internal fun UntangleApp(
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun UntangleAppContent(appState: UntangleAppState) {
     val navigator = appState.navigator
@@ -108,7 +105,9 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    val showBottomBar = appState.showBottomBar && !(topKey is ChatNavKey && WindowInsets.isImeVisible)
+    // 채팅 탭에서도 키보드가 떠 있는 동안 하단 바를 숨기지 않는다. 키보드는 바를 덮으며 오르내리고, 채팅의
+    // imePadding은 이 Scaffold가 소비한 바 높이를 뺀 만큼만 늘어 입력바가 끊기지 않고 키보드를 따라간다.
+    val showBottomBar = appState.showBottomBar
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
