@@ -2,6 +2,8 @@ package com.untangle.core.ui.component
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import android.view.inputmethod.InputConnection
+import android.view.inputmethod.InputConnectionWrapper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,10 +17,12 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
@@ -29,6 +33,8 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputMethodRequest
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
@@ -138,38 +144,40 @@ fun UntangleInputBar(
                     .padding(start = UntangleTheme.dimens.space5),
             ) {
                 taskChips.forEach { UntangleTaskMentionChip(it, UntangleTaskMentionSurface.Input, Modifier.align(Alignment.CenterVertically)) }
-                UntangleTextField(
-                    value = field,
-                    onValueChange = {
-                        field = it
-                        onValueChange?.invoke(it.text)
-                    },
-                    modifier = Modifier
-                        .widthIn(min = FIELD_MIN_WIDTH_AFTER_CHIPS)
-                        .weight(1f)
-                        .onPreviewKeyEvent {
-                            val removesChip = taskChips.isNotEmpty() && it.type == KeyEventType.KeyDown &&
-                                it.key == Key.Backspace && field.selection == TextRange.Zero
-                            if (removesChip) onRemoveLastChip()
-                            removesChip
+                RemoveChipOnImeDelete(enabled = taskChips.isNotEmpty(), onRemoveLastChip = onRemoveLastChip) {
+                    UntangleTextField(
+                        value = field,
+                        onValueChange = {
+                            field = it
+                            onValueChange?.invoke(it.text)
                         },
-                    placeholder = placeholder,
-                    backgroundColor = Color.Transparent,
-                    contentPadding = PaddingValues(
-                        start = 0.dp,
-                        end = UntangleTheme.dimens.space2,
-                        top = UntangleTheme.dimens.space2,
-                        bottom = UntangleTheme.dimens.space2,
-                    ),
-                    keyboardOptions = KeyboardOptions(
-                        imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
-                    ),
-                    keyboardActions = KeyboardActions(onSend = { submit() }),
-                    singleLine = maxLines == 1,
-                    maxLines = maxLines,
-                    enabled = enabled,
-                    focusRequester = focusRequester,
-                )
+                        modifier = Modifier
+                            .widthIn(min = FIELD_MIN_WIDTH_AFTER_CHIPS)
+                            .weight(1f)
+                            .onPreviewKeyEvent {
+                                val removesChip = taskChips.isNotEmpty() && it.type == KeyEventType.KeyDown &&
+                                    it.key == Key.Backspace && field.selection == TextRange.Zero
+                                if (removesChip) onRemoveLastChip()
+                                removesChip
+                            },
+                        placeholder = placeholder,
+                        backgroundColor = Color.Transparent,
+                        contentPadding = PaddingValues(
+                            start = 0.dp,
+                            end = UntangleTheme.dimens.space2,
+                            top = UntangleTheme.dimens.space2,
+                            bottom = UntangleTheme.dimens.space2,
+                        ),
+                        keyboardOptions = KeyboardOptions(
+                            imeAction = if (maxLines > 1) ImeAction.Default else ImeAction.Send,
+                        ),
+                        keyboardActions = KeyboardActions(onSend = { submit() }),
+                        singleLine = maxLines == 1,
+                        maxLines = maxLines,
+                        enabled = enabled,
+                        focusRequester = focusRequester,
+                    )
+                }
             }
 
             if (emptyAction != null && field.text.isEmpty() && taskChips.isEmpty()) {
@@ -188,6 +196,40 @@ fun UntangleInputBar(
             }
         }
     }
+}
+
+/**
+ * 소프트 키보드의 지우기는 키 이벤트가 아니라 `InputConnection`의 삭제 명령으로 오기도 한다. 커서 앞에 글이
+ * 없으면 그 명령은 필드 값을 바꾸지 못해 `onValueChange`로도 보이지 않으므로, 연결에서 가로채 마지막 칩을 지운다.
+ */
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun RemoveChipOnImeDelete(enabled: Boolean, onRemoveLastChip: () -> Unit, content: @Composable () -> Unit) {
+    val currentEnabled by rememberUpdatedState(enabled)
+    val currentOnRemove by rememberUpdatedState(onRemoveLastChip)
+    InterceptPlatformTextInput(
+        interceptor = { request, nextHandler ->
+            nextHandler.startInputMethod(
+                PlatformTextInputMethodRequest { outAttributes ->
+                    object : InputConnectionWrapper(request.createInputConnection(outAttributes), false) {
+                        override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean =
+                            removesChip(beforeLength) || super.deleteSurroundingText(beforeLength, afterLength)
+
+                        override fun deleteSurroundingTextInCodePoints(beforeLength: Int, afterLength: Int): Boolean =
+                            removesChip(beforeLength) || super.deleteSurroundingTextInCodePoints(beforeLength, afterLength)
+
+                        private fun InputConnection.removesChip(beforeLength: Int): Boolean {
+                            val atStart = getTextBeforeCursor(1, 0).isNullOrEmpty() && getSelectedText(0).isNullOrEmpty()
+                            val removes = currentEnabled && beforeLength > 0 && atStart
+                            if (removes) currentOnRemove()
+                            return removes
+                        }
+                    }
+                },
+            )
+        },
+        content = content,
+    )
 }
 
 /** 칩 뒤 같은 줄에 남은 폭이 이보다 좁으면 글은 다음 줄로 내려간다(Figma TF/Aichat · 할 일 칩의 Hint 폭). */
