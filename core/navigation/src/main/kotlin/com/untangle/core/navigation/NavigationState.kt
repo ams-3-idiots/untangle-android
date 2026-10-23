@@ -18,14 +18,9 @@ import kotlin.reflect.KClass
  */
 class NavigationState internal constructor(
     internal val preStartStack: NavBackStack<NavKey>,
-    /**
-     * 그리는 최상위 루트. 시작 탭 루트 뒤에 지금 탭 루트가 오고, [backToOriginKeys]의 탭이면 그 사이에 출발 탭 루트가
-     * 남는다. 요청은 그 탭 스택에만 두고 여기에는 루트만 넣는다.
-     */
     internal val topLevelStack: NavBackStack<NavKey>,
     internal val subStacks: Map<KClass<out NavKey>, NavBackStack<NavKey>>,
     internal val topLevelRoots: List<NavKey>,
-    /** 루트에서 뒤로 가면 시작 탭이 아니라 들어오기 직전의 탭으로 돌아가는 탭. */
     internal val backToOriginKeys: Set<KClass<out NavKey>>,
     internal val preStartKeys: Set<KClass<out NavKey>>,
 ) {
@@ -48,7 +43,6 @@ class NavigationState internal constructor(
 
 /**
  * [initialKey]는 시작 전 목적지 또는 최상위 제품 목적지다. 첫 최상위 루트가 시작 탭이다.
- * 스택마다 [rememberNavBackStack]이 저장·복원하고, 복원된 스택이 있으면 [initialKey]를 쓰지 않는다.
  */
 @Composable
 fun rememberNavigationState(
@@ -59,8 +53,7 @@ fun rememberNavigationState(
 ): NavigationState {
     val preStartStack = rememberNavBackStack()
     val topLevelStack = rememberNavBackStack()
-    // 저장 키를 탭 클래스 이름으로 묶어, 탭 순서가 바뀌어도 다른 탭의 스택을 받지 않는다. key()는 값의 hashCode로
-    // 저장 키를 만들므로 프로세스마다 달라지는 KClass가 아니라 이름 문자열을 넘긴다.
+    // key()는 값의 hashCode로 저장 키를 만들므로, 프로세스마다 달라지는 KClass 대신 클래스 이름을 넘긴다.
     val subStacks = topLevelRoots.associate { root ->
         root::class to key(root::class.java.name) { rememberNavBackStack() }
     }
@@ -70,7 +63,6 @@ fun rememberNavigationState(
     }
 }
 
-/** 처음 만든 상태만 [initialKey]로 채운다. 복원된 상태는 시작 전 스택이나 [NavigationState.topLevelStack]이 비어 있지 않다. */
 internal fun NavigationState.startAt(initialKey: NavKey) {
     if (preStartStack.isEmpty() && topLevelStack.isEmpty()) Navigator(this).replaceAll(initialKey)
 }

@@ -121,15 +121,13 @@ internal class ChatViewModel @Inject constructor(
      */
     private var writeInFlight = false
 
-    /** 채팅 탭이 맨 위인 구간. 회전에는 ViewModel과 함께 남아 열림·닫힘을 다시 세지 않는다. */
     private class Visit(var cardsSaved: Int = 0)
 
     private var visit: Visit? = null
 
     /**
-     * 채팅 탭이 맨 위가 될 때마다 부른다. 대화는 그대로 두고 쪼개기 후보만 다시 읽는다. [request]는 키가 처리 뒤에도
-     * 스택에 남으므로 `id`마다 한 번만 처리한다 — 처리했다는 기록은 턴이 대화에 쓰인 뒤에 남겨, 그 전에 프로세스가
-     * 끝나면 복원 뒤 다시 처리한다.
+     * [request]는 처리 뒤에도 스택에 남으므로 `id`마다 한 번만 처리한다. 처리 기록은 턴이 대화에 쓰인 뒤에 남겨,
+     * 그 전에 프로세스가 끝나면 복원 뒤 다시 처리한다.
      */
     fun onShown(request: ChatRequest?) {
         val fresh = request?.takeIf {

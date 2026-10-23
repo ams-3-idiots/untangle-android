@@ -51,8 +51,6 @@ fun ChatRoute(
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
     }
 
-    // NavDisplay는 맨 위 entry만 그리므로 이 화면의 컴포지션 구간이 채팅 탭이 맨 위인 구간이다.
-    // 회전은 같은 구간이라 닫힘으로 세지 않는다.
     DisposableEffect(viewModel) {
         onDispose {
             if (activity?.isChangingConfigurations != true) viewModel.onHidden()
