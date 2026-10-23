@@ -10,6 +10,7 @@ import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
@@ -797,29 +798,38 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `일괄 삭제는 하위까지 한 트랜잭션에서 같은 시각으로 소프트 삭제하고 그 시각을 돌려준다`() = runTest {
+    fun `일괄 삭제는 남아 있는 할 일만 하위까지 한 트랜잭션에서 같은 시각으로 소프트 삭제하고 지운 할 일과 그 시각을 돌려준다`() = runTest {
         val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTask("a") } returns row("a")
+        coEvery { dao.getTask("gone") } returns null
+        coEvery { dao.getTask("b") } returns row("b")
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
 
-        val deletedAt = repository.deleteAll(listOf("a", "b"))
+        val deletion = repository.deleteAll(listOf("a", "gone", "b"))
 
-        assertThat(deletedAt).isEqualTo(NOW_ISO)
+        assertThat(deletion).isEqualTo(PlanDeletion(listOf("a", "b"), NOW_ISO))
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("a", NOW_ISO, NOW_ISO) }
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("b", NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks("gone", any(), any()) }
         assertThat(writtenInTransaction).containsExactly(true, true)
         coVerify(exactly = 1) { transactions.run<Any?>(any()) }
     }
 
     @Test
-    fun `되살리기는 받은 삭제 시각으로 지운 행만 한 트랜잭션에서 되살린다`() = runTest {
+    fun `되살리기는 받은 삭제 시각으로 지운 행만 한 트랜잭션에서 되살리고 되살린 수를 돌려준다`() = runTest {
+        val deletedAt = "2026-10-05T02:00:00.000Z"
         val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTaskIncludingDeleted("a") } returns row("a").copy(deletedAt = deletedAt)
+        coEvery { dao.getTaskIncludingDeleted("other") } returns row("other").copy(deletedAt = "2026-10-05T01:00:00.000Z")
+        coEvery { dao.getTaskIncludingDeleted("purged") } returns null
         coEvery { dao.restoreSoftDeleted(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
 
-        repository.restoreAll(listOf("a", "b"), deletedAt = "2026-10-05T02:00:00.000Z")
+        val restored = repository.restoreAll(listOf("a", "other", "purged"), deletedAt)
 
-        coVerify(exactly = 1) { dao.restoreSoftDeleted("a", "2026-10-05T02:00:00.000Z", NOW_ISO) }
-        coVerify(exactly = 1) { dao.restoreSoftDeleted("b", "2026-10-05T02:00:00.000Z", NOW_ISO) }
-        assertThat(writtenInTransaction).containsExactly(true, true)
+        assertThat(restored).isEqualTo(1)
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("a", deletedAt, NOW_ISO) }
+        coVerify(exactly = 1) { dao.restoreSoftDeleted(any(), any(), any()) }
+        assertThat(writtenInTransaction).containsExactly(true)
         coVerify(exactly = 1) { transactions.run<Any?>(any()) }
     }
 
