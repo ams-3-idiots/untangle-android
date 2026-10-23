@@ -13,7 +13,6 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
@@ -111,15 +110,11 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
-    // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey)
     val entryProvider = entryProvider {
         loginEntry(navigator)
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            homeUncovered = homeUncovered,
             onSelectionModeChange = { appState.todoSelecting = it },
         )
         settingsEntry(navigator, onShowSnackbar)
