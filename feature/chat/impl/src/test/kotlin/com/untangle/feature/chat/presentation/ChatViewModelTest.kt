@@ -29,16 +29,21 @@ import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -65,10 +70,17 @@ class ChatViewModelTest {
         turnIndex = 1,
     )
 
+    /** 지워지지 않은 할 일의 지금 제목 — 바꾸면 관찰 중인 VM에 그대로 흘러간다. */
+    private val liveTitles = MutableStateFlow(mapOf("a" to "보고서", "b" to "장보기", "c" to "빨래"))
+
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { chatRepository.sessionTasks(any()) } returns emptyList()
+        coEvery { chatRepository.sessionTasks(any(), any()) } returns emptyList()
+        every { chatRepository.observeTaskTitles(any()) } answers {
+            val ids = firstArg<List<String>>()
+            liveTitles.map { titles -> titles.filterKeys { it in ids } }
+        }
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
@@ -537,6 +549,152 @@ class ChatViewModelTest {
         firstRead.complete(emptyList())
 
         coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
+    }
+
+    private fun ChatViewModel.showChips(ids: List<String>) =
+        onShown(ChatRequest.AttachTasks(taskIds = ids, id = ids.joinToString(), source = "todo_select"))
+
+    private fun ChatViewModel.sendFromInputBar(text: String) =
+        handleIntent(ChatContract.Intent.SendTurn(text, taskIds = uiState.value.inputChipIds))
+
+    @Test
+    fun `칩과 글을 보내면 토큰을 칩 순서대로 앞에 붙인 문장 하나를 저장하고 보낸다`() {
+        val appended = capturedMessages()
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("b", "a"))
+        assertThat(viewModel.uiState.value.inputChipTitles).containsExactly("장보기", "보고서").inOrder()
+        viewModel.sendFromInputBar("뭐부터 할까")
+
+        val message = "{{task:b}} {{task:a}} 뭐부터 할까"
+        coVerify(exactly = 1) { chatRepository.chat("server-1", message, any()) }
+        assertThat(appended.decoded()).contains(MessageUiState.User(message))
+        assertThat(viewModel.uiState.value.taskChipIds).isEmpty()
+    }
+
+    @Test
+    fun `칩만 보내면 토큰만, 칩 없이 보내면 글 그대로다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("a", "c"))
+        viewModel.sendFromInputBar("")
+        viewModel.sendFromInputBar("그냥 말")
+
+        coVerify(exactly = 1) { chatRepository.chat("server-1", "{{task:a}} {{task:c}}", any()) }
+        coVerify(exactly = 1) { chatRepository.chat("server-1", "그냥 말", any()) }
+    }
+
+    @Test
+    fun `칩도 글도 없으면 보내지 않는다`() {
+        enteredViewModel(serverSessionId = "server-1").sendFromInputBar("")
+
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+    }
+
+    @Test
+    fun `토큰으로 가리킨 할 일을 같은 요청의 전송 목록에 싣게 넘긴다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("a", "b"))
+        viewModel.sendFromInputBar("정리해줘")
+
+        coVerify(exactly = 1) { chatRepository.sessionTasks(null, listOf("a", "b")) }
+    }
+
+    @Test
+    fun `지우기는 고른 칩 하나만 빼고 나머지 순서를 둔다`() {
+        val viewModel = enteredViewModel()
+
+        viewModel.showChips(listOf("a", "b", "c"))
+        viewModel.handleIntent(ChatContract.Intent.RemoveChip("b"))
+
+        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a", "c").inOrder()
+    }
+
+    @Test
+    fun `넘겨받은 뒤 지운 할 일은 칩이 되지 않고 토큰으로도 실리지 않는다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("a", "gone", "b"))
+        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a", "b").inOrder()
+        liveTitles.value = mapOf("b" to "장보기")
+        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("b")
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a", "gone", "b")))
+
+        coVerify(exactly = 1) { chatRepository.chat("server-1", "{{task:b}}", any()) }
+    }
+
+    @Test
+    fun `모두 지웠으면 칩 없이 입력바만 남는다`() {
+        val viewModel = enteredViewModel()
+
+        viewModel.showChips(listOf("gone"))
+
+        assertThat(viewModel.uiState.value.inputChipTitles).isEmpty()
+    }
+
+    @Test
+    fun `칩이 든 턴의 계측은 토큰을 뺀 글 길이와 칩 개수를 따로 남긴다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("a", "b"))
+        viewModel.sendFromInputBar("뭐부터")
+
+        verify(exactly = 1) {
+            analytics.logEvent(
+                "chat_turn_sent",
+                match { it["text_length"] == 3 && it["task_chip_count"] == 2 },
+            )
+        }
+    }
+
+    @Test
+    fun `칩 없이 보낸 다른 턴은 입력바 칩을 남긴다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+
+        viewModel.showChips(listOf("a"))
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("선택지"))
+
+        assertThat(viewModel.uiState.value.inputChipIds).containsExactly("a")
+    }
+
+    @Test
+    fun `보낸 말풍선의 토큰은 입력바 칩과 같은 조회로 지금 제목을 읽고, 지워진 할 일은 읽은 뒤 제목이 null이다`() {
+        val viewModel = enteredViewModel(MessageUiState.User("{{task:a}} {{task:gone}} 이거 먼저"))
+
+        viewModel.showChips(listOf("b"))
+        liveTitles.value = mapOf("a" to "보고서 새 제목", "b" to "장보기")
+
+        verify { chatRepository.observeTaskTitles(listOf("b", "a", "gone")) }
+        assertThat(viewModel.uiState.value.taskTitles).containsExactly("a", "보고서 새 제목", "b", "장보기", "gone", null)
+    }
+
+    @Test
+    fun `칩을 실어 보내는 동안 읽어 둔 칩 제목은 한 번도 비지 않는다`() = runTest {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        liveTitles.value = mapOf("a" to "보고서 쓰기")
+        val seen = mutableListOf<ChatContract.State>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.toList(seen) }
+
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("이거 먼저", taskIds = listOf("a")))
+
+        assertThat(seen.map { it.taskTitles["a"] }.distinct()).containsExactly("보고서 쓰기")
+    }
+
+    @Test
+    fun `칩에서 뺀 할 일을 다시 넘겨받으면 제목을 다시 읽기 전까지 칩도 토큰도 되지 않는다`() {
+        val viewModel = enteredViewModel(serverSessionId = "server-1")
+        viewModel.showChips(listOf("a"))
+        viewModel.handleIntent(ChatContract.Intent.RemoveChip("a"))
+        // 빼 둔 동안 지워졌고, 다시 읽은 결과는 아직 오지 않았다.
+        every { chatRepository.observeTaskTitles(listOf("a")) } returns MutableSharedFlow()
+
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("a"), id = "again", source = "todo_select"))
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a")))
+
+        assertThat(viewModel.uiState.value.inputChipIds).isEmpty()
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
     }
 
     private val pointer = MutableStateFlow<SessionHistoryWindow?>(null)
