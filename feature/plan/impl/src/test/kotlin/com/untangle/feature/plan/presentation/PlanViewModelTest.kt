@@ -1190,6 +1190,26 @@ class PlanViewModelTest {
         assertThat(writes).hasSize(1)
     }
 
+    @Test
+    fun `수정 시트 저장 때 쓰는 중이던 놓기는 끝나도 되돌릴 기록을 남기지 않는다`() = runTest {
+        val viewModel = editViewModel(detail("a", startTime = LocalTime.of(10, 5), estimated = 60))
+        dayFlow(DAY).value = listOf(task("a", start = "10:05"))
+        val write = holdWrite()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
+            viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
+            viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
+            viewModel.handleIntent(PlanContract.Intent.SaveEdit)
+            write.complete(placedBefore(start = "10:05", estimated = 60))
+
+            expectNoEvents()
+        }
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
+    }
+
     private fun holdWrite() = CompletableDeferred<PlacedPlanTask?>().also { write ->
         coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } coAnswers { write.await() }
     }

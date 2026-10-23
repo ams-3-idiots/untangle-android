@@ -407,10 +407,12 @@ internal class PlanViewModel @Inject constructor(
 
     /** 할 일이 그새 사라져 쓰지 못했으면 false. */
     private suspend fun commitEdit(edit: PlanEditUiState): Boolean {
-        // 시트에서 저장한 값을 실행 취소가 놓기 전 값으로 덮지 않게 한다.
-        invalidateUndo()
+        // 시트에서 저장한 값을 실행 취소가 동작 전 값으로 덮지 않게 한다. 저장 앞뒤에 진행 중이던 동작도 기록하지 않는다.
+        discardUndo()
         // 순차 쓰기를 NonCancellable로 끝내 VM이 지워져도 반쯤 남기지 않는다.
-        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) } ?: return false
+        val result = withContext(NonCancellable) { savePlanEditUseCase(edit.origin, edit.draft) }
+        discardUndo()
+        if (result == null) return false
         val saved = result.task
         val origin = edit.origin
         val existingIds = origin.subtasks.mapTo(mutableSetOf()) { it.id }
@@ -703,6 +705,11 @@ internal class PlanViewModel @Inject constructor(
             planRepository.restoreAll(action.taskIds, action.deletedAt)
             true
         }
+    }
+
+    private fun discardUndo() {
+        actionSeq++
+        invalidateUndo()
     }
 
     private fun invalidateUndo() {
