@@ -186,6 +186,13 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
     }
 
+    override suspend fun undoCreatedProposal(proposalId: String, taskId: String): Boolean =
+        runCatchingCancellable {
+            val now = utcNowIsoMillis()
+            dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
+            recordProposalResult(ProposalResult.Rejected(proposalId))
+        }.onFailure { crashReporter.recordException(it) }.isSuccess
+
     override suspend fun applyTurn(
         sessionId: String,
         sent: List<Task>,

@@ -1760,6 +1760,27 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `undoCreatedProposal soft-deletes the created task and overwrites the result as rejected`() = runTest {
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
+        val stored = slot<ChatProposalResultEntity>()
+        coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+
+        assertThat(repo.undoCreatedProposal("pr-1", "n1")).isTrue()
+
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `undoCreatedProposal keeps the applied result when the delete fails`() = runTest {
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
+
+        assertThat(repo.undoCreatedProposal("pr-1", "n1")).isFalse()
+
+        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
+    }
+
+    @Test
     fun `chat carries stored proposal results and clears only the sent ones on success`() = runTest {
         coEvery { conversations.proposalResults() } returns listOf(storedResult("a"), storedResult("b"))
         val request = slot<ChatTurnRequest>()
