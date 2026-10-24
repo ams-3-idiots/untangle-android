@@ -613,11 +613,11 @@ internal class ChatViewModel(
         val state = currentState
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findProposalCard(cardId) ?: return
-        if (card.decision != ProposalDecision.APPLIED || card.change != ProposalChange.CREATED) return
-        val taskId = card.after?.id ?: return
+        if (card.decision != ProposalDecision.APPLIED || card.change == ProposalChange.CHANGED) return
+        val taskId = (card.after ?: card.before)?.id ?: return
         launchWrite {
-            if (chatRepository.undoCreatedProposal(card.proposalId, taskId)) {
-                updateStored(conversationId, card.copy(decision = ProposalDecision.REJECTED))
+            if (chatRepository.undoProposal(card.proposalId, taskId, card.change)) {
+                updateStored(conversationId, card.copy(decision = ProposalDecision.UNDONE))
             }
         }
     }

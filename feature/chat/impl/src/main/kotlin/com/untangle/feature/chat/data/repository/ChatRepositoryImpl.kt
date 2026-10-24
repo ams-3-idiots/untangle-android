@@ -186,10 +186,16 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun undoCreatedProposal(proposalId: String, taskId: String): Boolean =
+    override suspend fun undoProposal(proposalId: String, taskId: String, change: ProposalChange): Boolean =
         runCatchingCancellable {
             val now = utcNowIsoMillis()
-            dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
+            when (change) {
+                ProposalChange.CREATED -> dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
+                // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저 따로 지운 하위 작업은 지운 채 남는다.
+                ProposalChange.DELETED -> checkNotNull(dao.getTaskIncludingDeleted(taskId)).deletedAt
+                    ?.let { dao.restoreSoftDeleted(taskId, deletedAt = it, updatedAt = now) }
+                ProposalChange.CHANGED -> error("changed proposals are not undoable")
+            }
             recordProposalResult(ProposalResult.Rejected(proposalId))
         }.onFailure { crashReporter.recordException(it) }.isSuccess
 
@@ -472,7 +478,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         val outcome = callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
         // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
         if (outcome is ChatOutcome.Success && pending.isNotEmpty()) {
-            conversations.deleteProposalResults(pending.map { it.proposalId })
+            conversations.deleteSentProposalResults(pending)
         }
         return outcome
     }

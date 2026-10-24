@@ -73,4 +73,11 @@ internal interface ChatConversationDao {
 
     @Query("DELETE FROM chat_proposal_results WHERE proposal_id IN (:proposalIds)")
     suspend fun deleteProposalResults(proposalIds: List<String>)
+
+    /** 보낸 값 그대로인 행만 지운다 — 요청 대기 중 같은 id에 덮어쓴 결과(되돌리기)는 다음 요청에 실려야 한다. */
+    @Transaction
+    suspend fun deleteSentProposalResults(sent: List<ChatProposalResultEntity>) {
+        val unchanged = proposalResults().filter { it in sent }.map { it.proposalId }
+        if (unchanged.isNotEmpty()) deleteProposalResults(unchanged)
+    }
 }

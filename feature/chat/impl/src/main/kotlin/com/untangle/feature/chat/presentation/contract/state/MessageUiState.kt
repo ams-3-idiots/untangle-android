@@ -141,7 +141,7 @@ internal sealed interface MessageUiState {
     ) : MessageUiState
 }
 
-/** 추가 카드의 [REJECTED]는 되돌린 것이다. */
+/** [REJECTED]는 결정 전에 거절한 것, [UNDONE]은 반영한 뒤 되돌린 것이다 — 서버에는 둘 다 rejected로 간다. */
 @Serializable
 internal enum class ProposalDecision {
     @SerialName("applied")
@@ -152,6 +152,9 @@ internal enum class ProposalDecision {
 
     @SerialName("rejected")
     REJECTED,
+
+    @SerialName("undone")
+    UNDONE,
 }
 
 /** 표시·적용 모두 완료한 하위 작업을 뺀다 — 반영이 완료 상태를 바꾸지 않는다. */

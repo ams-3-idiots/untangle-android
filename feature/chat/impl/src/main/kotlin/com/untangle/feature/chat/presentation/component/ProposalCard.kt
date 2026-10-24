@@ -51,7 +51,7 @@ import java.time.ZoneId
 
 /**
  * Figma Proposal Card(섹션 `2494:62029`). 결정한 카드의 모습은 Figma에 없어 바닥에 결과 한 줄만 남기고,
- * 반영하지 않은 카드(거절·되돌림·실패)는 흐리게 그린다.
+ * 반영하지 않은 카드(거절·되돌림·실패)는 흐리게 그린다. [되돌리기]는 반영한 추가·삭제 카드에만 있다.
  */
 @Composable
 internal fun ProposalCardView(
@@ -307,14 +307,14 @@ private fun Footer(card: MessageUiState.ProposalCard, onDecide: (Boolean) -> Uni
             }
             return@Row
         }
-        val created = card.change == ProposalChange.CREATED
         val label = when (decision) {
             ProposalDecision.APPLIED -> when (card.change) {
                 ProposalChange.CREATED -> R.string.chat_proposal_saved
                 ProposalChange.CHANGED -> R.string.chat_proposal_changed
                 ProposalChange.DELETED -> R.string.chat_proposal_deleted
             }
-            ProposalDecision.REJECTED -> if (created) R.string.chat_proposal_undone else R.string.chat_proposal_rejected
+            ProposalDecision.REJECTED -> R.string.chat_proposal_rejected
+            ProposalDecision.UNDONE -> R.string.chat_proposal_undone
             ProposalDecision.FAILED -> R.string.chat_proposal_failed
         }
         if (decision == ProposalDecision.APPLIED) {
@@ -332,7 +332,7 @@ private fun Footer(card: MessageUiState.ProposalCard, onDecide: (Boolean) -> Uni
             color = colors.label.alternative,
         )
         Spacer(Modifier.weight(1f))
-        if (created && decision == ProposalDecision.APPLIED) {
+        if (decision == ProposalDecision.APPLIED && card.change != ProposalChange.CHANGED) {
             Text(
                 text = stringResource(R.string.chat_proposal_undo),
                 style = UntangleTheme.typography.body3,

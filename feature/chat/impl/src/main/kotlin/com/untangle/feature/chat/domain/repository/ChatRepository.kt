@@ -4,6 +4,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ProposalApplication
+import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
@@ -78,8 +79,11 @@ internal interface ChatRepository {
     /** 다음 채팅 요청([chat]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
     suspend fun recordProposalResult(result: ProposalResult)
 
-    /** 만든 항목을 하위 작업과 함께 지우고 결과를 거절로 덮어쓴다. 삭제가 실패하면 결과는 그대로 두고 false다. */
-    suspend fun undoCreatedProposal(proposalId: String, taskId: String): Boolean
+    /**
+     * 추가 카드면 만든 항목을, 삭제 카드면 지운 항목을 하위 작업과 함께 되돌리고 결과를 거절로 덮어쓴다.
+     * 되돌리기가 실패하면 결과는 그대로 두고 false다. 변경 카드는 되돌리지 않는다.
+     */
+    suspend fun undoProposal(proposalId: String, taskId: String, change: ProposalChange): Boolean
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>

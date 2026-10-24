@@ -1760,22 +1760,44 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `undoCreatedProposal soft-deletes the created task and overwrites the result as rejected`() = runTest {
+    fun `undoProposal soft-deletes a created task and overwrites the result as rejected`() = runTest {
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoCreatedProposal("pr-1", "n1")).isTrue()
+        assertThat(repo.undoProposal("pr-1", "n1", ProposalChange.CREATED)).isTrue()
 
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
         assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "rejected", null, null, null))
     }
 
     @Test
-    fun `undoCreatedProposal keeps the applied result when the delete fails`() = runTest {
+    fun `undoProposal keeps the applied result when the delete fails`() = runTest {
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
 
-        assertThat(repo.undoCreatedProposal("pr-1", "n1")).isFalse()
+        assertThat(repo.undoProposal("pr-1", "n1", ProposalChange.CREATED)).isFalse()
+
+        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
+    }
+
+    @Test
+    fun `undoProposal restores a deleted task by its own deletion stamp and overwrites the result as rejected`() = runTest {
+        coEvery { dao.getTaskIncludingDeleted("t1") } returns taskEntity("t1").copy(deletedAt = "2026-10-24T09:00:00.000Z")
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        val stored = slot<ChatProposalResultEntity>()
+        coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+
+        assertThat(repo.undoProposal("pr-3", "t1", ProposalChange.DELETED)).isTrue()
+
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("t1", "2026-10-24T09:00:00.000Z", any()) }
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `undoProposal keeps the applied result when the deleted task is gone`() = runTest {
+        coEvery { dao.getTaskIncludingDeleted("t1") } returns null
+
+        assertThat(repo.undoProposal("pr-3", "t1", ProposalChange.DELETED)).isFalse()
 
         coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
@@ -1790,7 +1812,7 @@ class ChatRepositoryImplTest {
 
         assertThat(request.captured.proposalResults.map { it.proposalId to it.decision })
             .containsExactly("a" to "rejected", "b" to "rejected").inOrder()
-        coVerify(exactly = 1) { conversations.deleteProposalResults(listOf("a", "b")) }
+        coVerify(exactly = 1) { conversations.deleteSentProposalResults(listOf(storedResult("a"), storedResult("b"))) }
     }
 
     @Test
@@ -1800,7 +1822,7 @@ class ChatRepositoryImplTest {
 
         repo.submitAnswers("s1", "set-1", emptyList(), emptyList())
 
-        coVerify(exactly = 0) { conversations.deleteProposalResults(any()) }
+        coVerify(exactly = 0) { conversations.deleteSentProposalResults(any()) }
     }
 }
 

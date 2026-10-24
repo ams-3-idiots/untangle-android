@@ -116,4 +116,18 @@ class ChatConversationDaoTest {
         const val KIND_A = 1
         const val KIND_B = 2
     }
+
+    @Test
+    fun `deleteSentProposalResults keeps a result overwritten after it was sent`() = runTest {
+        val applied = ChatProposalResultEntity("p1", "accepted", "applied", "t1", null)
+        val other = ChatProposalResultEntity("p2", "rejected", null, null, null)
+        dao.upsertProposalResult(applied)
+        dao.upsertProposalResult(other)
+        val rejected = ChatProposalResultEntity("p1", "rejected", null, null, null)
+        dao.upsertProposalResult(rejected)
+
+        dao.deleteSentProposalResults(listOf(applied, other))
+
+        assertThat(dao.proposalResults()).containsExactly(rejected)
+    }
 }

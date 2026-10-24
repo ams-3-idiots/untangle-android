@@ -257,22 +257,44 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `되돌리기는 만든 항목을 지우고 카드를 되돌림으로 바꾸며 다시 누를 수 없다`() {
-        coEvery { chatRepository.undoCreatedProposal(any(), any()) } returns true
+    fun `추가 카드 되돌리기는 만든 항목을 지우고 카드를 되돌림으로 바꾸며 다시 누를 수 없다`() {
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
 
         enteredViewModel(cardInTranscript = createdCard).apply {
             handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
-            decidedPayload(createdCard, ProposalDecision.REJECTED)
+            decidedPayload(createdCard, ProposalDecision.UNDONE)
         }
-        enteredViewModel(cardInTranscript = createdCard.copy(decision = ProposalDecision.REJECTED))
+        enteredViewModel(cardInTranscript = createdCard.copy(decision = ProposalDecision.UNDONE))
             .handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
 
-        coVerify(exactly = 1) { chatRepository.undoCreatedProposal("pr-1", "n1") }
+        coVerify(exactly = 1) { chatRepository.undoProposal("pr-1", "n1", ProposalChange.CREATED) }
     }
 
     @Test
-    fun `되돌리기가 실패하면 카드는 저장됨으로 남는다`() {
-        coEvery { chatRepository.undoCreatedProposal(any(), any()) } returns false
+    fun `반영한 삭제 카드 되돌리기는 지운 항목을 되살리고 변경 카드는 되돌리지 않는다`() {
+        val deleteCard = changeCard.copy(
+            id = "proposal#pr-3",
+            proposalId = "pr-3",
+            proposalType = ProposalType.DELETE_TODO.wire,
+            after = null,
+            decision = ProposalDecision.APPLIED,
+        )
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
+
+        enteredViewModel(cardInTranscript = deleteCard).apply {
+            handleIntent(ChatContract.Intent.UndoProposal(deleteCard.id))
+            decidedPayload(deleteCard, ProposalDecision.UNDONE)
+        }
+        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.APPLIED))
+            .handleIntent(ChatContract.Intent.UndoProposal(changeCard.id))
+
+        coVerify(exactly = 1) { chatRepository.undoProposal(any(), any(), any()) }
+        coVerify(exactly = 1) { chatRepository.undoProposal("pr-3", "t1", ProposalChange.DELETED) }
+    }
+
+    @Test
+    fun `되돌리기가 실패하면 카드는 반영한 채 남는다`() {
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns false
 
         enteredViewModel(cardInTranscript = createdCard).handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
 
