@@ -52,6 +52,7 @@ import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.answerText
+import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 
 /** Figma Ask/Panel `2415:61104` — 입력바 자리에 서고, ✕로 닫으면 대화 꼬리의 다시 보기로 다시 연다. */
@@ -110,11 +111,12 @@ internal fun QuestionBundlePanel(
             Text(text = question.text, style = UntangleTheme.typography.body1, color = colors.label.strong)
             Column(verticalArrangement = Arrangement.spacedBy(dimens.space2)) {
                 question.options.forEach { option ->
-                    key(option) {
+                    key(option.id) {
+                        val picked = BundleAnswer.Option(option.id, option.text)
                         ChoicePill(
-                            label = option,
-                            onClick = { onIntent(ChatContract.Intent.AnswerBundleQuestion(BundleAnswer.Option(option))) },
-                            selected = answer == BundleAnswer.Option(option),
+                            label = option.text,
+                            onClick = { onIntent(ChatContract.Intent.AnswerBundleQuestion(picked)) },
+                            selected = answer == picked,
                         )
                     }
                 }
@@ -285,10 +287,13 @@ internal fun BundleReopenLink(count: Int, onClick: () -> Unit, enabled: Boolean 
 
 private const val WRITE_MAX_LENGTH = 200
 
+private fun previewQuestion(id: Int, text: String, vararg options: String) =
+    QuestionUiState(id, text, options.mapIndexed { i, option -> QuestionOptionUiState(i + 1, option) })
+
 private val PreviewQuestions = listOf(
-    QuestionUiState("이사 날짜는 정해졌어요?", listOf("이번 주말이에요", "아직 몰라요")),
-    QuestionUiState("이번 주에 가장 급한 건 뭐예요?", listOf("논문 초안", "이사 준비")),
-    QuestionUiState("하루에 얼마나 쓸 수 있어요?", listOf("1시간 이하", "2~3시간", "반나절 이상")),
+    previewQuestion(1, "이사 날짜는 정해졌어요?", "이번 주말이에요", "아직 몰라요"),
+    previewQuestion(2, "이번 주에 가장 급한 건 뭐예요?", "논문 초안", "이사 준비"),
+    previewQuestion(3, "하루에 얼마나 쓸 수 있어요?", "1시간 이하", "2~3시간", "반나절 이상"),
 )
 
 @Preview(showBackground = true)
@@ -304,7 +309,7 @@ private fun QuestionBundlePanelPreview() {
                 progress = BundleProgressUiState(
                     key = "c" to "a",
                     index = 2,
-                    answers = mapOf(0 to BundleAnswer.Option("이번 주말이에요"), 2 to BundleAnswer.Option("2~3시간")),
+                    answers = mapOf(0 to BundleAnswer.Option(1, "이번 주말이에요"), 2 to BundleAnswer.Option(2, "2~3시간")),
                 ),
                 onIntent = {},
                 onDone = {},

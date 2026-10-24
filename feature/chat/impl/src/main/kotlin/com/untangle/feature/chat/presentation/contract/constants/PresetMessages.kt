@@ -43,7 +43,8 @@ internal const val BUNDLE_SKIPPED = "건너뜀"
 private const val BUNDLE_ANSWER_PREFIX = "→ "
 
 /**
- * 묶음 답 계약 — 질문마다 질문 줄과 `→ 답` 줄, 질문 사이는 빈 줄 하나. 서버·AI·iOS가 같은 형식을 읽는다.
+ * 묶음 답 말풍선 형식 — 질문마다 질문 줄과 `→ 답` 줄, 질문 사이는 빈 줄 하나. 서버에는 id로 제출하고(v3)
+ * 이 글은 기록에 남아 그릴 때만 읽힌다. iOS도 같은 형식을 쓴다.
  * 질문·답에 섞인 줄바꿈은 공백으로 펴서 블록이 늘 두 줄이 되게 한다.
  */
 internal fun bundleAnswerText(answers: List<Pair<String, String>>): String =

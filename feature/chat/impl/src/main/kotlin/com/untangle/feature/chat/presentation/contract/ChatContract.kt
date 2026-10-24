@@ -64,7 +64,7 @@ internal interface ChatContract {
          */
         val activeBundle: MessageUiState.Ai?
             get() = (sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
-                as? MessageUiState.Ai)?.takeIf { it.questions.isNotEmpty() }
+                as? MessageUiState.Ai)?.takeIf { it.questions.isNotEmpty() && it.questionSetId != null }
 
         /** 응답을 기다리는 동안엔 막 보낸 묶음 답이 아직 기록에 착지하지 않아 활성 묶음이 남아 있을 수 있다. */
         val bundlePanelVisible: Boolean
@@ -73,7 +73,7 @@ internal interface ChatContract {
         val bundleReopenVisible: Boolean
             get() = activeBundle != null && !loading && bundleProgress?.panel == BundlePanel.CLOSED
 
-        /** 완료가 보낼 묶음 답 — 답하지 않았거나 공백뿐인 직접 작성은 [BUNDLE_SKIPPED]. */
+        /** 완료가 말풍선으로 남길 묶음 답 — 답하지 않았거나 공백뿐인 직접 작성은 [BUNDLE_SKIPPED]. */
         val bundleAnswerText: String?
             get() {
                 val questions = activeBundle?.questions ?: return null
@@ -153,6 +153,9 @@ internal interface ChatContract {
         data class ShowBundleQuestion(val index: Int) : Intent
 
         data class ChangeBundlePanel(val panel: BundlePanel) : Intent
+
+        /** 패널의 완료 — 활성 묶음의 모든 질문에 대한 답을 한 번에 제출한다. */
+        data object SubmitBundle : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -223,7 +226,7 @@ internal data class BundleProgressUiState(
 )
 
 internal sealed interface BundleAnswer {
-    data class Option(val text: String) : BundleAnswer
+    data class Option(val id: Int, val text: String) : BundleAnswer
     data object Skipped : BundleAnswer
     data class Written(val text: String) : BundleAnswer
 }

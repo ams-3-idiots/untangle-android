@@ -7,6 +7,8 @@ import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Question
+import com.untangle.feature.chat.domain.model.QuestionAnswer
+import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
@@ -19,6 +21,7 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.bundleAnswerText
 import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toUiState
@@ -55,9 +58,10 @@ class ChatQuestionBundleViewModelTest {
         id = "turn#1",
         text = "몇 가지만 물어볼게요.",
         questions = listOf(
-            QuestionUiState("이사 날짜는 정해졌어요?", listOf("다음 달 초예요", "아직 안 정했어요")),
-            QuestionUiState("논문 마감은 언제예요?"),
+            q(1, "이사 날짜는 정해졌어요?", "다음 달 초예요", "아직 안 정했어요"),
+            q(2, "논문 마감은 언제예요?"),
         ),
+        questionSetId = "set-1",
     )
 
     @Before
@@ -89,7 +93,12 @@ class ChatQuestionBundleViewModelTest {
     @Test
     fun `질문 묶음 턴은 도입 문장과 질문 목록을 같은 AI 행에 저장하고 선택지를 남기지 않는다`() {
         coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(
-            ChatTurn.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question("q1", listOf("a")), Question("q2", emptyList()))),
+            ChatTurn.Chat(
+                "몇 가지만 물어볼게요.",
+                emptyList(),
+                listOf(Question(1, "q1", listOf(QuestionOption(7, "a"))), Question(2, "q2", emptyList())),
+                questionSetId = "set-1",
+            ),
         )
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
@@ -99,8 +108,9 @@ class ChatQuestionBundleViewModelTest {
         val ai = stored.map { StoredRow(0, it).toUiState() }.filterIsInstance<MessageUiState.Ai>().single()
         assertThat(ai.text).isEqualTo("몇 가지만 물어볼게요.")
         assertThat(ai.questions)
-            .containsExactly(QuestionUiState("q1", listOf("a")), QuestionUiState("q2"))
+            .containsExactly(QuestionUiState(1, "q1", listOf(QuestionOptionUiState(7, "a"))), q(2, "q2"))
             .inOrder()
+        assertThat(ai.questionSetId).isEqualTo("set-1")
         assertThat(viewModel.uiState.value.options).isEmpty()
     }
 
@@ -134,6 +144,13 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
+    fun `questionSetId가 없는 묶음은 제출할 수 없어 활성이 아니다`() {
+        window.value = window(bundle.copy(questionSetId = null))
+
+        assertThat(enteredViewModel().uiState.value.activeBundle).isNull()
+    }
+
+    @Test
     fun `마지막 AI 메시지에 묶음이 없으면 앞선 묶음은 활성이 아니다`() {
         window.value = window(bundle, MessageUiState.Ai(id = "turn#2", text = "알겠어요"))
 
@@ -156,18 +173,22 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `묶음 답은 보낸 문자열 그대로 사용자 메시지로 저장되고 활성 묶음이 없어진다`() {
-        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(ChatTurn.Chat("고마워요", emptyList()))
+    fun `완료하면 묶음 답 문자열이 사용자 메시지로 저장되고 서버에는 id로 제출되며 활성 묶음이 없어진다`() {
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("고마워요", emptyList()))
         val answer = "이사 날짜는 정해졌어요?\n→ 다음 달 초예요\n\n논문 마감은 언제예요?\n→ 건너뜀"
         window.value = window(bundle)
         val viewModel = enteredViewModel()
-        val userRow = MessageUiState.User(answer).toStored()
+        viewModel.answer(BundleAnswer.Option(1, "다음 달 초예요"))
 
-        viewModel.handleIntent(ChatContract.Intent.SendTurn(answer))
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
         window.value = window(bundle, MessageUiState.User(answer))
 
-        coVerify(exactly = 1) { chatRepository.appendMessage(any(), userRow) }
-        coVerify(exactly = 1) { chatRepository.chat("server-1", answer, any()) }
+        coVerify(exactly = 1) { chatRepository.appendMessage(any(), MessageUiState.User(answer).toStored()) }
+        coVerify(exactly = 1) {
+            chatRepository.submitAnswers("server-1", "set-1", listOf(QuestionAnswer.Choice(1, 1), QuestionAnswer.Skip(2)), any())
+        }
+        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
         assertThat(viewModel.uiState.value.activeBundle).isNull()
     }
 
@@ -175,10 +196,11 @@ class ChatQuestionBundleViewModelTest {
         id = "turn#1",
         text = "몇 가지만 물어볼게요.",
         questions = listOf(
-            QuestionUiState("오늘 가장 먼저 할 일이 있어요?", listOf("보고서 마무리", "메일 답장")),
-            QuestionUiState("언제 시작하고 싶어요?", listOf("지금", "오후")),
-            QuestionUiState("얼마나 걸릴 것 같아요?"),
+            q(1, "오늘 가장 먼저 할 일이 있어요?", "보고서 마무리", "메일 답장"),
+            q(2, "언제 시작하고 싶어요?", "지금", "오후"),
+            q(3, "얼마나 걸릴 것 같아요?"),
         ),
+        questionSetId = "set-3",
     )
 
     private fun ChatViewModel.answer(answer: BundleAnswer) =
@@ -217,18 +239,18 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
 
-        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.answer(BundleAnswer.Option(1, "보고서 마무리"))
         assertThat(viewModel.progress.index).isEqualTo(0)
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
         assertThat(viewModel.progress.index).isEqualTo(1)
 
-        viewModel.answer(BundleAnswer.Option("지금"))
+        viewModel.answer(BundleAnswer.Option(1, "지금"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
-        viewModel.answer(BundleAnswer.Option("두 시간쯤"))
+        viewModel.answer(BundleAnswer.Option(1, "두 시간쯤"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
 
         assertThat(viewModel.progress.index).isEqualTo(2)
-        assertThat(viewModel.progress.answers[2]).isEqualTo(BundleAnswer.Option("두 시간쯤"))
+        assertThat(viewModel.progress.answers[2]).isEqualTo(BundleAnswer.Option(1, "두 시간쯤"))
     }
 
     @Test
@@ -237,7 +259,7 @@ class ChatQuestionBundleViewModelTest {
         val viewModel = enteredViewModel()
         viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(1))
 
-        viewModel.answer(BundleAnswer.Option("지금"))
+        viewModel.answer(BundleAnswer.Option(1, "지금"))
         viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(0))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
 
@@ -249,7 +271,7 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
 
-        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.answer(BundleAnswer.Option(1, "보고서 마무리"))
         viewModel.answer(BundleAnswer.Written("기획서"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
 
@@ -261,9 +283,9 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
 
-        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.answer(BundleAnswer.Option(1, "보고서 마무리"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS - 100)
-        viewModel.answer(BundleAnswer.Option("메일 답장"))
+        viewModel.answer(BundleAnswer.Option(2, "메일 답장"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS - 100)
         assertThat(viewModel.progress.index).isEqualTo(0)
 
@@ -289,7 +311,7 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3.copy(questions = bundle3.questions.take(1)))
         val viewModel = enteredViewModel()
 
-        viewModel.answer(BundleAnswer.Option("메일 답장"))
+        viewModel.answer(BundleAnswer.Option(2, "메일 답장"))
         advanceTimeBy(BUNDLE_ADVANCE_DELAY_MILLIS + 1)
 
         assertThat(viewModel.progress.index).isEqualTo(0)
@@ -308,6 +330,7 @@ class ChatQuestionBundleViewModelTest {
         viewModel.panel(BundlePanel.OPEN)
 
         coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.submitAnswers(any(), any(), any(), any()) }
         coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
     }
 
@@ -344,19 +367,28 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `선택지 건너뛰기 직접 작성으로 답하고 완료하면 묶음 답 하나가 나가고 sent의 수가 질문 수와 맞는다`() {
-        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(ChatTurn.Chat("좋아요", emptyList()))
+    fun `선택지 건너뛰기 직접 작성으로 답하고 완료하면 질문마다 답 하나가 나가고 sent의 수가 질문 수와 맞는다`() {
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("좋아요", emptyList()))
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
-        viewModel.answer(BundleAnswer.Option("보고서 마무리"))
+        viewModel.answer(BundleAnswer.Option(1, "보고서 마무리"))
         viewModel.handleIntent(ChatContract.Intent.ShowBundleQuestion(1))
         viewModel.answer(BundleAnswer.Skipped)
         viewModel.answer(BundleAnswer.Written("두 시간\n쯤 "))
         val expected = "오늘 가장 먼저 할 일이 있어요?\n→ 보고서 마무리\n\n언제 시작하고 싶어요?\n→ 건너뜀\n\n얼마나 걸릴 것 같아요?\n→ 두 시간 쯤"
 
-        viewModel.handleIntent(ChatContract.Intent.SendTurn(viewModel.uiState.value.bundleAnswerText!!))
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
 
-        coVerify(exactly = 1) { chatRepository.chat("server-1", expected, any()) }
+        coVerify(exactly = 1) { chatRepository.appendMessage(any(), MessageUiState.User(expected).toStored()) }
+        coVerify(exactly = 1) {
+            chatRepository.submitAnswers(
+                "server-1",
+                "set-3",
+                listOf(QuestionAnswer.Choice(1, 1), QuestionAnswer.Skip(2), QuestionAnswer.Text(3, "두 시간\n쯤")),
+                any(),
+            )
+        }
         verify(exactly = 1) {
             analytics.logEvent(
                 "question_bundle_sent",
@@ -384,13 +416,13 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `완료 뒤 응답을 기다리는 동안 패널이 사라지고 실패하면 기존 안내가 뜨고 패널은 돌아오지 않는다`() = runTest {
-        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Failure(status = null)
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns ChatOutcome.Failure(status = null)
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
         val text = viewModel.uiState.value.bundleAnswerText!!
         coEvery { chatRepository.appendMessage(any(), any()) } answers { window.value = window(bundle3, MessageUiState.User(text)) }
 
-        viewModel.handleIntent(ChatContract.Intent.SendTurn(text))
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
 
         assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
         assertThat(viewModel.uiState.value.bundlePanelVisible).isFalse()
@@ -445,3 +477,6 @@ class ChatQuestionBundleViewModelTest {
         assertThat(parseBundleAnswer(text)).containsExactly("이사 날짜는 정해졌어요?" to "다음 달 초예요")
     }
 }
+
+private fun q(id: Int, text: String, vararg options: String) =
+    QuestionUiState(id, text, options.mapIndexed { i, option -> QuestionOptionUiState(i + 1, option) })
