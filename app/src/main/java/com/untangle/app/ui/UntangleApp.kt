@@ -104,9 +104,8 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 
     val topKey = appState.topKey
-    // 채팅 탭에서도 키보드가 떠 있는 동안 하단 바를 숨기지 않는다. 키보드는 바를 덮으며 오르내리고, 채팅의
-    // imePadding은 이 Scaffold가 소비한 바 높이를 뺀 만큼만 늘어 입력바가 끊기지 않고 키보드를 따라간다.
     val showBottomBar = appState.showBottomBar
+
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
@@ -149,7 +148,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         },
         snackbarHost = {
             val dimens = UntangleTheme.dimens
-            // 하단 바가 보이면 Scaffold가 스낵바를 바 위에 놓고, 바가 내비 영역을 이미 품는다.
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -167,11 +165,6 @@ private fun UntangleAppContent(appState: UntangleAppState) {
     }
 }
 
-/**
- * NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라 클래스를 리네임하면 분석
- * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
- * 빠지면 `unknown`으로 뭉친다.
- */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
     LoginNavKey -> "login"
     is TodoNavKey -> "home"
@@ -185,9 +178,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     else -> "unknown"
 }
 
-/** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
 
-/** `BaselineProfileGenerator.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val PLAN_TAB_TEST_TAG = "plan_tab"
 
