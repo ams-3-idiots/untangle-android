@@ -40,10 +40,12 @@ import com.untangle.core.ui.component.clockLabel
 import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ProposalDecision
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
+import com.untangle.feature.chat.presentation.util.plannedDateLabel
 import com.untangle.feature.chat.presentation.util.plannedDateLine
 import java.time.Instant
 import java.time.LocalDate
@@ -177,7 +179,16 @@ private fun changeLines(card: MessageUiState.ProposalCard): List<ChangeLine> {
             dateLine?.first,
             dateLine?.second,
             remindAt?.let { runCatching { Instant.parse(it) }.getOrNull() }
-                ?.let { clockLabel(it.atZone(ZoneId.systemDefault()).toLocalTime()) },
+                ?.atZone(ZoneId.systemDefault())
+                ?.let { at ->
+                    val time = clockLabel(at.toLocalTime())
+                    // 할 일과 다른 날의 알림은 날짜를 붙인다 — 시각만 비교하면 날짜만 바뀐 알림이 변경 줄에서 빠진다.
+                    if (at.toLocalDate() == plannedFor.toPlannedDateOrNull()) {
+                        time
+                    } else {
+                        stringResource(R.string.chat_proposal_alarm_dated, context.plannedDateLabel(at.toLocalDate(), today), time)
+                    }
+                },
             // 시각이 있으면 시간 칸이 끝 시각까지 보인다.
             estimatedMinutes?.takeIf { it > 0 && dateLine?.second == null }?.let { estimateLabel(it) },
         )

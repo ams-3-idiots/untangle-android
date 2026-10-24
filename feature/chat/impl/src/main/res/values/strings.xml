@@ -108,6 +108,7 @@
     <string name="chat_proposal_line_date">날짜</string>
     <string name="chat_proposal_line_time">시간</string>
     <string name="chat_proposal_line_alarm">알림</string>
+    <string name="chat_proposal_alarm_dated">%1$s %2$s</string>
     <string name="chat_proposal_line_estimate">소요시간</string>
     <string name="chat_proposal_line_subtasks">하위 작업</string>
     <string name="chat_proposal_subtask_count">%1$d개</string>
