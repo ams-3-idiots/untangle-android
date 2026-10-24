@@ -109,6 +109,7 @@ internal class PlanViewModel @Inject constructor(
     }
 
     override fun handleIntent(intent: PlanContract.Intent) {
+        if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
             PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
@@ -116,9 +117,43 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
-            is PlanContract.Intent.MoveTasks ->
+            is PlanContract.Intent.MoveTasks -> {
+                endSelection()
                 moveTasks(intent.taskIds, intent.day, intent.startTime, intent.remindBeforeMinutes)
-            is PlanContract.Intent.DeleteTasks -> deleteTasks(intent.taskIds)
+            }
+            is PlanContract.Intent.DeleteTasks -> {
+                endSelection()
+                deleteTasks(intent.taskIds)
+            }
+            PlanContract.Intent.StartSelection -> {
+                // 남기면 선택 중에 실행 취소가 보이지 않는 카드의 값을 되돌린다.
+                discardUndo()
+                dispatch(PlanContract.Event.SelectionStarted)
+            }
+            PlanContract.Intent.EndSelection -> endSelection()
+            is PlanContract.Intent.ToggleSelected -> {
+                val selected = currentState.selectedIds ?: return
+                if (currentState.selectableTasks.none { it.id == intent.taskId }) return
+                dispatch(
+                    PlanContract.Event.SelectionChanged(
+                        if (intent.taskId in selected) selected - intent.taskId else selected + intent.taskId,
+                    ),
+                )
+            }
+            PlanContract.Intent.ToggleSelectAll -> {
+                val selected = currentState.selectedIds ?: return
+                val selectable = currentState.selectableTasks.mapTo(mutableSetOf()) { it.id }
+                dispatch(PlanContract.Event.SelectionChanged(if (selected.containsAll(selectable)) emptySet() else selectable))
+            }
+            PlanContract.Intent.OpenSelectionDateSheet ->
+                if (!currentState.selectedIds.isNullOrEmpty()) dispatch(PlanContract.Event.SelectionDateSheetChanged(true))
+            PlanContract.Intent.CloseSelectionDateSheet -> dispatch(PlanContract.Event.SelectionDateSheetChanged(false))
+            PlanContract.Intent.SendSelectedToChat -> {
+                val ids = currentState.selectionChatIds
+                if (ids.isEmpty()) return
+                endSelection()
+                setSideEffect(PlanContract.SideEffect.NavigateToChat.AttachTasks(ids.take(CHAT_TASK_LIMIT), source = "plan_select"))
+            }
             is PlanContract.Intent.Undo -> undo(intent.actionId)
             is PlanContract.Intent.SaveScroll -> dispatch(PlanContract.Event.ScrollSaved(intent.day, intent.px))
             PlanContract.Intent.NavigateToNotice -> setSideEffect(PlanContract.SideEffect.NavigateToNotice)
@@ -193,7 +228,7 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
 
             PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
-                // 챗 진입 source는 todo의 상세와 같은 값이다 — `chat_opened.source`는 닫힌 어휘라 계획 탭 전용 값이 없다.
+                // 챗 진입 source는 todo의 상세와 같은 값이다.
                 val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
                 val chat = if (edit.origin.isSample) {
                     PlanContract.SideEffect.NavigateToChat.SplitIntro(source = source)
@@ -224,6 +259,7 @@ internal class PlanViewModel @Inject constructor(
     fun onExternalRequest(request: PlanRequest) {
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
+        endSelection()
         when (request) {
             is PlanRequest.ShowToday -> {
                 handleIntent(PlanContract.Intent.OpenToday)
@@ -258,7 +294,7 @@ internal class PlanViewModel @Inject constructor(
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
                     completingSubtaskIds = state.completingSubtaskIds.intersect(event.tasks.remainingSubtaskIds()),
                     completingTaskIds = state.completingTaskIds.intersect(event.tasks.remainingTaskIds()),
-                )
+                ).pruneSelection()
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
@@ -277,6 +313,7 @@ internal class PlanViewModel @Inject constructor(
             PlanContract.Event.AnytimeToggled -> state.copy(anytimeCollapsed = !state.anytimeCollapsed)
             is PlanContract.Event.PreferencesLoaded ->
                 state.copy(viewMode = event.mode, collapsedListSections = event.sections, expandedTaskIds = event.taskIds)
+                    .pruneSelection()
             is PlanContract.Event.SubtaskCompletionStarted ->
                 state.copy(completingSubtaskIds = state.completingSubtaskIds + event.subtaskId)
             is PlanContract.Event.SubtaskCompletionCancelled ->
@@ -316,7 +353,38 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.DraftChanged -> state.copy(edit = state.edit?.copy(draft = event.draft))
             PlanContract.Event.DiscardPromptOpened -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = true))
             PlanContract.Event.DiscardPromptClosed -> state.copy(edit = state.edit?.copy(isDiscardDialogVisible = false))
+            PlanContract.Event.SelectionStarted -> state.copy(selectedIds = emptySet())
+            PlanContract.Event.SelectionEnded -> state.copy(selectedIds = null, isSelectionDateSheetVisible = false)
+            is PlanContract.Event.SelectionChanged -> state.copy(selectedIds = event.ids)
+            is PlanContract.Event.SelectionDateSheetChanged -> state.copy(isSelectionDateSheetVisible = event.visible)
         }
+
+    private fun PlanContract.State.pruneSelection(): PlanContract.State {
+        val selected = selectedIds ?: return this
+        val selectable = selectableTasks.mapTo(mutableSetOf()) { it.id }
+        if (selectable.isEmpty()) return copy(selectedIds = null, isSelectionDateSheetVisible = false)
+        val pruned = selected.intersect(selectable)
+        return copy(selectedIds = pruned, isSelectionDateSheetVisible = isSelectionDateSheetVisible && pruned.isNotEmpty())
+    }
+
+    private fun endSelection() {
+        if (currentState.selectedIds != null) dispatch(PlanContract.Event.SelectionEnded)
+    }
+
+    private fun PlanContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
+        is PlanContract.Intent.SelectDay,
+        is PlanContract.Intent.ShowWeek,
+        is PlanContract.Intent.ToggleDone,
+        is PlanContract.Intent.ToggleTaskExpanded,
+        is PlanContract.Intent.CheckSubtask,
+        is PlanContract.Intent.OpenTask,
+        is PlanContract.Intent.ChangeViewMode,
+        is PlanContract.Intent.DropTask,
+        is PlanContract.Intent.ResizeTask,
+        PlanContract.Intent.OpenAdd,
+        -> true
+        else -> false
+    }
 
     private fun PlanContract.State.stillPending(event: PlanContract.Event.DayLoaded): Map<String, LocalTime?> {
         if (event.day != day) return emptyMap()
@@ -858,6 +926,9 @@ internal class PlanViewModel @Inject constructor(
 
         // 할 일 탭(TodoViewModel.COMPLETION_HOLD_MS)과 같은 값이다.
         const val TASK_COMPLETION_HOLD_MS = 200L
+
+        // 할 일 탭(TodoViewModel.CHAT_TASK_LIMIT)과 같은 값이다.
+        const val CHAT_TASK_LIMIT = 10
     }
 }
 

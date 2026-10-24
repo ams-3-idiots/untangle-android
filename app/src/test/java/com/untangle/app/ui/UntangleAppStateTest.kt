@@ -86,7 +86,7 @@ class UntangleAppStateTest {
         val controller = startActivity()
         val original = controller.get()
         openProductScreen(original.appState.navigator)
-        original.appState.todoSelecting = true
+        original.appState.setSelecting(TodoNavKey::class, true)
         val configuration = Configuration(original.resources.configuration).apply {
             orientation = Configuration.ORIENTATION_LANDSCAPE
         }
@@ -98,7 +98,7 @@ class UntangleAppStateTest {
         assertThat(controller.get()).isNotSameInstanceAs(original)
         assertThat(appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
         assertThat(appState.currentTopLevel).isEqualTo(CHAT)
-        assertThat(appState.todoSelecting).isTrue()
+        assertThat(appState.isSelecting(TodoNavKey::class)).isTrue()
         controller.pause().stop().destroy()
     }
 
@@ -186,7 +186,7 @@ class UntangleAppStateTest {
         navigator.navigate(plan)
         navigator.navigate(TimerNavKey(taskId = "task"))
         navigator.navigate(CHAT)
-        appState.todoSelecting = true
+        appState.setSelecting(TodoNavKey::class, true)
         val savedState = Bundle()
         controller.pause().saveInstanceState(savedState).stop().destroy()
 
@@ -196,7 +196,7 @@ class UntangleAppStateTest {
         val state = restoredState.navigator.state
         assertThat(state.backStack).containsExactly(TodoNavKey, SettingsNavKey, plan, TimerNavKey(taskId = "task"), CHAT).inOrder()
         assertThat(restoredState.currentTopLevel).isEqualTo(CHAT)
-        assertThat(restoredState.todoSelecting).isTrue()
+        assertThat(restoredState.isSelecting(TodoNavKey::class)).isTrue()
         restoredState.navigator.goBack()
         assertThat(restoredState.currentTopLevel).isEqualTo(plan)
         restoredState.navigator.navigate(TodoNavKey)
@@ -205,7 +205,7 @@ class UntangleAppStateTest {
     }
 
     @Test
-    fun bottomBar_showsOnTopLevelRootsOnly_andHidesWhileTodoSelects() {
+    fun bottomBar_showsOnTopLevelRootsOnly_andHidesWhileThatTabSelects() {
         val controller = startActivity()
         val appState = controller.get().appState
         val navigator = appState.navigator
@@ -213,11 +213,15 @@ class UntangleAppStateTest {
         assertThat(appState.showBottomBar).isTrue()
         assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
 
-        appState.todoSelecting = true
+        appState.setSelecting(TodoNavKey::class, true)
         assertThat(appState.showBottomBar).isFalse()
 
         navigator.navigate(PlanNavKey())
         assertThat(appState.currentTopLevel).isEqualTo(PlanNavKey())
+        assertThat(appState.showBottomBar).isTrue()
+        appState.setSelecting(PlanNavKey::class, true)
+        assertThat(appState.showBottomBar).isFalse()
+        appState.setSelecting(PlanNavKey::class, false)
         assertThat(appState.showBottomBar).isTrue()
 
         navigator.navigate(TimerNavKey(taskId = "task"))
@@ -225,7 +229,8 @@ class UntangleAppStateTest {
 
         navigator.goBack()
         navigator.goBack()
-        appState.todoSelecting = false
+        assertThat(appState.showBottomBar).isFalse()
+        appState.setSelecting(TodoNavKey::class, false)
         assertThat(appState.currentTopLevel).isEqualTo(TodoNavKey)
         assertThat(appState.showBottomBar).isTrue()
 

@@ -115,12 +115,12 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            onSelectionModeChange = { appState.todoSelecting = it },
+            onSelectionModeChange = { appState.setSelecting(TodoNavKey::class, it) },
         )
         settingsEntry(navigator, onShowSnackbar)
         timerEntry(navigator)
         noticeEntry(navigator)
-        planEntry(navigator, onShowSnackbar)
+        planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })
         chatEntry(navigator, onShowSnackbar)
     }
 

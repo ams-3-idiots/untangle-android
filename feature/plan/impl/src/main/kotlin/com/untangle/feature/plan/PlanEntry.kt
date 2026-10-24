@@ -13,6 +13,7 @@ import com.untangle.feature.timer.api.TimerNavKey
 fun EntryProviderScope<NavKey>.planEntry(
     navigator: Navigator,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    onSelectionModeChange: (Boolean) -> Unit,
 ) {
     entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) { key ->
         PlanRoute(
@@ -21,6 +22,7 @@ fun EntryProviderScope<NavKey>.planEntry(
             onNavigateToChat = navigator::navigateToChat,
             onNavigateToTimer = navigator::navigateToTimer,
             onShowSnackbar = onShowSnackbar,
+            onSelectionModeChange = onSelectionModeChange,
             request = key.request,
         )
     }
