@@ -187,10 +187,7 @@ internal class ChatViewModel(
                     if (limit != windowLimit.value) return@collect
                     if (window != null) {
                         // 만료한 묶음은 닫고 나서 착지시킨다 — 쓰기가 다시 방출한 창이 읽기 전용으로 연다.
-                        val expired = window.toUiState().history.activeBundle()
-                            ?.takeIf { !it.bundleClosed && it.isExpired() }
-                        if (expired != null) {
-                            updateStored(window.conversationId, expired.copy(bundleClosed = true))
+                        if (closeIfExpired(window.conversationId, window.toUiState().history.activeBundle())) {
                             return@collect
                         }
                         val bundleBefore = currentState.bundleProgress?.key
@@ -303,6 +300,13 @@ internal class ChatViewModel(
 
     private fun MessageUiState.Ai.isExpired(): Boolean =
         receivedAt?.let { clock.millis() - it >= BUNDLE_EXPIRY_MILLIS } == true
+
+    /** 창 방출만으로는 부족하다 — VM은 Activity 스코프라 기록이 그대로면 24시간이 지나도 창이 다시 오지 않는다. */
+    private suspend fun closeIfExpired(conversationId: String?, bundle: MessageUiState.Ai?): Boolean {
+        if (conversationId == null || bundle == null || bundle.bundleClosed || !bundle.isExpired()) return false
+        updateStored(conversationId, bundle.copy(bundleClosed = true))
+        return true
+    }
 
     private fun onAnswerBundleQuestion(answer: BundleAnswer) {
         if (currentState.bundleReadOnly) return
@@ -496,6 +500,7 @@ internal class ChatViewModel(
         entryRestoreJob = viewModelScope.launch {
             if (windowLimit.value == null) open()
             resolveEntry()
+            closeIfExpired(currentState.sessionHistory.conversationId, currentState.activeBundle)
         }
     }
 
@@ -790,7 +795,12 @@ internal class ChatViewModel(
     private fun onSubmitBundle() {
         val state = currentState
         if (state.bundleReadOnly) return
-        val questionSetId = state.activeBundle?.questionSetId ?: return
+        val bundle = state.activeBundle ?: return
+        if (bundle.isExpired()) {
+            viewModelScope.launch { closeIfExpired(state.sessionHistory.conversationId, bundle) }
+            return
+        }
+        val questionSetId = bundle.questionSetId ?: return
         val text = state.bundleAnswerText ?: return
         onSendTurn(text, submission = BundleSubmission(questionSetId, state.bundleAnswers()))
     }
