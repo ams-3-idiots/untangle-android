@@ -5,6 +5,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.chat.CardField
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -18,6 +19,7 @@ import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.state.BriefingUiState
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.chat.presentation.contract.state.TaskUiState
@@ -98,6 +100,53 @@ class ChatViewModelTest {
 
     private fun verifyCardEditedLogged(times: Int) =
         verify(exactly = times) { analytics.logEvent("chat_card_edited", any()) }
+
+    private fun sentAi(turn: ChatTurn): MessageUiState.Ai {
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
+        val stored = mutableListOf<StoredMessage>()
+        coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
+        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("오늘 뭐 해"))
+        return stored.mapNotNull { StoredRow(1, it).toUiState() as? MessageUiState.Ai }.last()
+    }
+
+    @Test
+    fun `브리핑이 온 턴은 완료한 항목을 빼고 계획을 시각순으로 AI 행에 저장하며 다시 열어도 남는다`() {
+        val briefing = Briefing(
+            date = "2026-10-23",
+            plans = listOf(
+                Task(id = "p1", title = "회의", plannedFor = "2026-10-23", plannedTime = "14:00"),
+                Task(id = "p2", title = "보고서", plannedFor = "2026-10-23", plannedTime = "10:00"),
+                Task(id = "p3", title = "약", plannedFor = "2026-10-23"),
+                Task(id = "p4", title = "산책", plannedFor = "2026-10-23", plannedTime = "08:00", isCompleted = true),
+            ),
+            todos = listOf(Task(id = "t1", title = "장보기"), Task(id = "t2", title = "빨래", isCompleted = true)),
+            planCount = 4,
+            todoCount = 2,
+        )
+
+        val ai = sentAi(ChatTurn.Proposal("오늘 계획이에요.", emptyList(), briefing))
+
+        assertThat(ai.briefing).isEqualTo(
+            BriefingUiState(
+                date = "2026-10-23",
+                plans = listOf(
+                    TaskUiState(id = "p3", title = "약", plannedFor = "2026-10-23"),
+                    TaskUiState(id = "p2", title = "보고서", plannedFor = "2026-10-23", plannedTime = "10:00"),
+                    TaskUiState(id = "p1", title = "회의", plannedFor = "2026-10-23", plannedTime = "14:00"),
+                ),
+                todos = listOf(TaskUiState(id = "t1", title = "장보기")),
+                planCount = 4,
+                todoCount = 2,
+            ),
+        )
+        val reopened = enteredViewModel(cardInTranscript = ai).uiState.value.sessionHistory.history
+        assertThat(reopened.filterIsInstance<MessageUiState.Ai>().single().briefing).isEqualTo(ai.briefing)
+    }
+
+    @Test
+    fun `브리핑이 null인 턴은 AI 행에 브리핑이 없다`() {
+        assertThat(sentAi(ChatTurn.Chat("응", emptyList())).briefing).isNull()
+    }
 
     @Test
     fun `쪼개기 후보는 오늘 할 일에서만 읽고 일정은 전송 목록에만 싣는다`() {
