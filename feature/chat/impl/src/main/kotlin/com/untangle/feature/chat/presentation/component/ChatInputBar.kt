@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
@@ -154,9 +153,9 @@ internal fun ChatInputBar(
                         if (it.text != field.text || it.selection != field.selection) chipCursor = Int.MAX_VALUE
                         field = it
                     },
+                    // 줄 전체 폭을 차지해 칩이 있으면 늘 칩 줄 아래에서 시작한다(Figma 여러 할 일 탱글에게 보내기 02).
                     modifier = Modifier
-                        .widthIn(min = FIELD_MIN_WIDTH_AFTER_CHIPS)
-                        .weight(1f)
+                        .fillMaxWidth()
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
@@ -234,9 +233,6 @@ private fun rememberBlink(): State<Float> =
 
 private val CARET_WIDTH = 2.dp
 private const val CARET_BLINK_MILLIS = 500
-
-/** 칩 뒤 같은 줄에 남은 폭이 이보다 좁으면 글은 다음 줄로 내려간다(Figma TF/Aichat · 할 일 칩의 Hint 폭). */
-private val FIELD_MIN_WIDTH_AFTER_CHIPS = 210.dp
 
 @Preview(showBackground = true)
 @Composable
