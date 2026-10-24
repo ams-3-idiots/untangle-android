@@ -21,7 +21,7 @@ import kotlinx.serialization.json.Json
 internal sealed interface MessageUiState {
 
     /**
-     * AI bubble. [id]는 **결정적**(e.g. `"greeting"`) — 저장 행을 고치는 키이자 전사 판정(진입 칩)의
+     * AI bubble. [id]는 **결정적**(e.g. `"split_intro"`) — 저장 행을 고치는 키이자 입력창 안내를 가르는
      * 키다. 턴 결과 버블은 턴 스코프([resultId])이고 그 id가 카드 👍/신고 대상이다.
      */
     @Serializable

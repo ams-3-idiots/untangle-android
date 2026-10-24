@@ -16,7 +16,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.IntOffset
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
@@ -33,26 +32,28 @@ internal fun LazyListScope.homeItems(
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
     // 체크 지연 중인 행은 아직 active라 숨김 중에도 보인다 — 커밋 재방출로 done이 되면 사라진다.
-    items(items = home.visibleItems(doneHidden), key = { it.id }) { todo ->
-        val active = todo.status == TaskStatus.ACTIVE
-        val selected = selectedIds?.let { todo.id in it }
+    // 람다는 id만 붙잡는다 — 재방출마다 새로 생기는 도메인 객체를 붙잡으면 카드가 매번 다시 그려진다.
+    items(items = home.visibleCards(doneHidden), key = { it.id }) { card ->
+        val todoId = card.id
+        val active = card.active
+        val selected = selectedIds?.let { todoId in it }
         val selectedCd = stringResource(R.string.todo_card_cd_selected)
         val unselectedCd = stringResource(R.string.todo_card_cd_unselected)
-        val isSwipeOpen = swipeOpenId == todo.id
+        val isSwipeOpen = swipeOpenId == todoId
         val moveDateAction = CustomAccessibilityAction(stringResource(R.string.todo_card_action_move_date)) {
-            onIntent(TodoContract.Intent.OpenDateSheet(todo.id))
+            onIntent(TodoContract.Intent.OpenDateSheet(todoId))
             true
         }
         val deleteAction = CustomAccessibilityAction(stringResource(R.string.todo_delete)) {
-            onIntent(TodoContract.Intent.SwipeDelete(todo.id))
+            onIntent(TodoContract.Intent.SwipeDelete(todoId))
             true
         }
         TodoSwipeBox(
             open = isSwipeOpen,
-            onOpen = { onIntent(TodoContract.Intent.OpenSwipe(todo.id)) },
+            onOpen = { onIntent(TodoContract.Intent.OpenSwipe(todoId)) },
             onClose = { onIntent(TodoContract.Intent.CloseSwipe) },
-            onMoveDate = { onIntent(TodoContract.Intent.OpenDateSheet(todo.id)) },
-            onDelete = { onIntent(TodoContract.Intent.SwipeDelete(todo.id)) },
+            onMoveDate = { onIntent(TodoContract.Intent.OpenDateSheet(todoId)) },
+            onDelete = { onIntent(TodoContract.Intent.SwipeDelete(todoId)) },
             enabled = selected == null,
             modifier = Modifier
                 .animateItem(
@@ -65,29 +66,28 @@ internal fun LazyListScope.homeItems(
                 .testTag(TODO_ITEM_TEST_TAG),
         ) {
             TodoCard(
-                todo = todo,
-                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todo)) },
-                completingIds = home.completingIds,
+                card = card,
+                onToggle = { onIntent(TodoContract.Intent.ToggleDone(todoId)) },
                 // 완료한 카드도 연다 — 완료가 편집을 막을 이유가 없고, 시트가 제목·집중 시간·하위 작업을
                 // 보여 주는 유일한 자리다.
                 onCardClick = {
                     onIntent(
                         when {
-                            selected != null -> TodoContract.Intent.ToggleSelected(todo.id)
+                            selected != null -> TodoContract.Intent.ToggleSelected(todoId)
                             isSwipeOpen -> TodoContract.Intent.CloseSwipe
-                            else -> TodoContract.Intent.EditTodo(todo.id)
+                            else -> TodoContract.Intent.EditTodo(todoId)
                         },
                     )
                 },
                 selected = selected,
-                expanded = todo.id !in home.collapsedIds,
+                expanded = todoId !in home.collapsedIds,
                 onToggleExpand = if (active && selected == null) {
-                    { onIntent(TodoContract.Intent.ToggleExpand(todo.id)) }
+                    { onIntent(TodoContract.Intent.ToggleExpand(todoId)) }
                 } else {
                     null
                 },
                 onToggleSubtask = if (active && selected == null) {
-                    { subtask -> onIntent(TodoContract.Intent.ToggleSubtask(subtask)) }
+                    { subtaskId -> onIntent(TodoContract.Intent.ToggleSubtask(subtaskId)) }
                 } else {
                     null
                 },

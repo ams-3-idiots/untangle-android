@@ -5,7 +5,7 @@ description: "Untangle substantive 작업의 절차 정본 — Untangle-Project 
 
 # Untangle 작업 절차
 
-구현의 입력은 Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙에서 이미 나뉘어 내려온 GitHub issue다. 테크스펙 작성·issue 분할·Linear 등록은 그 저장소의 일이고, 이 저장소는 issue 하나를 구현해 PR 머지로 닫는 데까지 맡는다(2026-09-28 사용자 지시).
+구현의 입력은 Untangle-Project 테크스펙에서 이미 나뉘어 내려온 GitHub issue다. 문서 저장소 경로는 `UNTANGLE_PROJECT_ROOT`, Android 저장소 루트 기준 `../untangle-project`·`../Untangle-Project` 순서로 찾고, 로컬 Mac에서는 `/Users/beom/Desktop/Untangle-Project`를 마지막 대안으로 쓴다. 유효한 체크아웃을 찾지 못하면 정본 확인을 미확인으로 보고한다. 테크스펙 작성·issue 분할·Linear 등록은 그 저장소의 일이고, 이 저장소는 issue 하나를 구현해 PR 머지로 닫는 데까지 맡는다(2026-09-28 사용자 지시).
 
 - **issue가 spec이다** — issue 본문이 합의된 설계이므로 spec을 다시 짓지 않고, 메인이 아래 실행 경로를 골라 구현 계획을 세운다. 결정의 근거는 issue가 가리키는 테크스펙 문서(`techspec/specs/`)에 있다. 테크스펙·issue·sub-issue를 이 저장소에서 새로 만들지 않는다.
 - **기록처** — 플랜은 저장소에도 issue에도 올리지 않고 스크래치패드에만 두며, 커밋 단위와 메시지로 표현한다(2026-09-04, #279).

@@ -21,9 +21,11 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.tooling.preview.Preview
@@ -42,6 +44,7 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
 
 private val DotTopInCircle = 30.5.dp
+private const val DISABLED_ALPHA = 0.4f
 
 @Composable
 internal fun WeekStrip(
@@ -50,6 +53,7 @@ internal fun WeekStrip(
     onShowWeek: (LocalDate) -> Unit,
     userScrollEnabled: Boolean,
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val weekPage = weekPageOf(state.selectedDay)
     val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
@@ -70,8 +74,8 @@ internal fun WeekStrip(
 
     HorizontalPager(
         state = pagerState,
-        userScrollEnabled = userScrollEnabled,
-        modifier = modifier.fillMaxWidth(),
+        userScrollEnabled = userScrollEnabled && enabled,
+        modifier = modifier.fillMaxWidth().alpha(if (enabled) 1f else DISABLED_ALPHA),
     ) { page ->
         // 가장자리 여백은 페이지 안쪽에 둬야 옆 주가 화면 끝에서 밀려 들어온다.
         Row(modifier = Modifier.fillMaxWidth().padding(horizontal = UntangleTheme.dimens.space1)) {
@@ -79,6 +83,7 @@ internal fun WeekStrip(
                 WeekCell(
                     day = day,
                     onClick = { onSelectDay(day.date) },
+                    enabled = enabled,
                     modifier = Modifier.weight(1f),
                 )
             }
@@ -90,6 +95,7 @@ internal fun WeekStrip(
 private fun WeekCell(
     day: PlanContract.WeekDay,
     onClick: () -> Unit,
+    enabled: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -103,12 +109,13 @@ private fun WeekCell(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier
-            .pressScaleClickable(onClick = onClick)
+            .pressScaleClickable(enabled = enabled, onClick = onClick)
             // 요일·숫자·점이 따로 읽히지 않게 칸 하나를 한 번에 읽는다.
             .clearAndSetSemantics {
                 contentDescription = description
                 stateDescription = state
                 selected = day.isSelected
+                if (!enabled) disabled()
             },
     ) {
         Text(
