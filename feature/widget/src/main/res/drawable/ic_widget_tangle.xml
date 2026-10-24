@@ -23,13 +23,13 @@
                     android:color="#FFB9A6FE"
                     android:offset="0" />
                 <item
-                    android:color="#FFEAE4FF"
+                    android:color="#FFD5C9FF"
                     android:offset="0.375" />
                 <item
                     android:color="#FFF4F2FF"
                     android:offset="0.841346" />
                 <item
-                    android:color="#FFEAE4FF"
+                    android:color="#FFD5C9FF"
                     android:offset="1" />
             </gradient>
         </aapt:attr>

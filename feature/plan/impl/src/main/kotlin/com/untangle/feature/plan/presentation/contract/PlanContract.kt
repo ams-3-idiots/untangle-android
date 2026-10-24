@@ -36,6 +36,7 @@ internal interface PlanContract {
         val selectedDay: LocalDate = today,
         val day: LocalDate = today,
         val tasks: List<PlanTask> = emptyList(),
+        val isDayLoaded: Boolean = false,
         val datesWithTasks: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
@@ -46,8 +47,12 @@ internal interface PlanContract {
         val addSheetKey: Long = System.nanoTime(),
         // addSheetKey와 같은 이유로 수정 시트의 하위 할 일 입력·삭제 확인이 다음 열림에 되살아나지 않게 한다.
         val editSheetKey: Long = System.nanoTime(),
-        val anytimeCollapsed: Boolean = false,
+        // addSheetKey와 같은 이유로 선택 날짜 시트의 초안이 다음 열림에 되살아나지 않게 한다.
+        val selectionDateSheetKey: Long = System.nanoTime(),
+        // 저장하지 않는다 — 탭 entry가 새로 생길 때마다 접힌 채 시작한다.
+        val anytimeCollapsed: Boolean = true,
         // null이면 저장된 보기를 아직 읽지 않았다 — 저장값이 목록인 사용자에게 캘린더를 먼저 그리지 않는다.
+        // 아래 두 저장값과 함께 도착하므로 null이 아니면 셋 다 읽었다.
         val viewMode: PlanViewMode? = null,
         val collapsedListSections: Set<PlanListSection> = PlanListSection.DEFAULT_COLLAPSED,
         val expandedTaskIds: Set<String> = emptySet(),
@@ -56,6 +61,9 @@ internal interface PlanContract {
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
+        // null이면 선택 모드가 아니다.
+        val selectedIds: Set<String>? = null,
+        val isSelectionDateSheetVisible: Boolean = false,
     ) : BaseContract.State {
         // 목록 위치는 그대로 둔다 — 줄 순서 키에 시작 시각이 없어 방출 뒤에도 같은 순서다.
         private val shownTasks: List<PlanTask>
@@ -87,6 +95,20 @@ internal interface PlanContract {
                 completingSubtaskIds,
                 completingTaskIds,
             )
+
+        val shownViewMode: PlanViewMode? get() = if (selectedIds != null) PlanViewMode.LIST else viewMode
+
+        val selectableTasks: List<PlanTask> get() = list.selectableTasks(day)
+
+        // 정렬이 안정적이라 아무 때나(null)와 같은 시각은 목록 순서로 남는다.
+        val selectionChatIds: List<String>
+            get() {
+                val selected = selectedIds ?: return emptyList()
+                return selectableTasks
+                    .filter { it.id in selected && !it.isSample }
+                    .sortedWith(compareBy(nullsFirst()) { it.startTime })
+                    .map { it.id }
+            }
 
         fun weekDaysOf(day: LocalDate): List<WeekDay> =
             weekOf(day).map { date ->
@@ -155,7 +177,30 @@ internal interface PlanContract {
 
         data class ResizeTask(val taskId: String, val startTime: LocalTime, val minutes: Int) : Intent
 
-        data class UndoDrop(val dropId: Long) : Intent
+        data class MoveTasks(
+            val taskIds: List<String>,
+            val day: LocalDate,
+            val startTime: LocalTime?,
+            val remindBeforeMinutes: Int?,
+        ) : Intent
+
+        data class DeleteTasks(val taskIds: List<String>) : Intent
+
+        data object StartSelection : Intent
+
+        data object EndSelection : Intent
+
+        data class ToggleSelected(val taskId: String) : Intent
+
+        data object ToggleSelectAll : Intent
+
+        data object OpenSelectionDateSheet : Intent
+
+        data object CloseSelectionDateSheet : Intent
+
+        data object SendSelectedToChat : Intent
+
+        data class Undo(val actionId: Long) : Intent
 
         data class SaveScroll(val day: LocalDate, val px: Int) : Intent
 
@@ -257,13 +302,13 @@ internal interface PlanContract {
             val startTime: LocalTime?,
             val remindBeforeMinutes: Int?,
         ) : Event
-        data class AnytimeCollapsedLoaded(val collapsed: Boolean) : Event
+        data object AnytimeToggled : Event
 
-        data class ViewModeLoaded(val mode: PlanViewMode) : Event
-
-        data class CollapsedListSectionsLoaded(val sections: Set<PlanListSection>) : Event
-
-        data class ExpandedTaskIdsLoaded(val taskIds: Set<String>) : Event
+        data class PreferencesLoaded(
+            val mode: PlanViewMode,
+            val sections: Set<PlanListSection>,
+            val taskIds: Set<String>,
+        ) : Event
 
         data class SubtaskCompletionStarted(val subtaskId: String) : Event
 
@@ -281,6 +326,8 @@ internal interface PlanContract {
 
         data class ResizeReverted(val taskId: String, val resize: PendingResize) : Event
 
+        data class PendingPlacementsCleared(val taskIds: Set<String>) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event
@@ -290,6 +337,14 @@ internal interface PlanContract {
         data object DiscardPromptOpened : Event
 
         data object DiscardPromptClosed : Event
+
+        data object SelectionStarted : Event
+
+        data object SelectionEnded : Event
+
+        data class SelectionChanged(val ids: Set<String>) : Event
+
+        data class SelectionDateSheetChanged(val visible: Boolean) : Event
     }
 
     sealed interface UndoMessage {
@@ -301,6 +356,10 @@ internal interface PlanContract {
 
         /** [edge]는 위쪽 점이면 새 시작 시각, 아래쪽 점이면 새 끝 시각이다. */
         data class Resized(val minutesDelta: Int, val edge: LocalTime, val fromTop: Boolean) : UndoMessage
+
+        data class TasksMoved(val day: LocalDate, val count: Int, val isReminderRejected: Boolean) : UndoMessage
+
+        data class TasksDeleted(val count: Int) : UndoMessage
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -310,15 +369,23 @@ internal interface PlanContract {
 
         data object NavigateToSettings : SideEffect
 
-        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        sealed interface NavigateToChat : SideEffect {
+            val source: String
+
+            data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
+
+            data class SplitIntro(override val source: String) : NavigateToChat
+
+            data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
+        }
 
         data class NavigateToTimer(val taskId: String) : SideEffect
 
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect
 
-        /** [Intent.UndoDrop]은 [dropId]가 아직 마지막 놓기일 때만 되돌리고 아니면 무시된다. */
-        data class ShowUndo(val dropId: Long, val message: UndoMessage) : SideEffect
+        /** [Intent.Undo]는 [actionId]가 아직 마지막 동작일 때만 되돌리고 아니면 무시된다. */
+        data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
 
         data object DismissUndo : SideEffect
 

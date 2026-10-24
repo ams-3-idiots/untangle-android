@@ -48,12 +48,6 @@ internal interface ChatConversationDao {
     suspend fun updatePayload(conversationId: String, messageId: String, payload: String): Int
 
     @Query(
-        "UPDATE chat_messages SET message_id = :newMessageId, payload = :payload " +
-            "WHERE conversation_id = :conversationId AND message_id = :oldMessageId",
-    )
-    suspend fun replace(conversationId: String, oldMessageId: String, newMessageId: String, payload: String)
-
-    @Query(
         "DELETE FROM chat_messages WHERE conversation_id = :conversationId AND seq = " +
             "(SELECT MAX(seq) FROM chat_messages WHERE conversation_id = :conversationId AND payload = :payload)",
     )

@@ -9,7 +9,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 
 | 무엇 | 어디 |
 | --- | --- |
-| 기능별 동작 | Untangle-Project(`/Users/beom/Desktop/Untangle-Project`) 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더 |
+| 기능별 동작 | Untangle-Project 테크스펙 카탈로그 `techspec/specs/index.md`와 각 기능 폴더. 경로는 아래 클라우드 안내를 따른다 |
 | 경험 원칙 | Untangle-Project 위키 `wiki/02-디자인/핵심-경험-원칙.md` |
 | 화면과 문구 | Figma |
 | 구조·계약·제품 결정 이력 | `docs/decisions/changelog.md` |
@@ -17,6 +17,8 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 | 모듈 수준 제약 | 각 모듈의 `CLAUDE.md` |
 
 **빌드 검증** (로컬 작업용 — 리뷰 대상 아님)
+
+**클라우드:** 준비와 검증 범위는 `.codex/CLOUD.md`를 읽는다. 문서 저장소는 `UNTANGLE_PROJECT_ROOT`, 인접한 `../untangle-project`·`../Untangle-Project` 순서로 찾는다. 로컬 Mac에서는 `/Users/beom/Desktop/Untangle-Project`를 마지막 대안으로 쓴다. 경로가 없으면 정본 확인을 미확인으로 보고한다. 다른 저장소를 수정하기 전에는 그 저장소의 `AGENTS.md`를 읽는다.
 
 ```bash
 ./gradlew :app:assembleDevDebug             # 개발 축

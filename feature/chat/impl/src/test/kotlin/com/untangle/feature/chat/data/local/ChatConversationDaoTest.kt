@@ -80,24 +80,10 @@ class ChatConversationDaoTest {
     }
 
     @Test
-    fun replace_swapsIdAndPayloadInTheSameSeq() = runTest {
-        append("A", "m0", "m1", "m2")
-
-        dao.replace("A", oldMessageId = "m1", newMessageId = "m1b", payload = "redraft")
-
-        assertThat(rows("A")).containsExactly(
-            row("A", 0, "m0"),
-            row("A", 1, "m1b", payload = "redraft"),
-            row("A", 2, "m2"),
-        ).inOrder()
-    }
-
-    @Test
     fun writesAimedAtAMissingMessage_changeNothing() = runTest {
         append("A", "m0")
 
         dao.updatePayload("A", "missing", "x")
-        dao.replace("A", oldMessageId = "missing", newMessageId = "y", payload = "x")
 
         assertThat(rows("A")).containsExactly(row("A", 0, "m0"))
     }

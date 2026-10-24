@@ -137,12 +137,19 @@ internal class TaskSyncEngine @Inject constructor(
         }
 
         var applied = 0
-        for (dto in (parents + rows).sortedBy { it.parentId != null }) {
-            if (applyRow(dto, localIds, pendingIds, states)) applied++
+        // 커밋마다 `tasks`를 관찰하는 화면이 목록을 다시 읽고 다시 그리므로, 행마다가 아니라 묶음마다 커밋한다.
+        for (chunk in (parents + rows).sortedBy { it.parentId != null }.chunked(APPLY_CHUNK)) {
+            // 인증 상태 확인과 쓰기가 한 트랜잭션이라 세션 폐기의 `tasks` 삭제와 끼어들지 않는다 — 따로 돌면
+            // 확인을 통과한 뒤 끝난 삭제 위에 이전 계정의 행을 다시 쓴다.
+            applied += transactionRunner.run {
+                if (tokenManager.authState.value != AuthState.Authenticated) return@run null
+                chunk.count { applyRow(it, localIds, pendingIds, states) }
+            } ?: throw SessionEndedException()
         }
         return applied
     }
 
+    /** 호출자가 연 트랜잭션 안에서만 부른다. */
     private suspend fun applyRow(
         dto: TaskDto,
         localIds: MutableSet<String>,
@@ -156,25 +163,18 @@ internal class TaskSyncEngine @Inject constructor(
         if (parentId != null && parentId !in localIds) return false
 
         val entity = dto.toEntityOrNull(taskDao.getTaskIncludingDeleted(id)) ?: return false
-        // 인증 상태 확인과 쓰기가 한 트랜잭션이라 세션 폐기의 `tasks` 삭제와 끼어들지 않는다 — 따로 돌면
-        // 확인을 통과한 뒤 끝난 삭제 위에 이전 계정의 행을 다시 쓴다.
-        val written = transactionRunner.run {
-            if (tokenManager.authState.value != AuthState.Authenticated) return@run false
-            taskDao.upsert(entity)
-            syncStateDao.upsert(
-                TaskSyncStateEntity(
-                    taskId = id,
-                    // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
-                    measurementStatus = states[id]?.measurementStatus
-                        ?: dto.measurementStatus
-                        ?: MeasurementStatus.INSUFFICIENT_DATA,
-                    lastServerRevision = dto.revision,
-                    syncedUpdatedAt = entity.updatedAt,
-                ),
-            )
-            true
-        }
-        if (!written) throw SessionEndedException()
+        taskDao.upsert(entity)
+        syncStateDao.upsert(
+            TaskSyncStateEntity(
+                taskId = id,
+                // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
+                measurementStatus = states[id]?.measurementStatus
+                    ?: dto.measurementStatus
+                    ?: MeasurementStatus.INSUFFICIENT_DATA,
+                lastServerRevision = dto.revision,
+                syncedUpdatedAt = entity.updatedAt,
+            ),
+        )
         localIds += id
         return true
     }
@@ -462,6 +462,9 @@ internal class TaskSyncEngine @Inject constructor(
 
         /** SQLite 의 `LIMIT` 의미 — 음수면 상한이 없다. */
         const val NO_LIMIT = -1
+
+        /** 한 트랜잭션에 쓰는 서버 행 수. 크면 한 행의 쓰기 실패가 되돌리는 범위와 쓰기 잠금 시간이 함께 는다. */
+        const val APPLY_CHUNK = TaskSyncRemoteDataSource.BATCH_READ_LIMIT
 
         private const val MAX_ID_PAGES = 200
     }

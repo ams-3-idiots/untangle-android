@@ -48,6 +48,7 @@ import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
@@ -687,6 +688,57 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
 
         listOf("sub", "done", "sample").forEach { assertThat(repo.sessionTasks(targetId = it)).isEmpty() }
+    }
+
+    @Test
+    fun `sessionTasks adds referenced tasks of any status or date that the list left out`() = runTest {
+        stubToday(todayRows(2))
+        coEvery { dao.getActiveUndatedParents() } returns emptyList()
+        stubSchedule(emptyList())
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
+        coEvery { dao.getTask("far") } returns taskEntity("far", plannedFor = dayKey(40))
+        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
+        coEvery { dao.getTask("gone") } returns null
+
+        val listed = repo.sessionTasks(referencedIds = listOf("t2", "done", "far", "sample", "gone", "done"))
+
+        assertThat(listed.map { it.id }).containsExactly("t1", "t2", "done", "far").inOrder()
+        assertThat(listed.single { it.id == "far" }.plannedFor).isEqualTo(dayKey(40))
+    }
+
+    @Test
+    fun `sessionTasks drops unreferenced listed tasks from the end to fit referenced ones under the server limit`() =
+        runTest {
+            stubToday(todayRows(20))
+            coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
+            coEvery { dao.getTask("x") } returns taskEntity("x", status = "done")
+            coEvery { dao.getTask("y") } returns taskEntity("y")
+
+            val listed = repo.sessionTasks(targetId = "todo1", referencedIds = listOf("t20", "x", "y"))
+
+            assertThat(listed.map { it.id })
+                .containsExactlyElementsIn((1..16).map { "t$it" } + listOf("t20", "todo1", "x", "y")).inOrder()
+        }
+
+    @Test
+    fun `observeTaskTitles maps live rows to their current titles and skips the query for no ids`() = runTest {
+        every { dao.observeTasksAmong(listOf("a", "b")) } returns flowOf(listOf(taskEntity("a", title = "보고서")))
+
+        assertThat(repo.observeTaskTitles(listOf("a", "b")).first()).containsExactly("a", "보고서")
+        assertThat(repo.observeTaskTitles(emptyList()).first()).isEmpty()
+        verify(exactly = 0) { dao.observeTasksAmong(emptyList()) }
+    }
+
+    @Test
+    fun `observeTaskTitles splits ids over the SQLite variable limit and merges the chunks`() = runTest {
+        val ids = (1..1_000).map { "t$it" }
+        every { dao.observeTasksAmong(any()) } answers {
+            val chunk = firstArg<List<String>>()
+            check(chunk.size < 999)
+            flowOf(listOf(taskEntity(chunk.last())))
+        }
+
+        assertThat(repo.observeTaskTitles(ids).first().keys).containsExactly("t900", "t1000")
     }
 
     @Test
@@ -1877,20 +1929,17 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `update and replace reach the stored rows by message id`() = runTest {
+    fun `update reaches the stored rows by message id`() = runTest {
         val conversation = repo.startConversation(listOf(StoredMessage("greet", "g")))
         repo.appendMessage(conversation, StoredMessage("", "u"))
-        repo.appendMessage(conversation, StoredMessage("split#p#1", "draft"))
         repo.appendMessage(conversation, StoredMessage("turn#1", "a"))
 
-        repo.replaceMessage(conversation, "split#p#1", StoredMessage("split#p#2", "redraft"))
         repo.updateMessage(conversation, "turn#1", "a-edited")
 
         assertThat(window()!!.messages).containsExactly(
             StoredRow(0, StoredMessage("greet", "g")),
             StoredRow(1, StoredMessage("", "u")),
-            StoredRow(2, StoredMessage("split#p#2", "redraft")),
-            StoredRow(3, StoredMessage("turn#1", "a-edited")),
+            StoredRow(2, StoredMessage("turn#1", "a-edited")),
         ).inOrder()
     }
 
