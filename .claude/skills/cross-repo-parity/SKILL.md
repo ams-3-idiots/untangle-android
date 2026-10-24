@@ -11,6 +11,8 @@ description: "정본 저장소의 변경을 미러 저장소에 반영할지 판
 
 ## 이 저장소의 값
 
+iOS 체크아웃은 `UNTANGLE_IOS_DIR`, Android 저장소 루트 기준 `../untangle-ios` 순서로 유효한 Git 저장소를 찾는다. 로컬 Mac에서만 아래의 `/Users/beom/Documents/IOS/Untangle` 경로를 마지막 대안으로 쓴다. 아래 개인 경로 표기는 모두 이 방식으로 찾은 iOS 저장소를 뜻한다. 체크아웃이 없으면 연결된 GitHub에서 기준 커밋을 정해 조회하고, 접근할 수 없으면 정본 대조를 미확인으로 보고한다.
+
 이 앱은 **동일 제품의 iOS 네이티브 포트**를 별도 저장소 `/Users/beom/Documents/IOS/Untangle`(SwiftUI · TCA `@Reducer` · swift-dependencies · Tuist · GRDB · `@Shared`, iOS 17+ / Swift 6)로 병행 개발한다. Android의 멀티모듈 + vertical slice 아키텍처를 **철학·구조만 1:1 이식**한다 — KMP 아님, 로직은 Swift로 재구현. 두 저장소는 같은 제품·같은 계약을 공유하되 코드는 각자 소유한다. 모듈 경계·의존 허용 규칙은 `module-dependency-contract` 스킬이 정본이다.
 
 - **정본 매핑:** iOS 저장소 `/Users/beom/Documents/IOS/Untangle`의 `docs/ios/iOS-Porting-Guide.md` — Android↔iOS 스택/모듈/계층 매핑 · 의존성 계약(iOS 판) · 버전 핀. 이 매핑의 정본은 iOS 저장소에 있다(Swift 쪽 대응은 iOS 코드로만 검증되고 읽는 쪽도 iOS 작업자다).
