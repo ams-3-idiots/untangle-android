@@ -562,7 +562,7 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
         val reopened = enteredViewModel(clock)
         millis += BUNDLE_EXPIRY_MILLIS
-        reopened.handleIntent(ChatContract.Intent.Enter)
+        reopened.onShown(null)
         assertThat(reopened.uiState.value.bundleReadOnly).isTrue()
     }
 
