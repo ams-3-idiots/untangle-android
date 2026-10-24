@@ -35,7 +35,7 @@ Navigation 3에는 NavController가 없다 — 백스택·딥링크는 전부 **
 - **외부 진입(알림·위젯)도 `navigate`로 이동한다.** 목적지 탭의 스택만 바뀌고 다른 탭의 스택은 유지하는 일반 이동 규칙을 그대로 쓴다.
 - **`goBack`은 탭 스택에 루트 위가 있으면 pop하고, 시작 탭이 아닌 탭의 루트면 그 앞의 탭(`backToOriginKeys` 탭이면 출발 탭)으로 돌아가며, 시작 탭의 루트뿐이면 throw하지 않고 no-op으로 시스템 back에 양보한다.**
 
-**`Navigator`는 feature impl의 entry 함수까지만 내려간다.** entry가 화면 콜백을 파일 아래 private `Navigator` 확장 함수에 잇고, 화면 Composable과 ViewModel은 NavKey와 `Navigator`를 import하지 않는다. ViewModel은 키 대신 의도 효과(예: 설정 열기)를 내고, 그 테스트는 의도를 검증한다. 이동 대상이 바뀌어도 화면 코드와 테스트가 흔들리지 않고, 피처 간 엣지가 entry 파일에서만 보인다.
+**`Navigator`는 feature impl의 entry 함수까지만 내려간다.** entry가 화면 콜백을 목적지 api의 `Navigator` 확장 함수에 잇고, 화면 Composable과 ViewModel은 NavKey와 `Navigator`를 import하지 않는다. ViewModel은 키 대신 의도 효과(예: 설정 열기)를 내고, 그 테스트는 의도를 검증한다. 이동 대상이 바뀌어도 화면 코드와 테스트가 흔들리지 않고, 피처 간 엣지가 entry 파일에서만 보인다.
 
 ### 불변식 (위반 = 회귀)
 
@@ -55,7 +55,7 @@ Navigation 3에는 NavController가 없다 — 백스택·딥링크는 전부 **
 **판단 기준**: 그 화면이 *목적지*(뒤로가기로 떠나는, 화면 전체를 차지하는 스택 항목)인가, *일시적 레이어*(현재 화면 위에 얹히고 dismiss로 사라지는 시트/다이얼로그)인가. 후자는 NavKey를 만들지 않고 그 화면 피처의 시트 상태로 둔다(불변식 1). 목적지는 하단 바에 놓이면 탭 목적지, 아니면 백스택 라우트다.
 
 **shape 1 — 백스택 라우트** (예: 설정, 상세 화면):
-1. 그 화면을 가진 feature의 api 모듈에 `@Serializable` NavKey 추가 (args는 프로퍼티로 — typed). `Navigator` 이동 확장 함수(`navigateTo…`)는 api에 두지 않고, 그 이동을 부르는 entry 파일 맨 아래에 `private`으로 둔다. 목적지 api는 키·키 인자 타입만 내놓으며, impl끼리 의존할 수 없어 같은 목적지로 가는 함수가 파일마다 중복되는 것은 의도다.
+1. 그 화면을 가진 feature의 api 모듈에 `@Serializable` NavKey 추가 (args는 프로퍼티로 — typed). `Navigator` 이동 확장 함수(`navigateTo…`)는 그 키를 가진 api가 키 옆에 선언한다. api는 **자기 키로 가는 함수만** 두고 다른 feature의 키로 가는 함수는 두지 않는다 — 같은 목적지로 가는 함수가 호출하는 entry마다 중복되지 않는다. 호출자가 없는 함수는 처음 부르는 작업에서 더한다.
 2. `Navigator.navigate`는 기본적으로 손대지 않는다 — 신규 키는 자동으로 "같은 목적지는 한 번만" 정책을 탄다. 특수 정책이 필요할 때만 분기를 더한다.
 3. app `entryProvider`에 피처의 entry 함수(`Navigator`를 받는다) 등록 — 누락은 컴파일이 못 잡고 그 목적지로 이동할 때 런타임에 크래시한다.
 4. 피처 public Route 컴포저블 + entry 헬퍼는 `feature-module-scaffold` 절차대로.
@@ -130,7 +130,7 @@ Nav3 `NavDisplay`는 contentKey가 중복되면(같은 NavKey 인스턴스가 �
 | 라우트 타입 | 목적지별 **typed NavKey**(`@Serializable` data class/object, args=프로퍼티) | 단일 `GenericNavKey` + path 문자열 dispatch |
 | 라우팅 결정 | `Navigator`가 키 타입으로 분기 | 중앙 레지스트리(path → 화면) |
 | 상태 홀더 | `Navigator`/`NavigationState` — **Compose 스코프**(`rememberNavigator`) | 채널 기반 **Singleton** `NavigationHelper`(ViewModel/UseCase에서 네비게이트 가능) |
-| 네비게이트 발신 | feature impl의 entry 파일 아래 private `Navigator` 확장 함수가 목적지 api의 키로만(화면·ViewModel은 의도 콜백·효과) | 어느 계층에서든 helper 호출 |
+| 네비게이트 발신 | feature impl의 entry가 목적지 api의 `Navigator` 확장 함수로만(화면·ViewModel은 의도 콜백·효과) | 어느 계층에서든 helper 호출 |
 
 **Untangle은 typed 방식을 유지한다.** 이유: 컴파일 타임 안전(args 오타가 타입 에러로 잡히고 문자열 키 유실 함정이 원천 차단됨) + 피처 소유 원칙(중앙 레지스트리는 공통 버킷화된다). AndroidArchi 패턴을 "참고"하더라도 GenericNavKey·Singleton helper를 들여오지 말 것. **ViewModel발 네비게이션이 필요해지면** 그때 별도 검토 항목으로 올린다(지금은 의도 SideEffect → Route 콜백 → entry의 `Navigator` 확장 함수로 충분).
 
