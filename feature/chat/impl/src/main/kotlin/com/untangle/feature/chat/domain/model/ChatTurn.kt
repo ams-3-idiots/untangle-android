@@ -90,6 +90,8 @@ internal sealed interface ProposalResult {
     data class Rejected(override val proposalId: String) : ProposalResult
 }
 
+internal data class ProposalApplication(val result: ProposalResult, val created: List<CreatedTask> = emptyList())
+
 /** [date]는 `YYYY-MM-DD`(형식이 아니면 null). 개수가 없으면 목록 길이다. */
 internal data class Briefing(
     val date: String?,

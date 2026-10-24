@@ -64,4 +64,13 @@ internal interface ChatConversationDao {
 
     @Query("UPDATE chat_pointer SET turn_seq = :turnSeq WHERE conversation_id = :conversationId")
     suspend fun setTurnSeq(conversationId: String, turnSeq: Int)
+
+    @Upsert
+    suspend fun upsertProposalResult(result: ChatProposalResultEntity)
+
+    @Query("SELECT * FROM chat_proposal_results")
+    suspend fun proposalResults(): List<ChatProposalResultEntity>
+
+    @Query("DELETE FROM chat_proposal_results WHERE proposal_id IN (:proposalIds)")
+    suspend fun deleteProposalResults(proposalIds: List<String>)
 }

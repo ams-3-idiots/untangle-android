@@ -3,11 +3,14 @@ package com.untangle.feature.chat.domain.repository
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ProposalApplication
+import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskPlacement
+import com.untangle.feature.chat.domain.model.TaskProposal
 import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
@@ -68,6 +71,12 @@ internal interface ChatRepository {
 
     /** 지워졌거나 active가 아니면 null — 반영이 건너뛴 부모(대기 중 완료·보관)는 놓인 자리가 없다. */
     suspend fun getPlacement(id: String): TaskPlacement?
+
+    // 대상이 활성 행이 아니면 `target_not_found`, 그 밖의 실패는 `apply_failed`다. 완료된 하위 작업은 그대로 남는다.
+    suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication
+
+    /** 다음 채팅 요청([chat]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
+    suspend fun recordProposalResult(result: ProposalResult)
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>

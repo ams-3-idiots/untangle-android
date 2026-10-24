@@ -15,16 +15,21 @@ import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
+import com.untangle.feature.chat.data.local.ChatProposalResultEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ProblemDto
+import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
 import com.untangle.feature.chat.data.remote.dto.TaskRequestDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ProposalApplication
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -32,6 +37,7 @@ import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskPlacement
+import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -142,6 +148,43 @@ internal class ChatRepositoryImpl @Inject constructor(
             .sortedBy { it.sortOrder }
             .map { Subtask(id = it.id, title = it.title) },
     )
+
+    override suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication =
+        runCatchingCancellable {
+            val id = proposal.id
+            val before = proposal.before?.withoutCompletedSubtasks()
+            val after = proposal.after?.withoutCompletedSubtasks()
+            // applySplit은 없는 대상을 조용히 건너뛰므로 먼저 가른다.
+            if (before != null && getPlacement(before.id) == null) {
+                return@runCatchingCancellable ProposalApplication(ProposalResult.Failed(id, TARGET_NOT_FOUND))
+            }
+            when (proposal.change) {
+                ProposalChange.CREATED -> {
+                    val task = checkNotNull(after)
+                    ProposalApplication(ProposalResult.Applied(id, task.id), applyDump(sessionId, listOf(task)))
+                }
+                ProposalChange.CHANGED -> {
+                    val target = checkNotNull(before)
+                    ProposalApplication(ProposalResult.Applied(id, target.id), applySplit(sessionId, target, checkNotNull(after)))
+                }
+                ProposalChange.DELETED -> {
+                    val target = checkNotNull(before)
+                    val now = utcNowIsoMillis()
+                    dao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
+                    ProposalApplication(ProposalResult.Applied(id, target.id))
+                }
+            }
+        }.getOrElse {
+            crashReporter.recordException(it)
+            ProposalApplication(ProposalResult.Failed(proposal.id, APPLY_FAILED))
+        }
+
+    override suspend fun recordProposalResult(result: ProposalResult) {
+        val wire = result.toRequestDto()
+        conversations.upsertProposalResult(
+            ChatProposalResultEntity(wire.proposalId, wire.decision, wire.applyStatus, wire.appliedItemId, wire.applyErrorCode),
+        )
+    }
 
     override suspend fun applyTurn(
         sessionId: String,
@@ -413,8 +456,18 @@ internal class ChatRepositoryImpl @Inject constructor(
         tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
             return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
         }
-        val request = body(tasks.map { it.toRequestDto() })
-        return callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
+        val pending = conversations.proposalResults()
+        val request = body(tasks.map { it.toRequestDto() }).copy(
+            proposalResults = pending.map {
+                ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
+            },
+        )
+        val outcome = callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
+        // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
+        if (outcome is ChatOutcome.Success && pending.isNotEmpty()) {
+            conversations.deleteProposalResults(pending.map { it.proposalId })
+        }
+        return outcome
     }
 
     /**
@@ -506,6 +559,12 @@ internal class ChatRepositoryImpl @Inject constructor(
 
 /** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
+
+private const val TARGET_NOT_FOUND = "target_not_found"
+private const val APPLY_FAILED = "apply_failed"
+
+// 요청 목록이 활성 하위 작업만 싣는다 — 완료된 것을 카드에 남기면 적용이 완료 상태를 건드린다.
+private fun Task.withoutCompletedSubtasks(): Task = copy(subtasks = subtasks.filterNot { it.isCompleted })
 
 // 서버가 알림 시각을 `...Z`·`+09:00` 등 다른 표기로 다시 직렬화하므로 문자열이 아니라 시각으로 비교한다.
 private fun isSameInstant(a: String?, b: String?): Boolean {
