@@ -43,6 +43,7 @@ private fun TaskEntity.toPlanTask(subtasks: List<TaskEntity>, droppedAt: String?
         title = title,
         plannedFor = plannedDay,
         startTime = plannedTime.toLocalTimeOrNull(),
+        remindAt = remindAt.toInstantOrNull(),
         estimatedMinutes = estimatedMinutes,
         subtaskMinutesSum = subtasks.sumOf { it.estimatedMinutes ?: 0 },
         isSample = isSample,

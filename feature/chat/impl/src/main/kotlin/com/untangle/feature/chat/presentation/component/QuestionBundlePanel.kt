@@ -262,26 +262,24 @@ private fun WriteChip(
 @Composable
 internal fun BundleReopenLink(count: Int, onClick: () -> Unit, enabled: Boolean = true) {
     val color = UntangleTheme.colors.primary.strong
-    AiAttachmentRow {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(2.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier
-                .pressScaleClickable(onClick = onClick, enabled = enabled)
-                .padding(vertical = UntangleTheme.dimens.space3),
-        ) {
-            Text(
-                text = stringResource(R.string.chat_bundle_reopen, count),
-                style = UntangleTheme.typography.caption1,
-                color = color,
-            )
-            Icon(
-                imageVector = UntangleIcons.ArrowRight,
-                contentDescription = null,
-                tint = color,
-                modifier = Modifier.size(UntangleIconSize.medium),
-            )
-        }
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .pressScaleClickable(onClick = onClick, enabled = enabled)
+            .padding(vertical = UntangleTheme.dimens.space3),
+    ) {
+        Text(
+            text = stringResource(R.string.chat_bundle_reopen, count),
+            style = UntangleTheme.typography.caption1,
+            color = color,
+        )
+        Icon(
+            imageVector = UntangleIcons.ArrowRight,
+            contentDescription = null,
+            tint = color,
+            modifier = Modifier.size(UntangleIconSize.medium),
+        )
     }
 }
 

@@ -73,7 +73,7 @@ class ChatVoiceInputViewModelTest {
         mockk(relaxed = true),
         SavedStateHandle(),
         recognizer,
-    ).also { it.handleIntent(ChatContract.Intent.Enter) }
+    ).also { it.onShown(null) }
 
     private fun listeningViewModel() = viewModel().apply {
         handleIntent(ChatContract.Intent.TapMic(permissionGranted = true))
