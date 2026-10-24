@@ -356,6 +356,10 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
+    override suspend fun removeLastMessage(conversationId: String, message: StoredMessage) {
+        conversations.deleteLast(conversationId, message.payload)
+    }
+
     override suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage) {
         conversations.replace(
             conversationId = conversationId,
@@ -446,7 +450,11 @@ internal class ChatRepositoryImpl @Inject constructor(
                 crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
-            return ChatOutcome.Failure(e.toFailureStatus(), quotaExceeded = e.isQuotaExceeded())
+            return ChatOutcome.Failure(
+                e.toFailureStatus(),
+                quotaExceeded = e.isQuotaExceeded(),
+                bundleNotPending = e.isBundleNotPending(),
+            )
         }
     }
 
@@ -457,11 +465,16 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
-    private fun Throwable.isQuotaExceeded(): Boolean {
-        if (this !is HttpResponseException || status != HttpResponseStatus.TooManyRequests) return false
-        val body = cause?.message ?: return false
-        val title = runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body).title }.getOrNull()
-        return title?.trim().equals("Quota exceeded", ignoreCase = true)
+    private fun Throwable.isQuotaExceeded(): Boolean =
+        problemOf(HttpResponseStatus.TooManyRequests)?.title?.trim().equals("Quota exceeded", ignoreCase = true)
+
+    private fun Throwable.isBundleNotPending(): Boolean =
+        problemOf(HttpResponseStatus.Conflict)?.code == "question_set_not_pending"
+
+    private fun Throwable.problemOf(status: HttpResponseStatus): ProblemDto? {
+        if (this !is HttpResponseException || this.status != status) return null
+        val body = cause?.message ?: return null
+        return runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body) }.getOrNull()
     }
 
     private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {

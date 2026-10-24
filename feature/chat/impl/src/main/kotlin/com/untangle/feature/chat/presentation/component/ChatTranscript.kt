@@ -224,6 +224,7 @@ internal fun ChoicePill(
     label: String,
     onClick: () -> Unit,
     selected: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.pill
@@ -244,6 +245,7 @@ internal fun ChoicePill(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             )

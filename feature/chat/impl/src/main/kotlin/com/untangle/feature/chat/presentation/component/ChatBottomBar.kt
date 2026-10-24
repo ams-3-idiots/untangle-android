@@ -77,6 +77,7 @@ internal fun ChatInputStrip(
         QuestionBundlePanel(
             questions = bundle.questions,
             progress = progress,
+            readOnly = state.bundleReadOnly,
             onIntent = onIntent,
             onDone = { onIntent(ChatContract.Intent.SubmitBundle) },
             modifier = modifier,

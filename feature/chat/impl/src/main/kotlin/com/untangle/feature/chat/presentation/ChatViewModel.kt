@@ -48,6 +48,7 @@ import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.BundleAnswer
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
+import com.untangle.feature.chat.presentation.contract.activeBundle
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.answerText
@@ -85,6 +86,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Clock
 import javax.inject.Inject
 
 // 프로세스 데스 복원은 ChatRoute의 rememberSaveable 가드도 함께 복원돼 Enter가 다시 오지 않으므로
@@ -107,18 +109,31 @@ internal const val VOICE_LEVEL_SLOTS = 40
 
 internal const val BUNDLE_ADVANCE_DELAY_MILLIS = 300L
 
+/** 서버가 묶음의 선택지를 만료하는 시간 — 그 뒤 제출은 422다. */
+internal const val BUNDLE_EXPIRY_MILLIS = 24 * 60 * 60 * 1000L
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class ChatViewModel @Inject constructor(
+internal class ChatViewModel(
     private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
+    private val clock: Clock,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
+
+    @Inject constructor(
+        chatRepository: ChatRepository,
+        reportRepository: ReportRepository,
+        analyticsHelper: AnalyticsHelper,
+        tti: TtiTracker,
+        savedStateHandle: SavedStateHandle,
+        speechRecognizer: SpeechRecognizer,
+    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
@@ -171,10 +186,17 @@ internal class ChatViewModel @Inject constructor(
                     // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
                     if (limit != windowLimit.value) return@collect
                     if (window != null) {
+                        // 만료한 묶음은 닫고 나서 착지시킨다 — 쓰기가 다시 방출한 창이 읽기 전용으로 연다.
+                        val expired = window.toUiState().history.activeBundle()
+                            ?.takeIf { !it.bundleClosed && it.isExpired() }
+                        if (expired != null) {
+                            updateStored(window.conversationId, expired.copy(bundleClosed = true))
+                            return@collect
+                        }
                         val bundleBefore = currentState.bundleProgress?.key
                         dispatch(ChatContract.Event.ConversationLoaded(window))
                         val bundle = currentState.activeBundle
-                        if (bundle != null && currentState.bundleProgress?.key != bundleBefore) {
+                        if (bundle != null && !bundle.bundleClosed && currentState.bundleProgress?.key != bundleBefore) {
                             analyticsHelper.logQuestionBundleShown(questionCount = bundle.questions.size)
                         }
                     } else {
@@ -279,7 +301,11 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun MessageUiState.Ai.isExpired(): Boolean =
+        receivedAt?.let { clock.millis() - it >= BUNDLE_EXPIRY_MILLIS } == true
+
     private fun onAnswerBundleQuestion(answer: BundleAnswer) {
+        if (currentState.bundleReadOnly) return
         val progress = currentState.bundleProgress ?: return
         val last = currentState.activeBundle?.questions?.lastIndex ?: return
         val index = progress.index
@@ -397,7 +423,11 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Event.ConversationLoaded -> {
                 val next = state.copy(sessionHistory = event.window.toUiState())
                 val key = next.activeBundle?.let { event.window.conversationId to it.id }
-                next.copy(bundleProgress = key?.let { state.bundleProgress?.takeIf { p -> p.key == key } ?: BundleProgressUiState(key) })
+                // 읽기 전용 묶음은 닫힌 채 시작한다 — 입력바를 가리지 않고 다시 보기로만 연다. 409의 두 쓰기가 한 창으로
+                // 합쳐 오면 키가 그대로라 진행 상태가 남으므로, 읽기 전용으로 바뀐 순간에도 새로 시작한다.
+                val panel = if (next.bundleReadOnly) BundlePanel.CLOSED else BundlePanel.OPEN
+                val kept = state.bundleProgress?.takeIf { it.key == key && state.bundleReadOnly == next.bundleReadOnly }
+                next.copy(bundleProgress = key?.let { kept ?: BundleProgressUiState(it, panel = panel) })
             }
 
             ChatContract.Event.ConversationCleared ->
@@ -728,6 +758,11 @@ internal class ChatViewModel @Inject constructor(
             } else {
                 chatRepository.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
             }
+            if (submission != null && outcome is ChatOutcome.Failure && outcome.bundleNotPending) {
+                // 묶음을 먼저 닫고 거절된 답을 지운다 — 다시 활성이 된 묶음이 처음부터 읽기 전용으로 착지한다.
+                state.activeBundle?.let { updateStored(conversationId, it.copy(bundleClosed = true)) }
+                chatRepository.removeLastMessage(conversationId, MessageUiState.User(text).toStored())
+            }
             when (outcome) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
@@ -754,6 +789,7 @@ internal class ChatViewModel @Inject constructor(
     /** 말풍선은 묶음 답 문자열로 남고(그리는 모양), 서버에는 질문마다 답 하나를 id로 보낸다. */
     private fun onSubmitBundle() {
         val state = currentState
+        if (state.bundleReadOnly) return
         val questionSetId = state.activeBundle?.questionSetId ?: return
         val text = state.bundleAnswerText ?: return
         onSendTurn(text, submission = BundleSubmission(questionSetId, state.bundleAnswers()))
@@ -792,6 +828,7 @@ internal class ChatViewModel @Inject constructor(
                     QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
                 },
                 questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
+                receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
             ).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return

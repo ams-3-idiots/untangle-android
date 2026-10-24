@@ -35,6 +35,10 @@ internal sealed interface MessageUiState {
          */
         val questions: List<QuestionUiState> = emptyList(),
         val questionSetId: String? = null,
+        /** 묶음을 받은 시각(epoch ms) — 24시간이 지나면 서버가 선택지를 만료한다. 키가 없는 옛 행은 만료를 따지지 않는다. */
+        val receivedAt: Long? = null,
+        /** 더 답할 수 없는 묶음(이미 답함·만료) — 패널이 읽기 전용이다. */
+        val bundleClosed: Boolean = false,
     ) : MessageUiState
 
     @Serializable

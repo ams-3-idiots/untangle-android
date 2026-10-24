@@ -62,9 +62,9 @@ internal interface ChatContract {
          * 지금 답할 질문 묶음 — 마지막 발화(AI·사용자)가 묶음을 가진 AI 메시지일 때만. 기록에서 매번 파생하고
          * 따로 저장하지 않는다: 사용자 메시지(직접 보낸 글·묶음 답)가 붙으면 그 묶음은 더 이상 활성이 아니다.
          */
-        val activeBundle: MessageUiState.Ai?
-            get() = (sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
-                as? MessageUiState.Ai)?.takeIf { it.questions.isNotEmpty() && it.questionSetId != null }
+        val activeBundle: MessageUiState.Ai? get() = sessionHistory.history.activeBundle()
+
+        val bundleReadOnly: Boolean get() = activeBundle?.bundleClosed == true
 
         /** 응답을 기다리는 동안엔 막 보낸 묶음 답이 아직 기록에 착지하지 않아 활성 묶음이 남아 있을 수 있다. */
         val bundlePanelVisible: Boolean
@@ -218,6 +218,10 @@ internal data class VoiceBarUiState(
 )
 
 /** [key]는 대화 id와 묶음 AI 메시지 id다 — 결과 버블 id는 새 대화에서 다시 1부터 세어 겹친다. */
+internal fun List<MessageUiState>.activeBundle(): MessageUiState.Ai? =
+    (lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User } as? MessageUiState.Ai)
+        ?.takeIf { it.questions.isNotEmpty() && it.questionSetId != null }
+
 internal data class BundleProgressUiState(
     val key: Pair<String, String>,
     val index: Int = 0,

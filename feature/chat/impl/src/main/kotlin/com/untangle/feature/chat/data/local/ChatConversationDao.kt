@@ -53,6 +53,12 @@ internal interface ChatConversationDao {
     )
     suspend fun replace(conversationId: String, oldMessageId: String, newMessageId: String, payload: String)
 
+    @Query(
+        "DELETE FROM chat_messages WHERE conversation_id = :conversationId AND seq = " +
+            "(SELECT MAX(seq) FROM chat_messages WHERE conversation_id = :conversationId AND payload = :payload)",
+    )
+    suspend fun deleteLast(conversationId: String, payload: String)
+
     @Query("UPDATE chat_pointer SET server_session_id = :serverSessionId WHERE conversation_id = :conversationId")
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)
 
