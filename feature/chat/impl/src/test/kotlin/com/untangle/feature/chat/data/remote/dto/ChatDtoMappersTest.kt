@@ -2,12 +2,17 @@ package com.untangle.feature.chat.data.remote.dto
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
+import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalResult
+import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
+import kotlinx.serialization.json.Json
 import org.junit.Test
 
 class ChatDtoMappersTest {
@@ -156,6 +161,132 @@ class ChatDtoMappersTest {
         assertThat(QuestionAnswer.Skip(3).toRequestDto()).isEqualTo(AnswerRequestDto(3, "skip"))
     }
 
+    @Test
+    fun `created proposal issues ids for the new item and its subtasks`() {
+        val turn = decode(
+            """{"type":"proposal","message":"이건 어때?","options":[],"briefing":null,"proposals":[
+              {"proposalId":"p-1","proposalType":"create_todo","changeType":"created","before":null,
+               "after":{"id":null,"title":"보고서 초안","changeType":"created","plannedFor":"2026-10-25","plannedTime":"10:00",
+                        "subtasks":[{"id":null,"title":"목차 잡기","changeType":"created","isCompleted":false}]}}]}""",
+        ) as ChatTurn.Proposal
+
+        val card = turn.proposals.single()
+        assertThat(card.id).isEqualTo("p-1")
+        assertThat(card.type).isEqualTo(ProposalType.CREATE_TODO)
+        assertThat(card.change).isEqualTo(ProposalChange.CREATED)
+        assertThat(card.before).isNull()
+        val after = requireNotNull(card.after)
+        assertThat(after.id).isNotEmpty()
+        assertThat(after.plannedFor).isEqualTo("2026-10-25")
+        val subtask = after.subtasks.single()
+        assertThat(subtask.id).isNotEmpty()
+        assertThat(card.changes).containsExactly(after.id, ChangeType.CREATED, subtask.id, ChangeType.CREATED)
+    }
+
+    @Test
+    fun `changed proposal keeps both sides and marks only the changed subtasks`() {
+        val turn = decode(
+            """{"type":"proposal","message":"쪼개 볼게","proposals":[
+              {"proposalId":"p-2","proposalType":"update_todo","changeType":"changed",
+               "before":{"id":"t-1","title":"보고서","changeType":"unchanged","subtasks":[
+                 {"id":"s-1","title":"자료","changeType":"unchanged","isCompleted":false},
+                 {"id":"s-2","title":"끝난 일","changeType":"unchanged","isCompleted":true}]},
+               "after":{"id":"t-1","title":"보고서","changeType":"changed","subtasks":[
+                 {"id":"s-1","title":"자료 모으기","changeType":"changed","isCompleted":false},
+                 {"id":"s-2","title":"끝난 일","changeType":"unchanged","isCompleted":true},
+                 {"id":null,"title":"초안 쓰기","changeType":"created","isCompleted":false}]}}]}""",
+        ) as ChatTurn.Proposal
+
+        val card = turn.proposals.single()
+        val before = requireNotNull(card.before)
+        val after = requireNotNull(card.after)
+        assertThat(before.subtasks.map { it.isCompleted }).containsExactly(false, true).inOrder()
+        assertThat(after.subtasks.map { it.isCompleted }).containsExactly(false, true, false).inOrder()
+        val newId = after.subtasks[2].id
+        assertThat(card.changes).containsExactly("t-1", ChangeType.CHANGED, "s-1", ChangeType.CHANGED, newId, ChangeType.CREATED)
+    }
+
+    @Test
+    fun `deleted proposal carries only the item to delete`() {
+        val turn = decode(
+            """{"type":"proposal","message":"지울까?","proposals":[
+              {"proposalId":"p-3","proposalType":"delete_plan","changeType":"deleted",
+               "before":{"id":"t-1","title":"회의","plannedFor":"2026-10-24","isCompleted":true},"after":null}]}""",
+        ) as ChatTurn.Proposal
+
+        val card = turn.proposals.single()
+        assertThat(card.change).isEqualTo(ProposalChange.DELETED)
+        assertThat(card.before?.id).isEqualTo("t-1")
+        assertThat(card.before?.isCompleted).isTrue()
+        assertThat(card.after).isNull()
+    }
+
+    @Test
+    fun `unreadable proposals are dropped one by one`() {
+        val item = """{"id":"t-1","title":"보고서"}"""
+        val turn = decode(
+            """{"type":"proposal","message":"골라 봐","proposals":[
+              {"proposalId":"p-ok","proposalType":"delete_todo","changeType":"deleted","before":$item},
+              {"proposalId":"p-type","proposalType":"archive_todo","changeType":"deleted","before":$item},
+              {"proposalId":"p-change","proposalType":"delete_todo","changeType":"archived","before":$item},
+              {"proposalType":"delete_todo","changeType":"deleted","before":$item},
+              {"proposalId":"p-side","proposalType":"update_todo","changeType":"changed","before":$item,"after":null},
+              {"proposalId":"p-target","proposalType":"update_todo","changeType":"changed","before":$item,"after":{"id":"t-2","title":"보고서"}},
+              {"proposalId":"p-new","proposalType":"delete_todo","changeType":"deleted","before":{"id":null,"title":"보고서"}}]}""",
+        ) as ChatTurn.Proposal
+
+        assertThat(turn.proposals.map { it.id }).containsExactly("p-ok")
+        assertThat(turn.message).isEqualTo("골라 봐")
+    }
+
+    @Test
+    fun `briefing is read on chat and proposal turns`() {
+        val briefing = """{"date":"2026-10-24","plans":[{"id":"t-1","title":"회의","plannedFor":"2026-10-24","plannedTime":"10:00"}],
+            "todos":[{"id":"t-2","title":"장보기","isCompleted":true}],"planCount":3,"todoCount":1}"""
+
+        val chat = decode("""{"type":"chat","message":"좋은 아침","options":[],"briefing":$briefing}""")
+        val proposal = decode("""{"type":"proposal","message":"이건 어때?","proposals":[],"briefing":$briefing}""")
+
+        listOf(chat, proposal).forEach { turn ->
+            val read = requireNotNull(turn.briefing)
+            assertThat(read.date).isEqualTo("2026-10-24")
+            assertThat(read.plans.single().plannedTime).isEqualTo("10:00")
+            assertThat(read.todos.single().isCompleted).isTrue()
+            assertThat(read.planCount).isEqualTo(3)
+            assertThat(read.todoCount).isEqualTo(1)
+        }
+        assertThat(chat).isInstanceOf(ChatTurn.Chat::class.java)
+    }
+
+    @Test
+    fun `null briefing stays null and missing counts fall back to the list size`() {
+        assertThat(decode("""{"type":"chat","message":"응","briefing":null}""").briefing).isNull()
+        val read = requireNotNull(decode("""{"type":"chat","message":"응","briefing":{"date":"오늘","todos":[{"id":"t-1","title":"a"}]}}""").briefing)
+        assertThat(read.date).isNull()
+        assertThat(read.todoCount).isEqualTo(1)
+        assertThat(read.planCount).isEqualTo(0)
+    }
+
+    @Test
+    fun `unknown type keeps its message and briefing`() {
+        val turn = decode("""{"type":"poll","message":"새 기능","briefing":{"date":"2026-10-24"}}""")
+
+        assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
+        assertThat(turn.responseType).isEqualTo(ChatResponseType.UNKNOWN)
+        assertThat(turn.briefing?.date).isEqualTo("2026-10-24")
+    }
+
+    @Test
+    fun `proposal results carry only the keys of their case`() {
+        assertThat(ProposalResult.Applied("p-1", "t-1").toRequestDto())
+            .isEqualTo(ProposalResultRequestDto("p-1", "accepted", applyStatus = "applied", appliedItemId = "t-1"))
+        assertThat(ProposalResult.Failed("p-2", "target_not_found").toRequestDto())
+            .isEqualTo(ProposalResultRequestDto("p-2", "accepted", applyStatus = "failed", applyErrorCode = "target_not_found"))
+        assertThat(ProposalResult.Rejected("p-3").toRequestDto()).isEqualTo(ProposalResultRequestDto("p-3", "rejected"))
+    }
+
+    private fun decode(json: String): ChatTurn = WIRE_JSON.decodeFromString(ChatTurnResponse.serializer(), json).toChatTurn()
+
     private fun chatTurn(
         options: List<String>? = null,
         questions: List<QuestionDto>?,
@@ -172,3 +303,6 @@ class ChatDtoMappersTest {
         ChatTurnResponse(type = "tasks", outcome = outcome, message = "m", tasks = listOf(task)).toChatTurn()
             as ChatTurn.Tasks
 }
+
+// core:network가 응답에 쓰는 설정과 같다.
+private val WIRE_JSON = Json { ignoreUnknownKeys = true }

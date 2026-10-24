@@ -1,13 +1,18 @@
 package com.untangle.feature.chat.data.remote.dto
 
+import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ChatResponseType
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalResult
+import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
@@ -23,25 +28,29 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
         "chat" -> ChatResponseType.CHAT
         "question" -> ChatResponseType.QUESTION
         "tasks" -> ChatResponseType.TASKS
+        "proposal" -> ChatResponseType.PROPOSAL
         else -> ChatResponseType.UNKNOWN
     }
+    val briefing = briefing?.toBriefing()
     // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
-    val text = message?.takeIf { it.isNotBlank() } ?: return ChatTurn.Unknown(message.orEmpty(), responseType)
+    val text = message?.takeIf { it.isNotBlank() }
+        ?: return ChatTurn.Unknown(message.orEmpty(), responseType, briefing)
     return when (type) {
         "chat" -> {
             // 묶음이 있으면 최상위 options는 버린다 — 같은 턴에 선택지 패널과 질문 묶음을 함께 그리지 않는다.
             val bundle = questionBundle()
-            if (bundle == null) ChatTurn.Chat(text, options.orEmpty())
-            else ChatTurn.Chat(text, emptyList(), bundle.second, bundle.first)
+            if (bundle == null) ChatTurn.Chat(text, options.orEmpty(), briefing = briefing)
+            else ChatTurn.Chat(text, emptyList(), bundle.second, bundle.first, briefing)
         }
         "tasks" -> {
-            val dtos = tasks ?: return ChatTurn.Unknown(text, responseType)
+            val dtos = tasks ?: return ChatTurn.Unknown(text, responseType, briefing)
             val changes = mutableMapOf<String, ChangeType>()
             val mapped = dtos.mapNotNull { it.toTask(changes) }
-            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text, responseType)
-            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes)
+            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatTurn.Unknown(text, responseType, briefing)
+            ChatTurn.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes, briefing)
         }
-        else -> ChatTurn.Unknown(text, responseType)
+        "proposal" -> ChatTurn.Proposal(text, proposals.orEmpty().mapNotNull { it.toProposal() }, briefing)
+        else -> ChatTurn.Unknown(text, responseType, briefing)
     }
 }
 
@@ -55,6 +64,12 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     plannedTime = plannedTime,
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
+
+internal fun ProposalResult.toRequestDto(): ProposalResultRequestDto = when (this) {
+    is ProposalResult.Applied -> ProposalResultRequestDto(proposalId, "accepted", "applied", appliedItemId = appliedItemId)
+    is ProposalResult.Failed -> ProposalResultRequestDto(proposalId, "accepted", "failed", applyErrorCode = errorCode)
+    is ProposalResult.Rejected -> ProposalResultRequestDto(proposalId, "rejected")
+}
 
 internal fun QuestionAnswer.toRequestDto(): AnswerRequestDto = when (this) {
     is QuestionAnswer.Choice -> AnswerRequestDto(questionId, "choice", optionId = optionId)
@@ -82,6 +97,51 @@ private fun QuestionDto.toQuestion(): Question? {
     return Question(questionId, questionText, choices)
 }
 
+/**
+ * 읽을 수 없는 카드는 그 카드만 버린다(id·모르는 종류·종류에 맞는 항목이 없음) — 결과를 보낼 수도, 반영할 수도 없다.
+ * 변경 맵은 카드마다 따로다: 같은 항목이 여러 카드에 오면 한 맵에서 서로의 강조를 덮는다.
+ */
+private fun ProposalDto.toProposal(): TaskProposal? {
+    val id = proposalId?.takeIf { it.isNotBlank() } ?: return null
+    val proposalType = ProposalType.entries.find { it.wire == this.proposalType } ?: return null
+    val change = when (changeType) {
+        "created" -> ProposalChange.CREATED
+        "changed" -> ProposalChange.CHANGED
+        "deleted" -> ProposalChange.DELETED
+        else -> return null
+    }
+    val changes = mutableMapOf<String, ChangeType>()
+    // before는 기기에 있는 항목이라 id가 없으면 가리킬 대상이 없다 — 발급하지 않는다.
+    val beforeTask = before?.takeIf { !it.id.isNullOrBlank() }?.toTask(mutableMapOf())
+    val afterTask = after?.toTask(changes)
+    val complete = when (change) {
+        ProposalChange.CREATED -> afterTask != null
+        ProposalChange.CHANGED -> beforeTask != null && afterTask?.id == beforeTask.id
+        ProposalChange.DELETED -> beforeTask != null
+    }
+    if (!complete) return null
+    return TaskProposal(
+        id = id,
+        type = proposalType,
+        change = change,
+        before = beforeTask.takeUnless { change == ProposalChange.CREATED },
+        after = afterTask.takeUnless { change == ProposalChange.DELETED },
+        changes = changes,
+    )
+}
+
+private fun BriefingDto.toBriefing(): Briefing {
+    val plans = plans.orEmpty().mapNotNull { it.toTask(mutableMapOf()) }
+    val todos = todos.orEmpty().mapNotNull { it.toTask(mutableMapOf()) }
+    return Briefing(
+        date = date?.takeIf { it.toPlannedDateOrNull() != null },
+        plans = plans,
+        todos = todos,
+        planCount = planCount ?: plans.size,
+        todoCount = todoCount ?: todos.size,
+    )
+}
+
 /** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
 private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
     val taskTitle = title?.takeIf { it.isNotBlank() } ?: return null
@@ -95,12 +155,13 @@ private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
         plannedTime = plannedTime?.takeIf { it.toPlannedTimeOrNull() != null },
         subtasks = subtasks.orEmpty().mapNotNull { it.toSubtask(changes) },
         scheduleCleared = scheduleCleared == true,
+        isCompleted = isCompleted == true,
     )
 }
 
 private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subtask? {
     val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
-    return Subtask(id = changes.recordChange(id, changeType), title = subtaskTitle)
+    return Subtask(id = changes.recordChange(id, changeType), title = subtaskTitle, isCompleted = isCompleted == true)
 }
 
 /** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */

@@ -68,7 +68,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
   - `TaskStatus`는 todo의 enum과 브리지 없이 따로 두고 **저장 표현**(소문자 `'active'|'done'|'archived'`, `data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 core:database `TaskDao`(할 일 SSOT) · 피처 소유 `ChatConversationDao` · `ChatRemoteDataSource`를 조합한다. **시각 스탬프·ACL·에러 번역이 이 경계에서 종료**된다. 신고는 형제 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 새로 삽입한 행의 메타데이터를 반환한다(신규 판정은 `TaskDao.insertIfAbsent` 성공 — soft-delete 복구·중복은 신규가 아니다). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 사용자가 지운 항목은 되살리지 않고, 보낸 뒤 사용자가 고친 값이 서버 스냅샷을 이긴다(D8, 축별 근거는 그 자리 주석). **지우는 경로는 `applySplit` 하나**다 — 기준선 하위 작업 중 카드에 없는 것을 `TaskDao.softDeleteActiveSubtasks`로 지운다. `applyTurn`은 응답에 없는 항목에 손대지 않는다. **반영 경로는 `TaskDao.updateSnapshot` 하나**이고 시간만 따로 저장하는 경로는 두지 않는다(날짜·시각은 `setPlannedDateTime`, 아래 날짜 축). 기존 행의 `sort_order`는 쓰지 않고 새 행은 삽입마다 `nextSortOrder(parentId)`를 읽으며, 값이 그대로인 쓰기는 생략한다.
-- `data/remote/` — 대화 엔드포인트 둘(`POST ai-sessions` · `POST ai-sessions/{id}/chat`)과 신고 하나. 서버는 새 항목(부모·하위 단계·dumped 새 항목)을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**하고, 서버 `changeType`과 무관하게 CREATED로 변경 맵에 넣는다 — 발급한 id가 맵 키이고(카드가 그 맵으로 새 항목을 고른다) 제목 없는 항목만 버린다.
+- `data/remote/` — 대화 엔드포인트 둘(`POST ai-sessions` · `POST ai-sessions/{id}/chat`)과 신고 하나. 서버는 새 항목(부모·하위 단계·dumped 새 항목)을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**하고, 서버 `changeType`과 무관하게 CREATED로 변경 맵에 넣는다 — 발급한 id가 맵 키이고(카드가 그 맵으로 새 항목을 고른다) 제목 없는 항목만 버린다. v4 제안 카드(`ChatTurn.Proposal`)는 카드마다 변경 맵을 따로 두고(같은 항목이 여러 카드에 온다), id·모르는 `proposalType`·`changeType`·종류에 맞는 `before`/`after`가 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관하게 `ChatTurn.briefing`이다.
 
 ## 여기 두지 않는 것
 - 오버레이를 열지·탭을 바꿀지의 판정 — `Navigator`.
