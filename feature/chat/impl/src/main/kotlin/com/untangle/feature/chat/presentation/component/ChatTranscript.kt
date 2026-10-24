@@ -97,14 +97,12 @@ internal fun ChatMessageItem(
         }
         is MessageUiState.System -> SystemLine(message.text)
         is MessageUiState.SaveNotice -> SaveNoticeMessage(message, onIntent)
-        is MessageUiState.ProposalCard -> AiAttachmentRow {
-            Box(modifier = Modifier.widthIn(max = BubbleMaxWidth)) {
-                ProposalCardView(
-                    card = message,
-                    onDecide = { accept -> onIntent(ChatContract.Intent.DecideProposal(message.id, accept)) },
-                    onUndo = { onIntent(ChatContract.Intent.UndoProposal(message.id)) },
-                )
-            }
+        is MessageUiState.ProposalCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            ProposalCardView(
+                card = message,
+                onDecide = { accept -> onIntent(ChatContract.Intent.DecideProposal(message.id, accept)) },
+                onUndo = { onIntent(ChatContract.Intent.UndoProposal(message.id)) },
+            )
         }
     }
 }
