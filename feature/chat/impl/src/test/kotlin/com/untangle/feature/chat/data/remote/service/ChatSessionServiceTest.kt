@@ -1,12 +1,14 @@
 package com.untangle.feature.chat.data.remote.service
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.data.di.chatHttpClient
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
@@ -61,6 +63,7 @@ class ChatSessionServiceTest {
         val response = service.chat(
             sessionId = "session-1",
             key = "turn-key",
+            timeZone = "Asia/Seoul",
             body = ChatTurnRequest(tasks = emptyList(), message = "내일 오전 9시에 멘토링 준비하기"),
         )
 
@@ -69,7 +72,8 @@ class ChatSessionServiceTest {
         assertThat(request.body.readUtf8()).isEqualTo("""{"tasks":[],"message":"내일 오전 9시에 멘토링 준비하기"}""")
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/api/v1/ai-sessions/session-1/chat")
-        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("3")
+        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("4")
+        assertThat(request.getHeader("X-Time-Zone")).isEqualTo("Asia/Seoul")
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("turn-key")
         val task = requireNotNull(response.body()?.tasks).single()
         assertThat(task.plannedFor).isEqualTo("2026-10-09")
@@ -85,7 +89,7 @@ class ChatSessionServiceTest {
             QuestionAnswer.Skip(3),
         ).map { it.toRequestDto() }
 
-        service.chat("session-1", "submit-key", ChatTurnRequest(tasks = emptyList(), questionSetId = "set-1", answers = answers))
+        service.chat("session-1", "submit-key", "Asia/Seoul", ChatTurnRequest(tasks = emptyList(), questionSetId = "set-1", answers = answers))
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertThat(request.body.readUtf8()).isEqualTo(
@@ -107,5 +111,18 @@ class ChatSessionServiceTest {
         assertThat(request.getHeader("X-Ai-Chat-Version")).isNull()
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("session-key")
         assertThat(response.body()?.sessionId).isEqualTo("session-1")
+    }
+
+    @Test
+    fun `chat client waits longer than the shared one while keeping its interceptors`() {
+        val shared = OkHttpClient.Builder().readTimeout(60, TimeUnit.SECONDS).callTimeout(60, TimeUnit.SECONDS)
+            .addInterceptor { it.proceed(it.request()) }
+            .build()
+
+        val chat = chatHttpClient(shared)
+
+        assertThat(chat.readTimeoutMillis).isEqualTo(110_000)
+        assertThat(chat.callTimeoutMillis).isEqualTo(115_000)
+        assertThat(chat.interceptors).isEqualTo(shared.interceptors)
     }
 }

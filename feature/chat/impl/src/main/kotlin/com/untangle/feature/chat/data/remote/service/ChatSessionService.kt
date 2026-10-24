@@ -22,10 +22,12 @@ internal interface ChatSessionService {
     ): Response<CreateSessionResponse>
 
     @POST("ai-sessions/{sessionId}/chat")
-    @Headers("X-Ai-Chat-Version: 3")
+    @Headers("X-Ai-Chat-Version: 4")
     suspend fun chat(
         @Path("sessionId") sessionId: String,
         @Header("Idempotency-Key") key: String,
+        /** IANA 이름(`Asia/Seoul`) — 서버가 알림 시각을 이 기준으로 계산한다. 오프셋(`+09:00`)은 422. */
+        @Header("X-Time-Zone") timeZone: String,
         @Body body: ChatTurnRequest,
     ): Response<ChatTurnResponse>
 }
