@@ -412,6 +412,17 @@ class ChatQuestionBundleViewModelTest {
         assertThat(viewModel.uiState.value.bundleAnswerText).isEqualTo(
             "오늘 가장 먼저 할 일이 있어요?\n→ 건너뜀\n\n언제 시작하고 싶어요?\n→ 건너뜀\n\n얼마나 걸릴 것 같아요?\n→ 건너뜀",
         )
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Chat("좋아요", emptyList()))
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+        coVerify(exactly = 1) {
+            chatRepository.submitAnswers(
+                "server-1",
+                "set-3",
+                listOf(QuestionAnswer.Skip(1), QuestionAnswer.Skip(2), QuestionAnswer.Skip(3)),
+                any(),
+            )
+        }
     }
 
     @Test
