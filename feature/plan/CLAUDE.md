@@ -8,7 +8,7 @@
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 파일 아래 private `Navigator` 확장 함수에 잇는다.
+- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 목적지 api의 `Navigator` 확장 함수에 잇는다. api는 자기 키로 가는 `navigateToPlanDay`를 둔다.
 - **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 `core:ui` `HeaderMenu`로 "작업 선택"(고를 할 일이 있을 때만)·"소식"·"설정" 순서다.
 - **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 정리된다.
 
