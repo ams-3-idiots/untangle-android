@@ -1,6 +1,5 @@
 package com.untangle.core.navigation
 
-import androidx.compose.runtime.mutableStateOf
 import androidx.navigation3.runtime.NavBackStack
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
@@ -16,7 +15,7 @@ class NavigatorTest {
     private data class Request(override val id: String) : NavRequest
     private data object Screen : NavKey
     private data object Timer : NavKey
-    private data class Overlay(val id: String = "") : NavKey
+    private data class Chat(override val request: NavRequest? = null) : RequestKey
     private data object Splash : NavKey
     private data object Login : NavKey
 
@@ -64,14 +63,60 @@ class NavigatorTest {
     }
 
     @Test
-    fun goBack_withOverlayOpen_closesOnlyTheOverlay() {
+    fun goBack_fromBackToOriginRoot_returnsToTheTabItWasEnteredFrom() {
         val navigator = navigatorOnTopLevel()
-        navigator.navigate(Overlay())
+        navigator.navigate(Chat())
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Chat()).inOrder()
 
         navigator.goBack()
 
-        assertThat(navigator.state.overlay).isNull()
+        assertThat(navigator.state.topLevelStack).containsExactly(Home, TopLevel()).inOrder()
         assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
+    }
+
+    @Test
+    fun goBack_fromBackToOriginRoot_enteredFromStartTab_returnsToStartTab() {
+        val navigator = navigator()
+        navigator.navigate(Chat())
+
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun goBack_fromBackToOriginRoot_startedThere_returnsToStartTab() {
+        val navigator = navigator(preStart = listOf(Login), home = emptyList(), topLevel = emptyList(), chat = emptyList())
+        navigator.replaceAll(Chat())
+
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home)
+    }
+
+    @Test
+    fun backToOriginTab_withRequest_keepsTheTabItWasEnteredFrom() {
+        val navigator = navigatorOnTopLevel()
+        navigator.navigate(Chat())
+        val target = Chat(Request("a"))
+
+        navigator.navigate(target)
+        assertThat(navigator.subStack(Chat::class)).containsExactly(target)
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel()).inOrder()
+    }
+
+    @Test
+    fun goBack_fromOtherTopLevelRoot_enteredFromBackToOriginTab_stillReturnsToStartTab() {
+        val navigator = navigator()
+        navigator.navigate(Chat())
+        navigator.navigate(TopLevel())
+        assertThat(navigator.state.topLevelStack).containsExactly(Home, TopLevel()).inOrder()
+
+        navigator.goBack()
+
+        assertThat(navigator.state.backStack).containsExactly(Home)
     }
 
     @Test
@@ -111,30 +156,8 @@ class NavigatorTest {
     }
 
     @Test
-    fun navigateToOverlay_opensOverlayAndLeavesTheStacks() {
-        val navigator = navigatorOnTopLevel()
-        navigator.navigate(Screen)
-        val overlay = Overlay("fab")
-
-        navigator.navigate(overlay)
-
-        assertThat(navigator.state.overlay).isEqualTo(overlay)
-        assertThat(navigator.state.backStack).containsExactly(Home, TopLevel(), Screen).inOrder()
-    }
-
-    @Test
-    fun navigateToNonOverlayKey_withOverlayOpen_closesOverlay() {
-        val navigator = navigator()
-        navigator.navigate(Overlay())
-
-        navigator.navigate(TopLevel())
-
-        assertThat(navigator.state.overlay).isNull()
-    }
-
-    @Test
     fun preStartStack_isTheOnlyThingDrawnAndNotAProductScreen() {
-        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList(), chat = emptyList())
 
         assertThat(navigator.state.isPreStart).isTrue()
         assertThat(navigator.state.backStack).containsExactly(Splash)
@@ -142,13 +165,11 @@ class NavigatorTest {
 
     @Test
     fun removePreStartRoutes_emptiesPreStartStackAndFillsTopLevelRoots() {
-        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList())
-        navigator.navigate(Overlay())
+        val navigator = navigator(preStart = listOf(Splash), home = emptyList(), topLevel = emptyList(), chat = emptyList())
 
         navigator.removePreStartRoutes()
 
         assertThat(navigator.state.isPreStart).isFalse()
-        assertThat(navigator.state.overlay).isNull()
         assertThat(navigator.state.preStartStack).isEmpty()
         assertThat(navigator.subStack(Home::class)).containsExactly(Home)
         assertThat(navigator.subStack(TopLevel::class)).containsExactly(TopLevel())
@@ -156,25 +177,25 @@ class NavigatorTest {
     }
 
     @Test
-    fun replaceAll_withPreStartKey_emptiesTopLevelStacksAndClosesOverlay() {
+    fun replaceAll_withPreStartKey_emptiesTopLevelStacks() {
         val navigator = navigator(home = listOf(Home, Screen), topLevel = listOf(TopLevel(Request("a")), Timer))
         navigator.navigate(TopLevel())
-        navigator.navigate(Overlay())
+        navigator.navigate(Chat())
 
         navigator.replaceAll(Login)
 
         assertThat(navigator.state.preStartStack).containsExactly(Login)
         assertThat(navigator.subStack(Home::class)).isEmpty()
         assertThat(navigator.subStack(TopLevel::class)).isEmpty()
+        assertThat(navigator.subStack(Chat::class)).isEmpty()
         assertThat(navigator.state.topLevelStack).isEmpty()
-        assertThat(navigator.state.overlay).isNull()
         navigator.removePreStartRoutes()
         assertThat(navigator.state.backStack).containsExactly(Home)
     }
 
     @Test
     fun replaceAll_withProductKey_leavesTopLevelRootsAndThatKey() {
-        val navigator = navigator(preStart = listOf(Login), home = emptyList(), topLevel = emptyList())
+        val navigator = navigator(preStart = listOf(Login), home = emptyList(), topLevel = emptyList(), chat = emptyList())
 
         navigator.replaceAll(Screen)
 
@@ -187,6 +208,7 @@ class NavigatorTest {
         preStart: List<NavKey> = emptyList(),
         home: List<NavKey> = listOf(Home),
         topLevel: List<NavKey> = listOf(TopLevel()),
+        chat: List<NavKey> = listOf(Chat()),
     ) = Navigator(
         NavigationState(
             preStartStack = NavBackStack(*preStart.toTypedArray()),
@@ -194,10 +216,10 @@ class NavigatorTest {
             subStacks = mapOf(
                 Home::class to NavBackStack(*home.toTypedArray()),
                 TopLevel::class to NavBackStack(*topLevel.toTypedArray()),
+                Chat::class to NavBackStack(*chat.toTypedArray()),
             ),
-            overlayState = mutableStateOf(null),
-            topLevelRoots = listOf(Home, TopLevel()),
-            overlayKeys = setOf(Overlay::class),
+            topLevelRoots = listOf(Home, Chat(), TopLevel()),
+            backToOriginKeys = setOf(Chat::class),
             preStartKeys = setOf(Splash::class, Login::class),
         ),
     )

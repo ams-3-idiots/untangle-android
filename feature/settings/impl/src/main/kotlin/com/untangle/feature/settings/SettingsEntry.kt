@@ -6,6 +6,8 @@ import com.untangle.core.navigation.Navigator
 import com.untangle.feature.settings.api.NotificationSettingsNavKey
 import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
+import com.untangle.feature.settings.api.navigateToNotificationSettings
+import com.untangle.feature.settings.api.navigateToPrivacy
 
 fun EntryProviderScope<NavKey>.settingsEntry(
     navigator: Navigator,
@@ -26,7 +28,3 @@ fun EntryProviderScope<NavKey>.settingsEntry(
         NotificationSettingsRoute(onBack = navigator::goBack)
     }
 }
-
-private fun Navigator.navigateToPrivacy() = navigate(PrivacyNavKey)
-
-private fun Navigator.navigateToNotificationSettings() = navigate(NotificationSettingsNavKey)
