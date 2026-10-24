@@ -9,9 +9,9 @@ import com.untangle.core.designsystem.R
  * Figma "[Design] UX-UI" [Icon] 시트 `31:1011` — 각 getter의 node id가 재export 앵커다
  * (프로퍼티명은 Figma 접미 약칭을 푼 것: `Arrow_r` → [ArrowRight]).
  *
- * 글리프는 20×20 그리드로 그려졌고([Memo]·Thumbs 계열 24×24, [Link] 16×16, [Tangle] 54×54) 렌더 크기는
- * 호출부 `Modifier.size(...)` 소관. 애셋은 전부 불투명 검정으로 정규화돼 있어 색은
- * `Icon(tint = ...)`로만 준다 — 애셋을 고쳐 칠하지 않는다.
+ * 글리프는 20×20 그리드로 그려졌고([Memo]·Thumbs 계열 24×24, [Link] 16×16, [Tangle] 54×54,
+ * [TangleFace] 68×68) 렌더 크기는 호출부 `Modifier.size(...)` 소관. 애셋은 [TangleFace]를 빼고 전부
+ * 불투명 검정으로 정규화돼 있어 색은 `Icon(tint = ...)`로만 준다 — 애셋을 고쳐 칠하지 않는다.
  */
 object UntangleIcons {
 
@@ -161,8 +161,11 @@ object UntangleIcons {
 
     /**
      * Figma Etc/Tangle `112:572`의 단색 실루엣 — 색이 살아남지 못하는 표면(알림 small icon)용이다.
-     * 색이 있는 마스코트가 필요하면 `TangleFace`를 쓴다.
      */
     val Tangle: ImageVector
         @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_tangle)
+
+    /** 색이 자산에 들어 있어, 틴트하면 지워진다. `Image`나 `Icon(tint = Color.Unspecified)`로 그린다. */
+    val TangleFace: ImageVector
+        @Composable get() = ImageVector.vectorResource(R.drawable.ic_untangle_tangle_face)
 }

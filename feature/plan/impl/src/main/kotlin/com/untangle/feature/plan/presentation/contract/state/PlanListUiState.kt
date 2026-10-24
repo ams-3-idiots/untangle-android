@@ -25,6 +25,9 @@ internal data class PlanListUiState(
             .map { (section, cards) -> PlanListSectionUiState(section, cards, isCollapsed = section in collapsedSections) }
 
     val isEmptyDay: Boolean get() = anytime.isEmpty() && planned.isEmpty() && done.isEmpty()
+
+    fun selectableTasks(day: LocalDate): List<PlanTask> =
+        sections.filterNot { it.isCollapsed }.flatMap { it.cards }.map { it.task }.filter { it.plannedFor == day }
 }
 
 internal data class PlanListSectionUiState(

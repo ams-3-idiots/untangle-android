@@ -28,6 +28,7 @@ import com.untangle.feature.chat.presentation.contract.state.toUiState
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
@@ -36,6 +37,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -68,6 +70,7 @@ class ChatQuestionBundleViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.sessionTasks(any()) } returns emptyList()
+        every { chatRepository.observeTaskTitles(any()) } returns flowOf(emptyMap())
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
@@ -88,7 +91,7 @@ class ChatQuestionBundleViewModelTest {
 
     private fun enteredViewModel() =
         ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer)
-            .also { it.handleIntent(ChatContract.Intent.Enter) }
+            .also { it.onShown(null) }
 
     @Test
     fun `질문 묶음 턴은 도입 문장과 질문 목록을 같은 AI 행에 저장하고 선택지를 남기지 않는다`() {

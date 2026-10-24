@@ -44,6 +44,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
@@ -51,6 +53,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleCard
+import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.component.UntangleCheckboxSize
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.component.UntangleIconSize
@@ -72,6 +75,10 @@ private const val SUBTASK_EXPAND_MS = 200
 @Composable
 internal fun PlanListView(
     list: PlanListUiState,
+    // null이면 선택 모드가 아니다.
+    selectedIds: Set<String>?,
+    selectableIds: Set<String>,
+    onToggleSelected: (String) -> Unit,
     onToggleSection: (PlanListSection) -> Unit,
     onToggleDone: (String) -> Unit,
     onOpenTask: (String) -> Unit,
@@ -101,6 +108,9 @@ internal fun PlanListView(
                 items(section.cards, key = { it.task.id }) { card ->
                     ListCard(
                         card = card,
+                        selecting = selectedIds != null,
+                        selected = selectedIds?.let { card.task.id in it }?.takeIf { card.task.id in selectableIds },
+                        onToggleSelected = { onToggleSelected(card.task.id) },
                         completingSubtaskIds = list.completingSubtaskIds,
                         onToggleDone = { onToggleDone(card.task.id) },
                         onOpen = { onOpenTask(card.task.id) },
@@ -180,6 +190,10 @@ private val PlanListSection.nameRes: Int
 @Composable
 private fun ListCard(
     card: PlanListCard,
+    selecting: Boolean,
+    // null이면 고를 수 없는 카드다(선택 모드가 아니거나 전날에서 넘어온 조각).
+    selected: Boolean?,
+    onToggleSelected: () -> Unit,
     completingSubtaskIds: Set<String>,
     onToggleDone: () -> Unit,
     onOpen: () -> Unit,
@@ -194,16 +208,27 @@ private fun ListCard(
     val metaLine = card.metaLine()
     val expandable = !isDone && card.task.subtaskCount > 0
     val backgroundColor by animateColorAsState(
-        targetValue = if (isDone) colors.background.darkgray else colors.background.basic,
+        targetValue = when {
+            selected == true -> colors.line.normal
+            isDone -> colors.background.darkgray
+            else -> colors.background.basic
+        },
         label = "planListCardBackground",
     )
     val titleColor by animateColorAsState(
         targetValue = if (looksDone) colors.label.alternative else colors.label.strong,
         label = "planListCardTitle",
     )
+    val selectionCd = selected?.let {
+        stringResource(if (it) R.string.plan_card_cd_selected else R.string.plan_card_cd_unselected)
+    }
     // 그림자·padding·누름 효과는 할 일 탭 카드와 같다.
     UntangleCard(
-        onClick = onOpen,
+        onClick = when {
+            selected != null -> onToggleSelected
+            selecting -> null
+            else -> onOpen
+        },
         shape = UntangleTheme.shapes.lg,
         backgroundColor = backgroundColor,
         contentPadding = PaddingValues(
@@ -212,10 +237,27 @@ private fun ListCard(
             top = dimens.space2,
             bottom = dimens.space2,
         ),
-        modifier = modifier.fillMaxWidth(),
+        // 카드의 클릭 노드와 같은 노드여야 TalkBack이 선택 상태를 읽는다.
+        modifier = modifier
+            .fillMaxWidth()
+            .semantics { selectionCd?.let { stateDescription = it } },
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            BlockCheckbox(checked = looksDone, onToggle = onToggleDone, size = UntangleCheckboxSize.medium)
+            if (selected != null) {
+                // 고르지 않은 원은 기본 테두리여야 해서 고를 때만 색을 넘긴다(할 일 탭 카드와 같다).
+                UntangleCheckbox(
+                    checked = selected,
+                    onToggle = null,
+                    size = UntangleCheckboxSize.medium,
+                    color = if (selected) colors.label.strong else null,
+                )
+            } else {
+                BlockCheckbox(
+                    checked = looksDone,
+                    onToggle = onToggleDone.takeUnless { selecting },
+                    size = UntangleCheckboxSize.medium,
+                )
+            }
             Spacer(Modifier.width(dimens.space2))
             Column(modifier = Modifier.weight(1f)) {
                 Text(
@@ -228,7 +270,7 @@ private fun ListCard(
                 )
                 if (metaLine != null) MetaLine(metaLine, isDone)
             }
-            if (expandable) {
+            if (expandable && !selecting) {
                 Spacer(Modifier.width(dimens.space2))
                 ExpandChevron(
                     expanded = card.isExpanded,
@@ -255,7 +297,7 @@ private fun ListCard(
                     SubtaskRows(
                         subtasks = card.remainingSubtasks,
                         completingIds = completingSubtaskIds,
-                        onCheck = onCheckSubtask,
+                        onCheck = onCheckSubtask.takeUnless { selecting },
                         modifier = Modifier.padding(start = UntangleCheckboxSize.medium + dimens.space2),
                     )
                 }
@@ -308,7 +350,7 @@ private fun MetaLine(meta: CardMeta, isDone: Boolean) {
 private fun SubtaskRows(
     subtasks: List<PlanSubtask>,
     completingIds: Set<String>,
-    onCheck: (String) -> Unit,
+    onCheck: ((String) -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     var rendered by remember { mutableStateOf(subtasks) }
@@ -328,7 +370,11 @@ private fun SubtaskRows(
                     enter = EnterTransition.None,
                     exit = shrinkVertically(),
                 ) {
-                    SubtaskRow(subtask = subtask, checked = checked, onCheck = { if (present) onCheck(subtask.id) })
+                    SubtaskRow(
+                        subtask = subtask,
+                        checked = checked,
+                        onCheck = onCheck?.let { check -> { if (present) check(subtask.id) } },
+                    )
                 }
                 if (!present) {
                     LaunchedEffect(visibility.isIdle) {
@@ -356,7 +402,7 @@ private fun withDepartedRows(previous: List<PlanSubtask>, current: List<PlanSubt
 }
 
 @Composable
-private fun SubtaskRow(subtask: PlanSubtask, checked: Boolean, onCheck: () -> Unit) {
+private fun SubtaskRow(subtask: PlanSubtask, checked: Boolean, onCheck: (() -> Unit)?) {
     val colors = UntangleTheme.colors
     Column {
         Box(
