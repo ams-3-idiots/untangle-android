@@ -29,6 +29,7 @@ import com.untangle.feature.chat.presentation.contract.state.toUiState
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.verify
@@ -94,8 +95,8 @@ class ChatQuestionBundleViewModelTest {
 
     private val now = Instant.parse("2026-10-24T12:00:00Z")
 
-    private fun enteredViewModel() =
-        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, Clock.fixed(now, ZoneOffset.UTC))
+    private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)) =
+        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
             .also { it.handleIntent(ChatContract.Intent.Enter) }
 
     /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
@@ -537,6 +538,30 @@ class ChatQuestionBundleViewModelTest {
         assertThat(state.bundleReopenVisible).isTrue()
         assertThat(enteredViewModel().uiState.value.bundleReadOnly).isTrue()
         verify(exactly = 0) { analytics.logEvent("question_bundle_shown", any()) }
+    }
+
+    @Test
+    fun `살아 있는 VM에서 24시간이 지나면 다시 열거나 제출할 때 묶음을 닫고 보내지 않는다`() {
+        var millis = now.toEpochMilli()
+        val clock = mockk<Clock> { every { millis() } answers { millis } }
+        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
+        reflectWrites()
+        val viewModel = enteredViewModel(clock)
+        viewModel.answer(BundleAnswer.Skipped)
+
+        millis += BUNDLE_EXPIRY_MILLIS
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+
+        assertThat(storedAi().bundleClosed).isTrue()
+        assertThat(viewModel.uiState.value.bundleReadOnly).isTrue()
+        coVerify(exactly = 0) { chatRepository.submitAnswers(any(), any(), any(), any()) }
+
+        millis = now.toEpochMilli()
+        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
+        val reopened = enteredViewModel(clock)
+        millis += BUNDLE_EXPIRY_MILLIS
+        reopened.handleIntent(ChatContract.Intent.Enter)
+        assertThat(reopened.uiState.value.bundleReadOnly).isTrue()
     }
 
     @Test
