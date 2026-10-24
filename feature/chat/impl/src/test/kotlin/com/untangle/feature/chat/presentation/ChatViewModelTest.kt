@@ -110,7 +110,7 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `브리핑이 온 턴은 완료한 항목을 빼고 계획을 시각순으로 AI 행에 저장하며 다시 열어도 남는다`() {
+    fun `브리핑이 온 턴은 완료한 항목과 날짜 있는 할 일을 빼고 계획을 시각순으로 AI 행에 저장하며 다시 열어도 남는다`() {
         val briefing = Briefing(
             date = "2026-10-23",
             plans = listOf(
@@ -119,7 +119,12 @@ class ChatViewModelTest {
                 Task(id = "p3", title = "약", plannedFor = "2026-10-23"),
                 Task(id = "p4", title = "산책", plannedFor = "2026-10-23", plannedTime = "08:00", isCompleted = true),
             ),
-            todos = listOf(Task(id = "t1", title = "장보기"), Task(id = "t2", title = "빨래", isCompleted = true)),
+            todos = listOf(
+                Task(id = "t1", title = "장보기"),
+                Task(id = "t2", title = "빨래", isCompleted = true),
+                Task(id = "t3", title = "치과", plannedFor = "2026-10-25"),
+                Task(id = "p1", title = "회의"),
+            ),
             planCount = 4,
             todoCount = 2,
         )

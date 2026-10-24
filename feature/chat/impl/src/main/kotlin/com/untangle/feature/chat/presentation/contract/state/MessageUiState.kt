@@ -133,7 +133,9 @@ internal fun Briefing.toUiState(): BriefingUiState = BriefingUiState(
     plans = plans.filterNot { it.isCompleted }
         .sortedWith(compareBy(nullsFirst()) { it.plannedTime.toPlannedTimeOrNull() })
         .map { it.toUiState() },
-    todos = todos.filterNot { it.isCompleted }.map { it.toUiState() },
+    // 할 일 절은 날짜 없는 할 일만 보인다 — 계획 절에 든 항목이 함께 오면 두 번 보인다.
+    todos = todos.filter { todo -> !todo.isCompleted && todo.plannedFor == null && plans.none { it.id == todo.id } }
+        .map { it.toUiState() },
     planCount = planCount,
     todoCount = todoCount,
 )
