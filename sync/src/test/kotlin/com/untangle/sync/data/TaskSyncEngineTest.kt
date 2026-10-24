@@ -45,8 +45,10 @@ class TaskSyncEngineTest {
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val tokenManager = mockk<TokenManager> { every { authState } returns this@TaskSyncEngineTest.authState }
     private var inTransaction = false
+    private var transactions = 0
     private val transactionRunner = object : TransactionRunner {
         override suspend fun <T> run(block: suspend () -> T): T {
+            transactions++
             inTransaction = true
             try {
                 return block()
@@ -118,6 +120,18 @@ class TaskSyncEngineTest {
         engine.runOnce()
 
         assertThat(upsertInTransaction).containsExactly(true)
+    }
+
+    @Test
+    fun serverRowsOfOneBatchAreCommittedInOneTransaction() = runTest {
+        serverHas(TaskIdDto(id = CHILD, revision = 1), TaskIdDto(id = ID, revision = 1), TaskIdDto(id = SECOND, revision = 1))
+        coEvery { remote.batchRead(any()) } returns listOf(serverRow(CHILD, parentId = ID), serverRow(ID), serverRow(SECOND))
+
+        engine.runOnce()
+
+        // 커밋마다 `tasks`를 관찰하는 화면이 목록을 다시 읽고 다시 그린다.
+        coVerify(exactly = 3) { taskDao.upsert(any()) }
+        assertThat(transactions).isEqualTo(1)
     }
 
     @Test

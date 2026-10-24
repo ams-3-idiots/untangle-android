@@ -37,7 +37,6 @@ import java.io.IOException
 class PlanPreferencesDataSourceTest {
 
     private companion object {
-        val PLAN_ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
         val PLAN_VIEW_MODE = stringPreferencesKey("planViewMode")
         val PLAN_LIST_ANYTIME_COLLAPSED = booleanPreferencesKey("planListAnytimeCollapsed")
         val PLAN_LIST_PLANNED_COLLAPSED = booleanPreferencesKey("planListPlannedCollapsed")
@@ -75,21 +74,6 @@ class PlanPreferencesDataSourceTest {
     @After
     fun tearDown() {
         storeScope.cancel()
-    }
-
-    @Test
-    fun `키가 없으면 펼쳐진 상태다`() = runTest {
-        assertThat(source.anytimeCollapsed.first()).isFalse()
-    }
-
-    @Test
-    fun `접힘 상태는 wire 키로 양방향 저장된다`() = runTest {
-        source.setAnytimeCollapsed(true)
-        assertThat(source.anytimeCollapsed.first()).isTrue()
-        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isTrue()
-
-        source.setAnytimeCollapsed(false)
-        assertThat(source.anytimeCollapsed.first()).isFalse()
     }
 
     @Test
@@ -136,24 +120,6 @@ class PlanPreferencesDataSourceTest {
         source.setListSectionCollapsed(PlanListSection.PLANNED, true)
         assertThat(source.collapsedListSections.first())
             .containsExactly(PlanListSection.ANYTIME, PlanListSection.PLANNED)
-    }
-
-    @Test
-    fun `목록 아무 때나 섹션 접힘과 언제든지 줄 접힘은 서로의 값을 바꾸지 않는다`() = runTest {
-        source.setListSectionCollapsed(PlanListSection.ANYTIME, true)
-
-        assertThat(source.anytimeCollapsed.first()).isFalse()
-        assertThat(dataStore.data.first()[PLAN_ANYTIME_COLLAPSED]).isNull()
-
-        source.setAnytimeCollapsed(true)
-        source.setListSectionCollapsed(PlanListSection.ANYTIME, false)
-
-        assertThat(source.anytimeCollapsed.first()).isTrue()
-
-        source.setAnytimeCollapsed(false)
-
-        assertThat(source.collapsedListSections.first()).doesNotContain(PlanListSection.ANYTIME)
-        assertThat(dataStore.data.first()[PLAN_LIST_ANYTIME_COLLAPSED]).isFalse()
     }
 
     @Test
@@ -204,7 +170,6 @@ class PlanPreferencesDataSourceTest {
 
     @Test
     fun `clear는 모든 키를 비운다`() = runTest {
-        source.setAnytimeCollapsed(true)
         source.setViewMode(PlanViewMode.LIST)
         PlanListSection.entries.forEach { source.setListSectionCollapsed(it, true) }
         source.setTaskExpanded("a", true)
@@ -212,7 +177,6 @@ class PlanPreferencesDataSourceTest {
         source.clear()
 
         assertThat(dataStore.data.first().asMap()).isEmpty()
-        assertThat(source.anytimeCollapsed.first()).isFalse()
         assertThat(source.viewMode.first()).isEqualTo(PlanViewMode.CALENDAR)
         assertThat(source.collapsedListSections.first()).containsExactly(PlanListSection.DONE)
         assertThat(source.expandedTaskIds.first()).isEmpty()

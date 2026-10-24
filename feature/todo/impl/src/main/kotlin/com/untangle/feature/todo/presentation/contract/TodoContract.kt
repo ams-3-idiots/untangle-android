@@ -2,7 +2,6 @@ package com.untangle.feature.todo.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
@@ -23,7 +22,7 @@ internal interface TodoContract {
         val dateSheetTodoId: String? = null,
         // 프로세스마다 달라 날짜 시트의 rememberSaveable 키를 가른다 — 프로세스 데스 전 초안이 다음 열림에 되살아나지 않게.
         val dateSheetKey: Long = System.nanoTime(),
-        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작 — 이 동안 빈 홈이 챗을 자동으로 열지 않는다. */
+        /** 실행 취소 스낵바가 떠 있거나 곧 뜰 동작. 늦게 끝난 쓰기와 닫힌 스낵바의 결과를 이 id로 지금 동작과 맞춘다. */
         val undoActionId: Long? = null,
         /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
         val selectedIds: Set<String>? = null,
@@ -35,6 +34,12 @@ internal interface TodoContract {
 
         val visibleItems: List<Todo>
             get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
+
+        val selectionChatIds: List<String>
+            get() {
+                val selected = selectedIds ?: return emptyList()
+                return visibleItems.filter { it.id in selected && !it.isSample }.map { it.id }
+            }
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -47,7 +52,7 @@ internal interface TodoContract {
 
         data class NotificationPermissionResult(val granted: Boolean) : Intent
 
-        data class ToggleDone(val todo: Todo) : Intent
+        data class ToggleDone(val id: String) : Intent
 
         data class EditTodo(val id: String) : Intent
 
@@ -73,7 +78,7 @@ internal interface TodoContract {
 
         data object NavigateToSettings : Intent
 
-        data object ConsiderAutoOpenChat : Intent
+        data object OpenChat : Intent
 
         /** 홈이 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
         data object CheckFeedbackDue : Intent
@@ -81,7 +86,7 @@ internal interface TodoContract {
         data class ToggleExpand(val id: String) : Intent
 
         /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
-        data class ToggleSubtask(val subtask: Subtask) : Intent
+        data class ToggleSubtask(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
 
@@ -157,6 +162,8 @@ internal interface TodoContract {
         data object OpenSelectionDateSheet : Intent
 
         data object DeleteSelected : Intent
+
+        data object SendSelectedToChat : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -230,7 +237,17 @@ internal interface TodoContract {
 
         data object NavigateToSettings : SideEffect
 
-        data class NavigateToChat(val source: String, val itemId: String? = null, val splitIntro: Boolean = false) : SideEffect
+        sealed interface NavigateToChat : SideEffect {
+            val source: String
+
+            data class Open(override val source: String) : NavigateToChat
+
+            data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
+
+            data class SplitIntro(override val source: String) : NavigateToChat
+
+            data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
+        }
 
         data class NavigateToTimer(val taskId: String) : SideEffect
 
