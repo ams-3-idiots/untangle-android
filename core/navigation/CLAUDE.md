@@ -5,7 +5,7 @@
 
 ## 역할
 - 백스택 **상태와 조작**이 여기 산다(`NavigationState`/`Navigator`). app은 상태를 소비만 하고 조작은 `Navigator` 메서드로만 한다.
-- **NavKey는 여기 없다.** 각 키는 그 화면을 가진 feature의 `api` 모듈이 정의하고(`feature/<x>/CLAUDE.md`), 이 모듈은 키 타입(`NavKey`)과 요청 인터페이스만 안다. 이동 함수(`Navigator.navigateTo…`)는 api에 두지 않고, 그 이동을 부르는 entry 파일 맨 아래에 `private`으로 둔다. **`Navigator`는 feature impl의 entry 함수까지만 내려간다** — 화면·ViewModel은 의도 콜백만 내고, entry가 목적지 api의 키로 이동하며, app은 entry 함수를 모아 조립한다. 계약 §1.1의 `impl ↛ 다른 impl`의 강제 지점이다.
+- **NavKey는 여기 없다.** 각 키는 그 화면을 가진 feature의 `api` 모듈이 정의하고(`feature/<x>/CLAUDE.md`), 이 모듈은 키 타입(`NavKey`)과 요청 인터페이스만 안다. 이동 함수(`Navigator.navigateTo…`)는 그 키를 가진 api가 자기 키로 가는 것만 키 옆에 선언한다. **`Navigator`는 feature impl의 entry 함수까지만 내려간다** — 화면·ViewModel은 의도 콜백만 내고, entry가 목적지 api의 키로 이동하며, app은 entry 함수를 모아 조립한다. 계약 §1.1의 `impl ↛ 다른 impl`의 강제 지점이다.
 
 ## 여기 두는 것
 | 파일 | 내용 |

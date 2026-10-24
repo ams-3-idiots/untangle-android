@@ -3,12 +3,11 @@ package com.untangle.feature.plan
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.Navigator
-import com.untangle.feature.chat.api.ChatNavKey
-import com.untangle.feature.chat.api.ChatRequest
-import com.untangle.feature.notice.api.NoticeNavKey
+import com.untangle.feature.chat.api.navigateToChat
+import com.untangle.feature.notice.api.navigateToNotice
 import com.untangle.feature.plan.api.PlanNavKey
-import com.untangle.feature.settings.api.SettingsNavKey
-import com.untangle.feature.timer.api.TimerNavKey
+import com.untangle.feature.settings.api.navigateToSettings
+import com.untangle.feature.timer.api.navigateToTimer
 
 fun EntryProviderScope<NavKey>.planEntry(
     navigator: Navigator,
@@ -27,11 +26,3 @@ fun EntryProviderScope<NavKey>.planEntry(
         )
     }
 }
-
-private fun Navigator.navigateToNotice() = navigate(NoticeNavKey)
-
-private fun Navigator.navigateToSettings() = navigate(SettingsNavKey)
-
-private fun Navigator.navigateToChat(request: ChatRequest) = navigate(ChatNavKey(request))
-
-private fun Navigator.navigateToTimer(taskId: String) = navigate(TimerNavKey(taskId))
