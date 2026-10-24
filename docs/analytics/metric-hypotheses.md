@@ -192,7 +192,7 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 | 2. 어떤 가치를 기대하고 오나 | ❌ → 설문 1문항이 유일. 대리: 온보딩 선택지 분포(🆕 `onboarding_pick`)와 첫 발화 길이 | 기대는 스토어 문구가 만든다. 스토어 문구와 온보딩 첫 질문이 같은 약속을 하면 완료율이 오른다 | 온보딩 완료율 85%+, 로그인 화면 이탈 15% 이하 | 로그인→온보딩 완료 퍼널 통과율 / `onboarding_pick` 분포 | 주 · GA4 Funnel exploration |
 | 3. 오래 있는 사람은 무엇을 하나 · 특징·진입 | 📱 사용자별 화면 engagement time ✅ + 🎥 긴 세션 리플레이 → 어느 화면에서 시간을 쓰는지 | 오래 있는 사람은 chat에서 오래 있고(정리) home에서는 짧다. home에서 긴 사람은 헤매는 것 | chat 체류가 총 체류의 50%+면 의도된 사용. home 90초+에 이벤트 0인 세션이 10%+면 UI 문제 | 상위 20% 체류 사용자의 화면별 체류 비중 / 그들의 entry_source · 첫 3일 task_created 수 | 월 · BigQuery(user_engagement × firebase_screen) + Clarity 세션 길이 정렬 |
 | 4. 가장 자주 쓰는 기능 | 📱 ✅ `task_created.source` · `task_status_changed` · `focus_session_started` · `reminder_set`, 🆕 `task_edited` · `chat_chip_tapped` → 기능별 사용자 비율 | 수동 추가 > 쏟아내기 > 쪼개기 > 알림 > 타이머 순이고, 쪼개기 사용자의 완료율이 가장 높다 | 쪼개기 주간 사용률 30%+ | 기능별 주간 사용자 비율(사용자 수 기준, 이벤트 수 아님) / 기능별 사용자의 완료율 | 주 · BigQuery |
-| 5. 예상 플로우대로 쓰나 · 예상 플로우는 | 📱 퍼널. 예상 플로우 = 홈 → 챗(FAB/자동 오픈) → 발화 → 카드 저장 → 홈 체크. 🆕 `chat_opened{source}` · `chat_closed`가 없어 "챗을 열고 아무것도 안 함"을 지금은 못 센다 | 챗을 열고 발화 없이 닫는 비율이 높다(무엇을 적어야 할지 모름) | 챗 열기→발화 70%+, 발화→저장 60%+ | 홈→챗→발화→저장→완료 퍼널 통과율 / source별(FAB·자동 오픈·상세 쪼개기) 통과율 | 주 · GA4 Funnel exploration(닫힌 퍼널) |
+| 5. 예상 플로우대로 쓰나 · 예상 플로우는 | 📱 퍼널. 예상 플로우 = 홈 → 챗(FAB/빈 상태 버튼) → 발화 → 카드 저장 → 홈 체크. 🆕 `chat_opened{source}` · `chat_closed`가 없어 "챗을 열고 아무것도 안 함"을 지금은 못 센다 | 챗을 열고 발화 없이 닫는 비율이 높다(무엇을 적어야 할지 모름) | 챗 열기→발화 70%+, 발화→저장 60%+ | 홈→챗→발화→저장→완료 퍼널 통과율 / source별(FAB·자동 오픈·상세 쪼개기) 통과율 | 주 · GA4 Funnel exploration(닫힌 퍼널) |
 | 6. 활성화는 무엇으로 | §1.2 — 할 일을 계획하고 다시 들어온 순간 | | | | |
 | 7. 채팅에서 어떤 주제 | 🖥 서버(발화 원문 + 동기화된 할 일 전체) → 주제 분포, 주제별 저장률·완료율. 클라이언트는 `text_length`뿐 | 집안일·행정 같은 "작지만 미루던 일"이 다수이고 그 주제가 완료율도 높다 | 상위 3주제가 70%면 온보딩 선택지·프롬프트를 그 주제로 조율 | 주제 분포(서버 분류) / 주제별 `chat_card_saved`율 · 완료율(서버 단독) | 월 · 서버 DB(행동 축과 교차할 때만 BigQuery `topic` 조인) |
 | 8. 어떤 타이밍에 이탈 | 📱 이탈 = 7일 무활성. 마지막 활성일의 마지막 화면·마지막 이벤트 분포 → 어디서 멈췄나 | 이탈은 온보딩 직후(D1)와 미완료 할 일이 쌓인 뒤(D3~5)에 몰린다 | D1 이탈 50% 이하 | 이탈 사용자의 마지막 이벤트 분포 / 마지막 세션의 `active_count`(task_list_viewed) | 월 · BigQuery |
@@ -280,9 +280,9 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
-| `chat_opened` | `source`: fab · auto_empty · detail_split · detail_split_more · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
-| `chat_closed` | `turns` · `cards_saved` · `elapsed_ms` | 3.1-5 · 3.6 | `ChatRoute`의 시트 콘텐츠 dispose → `ChatViewModel.onSheetClosed()`(구성 변경 제외) |
-| `chat_chip_tapped` | `chip`: dump · split | 3.6-2 | ChatViewModel `TapDumpChip`/`TapSplitChip` |
+| `chat_opened` | `source`: fab · empty_state · detail_split · detail_split_more · todo_select · plan_select · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
+| `chat_closed` | `cards_saved` | 3.1-5 · 3.6 | 채팅 탭이 맨 위에서 내려올 때 `ChatRoute`의 dispose → `ChatViewModel.onHidden()`(구성 변경 제외). 열림 동안의 발화 수는 `chat_opened` 뒤의 `chat_turn_sent`로, 머문 시간은 GA4 화면 체류 시간(`chat` 화면)으로 본다 |
+| `chat_chip_tapped` | `chip`: dump · backlog · split | 3.6-2 | ChatViewModel `TapChip` |
 | `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |
@@ -571,7 +571,7 @@ flowchart LR
   C["💬 Chat 오버레이"]
   C --> Q1["쏟아내기 vs 쪼개기 칩 비율 · 누른 뒤 반응"]
   Q1 --> M1["chat_chip_tapped 비율 🆕 →②③"]
-  Q1 --> M2["칩별 30초 내 발화·닫기율 🆕 chat_closed"]
+  Q1 --> M2["칩별 30초 내 발화·닫기율 🆕 chat_opened → chat_turn_sent · 화면 체류 시간"]
   C --> Q2["문구에 따라 계획율이 달라지나"]
   Q2 --> M3["chat_variant별 열기→발화→저장 🆕 A/B"]
   C --> Q3["몇 개를 저장하나 · 무엇을 수정하나 · 삭제를 원하나"]

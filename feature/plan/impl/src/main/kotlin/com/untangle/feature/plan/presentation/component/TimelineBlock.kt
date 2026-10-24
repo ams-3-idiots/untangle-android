@@ -93,13 +93,15 @@ internal fun TimelineBlockCard(
 }
 
 @Composable
-internal fun BlockCheckbox(checked: Boolean, onToggle: () -> Unit, size: Dp = CheckboxSize) {
+internal fun BlockCheckbox(checked: Boolean, onToggle: (() -> Unit)?, size: Dp = CheckboxSize) {
     val haptic = LocalHapticFeedback.current
     UntangleCheckbox(
         checked = checked,
-        onToggle = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            onToggle()
+        onToggle = onToggle?.let { toggle ->
+            {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                toggle()
+            }
         },
         size = size,
         color = UntangleTheme.colors.label.assistive,

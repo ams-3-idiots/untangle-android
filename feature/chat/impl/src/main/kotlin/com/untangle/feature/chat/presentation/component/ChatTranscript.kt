@@ -8,17 +8,16 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
@@ -30,25 +29,24 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.untangle.core.designsystem.component.TangleFace
-import com.untangle.core.designsystem.component.UntangleChip
-import com.untangle.core.designsystem.component.UntangleChipStyle
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
-import com.untangle.core.designsystem.theme.LocalUntangleColors
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.R
+import com.untangle.feature.chat.domain.model.MessageSegment
+import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.util.plannedDateLine
 import java.time.LocalDate
 
-internal val BubbleMaxWidth = 267.dp
+// 탱글 쪽(말풍선·결과 카드)과 사용자 쪽 상한은 하나로 합치지 않는다.
+private val AiBubbleMaxWidth = 315.dp
+private val UserBubbleMaxWidth = 267.dp
 
 /**
- * @param previous 바로 앞 턴 — 연속 AI 발화를 아바타 하나 아래로 묶는 판정에만 쓴다.
  * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
  * @param onEditCard 쪼개기 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
  *   여닫는 상태는 화면이 든다.
@@ -56,15 +54,14 @@ internal val BubbleMaxWidth = 267.dp
 @Composable
 internal fun ChatMessageItem(
     message: MessageUiState,
-    previous: MessageUiState?,
     turnId: String?,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onEditCard: (String) -> Unit = {},
 ) {
     when (message) {
-        is MessageUiState.Ai -> AiMessage(message.text, showAvatar = previous !is MessageUiState.Ai)
-        is MessageUiState.User -> UserMessage(message.text)
+        is MessageUiState.Ai -> AiBubble(message.text)
+        is MessageUiState.User -> UserMessage(message.text, state.taskTitles)
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
@@ -93,22 +90,20 @@ private fun SaveNoticeMessage(notice: MessageUiState.SaveNotice, onIntent: (Chat
     val context = LocalContext.current
     val today = remember { LocalDate.now() }
     val placed = context.plannedDateLine(notice.plannedFor, notice.plannedTime, notice.estimatedMinutes, today)
-    AiRow {
-        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
-            AiBubble(
-                if (placed == null) {
-                    stringResource(R.string.chat_save_notice_todo)
-                } else {
-                    stringResource(R.string.chat_save_notice_placed, placed.toList().filterNotNull().joinToString(" "))
-                },
-            )
-            LinkChip(
-                label = stringResource(
-                    if (placed == null) R.string.chat_save_notice_open_todo else R.string.chat_save_notice_open_plan,
-                ),
-                onClick = { onIntent(ChatContract.Intent.OpenPlacement(notice.plannedFor.takeIf { placed != null })) },
-            )
-        }
+    Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
+        AiBubble(
+            if (placed == null) {
+                stringResource(R.string.chat_save_notice_todo)
+            } else {
+                stringResource(R.string.chat_save_notice_placed, placed.toList().filterNotNull().joinToString(" "))
+            },
+        )
+        LinkChip(
+            label = stringResource(
+                if (placed == null) R.string.chat_save_notice_open_todo else R.string.chat_save_notice_open_plan,
+            ),
+            onClick = { onIntent(ChatContract.Intent.OpenPlacement(notice.plannedFor.takeIf { placed != null })) },
+        )
     }
 }
 
@@ -132,7 +127,7 @@ private fun LinkChip(label: String, onClick: () -> Unit) {
 
 /**
  * 카드 + 그 턴의 👍/신고 — 카드는 tasks 턴의 답이라 피드백이 붙는 유일한 자리다(결정 11).
- * 카드는 AI 말풍선과 같은 들여쓰기·같은 최대 폭으로 선다(정본 T1·T4 — 한 턴의 답이라 버블에 딸린다).
+ * 카드는 AI 말풍선과 같은 왼쪽 선·같은 최대 폭으로 선다(정본 T1·T4 — 한 턴의 답이라 버블에 딸린다).
  */
 @Composable
 private fun CardTurn(
@@ -143,12 +138,12 @@ private fun CardTurn(
     card: @Composable () -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-        AiAttachmentRow { Box(modifier = Modifier.widthIn(max = BubbleMaxWidth)) { card() } }
+        Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) { card() }
         if (turnId != null) FeedbackRow(id = turnId, target = message, state = state, onIntent = onIntent)
     }
 }
 
-/** 중앙 시스템 라인 — AI 발화가 아니라 아바타도 👍/신고도 붙지 않는다. */
+/** 중앙 시스템 라인 — AI 발화가 아니라 👍/신고가 붙지 않는다. */
 @Composable
 private fun SystemLine(text: String) {
     Text(
@@ -161,41 +156,12 @@ private fun SystemLine(text: String) {
 }
 
 /**
- * 인사 아래 진입 칩 2개(디자인 Chip/Quick-Int) — [쪼개기]는 쪼갤 것이 있을 때만.
- *
- * 보라 라벨은 `label.neutral` 슬롯을 이 서브트리에서만 바꿔 얻는다. `UntangleChip`이 라벨 색
- * 파라미터를 갖지 않고, 아톰 시그니처 변경은 전 피처 소비처를 건드리기 때문이다
- * (`UntangleDialog(destructive)`가 쓰는 것과 같은 수법).
+ * 대화 꼬리의 액션 표면(쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
+ * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
  */
 @Composable
-internal fun ChatEntryChips(
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-) {
-    val colors = UntangleTheme.colors
-    AiAttachmentRow {
-        Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-            UntangleChip(
-                text = stringResource(R.string.chat_chip_dump),
-                onClick = { onIntent(ChatContract.Intent.TapDumpChip()) },
-                style = UntangleChipStyle.Neutral,
-                leadingIcon = UntangleIcons.Message,
-            )
-            if (state.splitChipVisible) {
-                CompositionLocalProvider(
-                    LocalUntangleColors provides
-                        colors.copy(label = colors.label.copy(neutral = colors.primary.normal)),
-                ) {
-                    UntangleChip(
-                        text = stringResource(R.string.chat_chip_split),
-                        onClick = { onIntent(ChatContract.Intent.TapSplitChip) },
-                        style = UntangleChipStyle.Neutral,
-                        leadingIcon = UntangleIcons.Scissors,
-                    )
-                }
-            }
-        }
-    }
+internal fun TrailingAction(content: @Composable () -> Unit) {
+    Box(modifier = Modifier.padding(top = UntangleTheme.dimens.space2)) { content() }
 }
 
 /** 전폭 선택 pill 목록(디자인 Chip/Choice) — 쪼개기 후보·서버 선택지가 공유한다. */
@@ -249,56 +215,18 @@ internal fun ChoicePill(
 }
 
 @Composable
-private fun TangleAvatar() {
-    TangleFace(
-        eyesUp = false,
-        modifier = Modifier.clip(CircleShape),
-        size = UntangleTheme.dimens.space10,
-    )
-}
-
-@Composable
-internal fun AiRow(showAvatar: Boolean = true, content: @Composable () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-        verticalAlignment = Alignment.Top,
-    ) {
-        // 아바타를 뺄 때도 자리는 남긴다 — 묶인 버블의 좌측 정렬이 첫 버블과 어긋나면 안 된다.
-        if (showAvatar) TangleAvatar() else Box(Modifier.size(UntangleTheme.dimens.space10))
-        content()
-    }
-}
-
-@Composable
-internal fun AiAttachmentRow(content: @Composable () -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-    ) {
-        Box(Modifier.size(UntangleTheme.dimens.space10))
-        Box(Modifier.weight(1f)) { content() }
-    }
-}
-
-@Composable
 private fun AiBubble(text: String) {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
     Box(
         modifier = Modifier
-            .widthIn(max = BubbleMaxWidth)
+            .widthIn(max = AiBubbleMaxWidth)
             .clip(shape)
             .background(colors.background.basic)
             .padding(UntangleTheme.dimens.space3),
     ) {
         Text(text = text, style = UntangleTheme.typography.body4, color = colors.label.neutral)
     }
-}
-
-@Composable
-internal fun AiMessage(text: String, showAvatar: Boolean = true) {
-    AiRow(showAvatar = showAvatar) { AiBubble(text) }
 }
 
 // bold는 완료 마커지 disabled가 아니다 — 재신고 탭은 계속 모달을 열고 a11y 라벨만 바뀐다.
@@ -312,39 +240,38 @@ private fun FeedbackRow(
     val colors = UntangleTheme.colors
     val thumbedUp = id in state.thumbsUpIds
     val reported = id in state.reportedIds
-    AiAttachmentRow {
-        Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-            Icon(
-                imageVector = if (thumbedUp) UntangleIcons.ThumbsUpBold else UntangleIcons.ThumbsUp,
-                contentDescription = stringResource(R.string.chat_feedback_cd_thumbs_up),
-                tint = if (thumbedUp) colors.label.strong else colors.label.assistive,
-                modifier = Modifier
-                    .size(16.dp)
-                    .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ThumbsUp(ReportTargetUiState(id, target))) }),
-            )
-            Icon(
-                imageVector = if (reported) UntangleIcons.ThumbsDownBold else UntangleIcons.ThumbsDown,
-                contentDescription = if (reported) {
-                    stringResource(R.string.chat_feedback_cd_reported)
-                } else {
-                    stringResource(R.string.chat_report_sheet_title)
-                },
-                tint = if (reported) colors.label.strong else colors.label.assistive,
-                modifier = Modifier
-                    .size(16.dp)
-                    .pressScaleClickable(
-                        onClick = {
-                            onIntent(ChatContract.Intent.ReportMessage(ReportTargetUiState(turnId = id, message = target)))
-                        },
-                    ),
-            )
-        }
+    Row(horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
+        Icon(
+            imageVector = if (thumbedUp) UntangleIcons.ThumbsUpBold else UntangleIcons.ThumbsUp,
+            contentDescription = stringResource(R.string.chat_feedback_cd_thumbs_up),
+            tint = if (thumbedUp) colors.label.strong else colors.label.assistive,
+            modifier = Modifier
+                .size(16.dp)
+                .pressScaleClickable(onClick = { onIntent(ChatContract.Intent.ThumbsUp(ReportTargetUiState(id, target))) }),
+        )
+        Icon(
+            imageVector = if (reported) UntangleIcons.ThumbsDownBold else UntangleIcons.ThumbsDown,
+            contentDescription = if (reported) {
+                stringResource(R.string.chat_feedback_cd_reported)
+            } else {
+                stringResource(R.string.chat_report_sheet_title)
+            },
+            tint = if (reported) colors.label.strong else colors.label.assistive,
+            modifier = Modifier
+                .size(16.dp)
+                .pressScaleClickable(
+                    onClick = {
+                        onIntent(ChatContract.Intent.ReportMessage(ReportTargetUiState(turnId = id, message = target)))
+                    },
+                ),
+        )
     }
 }
 
 @Composable
-internal fun UserMessage(text: String) {
+internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
     val colors = UntangleTheme.colors
+    val segments = remember(text) { taskTokenSegments(text) }
     val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -352,12 +279,41 @@ internal fun UserMessage(text: String) {
     ) {
         Box(
             modifier = Modifier
-                .widthIn(max = BubbleMaxWidth)
+                .widthIn(max = UserBubbleMaxWidth)
                 .clip(shape)
                 .background(colors.primary.normal)
                 .padding(UntangleTheme.dimens.space3),
         ) {
-            Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
+            if (segments.none { it is MessageSegment.TaskRef }) {
+                Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
+            } else {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                    verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                ) {
+                    segments.forEach { segment ->
+                        when (segment) {
+                            is MessageSegment.Text -> Text(
+                                text = segment.text,
+                                style = UntangleTheme.typography.body4,
+                                color = colors.staticWhite,
+                                // 여러 줄 글 옆의 칩이 글 높이의 가운데로 내려가지 않게 줄 위에 맞춘다.
+                                modifier = Modifier.align(Alignment.Top),
+                            )
+                            is MessageSegment.TaskRef -> ChatTaskChip(
+                                // 읽기 전에는 빈 칩으로 자리만 잡는다 — 지워진 할 일로 잠깐 보였다가 바뀌지 않게 한다.
+                                title = when {
+                                    segment.taskId !in taskTitles -> ""
+                                    else -> taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted)
+                                },
+                                surface = ChatTaskChipSurface.Bubble,
+                                modifier = Modifier.align(Alignment.Top),
+                                dimmed = segment.taskId in taskTitles && taskTitles[segment.taskId] == null,
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -366,19 +322,17 @@ internal fun UserMessage(text: String) {
 internal fun TypingIndicator() {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.sm.copy(topStart = CornerSize(0.dp))
-    AiRow {
-        Box(
-            modifier = Modifier
-                .clip(shape)
-                .background(colors.background.basic)
-                .padding(
-                    start = UntangleTheme.dimens.space3,
-                    end = UntangleTheme.dimens.space3,
-                    top = UntangleTheme.dimens.space4,
-                    bottom = UntangleTheme.dimens.space5,
-                ),
-        ) {
-            UntangleLoadingDots()
-        }
+    Box(
+        modifier = Modifier
+            .clip(shape)
+            .background(colors.background.basic)
+            .padding(
+                start = UntangleTheme.dimens.space3,
+                end = UntangleTheme.dimens.space3,
+                top = UntangleTheme.dimens.space4,
+                bottom = UntangleTheme.dimens.space5,
+            ),
+    ) {
+        UntangleLoadingDots()
     }
 }

@@ -5,7 +5,7 @@ import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.request.RequestKey
 
 /**
- * [NavigationState]를 변이하는 **유일한** 지점. 키가 오버레이·최상위 목적지·시작 전 화면인지는
+ * [NavigationState]를 변이하는 **유일한** 지점. 키가 최상위 목적지·시작 전 화면인지는
  * [NavigationState]가 받은 최상위 루트와 클래스 집합으로 판단한다. 불변식 정본: navigation-conventions 스킬.
  */
 class Navigator(val state: NavigationState) {
@@ -13,13 +13,7 @@ class Navigator(val state: NavigationState) {
     private val currentStack: NavBackStack<NavKey>
         get() = if (state.isPreStart) state.preStartStack else state.subStacks.getValue(state.topLevelStack.last()::class)
 
-    /** 오버레이가 아닌 화면은 언제나 오버레이 없이 보이므로, 오버레이 키 말고는 열린 오버레이를 먼저 닫는다. */
     fun navigate(key: NavKey) {
-        if (key::class in state.overlayKeys) {
-            state.overlay = key
-            return
-        }
-        dismissOverlay()
         val subStack = state.subStacks[key::class]
         if (subStack != null) {
             showTopLevel(key)
@@ -36,7 +30,6 @@ class Navigator(val state: NavigationState) {
     }
 
     fun replaceAll(key: NavKey) {
-        dismissOverlay()
         state.preStartStack.clear()
         // 같은 프레임에 루트를 다시 넣으면 탭 entry가 빠지지 않아 ViewModel과 저장 상태가 남는다.
         state.subStacks.values.forEach { it.clear() }
@@ -50,7 +43,6 @@ class Navigator(val state: NavigationState) {
     }
 
     fun removePreStartRoutes() {
-        dismissOverlay()
         state.preStartStack.clear()
         fillTopLevelRoots()
     }
@@ -59,22 +51,21 @@ class Navigator(val state: NavigationState) {
     fun goBack() {
         val stack = currentStack
         when {
-            state.overlay != null -> state.overlay = null
             stack.size > 1 -> stack.removeLastOrNull()
             !state.isPreStart && state.topLevelStack.size > 1 -> state.topLevelStack.removeLastOrNull()
         }
     }
 
-    fun dismissOverlay() {
-        state.overlay = null
-    }
-
     private fun showTopLevel(key: NavKey) {
-        val start = state.topLevelRoots.first()
+        val root = state.topLevelRoots.first { it::class == key::class }
         state.topLevelStack.apply {
-            clear()
-            add(start)
-            if (key::class != start::class) add(state.topLevelRoots.first { it::class == key::class })
+            if (lastOrNull()?.let { it::class } == key::class) return
+            if (key::class !in state.backToOriginKeys) {
+                clear()
+                add(state.topLevelRoots.first())
+                if (key::class == first()::class) return
+            }
+            add(root)
         }
     }
 
