@@ -1723,6 +1723,21 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `applyProposal checks the target in the same transaction as the write`() = runTest {
+        var inTransaction = false
+        coEvery { transactions.run<Any?>(any()) } coAnswers {
+            inTransaction = true
+            try { firstArg<suspend () -> Any?>().invoke() } finally { inTransaction = false }
+        }
+        coEvery { dao.getTask("p") } answers { check(inTransaction); taskEntity("p") }
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } answers { check(inTransaction) }
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "p", title = "지울 것"), null))
+
+        assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
+    }
+
+    @Test
     fun `applyProposal changes nothing and reports target_not_found when the target is gone or inactive`() = runTest {
         coEvery { dao.getTask("gone") } returns null
         coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")

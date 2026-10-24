@@ -154,24 +154,27 @@ internal class ChatRepositoryImpl @Inject constructor(
             val id = proposal.id
             val before = proposal.before?.withoutCompletedSubtasks()
             val after = proposal.after?.withoutCompletedSubtasks()
-            // applySplit은 없는 대상을 조용히 건너뛰므로 먼저 가른다.
-            if (before != null && getPlacement(before.id) == null) {
-                return@runCatchingCancellable ProposalApplication(ProposalResult.Failed(id, TARGET_NOT_FOUND))
-            }
-            when (proposal.change) {
-                ProposalChange.CREATED -> {
-                    val task = checkNotNull(after)
-                    ProposalApplication(ProposalResult.Applied(id, task.id), applyDump(sessionId, listOf(task)))
+            // 확인과 반영이 한 트랜잭션이어야 한다 — 그 사이 대상이 완료·삭제되면 건너뛴 반영이 Applied로 남는다.
+            transactions.run {
+                // applySplit은 없는 대상을 조용히 건너뛰므로 먼저 가른다.
+                if (before != null && getPlacement(before.id) == null) {
+                    return@run ProposalApplication(ProposalResult.Failed(id, TARGET_NOT_FOUND))
                 }
-                ProposalChange.CHANGED -> {
-                    val target = checkNotNull(before)
-                    ProposalApplication(ProposalResult.Applied(id, target.id), applySplit(sessionId, target, checkNotNull(after)))
-                }
-                ProposalChange.DELETED -> {
-                    val target = checkNotNull(before)
-                    val now = utcNowIsoMillis()
-                    dao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
-                    ProposalApplication(ProposalResult.Applied(id, target.id))
+                when (proposal.change) {
+                    ProposalChange.CREATED -> {
+                        val task = checkNotNull(after)
+                        ProposalApplication(ProposalResult.Applied(id, task.id), applyDump(sessionId, listOf(task)))
+                    }
+                    ProposalChange.CHANGED -> {
+                        val target = checkNotNull(before)
+                        ProposalApplication(ProposalResult.Applied(id, target.id), applySplit(sessionId, target, checkNotNull(after)))
+                    }
+                    ProposalChange.DELETED -> {
+                        val target = checkNotNull(before)
+                        val now = utcNowIsoMillis()
+                        dao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
+                        ProposalApplication(ProposalResult.Applied(id, target.id))
+                    }
                 }
             }
         }.getOrElse {
