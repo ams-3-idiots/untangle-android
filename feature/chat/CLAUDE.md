@@ -1,14 +1,15 @@
-# :feature:chat — AI 대화 bottom sheet vertical slice
+# :feature:chat — AI 대화 탭 vertical slice
 
 ## 역할
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 카드로 고치는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
-- 공개 진입점 `ChatRoute(navigator)`는 **백스택 목적지가 아니라 오버레이**다 — `navigator.state.overlay`가 `ChatNavKey`일 때만 `ChatBottomSheet`로 시트를 그린다. Route가 ViewModel·권한·계측·이동을, 컴포넌트가 열림·닫힘·포커스·인셋을 맡는다.
-- 인자 없이 열면 언제나 인사 + 진입 칩 2개다(오늘 상태로 고르는 진입 판정 없음). `itemId`는 턴 하나를 얹을 뿐이고, `splitIntro`는 `SampleSplitIntro`(`SplitIntro`와 같은 id)로 인사를 갈거나 덧붙인다.
-- **오픈당 1회 리셋은 `ChatRoute`의 `rememberSaveable initialized` 가드**다 — 오버레이 VM은 Activity 스코프라 open/close를 넘어 산다.
+- 채팅은 하단 바 오른쪽 끝의 **탭 목적지**다(`backToOriginKeys`라 루트에서 뒤로 가면 출발한 탭으로 돌아간다, `core/navigation/CLAUDE.md`). `chatEntry`가 이동 콜백을 `PlanNavKey`·`TodoNavKey`로 바꾸고, `ChatRoute`가 ViewModel·권한·계측·스낵바를 배선한다. api는 탭 키 `ChatNavKey(request: ChatRequest?)`를 둔다.
+- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개(머릿속 할 일 정리·밀린 할 일 정리·쪼개기)를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다(옛 행은 둔다). 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. 요청 `ChatRequest`는 용도별 하위 타입이다. `Open`(할 일 탭 빈 상태의 버튼)은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `SplitIntro`(샘플의 대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro` 메시지와 같은 id)를 대화에 덧붙인다. `AttachTasks`(할 일 탭 선택 모드의 채팅)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
+- **열림은 채팅 탭이 맨 위인 구간이다** — `NavDisplay`는 맨 위 entry만 그리므로 `ChatRoute`가 컴포지션에 들어오면 `onShown(request)`, 떠나면(회전 제외) `onHidden()`이다. VM은 탭 스택 entry 스코프라 탭 전환을 넘어 살고, `onShown`이 매번 대화 구독을 확인하고 쪼개기 후보를 다시 읽는다. 요청은 `SavedStateHandle`의 마지막 요청 id로 한 번만 처리한다 — 키는 처리 뒤에도 탭 스택에 남아 재생성·탭 복귀 때 다시 들어온다.
 
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn` 하나**다(입력바·칩·pill·[쪼개기]·저장 뒤 보고 턴). 예외는 질문 묶음 완료 `Intent.SubmitBundle`뿐이고 — 서버 계약이 평문 `message`를 금지한다 — 둘 다 `onSendTurn` 한 흐름을 탄다.
+- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**(다른 표면의 턴은 칩을 싣지도 지우지도 않는다). 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만들고 읽는 곳은 `domain/model/TaskToken.kt`뿐이다. 입력바 칩과 보낸 말풍선의 토큰은 `observeTaskTitles` 한 조회로 지금 제목을 읽는다. 제목이 없는(지워진) id는 입력바에서는 칩도 토큰도 되지 않고, 말풍선에서는 "지워진 할 일" 칩이다.
 - **`DumpCard`·`SplitCard`는 저장 전 초안이다** — `appliedTasks()`가 DUMPED·UPDATED에선 `CHANGED`만, SPLIT에선 빈 목록을 주므로 새 항목은 CTA로만 기기에 쓰인다. 저장하면 `saved`로 잠긴다.
 - **v4 제안 카드(`ProposalCard`)는 AI 행 뒤에 카드마다 한 행이고, 응답만으로는 할 일을 바꾸지 않는다** — 추가 카드(before 없음)만 받는 즉시 `applyProposal`로 저장해 결정이 든 채 착지한다. 변경·삭제·이동 카드는 수락할 때만 반영한다. 되돌리기(`undoProposal`)는 반영한 추가·삭제 카드에만 있다: 만든 항목을 소프트 삭제하거나, 그 삭제가 찍은 `deleted_at`의 행만 되살리고, 같은 `proposalId`에 `rejected`를 덮어쓴다(카드는 `UNDONE`). 결과는 다음 채팅 요청에 싣고 성공하면 **보낸 값 그대로인 행만** 지운다 — 대기 중 덮어쓴 되돌리기가 다음 요청에 실려야 한다. 결정한 카드는 다시 누를 수 없다. 저장 키는 `proposalType`이다 — `type`은 payload 클래스 판별자와 부딪힌다.
 - 카드 날짜 줄(`CardDateLine`)은 그릴 때 `plannedFor`·`plannedTime` 응답 값에서 만든다(표기 글자를 저장하지 않는다). 쪼개기 카드의 null은 "날짜 없음" 하나다 — 응답이 기존 부모의 날짜를 돌려주지 않아 `splitCard()`가 보낸 값을 채운다(`scheduleCleared`는 제외).
@@ -18,7 +19,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - **요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다**(섞으면 422) — 안 쓰는 필드는 `null` 기본값으로 본문에서 빠진다. 묶음 턴은 최상위 `options`를 버리고, 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다. 완료는 질문마다 답 하나를 보낸다.
 - 카드 저장·결정·되돌리기·편집은 `launchWrite`(한 번에 하나, 근거는 `writeInFlight` 주석)를 거친다. 응답의 자동 반영(`applyTurn`·추가 카드 저장)은 `onSendTurn` 안에서 한다.
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
-- 쪼개기 카드 편집은 `core:ui` `EditSheet`를 `SplitCardEditSheet`가 감싸고, 초안은 래퍼 로컬 상태라 ✓(`Intent.EditSplitCard`)만 되민다. 완료 체크·삭제·작업 시작·집중 시간·쪼개기 버튼은 넘기지 않는다(저장 전이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다. 일정 규칙은 `core:ui` `ScheduleDraft`이고 `util/ChatEditDraft.kt`가 어댑터다.
+- 쪼개기 카드 편집은 `core:ui` `EditSheet`를 `component/SplitCardEditSheet.kt`가 감싸고, 초안은 래퍼 로컬 상태라 ✓(`Intent.EditSplitCard`)만 되민다. 완료 체크·삭제·작업 시작·집중 시간·쪼개기 버튼은 넘기지 않는다(저장 전이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다. 일정 규칙은 `core:ui` `ScheduleDraft`이고 `util/ChatEditDraft.kt`가 어댑터다.
 
 ## 음성 입력
 - 인식기는 `core:stt` `SpeechRecognizer`다. 권한·설정 열기·스낵바는 `ChatRoute`, 판정·계측은 VM이다. 권한은 마이크를 누를 때만 묻고, 거부 스낵바의 "설정"은 앱 정보 화면을 연다(`ACTION_MANAGE_APP_PERMISSION`은 시스템 전용).
@@ -29,7 +30,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`)이다. 화면은 `observeConversation(limit)` 창만 읽고 VM은 쓰기만 한다.
 - **메시지는 로컬 `conversation_id`로 묶이고 서버 세션 id는 포인터가 가진다.** 수신 버블·카드는 당시 `sessionId`·`turnIndex`를 payload에 둔다. 서버 404는 `server_session_id`만 비우고 같은 대화에 잇는다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신은 포인터가 그 대화를 가리킬 때만 적용된다.
-- **전사에 보이는 것은 전부 저장한다**(live 마커 `Typing`·`activeSegment`만 예외). payload는 `MessageUiState` JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다. **기록에 실리는 카피는 리소스가 아니라 코드 상수**(`PresetMessages.kt`)다(`SaveNotice`는 자리 값만 저장). 은퇴시킬 때는 strings.xml 키를 지운다.
+- **전사에 보이는 것은 전부 저장한다**(live 마커 `Typing`·`activeSegment`만 예외). 옛 `greeting`·`System` 행은 읽되 그리지 않고 두 하위 타입을 지우지 않는다. payload는 `MessageUiState` JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다. **기록에 실리는 카피는 리소스가 아니라 코드 상수**(`PresetMessages.kt`)다(`SaveNotice`는 자리 값만 저장). 은퇴시킬 때는 strings.xml 키를 지운다.
 - 되돌리기 확인은 새 `conversation_id`로 포인터를 옮기고 옛 행은 남긴다 — `turn#n`이 겹치므로 👍·신고 표시를 함께 비운다.
 - `chat_pointer.kind`는 PK이고 chat은 `1`만 읽고 쓴다 — 다른 값의 행은 읽지도 지우지도 않는다.
 - **세션이 사라지면 이 DB를 비운다** — `ChatHistoryCleaner`를 `core:cache` `CacheCleaner`로 등록하고, 시점은 `core:auth`가 정한다. 이 피처는 인증 상태를 관찰하지 않는다.
@@ -38,39 +39,40 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 
 ## 화면 규약
 - **`LazyColumn(reverseLayout = true)`** — 항목을 역순으로 공급하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거는 `tailKey` 주석).
-- 꼬리 액션(진입 칩·쪼개기 후보 pill)은 State를 읽어 꼬리 item으로 그린다. 서버 선택지(`State.options`)만 바닥 **고정 패널**(`SplitOptionsPanel`)이다 — 흘러가면 답할 자리를 잃는다.
+- 꼬리 액션(쪼개기 후보 pill)은 State를 읽어 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 바닥 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 흘러가면 답할 자리를 잃는다.
 - **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있고, 사용자 메시지(실패한 전송 포함)가 뒤에 붙으면 끝난다. 409 `question_set_not_pending`이면 `Ai.bundleClosed`로 닫고 거절된 묶음 답 행을 지운다. 받은 지 24시간(`Ai.receivedAt`)이 지난 활성 묶음은 창이 착지하기 전·다시 열 때·제출할 때 VM이 닫는다(`receivedAt` 없는 옛 행 제외). 닫힌 묶음은 읽기 전용이다.
 - **질문 묶음 패널은 오버레이가 아니라 입력바 슬롯의 분기**다(녹음 바 → 묶음 패널 → 입력바). 진행 상태는 VM 메모리 `bundleProgress`이고 키는 (conversationId, 묶음 AI id)다 — `turn#n`이 새 대화에서 겹친다. ✕로 닫은 묶음은 꼬리 item "다시 보기"로 연다.
 - **보낸 묶음 답은 평문으로 저장하고 그릴 때만 나눈다**(`parseBundleAnswer`). 형식은 기록에 얼려지는 문구라 코드 상수다.
-- 진입 칩·pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)는 **저장 행**으로 판정해 앱 종료 뒤에도 복원된다. `splitTargets`는 오늘 일정과 투두리스트만 읽는 `splitTargetTasks`가 채운다.
-- **ChatBottomSheet는 Activity 안의 모달 시트**다. API 30+는 `BottomSheetScaffold`가 시스템 바·컷아웃만 소비하고 `ChatScreen.imePadding()`이 키보드를 맡는다. API 28·29는 `adjustResize`·부모 `safeDrawing`·높이 보정(부모가 소비한 IME 초과분 복원)을 함께 쓴다. 키보드 내리기는 `hide()` → `clearFocus(force = true)` 순서이고, 뒤로가기는 키보드가 먼저 소비한다.
-- **스낵바는 `ChatRoute`가 시트 안에 호스팅한다** — 앱 호스트는 시트 뒤에 그려진다.
-- **AI 고지**는 프로세스 수명 동안 첫 상호작용 전까지만 보인다. 시트 루트 `pointerInput`은 `PointerEventPass.Initial`에서 **소비하지 않고 관찰만** 한다.
+- 빈 대화(`emptyConversation`)·pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)는 **저장 행**으로 판정해 앱 종료 뒤에도 복원된다. `splitTargets`는 오늘 일정과 투두리스트만 읽는 `splitTargetTasks`가 채운다.
+- 입력창은 대화 목록 아래의 별도 영역에 배치하므로 입력창 바깥 여백으로 대화가 비치지 않는다.
+- **키보드**: 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리하고, 키보드는 app의 하단 바를 덮는다(`app/CLAUDE.md`). 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
+- **AI 고지**는 빈 대화가 아닐 때만 입력바 밖, 대화 위에 floating 라벨로 뜨고 화면 어디든 처음 만지면 프로세스 수명 동안 사라진다. 그 터치는 소비하지 않아 원래 대상(스크롤·버튼)에 그대로 간다.
+- **헤더**는 대화 목록 위에 겹쳐 대화가 그 뒤로 흐려지며 지나가므로, 버튼·얼굴·이름은 흰 바탕으로 덮는다.
 - **피드백 행은 쏟아내기·쪼개기 카드와 결과 버블에만** 붙는다(제안 카드에는 없다). 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다.
 - 신고 payload의 `sessionId`는 **서버 AI 세션 id**(턴 전이면 null), `sessionText`는 **신고 버튼이 붙은 카드 내용**이다(`ReportTargetUiState`). 신고와 👍 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다.
 
 ## 계측
 - 이벤트·파라미터·wire 값의 정본은 `ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType` wire 값이다.
 - `turn_index`는 **로컬 대화의 전송 시도 번호(1부터)**다 — 재열기·세션 교체에 이어지고 되돌리기에서 초기화된다. `session_id`는 받은 응답과 피드백에만 싣는다.
-- `chat_closed`는 실제 dispose에서 한 번이고, `turns`·`cards_saved`는 그 열림의 수다.
+- `chat_opened`·`chat_closed`는 채팅 탭이 맨 위인 구간마다 한 번씩이다. `chat_opened`의 `source`는 요청의 값이고 요청 없는 하단 바 진입은 `fab`이다. `chat_closed`는 `cards_saved` 하나만 싣고, 이 값은 그 열림에서 시작해 닫히기 전 성공한 저장 수다. 열림마다 발화 수·머문 시간은 세지 않는다(발화는 `chat_turn_sent`, 머문 시간은 GA4 화면 체류 시간).
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다, Room 갱신 행이 있을 때만 남긴다. `CardField`는 iOS·GA4 공유 어휘라 날짜·시작 시각을 넓히지 않는다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 반영이 돌려준 `CreatedTask`마다 한 번이고 값은 삽입한 행에서 읽는다. updated·불명 outcome의 자동 반영과 제안 카드는 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 전이와 교집합으로 `task_status_changed`를 남긴다.
 - 질문 묶음: `question_bundle_shown`은 묶음당 한 번(다시 보기 제외), `_sent`는 `SubmitBundle` 때, `_closed`는 ✕마다다. 키는 GA4·iOS 합의 전 잠정이다.
-- `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`은 iOS와 **이름·파라미터를 공유하는 계약**이다.
+- `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`·`chat_chip_tapped`는 iOS와 **이름·파라미터를 공유하는 계약**이다. `chip`은 `CardType`과 섞지 않는다.
 - TTI trace `chat:turn`은 이 슬라이스 소유다 — 개폐는 VM, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
 ## 여기 두는 것
-- **public은 `ChatRoute` 하나뿐**이다. `domain/`은 `model/`·`repository/`만 두고 `usecase/`는 없다.
+- **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `domain/`은 `model/`·`repository/`만 두고 `usecase/`는 없다.
   - `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatConversationDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL·에러 번역이 여기서 끝난다**. 신고는 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 보낸 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). `applyTurn`은 지우지 않고 응답에 없는 항목에 손대지 않는다. 반영 경로는 `updateSnapshot` 하나이고(날짜·시각은 `setPlannedDateTime`), 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
 - `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatTurn.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
 ## 여기 두지 않는 것
-- 오버레이를 열지·탭을 바꿀지의 판정 — `Navigator`.
+- 탭을 바꿀지·쌓을지의 판정 — `Navigator`.
 - 알림 예약 — `feature:notification`이 `TaskDao.observeRemindable()`을 구독해 스스로 재동기화한다.
 
 ## 관례
-- 저장과 스낵바는 시트를 닫지 않는다. 닫기 제스처는 닫기로, `NavigateToPlanDay`·`NavigateToTodo`(저장 안내 칩)는 이동으로 이어지고, `ChatRoute`는 시트를 내린 뒤 오버레이를 닫거나 그 탭으로 간다.
-- `ChatRoute`는 `Enter`와 `EnterSplitTarget`·`EnterSplitIntro`를 **나눠** 보내고, 뒤의 둘은 `entryRestoreJob`을 기다린다.
+- 저장과 스낵바 효과는 채팅 탭을 떠나지 않는다(저장 = 대화 지속). 저장 안내 칩의 `NavigateToPlanDay`·`NavigateToTodo` 효과만 entry가 그 탭으로 옮긴다.
+- `onShown`은 대화 진입(`entryRestoreJob`)을 먼저 띄우고, 요청의 쪼개기 턴은 그 Job을 기다린 뒤 얹는다.
 - **날짜 축**: AI는 `plannedFor` null을 **투두리스트 항목**, 날짜 있음(오늘 포함)을 **일정**으로 읽는다. 날짜 없는 새 큰 할 일은 `planned_for` NULL, 하위 단계의 새 행은 오늘이고, `plannedTime`은 날짜가 있을 때만 쓴다. 기존 ACTIVE 큰 할 일은 날짜 있는 카드면 두 값을 한 쌍으로 덮는다. 날짜를 지우는 것은 자동 반영이면 `scheduleCleared`뿐이고(응답의 날짜 없음은 "그대로"), 카드 저장이면 보낸 날짜가 있던 행을 날짜 없는 카드로 저장할 때다. 지울 때 알림도 지운다. 보낸 행의 날짜·시각이 대기 중 바뀌었으면 쌍도, 따라간 알림도 쓰지 않는다(카드 저장의 날짜 없는 기준선은 옛 카드일 수 있어 판정에서 뺀다). 날짜가 있고 소요 시간이 없는 카드는 새 행과 카드 저장에서만 60분이다.

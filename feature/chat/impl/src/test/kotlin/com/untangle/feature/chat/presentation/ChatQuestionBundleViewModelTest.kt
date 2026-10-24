@@ -38,6 +38,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -73,6 +74,7 @@ class ChatQuestionBundleViewModelTest {
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         coEvery { chatRepository.sessionTasks(any()) } returns emptyList()
+        every { chatRepository.observeTaskTitles(any()) } returns flowOf(emptyMap())
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
@@ -97,7 +99,7 @@ class ChatQuestionBundleViewModelTest {
 
     private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)) =
         ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
-            .also { it.handleIntent(ChatContract.Intent.Enter) }
+            .also { it.onShown(null) }
 
     /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
     private fun reflectWrites() {
@@ -560,7 +562,7 @@ class ChatQuestionBundleViewModelTest {
         window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
         val reopened = enteredViewModel(clock)
         millis += BUNDLE_EXPIRY_MILLIS
-        reopened.handleIntent(ChatContract.Intent.Enter)
+        reopened.onShown(null)
         assertThat(reopened.uiState.value.bundleReadOnly).isTrue()
     }
 

@@ -133,12 +133,12 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
+화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·키 인자 타입과 자기 키로 가는 `Navigator` 이동 함수만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
 
 ```
 feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
   <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). ViewModel 연결
-  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 파일 아래 private 이동 함수에 잇는다
+  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 목적지 api의 이동 함수에 잇는다
   presentation/               # (불변) Contract·Screen·ViewModel — MVI. §4-A·§4-C
   data/                       # 데이터 레이어 — remote(원격 seam) + repository(구현) + di(Hilt @Module)
     remote/
