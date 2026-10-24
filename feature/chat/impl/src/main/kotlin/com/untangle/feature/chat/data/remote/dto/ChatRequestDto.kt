@@ -24,13 +24,23 @@ internal data class TaskRequestDto(
     val subtasks: List<SubtaskRequestDto> = emptyList(),
 )
 
+/**
+ * 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다 — 섞으면 422.
+ * 쓰지 않는 필드는 `null` 기본값이라 본문에서 빠진다(network Json에 encodeDefaults가 없다).
+ */
 @Serializable
 internal data class ChatTurnRequest(
-    val message: String,
     val tasks: List<TaskRequestDto>,
-    // 기본값을 두지 않는다 — network Json에 encodeDefaults가 없어 기본값 필드는 본문에서 빠진다.
-    val capabilities: List<String>,
+    val message: String? = null,
+    val questionSetId: String? = null,
+    val answers: List<AnswerRequestDto>? = null,
 )
 
-/** 이 앱이 질문 묶음(`questions`)을 그릴 수 있다는 표시(#766). 없으면 서버는 질문 하나를 `options`로 보낸다. */
-internal const val CAPABILITY_QUESTION_BUNDLE = "question_bundle"
+/** [type]은 `choice`(→[optionId])·`text`(→[text])·`skip` — 그 형태가 쓰지 않는 값은 빠진다. */
+@Serializable
+internal data class AnswerRequestDto(
+    val questionId: Int,
+    val type: String,
+    val optionId: Int? = null,
+    val text: String? = null,
+)

@@ -4,6 +4,8 @@ import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.Question
+import com.untangle.feature.chat.domain.model.QuestionAnswer
+import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -28,8 +30,9 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
     return when (type) {
         "chat" -> {
             // 묶음이 있으면 최상위 options는 버린다 — 같은 턴에 선택지 패널과 질문 묶음을 함께 그리지 않는다.
-            val bundle = questions.orEmpty().mapNotNull { it.toQuestion() }
-            ChatTurn.Chat(text, if (bundle.isEmpty()) options.orEmpty() else emptyList(), bundle)
+            val bundle = questionBundle()
+            if (bundle == null) ChatTurn.Chat(text, options.orEmpty())
+            else ChatTurn.Chat(text, emptyList(), bundle.second, bundle.first)
         }
         "tasks" -> {
             val dtos = tasks ?: return ChatTurn.Unknown(text, responseType)
@@ -53,9 +56,31 @@ internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
     subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
 )
 
-/** 문구 없는 질문은 그 질문만 버린다. 질문 수·선택지 수로는 자르지 않는다(계약에 상한이 없다). */
-private fun QuestionDto.toQuestion(): Question? =
-    text?.takeIf { it.isNotBlank() }?.let { Question(it, options.orEmpty()) }
+internal fun QuestionAnswer.toRequestDto(): AnswerRequestDto = when (this) {
+    is QuestionAnswer.Choice -> AnswerRequestDto(questionId, "choice", optionId = optionId)
+    is QuestionAnswer.Text -> AnswerRequestDto(questionId, "text", text = text)
+    is QuestionAnswer.Skip -> AnswerRequestDto(questionId, "skip")
+}
+
+/**
+ * 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다 — 하나라도 빼고 제출하면 서버가 전체를 422로 거절한다.
+ * 선택지는 그것만 버린다: 고르지 못할 뿐 직접 작성·건너뛰기로 제출된다.
+ */
+private fun ChatTurnResponse.questionBundle(): Pair<String, List<Question>>? {
+    val setId = questionSetId?.takeIf { it.isNotBlank() } ?: return null
+    val mapped = questions.orEmpty().map { it.toQuestion() ?: return null }
+    return mapped.takeIf { it.isNotEmpty() }?.let { setId to it }
+}
+
+private fun QuestionDto.toQuestion(): Question? {
+    val questionId = id ?: return null
+    val questionText = text?.takeIf { it.isNotBlank() } ?: return null
+    val choices = options.orEmpty().mapNotNull { option ->
+        val optionText = option.text?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+        option.id?.let { QuestionOption(it, optionText) }
+    }
+    return Question(questionId, questionText, choices)
+}
 
 /** 제목 없는 항목은 그 항목만 버린다 — 한 줄 때문에 스냅샷 전체를 잃지 않는다. */
 private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {

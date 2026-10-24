@@ -17,14 +17,15 @@ import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
-import com.untangle.feature.chat.data.remote.dto.CAPABILITY_QUESTION_BUNDLE
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ProblemDto
+import com.untangle.feature.chat.data.remote.dto.TaskRequestDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
@@ -389,14 +390,27 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         message: String,
         tasks: List<Task>,
+    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
+
+    override suspend fun submitAnswers(
+        sessionId: String,
+        questionSetId: String,
+        answers: List<QuestionAnswer>,
+        tasks: List<Task>,
+    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) {
+        ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
+    }
+
+    private suspend fun turn(
+        sessionId: String,
+        tasks: List<Task>,
+        body: (List<TaskRequestDto>) -> ChatTurnRequest,
     ): ChatOutcome<ChatTurn> {
         tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
             return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
         }
-        return callAi { key ->
-            val body = ChatTurnRequest(message, tasks.map { it.toRequestDto() }, listOf(CAPABILITY_QUESTION_BUNDLE))
-            remote.chat(sessionId, body, key).toChatTurn()
-        }.markResponse()
+        val request = body(tasks.map { it.toRequestDto() })
+        return callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
     }
 
     /**

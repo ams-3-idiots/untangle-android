@@ -8,11 +8,15 @@ internal sealed interface ChatTurn {
 
     val responseType: ChatResponseType
 
-    /** [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음, #766). */
+    /**
+     * [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음, #766).
+     * [questionSetId]와 [questions]는 함께 있거나 함께 없다 — 제출이 이 id로 묶음을 가리킨다.
+     */
     data class Chat(
         val message: String,
         val options: List<String>,
         val questions: List<Question> = emptyList(),
+        val questionSetId: String? = null,
     ) : ChatTurn {
         override val responseType: ChatResponseType = ChatResponseType.CHAT
     }
@@ -35,8 +39,21 @@ internal sealed interface ChatTurn {
     ) : ChatTurn
 }
 
-/** 질문 묶음의 질문 하나. 질문·선택지 순서는 응답 그대로다. */
-internal data class Question(val text: String, val options: List<String>)
+/** 질문 묶음의 질문 하나. 질문·선택지 순서는 응답 그대로고, id는 제출이 원문을 가리키는 값이다. */
+internal data class Question(val id: Int, val text: String, val options: List<QuestionOption>)
+
+internal data class QuestionOption(val id: Int, val text: String)
+
+/** 묶음 제출의 답 — 묶음의 질문마다 정확히 하나. */
+internal sealed interface QuestionAnswer {
+    val questionId: Int
+
+    data class Choice(override val questionId: Int, val optionId: Int) : QuestionAnswer
+
+    data class Text(override val questionId: Int, val text: String) : QuestionAnswer
+
+    data class Skip(override val questionId: Int) : QuestionAnswer
+}
 
 internal enum class TurnOutcome { DUMPED, SPLIT, UPDATED, UNKNOWN }
 
