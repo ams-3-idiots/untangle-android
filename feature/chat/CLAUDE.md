@@ -15,7 +15,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - 카드 날짜 줄(`CardDateLine`)은 그릴 때 `plannedFor`·`plannedTime` 응답 값에서 만든다(표기 글자를 저장하지 않는다). 쪼개기 카드의 null은 "날짜 없음" 하나다 — 응답이 기존 부모의 날짜를 돌려주지 않아 `splitCard()`가 보낸 값을 채운다(`scheduleCleared`는 제외).
 - 카드 저장은 **카드 자신의 `sessionId`**로 한다(대화가 그 사이 만료돼도 저장된다). `SplitCard.baseline`·`baselineSubtasks`(이 턴에 보낸 값)가 `applySplit`의 기준선이고, `baselineSubtasks` null은 지울 것이 없다는 뜻이다. 저장 뒤 부모 행을 다시 읽어(`getPlacement`) active일 때만 `SaveNotice`를 붙이고 보고 턴을 보낸다.
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 붙고 누른 카드는 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다.
-- **턴 요청은 v4(`X-Ai-Chat-Version: 4`) + `X-Time-Zone`(기기 IANA)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓰고, call 타임아웃은 `callAi`가 재시도하지 않는다.
+- **턴 요청은 v3(`X-Ai-Chat-Version: 3`) + `X-Time-Zone`(기기 IANA)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓰고, call 타임아웃은 `callAi`가 재시도하지 않는다.
 - **요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다**(섞으면 422) — 안 쓰는 필드는 `null` 기본값으로 본문에서 빠진다. 묶음 턴은 최상위 `options`를 버리고, 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다. 완료는 질문마다 답 하나를 보낸다.
 - 카드 저장·결정·되돌리기·편집은 `launchWrite`(한 번에 하나, 근거는 `writeInFlight` 주석)를 거친다. 응답의 자동 반영(`applyTurn`·추가 카드 저장)은 `onSendTurn` 안에서 한다.
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
