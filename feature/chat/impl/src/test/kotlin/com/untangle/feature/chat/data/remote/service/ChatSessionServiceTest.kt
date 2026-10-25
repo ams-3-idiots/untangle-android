@@ -40,7 +40,7 @@ class ChatSessionServiceTest {
     }
 
     @Test
-    fun `chat opts into v2 and decodes planned schedule fields`() = runTest {
+    fun `chat opts into v3 and decodes planned schedule fields`() = runTest {
         server.enqueue(
             MockResponse().setBody(
                 """
@@ -72,7 +72,7 @@ class ChatSessionServiceTest {
         assertThat(request.body.readUtf8()).isEqualTo("""{"tasks":[],"message":"내일 오전 9시에 멘토링 준비하기"}""")
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/api/v1/ai-sessions/session-1/chat")
-        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("4")
+        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("3")
         assertThat(request.getHeader("X-Time-Zone")).isEqualTo("Asia/Seoul")
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("turn-key")
         val task = requireNotNull(response.body()?.tasks).single()
