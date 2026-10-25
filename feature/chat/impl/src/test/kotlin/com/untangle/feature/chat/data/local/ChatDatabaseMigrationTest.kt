@@ -46,9 +46,10 @@ class ChatDatabaseMigrationTest {
         db = migratedDb
         val dao = migratedDb.conversationDao()
 
-        dao.upsertProposalResult(ChatProposalResultEntity("pr-1", "accepted", "applied", "t1", null))
+        val result = ChatProposalResultEntity("pr-1", "s1", "accepted", "applied", "t1", null)
+        dao.upsertProposalResult(result)
 
-        assertThat(dao.proposalResults()).containsExactly(ChatProposalResultEntity("pr-1", "accepted", "applied", "t1", null))
+        assertThat(dao.proposalResults("s1")).containsExactly(result)
         migratedDb.openHelper.readableDatabase.query("SELECT message_id FROM chat_messages").use { cursor ->
             assertThat(cursor.moveToFirst()).isTrue()
             assertThat(cursor.getString(0)).isEqualTo("m1")

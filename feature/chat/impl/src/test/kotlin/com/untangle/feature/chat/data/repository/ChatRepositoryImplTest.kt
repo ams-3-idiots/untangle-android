@@ -1753,7 +1753,7 @@ class ChatRepositoryImplTest {
         changes = emptyMap(),
     )
 
-    private fun storedResult(id: String) = ChatProposalResultEntity(id, "rejected", null, null, null)
+    private fun storedResult(id: String) = ChatProposalResultEntity(id, "s1", "rejected", null, null, null)
 
     @Test
     fun `applyProposal inserts an accepted created card and reports its new id`() = runTest {
@@ -1801,8 +1801,10 @@ class ChatRepositoryImplTest {
 
         val applied = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "p", title = "지울 것"), null))
 
+        val stamp = slot<String>()
         assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
-        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("p", any(), any()) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("p", capture(stamp), any()) }
+        assertThat(applied.deletedAt).isEqualTo(stamp.captured)
     }
 
     @Test
@@ -1852,9 +1854,9 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        repo.recordProposalResult(ProposalResult.Failed("pr-1", "target_not_found"))
+        repo.recordProposalResult("s1", ProposalResult.Failed("pr-1", "target_not_found"))
 
-        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "accepted", "failed", null, "target_not_found"))
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "accepted", "failed", null, "target_not_found"))
     }
 
     @Test
@@ -1863,46 +1865,51 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("pr-1", "n1", ProposalChange.CREATED)).isTrue()
+        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isTrue()
 
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
-        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "rejected", null, null, null))
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
     }
 
     @Test
     fun `undoProposal keeps the applied result when the delete fails`() = runTest {
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
 
-        assertThat(repo.undoProposal("pr-1", "n1", ProposalChange.CREATED)).isFalse()
+        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isFalse()
 
         coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
 
     @Test
     fun `undoProposal restores a deleted task by its own deletion stamp and overwrites the result as rejected`() = runTest {
-        coEvery { dao.getTaskIncludingDeleted("t1") } returns taskEntity("t1").copy(deletedAt = "2026-10-24T09:00:00.000Z")
         coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("pr-3", "t1", ProposalChange.DELETED)).isTrue()
+        assertThat(repo.undoProposal("s1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z")).isTrue()
 
         coVerify(exactly = 1) { dao.restoreSoftDeleted("t1", "2026-10-24T09:00:00.000Z", any()) }
-        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "rejected", null, null, null))
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "s1", "rejected", null, null, null))
     }
 
     @Test
-    fun `undoProposal keeps the applied result when the deleted task is gone`() = runTest {
-        coEvery { dao.getTaskIncludingDeleted("t1") } returns null
+    fun `appendMessages writes the AI row and its cards in one transaction`() = runTest {
+        var inTransaction = false
+        coEvery { transactions.run<Any?>(any()) } coAnswers {
+            inTransaction = true
+            firstArg<suspend () -> Any?>().invoke().also { inTransaction = false }
+        }
+        val written = mutableListOf<Boolean>()
+        coEvery { conversations.append(any(), any(), any()) } answers { written += inTransaction }
 
-        assertThat(repo.undoProposal("pr-3", "t1", ProposalChange.DELETED)).isFalse()
+        repo.appendMessages("c1", listOf(MessageUiState.Ai(id = "a", text = "응").toStored(), MessageUiState.User("u").toStored()))
 
-        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
+        assertThat(written).containsExactly(true, true)
     }
 
     @Test
     fun `chat carries stored proposal results and clears only the sent ones on success`() = runTest {
-        coEvery { conversations.proposalResults() } returns listOf(storedResult("a"), storedResult("b"))
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"), storedResult("b"))
         val request = slot<ChatTurnRequest>()
         coEvery { remote.chat(any(), capture(request), any()) } returns ChatTurnResponse(type = "chat", message = "응")
 
@@ -1910,17 +1917,17 @@ class ChatRepositoryImplTest {
 
         assertThat(request.captured.proposalResults.map { it.proposalId to it.decision })
             .containsExactly("a" to "rejected", "b" to "rejected").inOrder()
-        coVerify(exactly = 1) { conversations.deleteSentProposalResults(listOf(storedResult("a"), storedResult("b"))) }
+        coVerify(exactly = 1) { conversations.deleteSentProposalResults("s1", listOf(storedResult("a"), storedResult("b"))) }
     }
 
     @Test
     fun `submitAnswers keeps stored proposal results when the request fails`() = runTest {
-        coEvery { conversations.proposalResults() } returns listOf(storedResult("a"))
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
         repo.submitAnswers("s1", "set-1", emptyList(), emptyList())
 
-        coVerify(exactly = 0) { conversations.deleteSentProposalResults(any()) }
+        coVerify(exactly = 0) { conversations.deleteSentProposalResults(any(), any()) }
     }
 }
 

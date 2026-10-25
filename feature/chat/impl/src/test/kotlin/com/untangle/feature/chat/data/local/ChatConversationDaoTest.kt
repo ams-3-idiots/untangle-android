@@ -104,16 +104,18 @@ class ChatConversationDaoTest {
     }
 
     @Test
-    fun `deleteSentProposalResults keeps a result overwritten after it was sent`() = runTest {
-        val applied = ChatProposalResultEntity("p1", "accepted", "applied", "t1", null)
-        val other = ChatProposalResultEntity("p2", "rejected", null, null, null)
-        dao.upsertProposalResult(applied)
-        dao.upsertProposalResult(other)
-        val rejected = ChatProposalResultEntity("p1", "rejected", null, null, null)
+    fun `deleteSentProposalResults keeps a result overwritten after it was sent and drops other sessions`() = runTest {
+        val applied = ChatProposalResultEntity("p1", "s1", "accepted", "applied", "t1", null)
+        val other = ChatProposalResultEntity("p2", "s1", "rejected", null, null, null)
+        val stale = ChatProposalResultEntity("p0", "s0", "rejected", null, null, null)
+        listOf(applied, other, stale).forEach { dao.upsertProposalResult(it) }
+        assertThat(dao.proposalResults("s1")).containsExactly(applied, other)
+        val rejected = ChatProposalResultEntity("p1", "s1", "rejected", null, null, null)
         dao.upsertProposalResult(rejected)
 
-        dao.deleteSentProposalResults(listOf(applied, other))
+        dao.deleteSentProposalResults("s1", listOf(applied, other))
 
-        assertThat(dao.proposalResults()).containsExactly(rejected)
+        assertThat(dao.proposalResults("s1")).containsExactly(rejected)
+        assertThat(dao.proposalResults("s0")).isEmpty()
     }
 }

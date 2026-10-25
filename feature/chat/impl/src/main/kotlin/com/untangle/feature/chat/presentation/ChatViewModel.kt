@@ -22,6 +22,7 @@ import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.MessageSegment
+import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
@@ -633,13 +634,14 @@ internal class ChatViewModel(
         if (card.decision != null || card.change == ProposalChange.CREATED) return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            val decision = if (accept) {
-                applyProposal(sessionId, card.toProposal() ?: return@launchWrite)
+            val decided = if (accept) {
+                val application = applyProposal(sessionId, card.toProposal() ?: return@launchWrite)
+                card.copy(decision = application.decision(), deletedAt = application.deletedAt)
             } else {
-                chatRepository.recordProposalResult(ProposalResult.Rejected(card.proposalId))
-                ProposalDecision.REJECTED
+                chatRepository.recordProposalResult(sessionId, ProposalResult.Rejected(card.proposalId))
+                card.copy(decision = ProposalDecision.REJECTED)
             }
-            updateStored(conversationId, card.copy(decision = decision))
+            updateStored(conversationId, decided)
         }
     }
 
@@ -649,19 +651,23 @@ internal class ChatViewModel(
         val card = state.findProposalCard(cardId) ?: return
         if (card.decision != ProposalDecision.APPLIED || card.change == ProposalChange.CHANGED) return
         val taskId = (card.after ?: card.before)?.id ?: return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            if (chatRepository.undoProposal(card.proposalId, taskId, card.change)) {
+            if (chatRepository.undoProposal(sessionId, card.proposalId, taskId, card.change, card.deletedAt)) {
                 updateStored(conversationId, card.copy(decision = ProposalDecision.UNDONE))
             }
         }
     }
 
-    private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalDecision {
+    private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication {
         val application = chatRepository.applyProposal(sessionId, proposal)
-        chatRepository.recordProposalResult(application.result)
+        chatRepository.recordProposalResult(sessionId, application.result)
         application.created.forEach { analyticsHelper.logTaskCreated(it, source = null) }
-        return if (application.result is ProposalResult.Applied) ProposalDecision.APPLIED else ProposalDecision.FAILED
+        return application
     }
+
+    private fun ProposalApplication.decision(): ProposalDecision =
+        if (result is ProposalResult.Applied) ProposalDecision.APPLIED else ProposalDecision.FAILED
 
     private fun onSplitMore(cardId: String) {
         val state = currentState
@@ -861,7 +867,7 @@ internal class ChatViewModel(
                     // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다.
                     val saved = (turn as? ChatTurn.Proposal)?.proposals.orEmpty()
                         .filter { it.change == ProposalChange.CREATED }
-                        .associate { it.id to applyProposal(sessionId, it) }
+                        .associate { it.id to applyProposal(sessionId, it).decision() }
                     writeAnswer(conversationId, turnSeq, sessionId, sent, turn, saved)
                     if (currentState.sessionHistory.conversationId == conversationId) {
                         dispatch(ChatContract.Event.TurnReceived(turn))
@@ -914,36 +920,28 @@ internal class ChatViewModel(
             is ChatTurn.Proposal -> turn.message
             is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
         }
-        chatRepository.appendMessage(
-            conversationId,
-            MessageUiState.Ai(
-                id = resultId(TURN_RESULT_BASE, turnSeq),
-                text = text,
-                sessionId = sessionId,
-                turnIndex = turnSeq,
-                questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
-                    QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
-                },
-                questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
-                receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
-                briefing = turn.briefing?.toUiState(),
-            ).toStored(),
+        val ai = MessageUiState.Ai(
+            id = resultId(TURN_RESULT_BASE, turnSeq),
+            text = text,
+            sessionId = sessionId,
+            turnIndex = turnSeq,
+            questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
+                QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
+            },
+            questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
+            receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
+            briefing = turn.briefing?.toUiState(),
         )
-        if (turn is ChatTurn.Proposal) {
-            turn.proposals.forEach {
-                chatRepository.appendMessage(conversationId, it.toCard(turnSeq, sessionId, savedProposals[it.id]).toStored())
+        val cards = when (turn) {
+            is ChatTurn.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
+            is ChatTurn.Tasks -> when (turn.outcome) {
+                TurnOutcome.DUMPED -> listOfNotNull(dumpCard(turn, turnSeq, sessionId))
+                TurnOutcome.SPLIT -> listOfNotNull(splitCard(turn, turnSeq, sessionId, sent))
+                TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> emptyList()
             }
+            is ChatTurn.Chat, is ChatTurn.Unknown -> emptyList()
         }
-        if (turn !is ChatTurn.Tasks) return
-        when (turn.outcome) {
-            TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
-            }
-            TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
-            }
-            TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> Unit
-        }
+        chatRepository.appendMessages(conversationId, (listOf(ai) + cards).map { it.toStored() })
     }
 
     private suspend fun failTurn(

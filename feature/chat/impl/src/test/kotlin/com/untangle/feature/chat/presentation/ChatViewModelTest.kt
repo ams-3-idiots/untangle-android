@@ -92,6 +92,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.markDone(any()) } returns emptyList()
         coEvery { chatRepository.getPlacement(any()) } returns null
@@ -130,6 +131,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(turn)
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } answers { stored.addAll(secondArg()) }
         enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("오늘 뭐 해"))
         return stored.mapNotNull { StoredRow(1, it).toUiState() as? MessageUiState.Ai }.last()
     }
@@ -211,7 +213,7 @@ class ChatViewModelTest {
         )
         coEvery { chatRepository.applyProposal("server-1", created) } returns
             ProposalApplication(ProposalResult.Applied("pr-1", "n1"))
-        coEvery { chatRepository.recordProposalResult(any()) } just Runs
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
         coEvery { chatRepository.chat(any(), any(), any()) } returns
             ChatOutcome.Success(ChatTurn.Proposal("이렇게 바꿀까요?", listOf(created, changed)))
         val stored = capturedMessages()
@@ -223,28 +225,46 @@ class ChatViewModelTest {
             .containsExactly("pr-1" to ProposalDecision.APPLIED, "pr-2" to null).inOrder()
         assertThat(stored.decoded().indexOfFirst { it is MessageUiState.Ai })
             .isLessThan(stored.decoded().indexOfFirst { it is MessageUiState.ProposalCard })
-        coVerify(exactly = 1) { chatRepository.recordProposalResult(ProposalResult.Applied("pr-1", "n1")) }
+        coVerify(exactly = 1) { chatRepository.recordProposalResult("server-1", ProposalResult.Applied("pr-1", "n1")) }
         coVerify(exactly = 0) { chatRepository.applyProposal(any(), changed) }
     }
 
     @Test
     fun `변경 카드를 수락하면 할 일에 반영하고 결과를 보관한 뒤 카드를 잠근다`() {
         coEvery { chatRepository.applyProposal(any(), any()) } returns ProposalApplication(ProposalResult.Applied("pr-2", "t1"))
-        coEvery { chatRepository.recordProposalResult(any()) } just Runs
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
 
         enteredViewModel(cardInTranscript = changeCard).apply {
             handleIntent(ChatContract.Intent.DecideProposal(changeCard.id, accept = true))
             decidedPayload(changeCard, ProposalDecision.APPLIED)
         }
         coVerify(exactly = 1) { chatRepository.applyProposal("server-1", match { it.id == "pr-2" }) }
-        coVerify(exactly = 1) { chatRepository.recordProposalResult(ProposalResult.Applied("pr-2", "t1")) }
+        coVerify(exactly = 1) { chatRepository.recordProposalResult("server-1", ProposalResult.Applied("pr-2", "t1")) }
+    }
+
+    @Test
+    fun `삭제 카드를 수락하면 반영 때 찍은 삭제 스탬프를 카드에 남긴다`() {
+        val deleteCard = changeCard.copy(id = "proposal#pr-3", proposalId = "pr-3", proposalType = ProposalType.DELETE_TODO.wire, after = null)
+        coEvery { chatRepository.applyProposal(any(), any()) } returns
+            ProposalApplication(ProposalResult.Applied("pr-3", "t1"), deletedAt = "2026-10-24T09:00:00.000Z")
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+
+        enteredViewModel(cardInTranscript = deleteCard).handleIntent(ChatContract.Intent.DecideProposal(deleteCard.id, accept = true))
+
+        coVerify(exactly = 1) {
+            chatRepository.updateMessage(
+                CONVERSATION_ID,
+                deleteCard.id,
+                deleteCard.copy(decision = ProposalDecision.APPLIED, deletedAt = "2026-10-24T09:00:00.000Z").toStored().payload,
+            )
+        }
     }
 
     @Test
     fun `반영이 실패한 수락은 카드를 실패로 잠근다`() {
         coEvery { chatRepository.applyProposal(any(), any()) } returns
             ProposalApplication(ProposalResult.Failed("pr-2", "target_not_found"))
-        coEvery { chatRepository.recordProposalResult(any()) } just Runs
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
 
         enteredViewModel(cardInTranscript = changeCard).apply {
             handleIntent(ChatContract.Intent.DecideProposal(changeCard.id, accept = true))
@@ -254,13 +274,13 @@ class ChatViewModelTest {
 
     @Test
     fun `거절은 할 일을 바꾸지 않고 거절만 보관한다`() {
-        coEvery { chatRepository.recordProposalResult(any()) } just Runs
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
 
         enteredViewModel(cardInTranscript = changeCard).apply {
             handleIntent(ChatContract.Intent.DecideProposal(changeCard.id, accept = false))
             decidedPayload(changeCard, ProposalDecision.REJECTED)
         }
-        coVerify(exactly = 1) { chatRepository.recordProposalResult(ProposalResult.Rejected("pr-2")) }
+        coVerify(exactly = 1) { chatRepository.recordProposalResult("server-1", ProposalResult.Rejected("pr-2")) }
         coVerify(exactly = 0) { chatRepository.applyProposal(any(), any()) }
     }
 
@@ -277,7 +297,7 @@ class ChatViewModelTest {
 
     @Test
     fun `추가 카드 되돌리기는 만든 항목을 지우고 카드를 되돌림으로 바꾸며 다시 누를 수 없다`() {
-        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
+        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns true
 
         enteredViewModel(cardInTranscript = createdCard).apply {
             handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
@@ -286,7 +306,7 @@ class ChatViewModelTest {
         enteredViewModel(cardInTranscript = createdCard.copy(decision = ProposalDecision.UNDONE))
             .handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
 
-        coVerify(exactly = 1) { chatRepository.undoProposal("pr-1", "n1", ProposalChange.CREATED) }
+        coVerify(exactly = 1) { chatRepository.undoProposal("server-1", "pr-1", "n1", ProposalChange.CREATED, null) }
     }
 
     @Test
@@ -297,8 +317,9 @@ class ChatViewModelTest {
             proposalType = ProposalType.DELETE_TODO.wire,
             after = null,
             decision = ProposalDecision.APPLIED,
+            deletedAt = "2026-10-24T09:00:00.000Z",
         )
-        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
+        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns true
 
         enteredViewModel(cardInTranscript = deleteCard).apply {
             handleIntent(ChatContract.Intent.UndoProposal(deleteCard.id))
@@ -307,13 +328,13 @@ class ChatViewModelTest {
         enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.APPLIED))
             .handleIntent(ChatContract.Intent.UndoProposal(changeCard.id))
 
-        coVerify(exactly = 1) { chatRepository.undoProposal(any(), any(), any()) }
-        coVerify(exactly = 1) { chatRepository.undoProposal("pr-3", "t1", ProposalChange.DELETED) }
+        coVerify(exactly = 1) { chatRepository.undoProposal(any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { chatRepository.undoProposal("server-1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z") }
     }
 
     @Test
     fun `되돌리기가 실패하면 카드는 반영한 채 남는다`() {
-        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns false
+        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns false
 
         enteredViewModel(cardInTranscript = createdCard).handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
 
@@ -408,7 +429,10 @@ class ChatViewModelTest {
     }
 
     private fun capturedMessages(): MutableList<StoredMessage> =
-        mutableListOf<StoredMessage>().also { coEvery { chatRepository.appendMessage(any(), capture(it)) } just Runs }
+        mutableListOf<StoredMessage>().also { stored ->
+            coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
+            coEvery { chatRepository.appendMessages(any(), any()) } answers { stored.addAll(secondArg()) }
+        }
 
     private fun List<StoredMessage>.decoded(): List<MessageUiState> = mapNotNull { StoredRow(0, it).toUiState() }
 

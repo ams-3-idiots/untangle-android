@@ -77,6 +77,7 @@ class ChatQuestionBundleViewModelTest {
         every { chatRepository.observeTaskTitles(any()) } returns flowOf(emptyMap())
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.observeConversation(any()) } returns window
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
@@ -103,10 +104,11 @@ class ChatQuestionBundleViewModelTest {
 
     /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
     private fun reflectWrites() {
-        coEvery { chatRepository.appendMessage(any(), any()) } answers {
-            val row = secondArg<StoredMessage>()
+        fun append(row: StoredMessage) {
             window.value = window.value.copy(messages = window.value.messages + StoredRow(window.value.messages.size + 1, row))
         }
+        coEvery { chatRepository.appendMessage(any(), any()) } answers { append(secondArg()) }
+        coEvery { chatRepository.appendMessages(any(), any()) } answers { secondArg<List<StoredMessage>>().forEach(::append) }
         coEvery { chatRepository.updateMessage(any(), any(), any()) } answers {
             val id = secondArg<String>()
             window.value = window.value.copy(
@@ -141,6 +143,7 @@ class ChatQuestionBundleViewModelTest {
         )
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } answers { stored.addAll(secondArg()) }
 
         val viewModel = enteredViewModel().apply { handleIntent(ChatContract.Intent.SendTurn("정리해줘")) }
 

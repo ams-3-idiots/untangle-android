@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 3,
-    "identityHash": "658bbbc337b5e2639289967de1705fe4",
+    "identityHash": "a4c4c35cb610be57678baf521f40144b",
     "entities": [
       {
         "tableName": "chat_pointer",
@@ -90,11 +90,17 @@
       },
       {
         "tableName": "chat_proposal_results",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`proposal_id` TEXT NOT NULL, `decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, `apply_error_code` TEXT, PRIMARY KEY(`proposal_id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`proposal_id` TEXT NOT NULL, `session_id` TEXT NOT NULL, `decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, `apply_error_code` TEXT, PRIMARY KEY(`proposal_id`))",
         "fields": [
           {
             "fieldPath": "proposalId",
             "columnName": "proposal_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
             "affinity": "TEXT",
             "notNull": true
           },
@@ -130,7 +136,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '658bbbc337b5e2639289967de1705fe4')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a4c4c35cb610be57678baf521f40144b')"
     ]
   }
 }

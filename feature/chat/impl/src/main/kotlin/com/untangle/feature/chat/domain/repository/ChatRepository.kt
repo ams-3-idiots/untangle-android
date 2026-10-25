@@ -81,13 +81,19 @@ internal interface ChatRepository {
     suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication
 
     /** 다음 채팅 요청([chat]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
-    suspend fun recordProposalResult(result: ProposalResult)
+    suspend fun recordProposalResult(sessionId: String, result: ProposalResult)
 
     /**
      * 추가 카드면 만든 항목을, 삭제 카드면 지운 항목을 하위 작업과 함께 되돌리고 결과를 거절로 덮어쓴다.
      * 되돌리기가 실패하면 결과는 그대로 두고 false다. 변경 카드는 되돌리지 않는다.
      */
-    suspend fun undoProposal(proposalId: String, taskId: String, change: ProposalChange): Boolean
+    suspend fun undoProposal(
+        sessionId: String,
+        proposalId: String,
+        taskId: String,
+        change: ProposalChange,
+        deletedAt: String?,
+    ): Boolean
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
@@ -101,6 +107,9 @@ internal interface ChatRepository {
     suspend fun startConversation(seed: List<StoredMessage>): String
 
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
+
+    /** 한 트랜잭션으로 잇는다 — 한 턴의 AI 행과 카드가 일부만 남지 않는다. */
+    suspend fun appendMessages(conversationId: String, messages: List<StoredMessage>)
 
     // 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
     suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean

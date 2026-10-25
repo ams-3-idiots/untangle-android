@@ -194,7 +194,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                         val target = checkNotNull(before)
                         val now = utcNowIsoMillis()
                         dao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
-                        ProposalApplication(ProposalResult.Applied(id, target.id))
+                        ProposalApplication(ProposalResult.Applied(id, target.id), deletedAt = now)
                     }
                 }
             }
@@ -203,24 +203,31 @@ internal class ChatRepositoryImpl @Inject constructor(
             ProposalApplication(ProposalResult.Failed(proposal.id, APPLY_FAILED))
         }
 
-    override suspend fun recordProposalResult(result: ProposalResult) {
+    override suspend fun recordProposalResult(sessionId: String, result: ProposalResult) {
         val wire = result.toRequestDto()
         conversations.upsertProposalResult(
-            ChatProposalResultEntity(wire.proposalId, wire.decision, wire.applyStatus, wire.appliedItemId, wire.applyErrorCode),
+            ChatProposalResultEntity(
+                wire.proposalId, sessionId, wire.decision, wire.applyStatus, wire.appliedItemId, wire.applyErrorCode,
+            ),
         )
     }
 
-    override suspend fun undoProposal(proposalId: String, taskId: String, change: ProposalChange): Boolean =
+    override suspend fun undoProposal(
+        sessionId: String,
+        proposalId: String,
+        taskId: String,
+        change: ProposalChange,
+        deletedAt: String?,
+    ): Boolean =
         runCatchingCancellable {
             val now = utcNowIsoMillis()
             when (change) {
                 ProposalChange.CREATED -> dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
-                // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저 따로 지운 하위 작업은 지운 채 남는다.
-                ProposalChange.DELETED -> checkNotNull(dao.getTaskIncludingDeleted(taskId)).deletedAt
-                    ?.let { dao.restoreSoftDeleted(taskId, deletedAt = it, updatedAt = now) }
+                // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저·나중에 따로 지운 행은 지운 채 남는다.
+                ProposalChange.DELETED -> dao.restoreSoftDeleted(taskId, deletedAt = checkNotNull(deletedAt), updatedAt = now)
                 ProposalChange.CHANGED -> error("changed proposals are not undoable")
             }
-            recordProposalResult(ProposalResult.Rejected(proposalId))
+            recordProposalResult(sessionId, ProposalResult.Rejected(proposalId))
         }.onFailure { crashReporter.recordException(it) }.isSuccess
 
     override suspend fun applyTurn(
@@ -433,6 +440,10 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.append(conversationId, message.messageId, message.payload)
     }
 
+    override suspend fun appendMessages(conversationId: String, messages: List<StoredMessage>) {
+        transactions.run { messages.forEach { appendMessage(conversationId, it) } }
+    }
+
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
@@ -492,7 +503,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
             return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
         }
-        val pending = conversations.proposalResults()
+        val pending = conversations.proposalResults(sessionId)
         val request = body(tasks.map { it.toRequestDto() }).copy(
             proposalResults = pending.map {
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
@@ -500,9 +511,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
         val outcome = callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
         // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
-        if (outcome is ChatOutcome.Success && pending.isNotEmpty()) {
-            conversations.deleteSentProposalResults(pending)
-        }
+        if (outcome is ChatOutcome.Success) conversations.deleteSentProposalResults(sessionId, pending)
         return outcome
     }
 

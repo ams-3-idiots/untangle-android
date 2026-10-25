@@ -117,6 +117,8 @@ internal sealed interface MessageUiState {
         val decision: ProposalDecision? = null,
         val sessionId: String? = null,
         val turnIndex: Int? = null,
+        /** 삭제를 반영할 때 찍은 스탬프 — 되돌리기는 이 스탬프인 행만 되살린다. */
+        val deletedAt: String? = null,
     ) : MessageUiState {
         val change: ProposalChange
             get() = when {

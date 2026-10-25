@@ -20,7 +20,7 @@ internal abstract class ChatDatabase : RoomDatabase() {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL(
                     "CREATE TABLE IF NOT EXISTS `chat_proposal_results` (`proposal_id` TEXT NOT NULL, " +
-                        "`decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, " +
+                        "`session_id` TEXT NOT NULL, `decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, " +
                         "`apply_error_code` TEXT, PRIMARY KEY(`proposal_id`))",
                 )
             }
