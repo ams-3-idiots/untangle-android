@@ -797,8 +797,11 @@ internal class ChatViewModel(
             }
             if (submission != null && outcome is ChatOutcome.Failure && outcome.bundleNotPending) {
                 // 묶음을 먼저 닫고 거절된 답을 지운다 — 다시 활성이 된 묶음이 처음부터 읽기 전용으로 착지한다.
-                state.activeBundle?.let { updateStored(conversationId, it.copy(bundleClosed = true)) }
-                chatRepository.removeLastMessage(conversationId, MessageUiState.User(text).toStored())
+                chatRepository.closeBundle(
+                    conversationId,
+                    closed = state.activeBundle?.copy(bundleClosed = true)?.toStored(),
+                    rejected = MessageUiState.User(text).toStored(),
+                )
             }
             when (outcome) {
                 is ChatOutcome.Success -> {
@@ -901,7 +904,9 @@ internal class ChatViewModel(
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 
-    private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
+    private fun ChatOutcome.Failure.toUserMessage(): UiText = if (bundleNotPending) {
+        uiText(R.string.chat_error_bundle_closed)
+    } else when (status) {
         null -> uiText(R.string.chat_error_offline)
         HttpResponseStatus.TooManyRequests -> uiText(
             if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
