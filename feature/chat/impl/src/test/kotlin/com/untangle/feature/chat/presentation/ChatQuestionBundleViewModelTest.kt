@@ -80,7 +80,7 @@ class ChatQuestionBundleViewModelTest {
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.observeConversation(any()) } returns window
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
-        coEvery { chatRepository.removeLastMessage(any(), any()) } just Runs
+        coEvery { chatRepository.closeBundle(any(), any(), any()) } just Runs
     }
 
     @After
@@ -116,10 +116,13 @@ class ChatQuestionBundleViewModelTest {
             )
             true
         }
-        coEvery { chatRepository.removeLastMessage(any(), any()) } answers {
-            val payload = secondArg<StoredMessage>().payload
-            val last = window.value.messages.last { it.message.payload == payload }
-            window.value = window.value.copy(messages = window.value.messages - last)
+        coEvery { chatRepository.closeBundle(any(), any(), any()) } answers {
+            val closed = secondArg<StoredMessage?>()
+            val payload = thirdArg<StoredMessage>().payload
+            val messages = window.value.messages.map {
+                if (it.message.messageId == closed?.messageId) it.copy(message = closed) else it
+            }
+            window.value = window.value.copy(messages = messages - messages.last { it.message.payload == payload })
         }
     }
 
@@ -490,9 +493,16 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `409 question_set_not_pending이면 묶음 답을 지우고 패널이 읽기 전용이 된다`() = runTest {
+    fun `409 question_set_not_pending이면 묶음 답을 지우고 패널이 읽기 전용이 된다`() =
+        bundleClosedByServer(HttpResponseStatus.Conflict)
+
+    @Test
+    fun `만료 422도 묶음 답을 지우고 패널이 읽기 전용이 된다`() =
+        bundleClosedByServer(HttpResponseStatus.UnprocessableEntity)
+
+    private fun bundleClosedByServer(status: HttpResponseStatus) = runTest {
         coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
-            ChatOutcome.Failure(HttpResponseStatus.Conflict, bundleNotPending = true)
+            ChatOutcome.Failure(status, bundleNotPending = true)
         window.value = window(bundle3)
         reflectWrites()
         val viewModel = enteredViewModel()
@@ -524,7 +534,7 @@ class ChatQuestionBundleViewModelTest {
 
         viewModel.sideEffect.first()
         assertThat(window.value.messages.last().toUiState()).isInstanceOf(MessageUiState.User::class.java)
-        coVerify(exactly = 0) { chatRepository.removeLastMessage(any(), any()) }
+        coVerify(exactly = 0) { chatRepository.closeBundle(any(), any(), any()) }
     }
 
     @Test
