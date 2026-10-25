@@ -436,8 +436,11 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
-    override suspend fun removeLastMessage(conversationId: String, message: StoredMessage) {
-        conversations.deleteLast(conversationId, message.payload)
+    override suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage) {
+        transactions.run {
+            closed?.let { conversations.updatePayload(conversationId, it.messageId, it.payload) }
+            conversations.deleteLast(conversationId, rejected.payload)
+        }
     }
 
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
@@ -474,6 +477,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         tasks: List<Task>,
     ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) {
         ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
+    }.let { outcome ->
+        // 서버의 422는 같은 본문을 다시 보내도 같다 — 24시간 만료도 여기로 와서 닫힌 묶음으로 다룬다.
+        val rejected = outcome is ChatOutcome.Failure &&
+            outcome.status == HttpResponseStatus.UnprocessableEntity && outcome.oversizedTaskTitle == null
+        if (rejected) (outcome as ChatOutcome.Failure).copy(bundleNotPending = true) else outcome
     }
 
     private suspend fun turn(

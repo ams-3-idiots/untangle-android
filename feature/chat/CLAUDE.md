@@ -40,7 +40,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 ## 화면 규약
 - **`LazyColumn(reverseLayout = true)`** — 항목을 역순으로 공급하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거는 `tailKey` 주석).
 - 꼬리 액션(쪼개기 후보 pill)은 State를 읽어 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 바닥 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 흘러가면 답할 자리를 잃는다.
-- **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있고, 사용자 메시지(실패한 전송 포함)가 뒤에 붙으면 끝난다. 409 `question_set_not_pending`이면 `Ai.bundleClosed`로 닫고 거절된 묶음 답 행을 지운다. 받은 지 24시간(`Ai.receivedAt`)이 지난 활성 묶음은 창이 착지하기 전·다시 열 때·제출할 때 VM이 닫는다(`receivedAt` 없는 옛 행 제외). 닫힌 묶음은 읽기 전용이다.
+- **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있고, 사용자 메시지(실패한 전송 포함)가 뒤에 붙으면 끝난다. 묶음 제출이 409 `question_set_not_pending`이나 422(만료 포함)로 거절되면 한 트랜잭션(`closeBundle`)으로 `Ai.bundleClosed`로 닫고 거절된 묶음 답 행을 지운다. 받은 지 24시간(`Ai.receivedAt`)이 지난 활성 묶음은 창이 착지하기 전·다시 열 때·제출할 때 VM이 닫는다(`receivedAt` 없는 옛 행 제외). 닫힌 묶음은 읽기 전용이다.
 - **질문 묶음 패널은 오버레이가 아니라 입력바 슬롯의 분기**다(녹음 바 → 묶음 패널 → 입력바). 진행 상태는 VM 메모리 `bundleProgress`이고 키는 (conversationId, 묶음 AI id)다 — `turn#n`이 새 대화에서 겹친다. ✕로 닫은 묶음은 꼬리 item "다시 보기"로 연다.
 - **보낸 묶음 답은 평문으로 저장하고 그릴 때만 나눈다**(`parseBundleAnswer`). 형식은 기록에 얼려지는 문구라 코드 상수다.
 - 빈 대화(`emptyConversation`)·pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)는 **저장 행**으로 판정해 앱 종료 뒤에도 복원된다. `splitTargets`는 오늘 일정과 투두리스트만 읽는 `splitTargetTasks`가 채운다.

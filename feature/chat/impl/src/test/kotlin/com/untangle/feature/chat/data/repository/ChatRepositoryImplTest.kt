@@ -378,6 +378,37 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `submitAnswers treats a server 422 as a closed set but not a plain chat 422`() = runTest {
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
+
+        assertThat((repo.submitAnswers("s", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isTrue()
+        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).bundleNotPending).isFalse()
+    }
+
+    @Test
+    fun `closeBundle closes the set and drops the rejected answer in one transaction`() = runTest {
+        var inTransaction = false
+        coEvery { transactions.run<Any?>(any()) } coAnswers {
+            inTransaction = true
+            try {
+                firstArg<suspend () -> Any?>().invoke()
+            } finally {
+                inTransaction = false
+            }
+        }
+        coEvery { conversations.updatePayload(any(), any(), any()) } coAnswers { check(inTransaction); 1 }
+        coEvery { conversations.deleteLast(any(), any()) } coAnswers { check(inTransaction) }
+
+        repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+
+        coVerifyOrder {
+            conversations.updatePayload("c1", "turn#1", "closed")
+            conversations.deleteLast("c1", "answer")
+        }
+    }
+
+    @Test
     fun `chat does not send a list whose task has more subtasks than the server accepts`() = runTest {
         val subtasks = (1..16).map { Subtask(id = "s$it", title = "단계 $it") }
 

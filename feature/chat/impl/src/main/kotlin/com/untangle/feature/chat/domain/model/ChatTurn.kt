@@ -66,15 +66,16 @@ internal data class TaskProposal(
     val changes: Map<String, ChangeType>,
 )
 
-internal enum class ProposalType(val wire: String) {
-    CREATE_TODO("create_todo"),
-    UPDATE_TODO("update_todo"),
-    DELETE_TODO("delete_todo"),
-    MOVE_TODO_TO_PLAN("move_todo_to_plan"),
-    CREATE_PLAN("create_plan"),
-    UPDATE_PLAN("update_plan"),
-    DELETE_PLAN("delete_plan"),
-    MOVE_PLAN_TO_TODO("move_plan_to_todo"),
+/** [change]는 이 종류가 낼 수 있는 유일한 변경이다 — 어긋난 조합은 매퍼가 버린다. */
+internal enum class ProposalType(val wire: String, val change: ProposalChange) {
+    CREATE_TODO("create_todo", ProposalChange.CREATED),
+    UPDATE_TODO("update_todo", ProposalChange.CHANGED),
+    DELETE_TODO("delete_todo", ProposalChange.DELETED),
+    MOVE_TODO_TO_PLAN("move_todo_to_plan", ProposalChange.CHANGED),
+    CREATE_PLAN("create_plan", ProposalChange.CREATED),
+    UPDATE_PLAN("update_plan", ProposalChange.CHANGED),
+    DELETE_PLAN("delete_plan", ProposalChange.DELETED),
+    MOVE_PLAN_TO_TODO("move_plan_to_todo", ProposalChange.CHANGED),
 }
 
 internal enum class ProposalChange { CREATED, CHANGED, DELETED }

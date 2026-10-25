@@ -132,9 +132,10 @@ private fun PlanRow(plan: TaskUiState) {
     val start = plan.plannedTime.toPlannedTimeOrNull()
     val end = start?.let { s -> plan.estimatedMinutes?.takeIf { it > 0 }?.let { s.plusMinutes(it.toLong()) } }
     val estimate = plan.estimatedMinutes?.takeIf { it > 0 }?.let { estimateLabel(it) }
+    // 시작 시각은 왼쪽 열이 이미 보인다 — 끝을 모르면 meta에 다시 적지 않는다.
     val meta = when {
         start == null -> estimate
-        end == null -> clockLabel(start)
+        end == null -> null
         else -> "${context.clockRangeLabel(start, end)} · $estimate"
     }
     Row(
