@@ -109,7 +109,7 @@ private fun ProposalDto.toProposal(): TaskProposal? {
         "changed" -> ProposalChange.CHANGED
         "deleted" -> ProposalChange.DELETED
         else -> return null
-    }
+    }.takeIf { it == proposalType.change } ?: return null
     val changes = mutableMapOf<String, ChangeType>()
     // before는 기기에 있는 항목이라 id가 없으면 가리킬 대상이 없다 — 발급하지 않는다.
     val beforeTask = before?.takeIf { !it.id.isNullOrBlank() }?.toTask(mutableMapOf())

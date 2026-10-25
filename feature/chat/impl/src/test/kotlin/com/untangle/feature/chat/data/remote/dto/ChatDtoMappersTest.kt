@@ -229,6 +229,7 @@ class ChatDtoMappersTest {
               {"proposalId":"p-ok","proposalType":"delete_todo","changeType":"deleted","before":$item},
               {"proposalId":"p-type","proposalType":"archive_todo","changeType":"deleted","before":$item},
               {"proposalId":"p-change","proposalType":"delete_todo","changeType":"archived","before":$item},
+              {"proposalId":"p-mix","proposalType":"create_todo","changeType":"deleted","before":$item},
               {"proposalType":"delete_todo","changeType":"deleted","before":$item},
               {"proposalId":"p-side","proposalType":"update_todo","changeType":"changed","before":$item,"after":null},
               {"proposalId":"p-target","proposalType":"update_todo","changeType":"changed","before":$item,"after":{"id":"t-2","title":"보고서"}},
