@@ -22,7 +22,7 @@ internal interface ChatSessionService {
     ): Response<CreateSessionResponse>
 
     @POST("ai-sessions/{sessionId}/chat")
-    @Headers("X-Ai-Chat-Version: 4")
+    @Headers("X-Ai-Chat-Version: 3")
     suspend fun chat(
         @Path("sessionId") sessionId: String,
         @Header("Idempotency-Key") key: String,
