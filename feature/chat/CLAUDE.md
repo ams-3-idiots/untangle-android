@@ -41,7 +41,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 ## 화면 규약
 - **`LazyColumn(reverseLayout = true)`** — 항목을 역순으로 공급하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거는 `tailKey` 주석).
 - 꼬리 액션(쪼개기 후보 pill)은 State를 읽어 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 바닥 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 흘러가면 답할 자리를 잃는다.
-- **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있고, 사용자 메시지(실패한 전송 포함)가 뒤에 붙으면 끝난다. 묶음 제출이 409 `question_set_not_pending`이나 422(만료 포함)로 거절되면 한 트랜잭션(`closeBundle`)으로 `Ai.bundleClosed`로 닫고 거절된 묶음 답 행을 지운다 — 영구 닫힘은 이 서버 거절뿐이다. 받은 지 24시간(`Ai.receivedAt`)이 지난 활성 묶음은 저장하지 않고, VM이 창이 착지할 때·다시 열 때·제출할 때 이 시계로 읽어 `State.bundleExpired`로 읽기 전용만 만든다(시계가 되돌아오면 풀리고, `receivedAt` 없는 옛 행은 제외). 닫히거나 만료된 묶음은 읽기 전용이다.
+- **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있고, 사용자 메시지(실패한 전송 포함)가 뒤에 붙으면 끝난다. 묶음 제출이 409나 422(만료 포함)로 거절되면 한 트랜잭션(`closeBundle`)으로 `Ai.bundleClosed`로 닫고 거절된 묶음 답 행을 지운다 — 영구 닫힘은 이 서버 거절뿐이다. 받은 지 24시간(`Ai.receivedAt`)이 지난 활성 묶음은 저장하지 않고, VM이 창이 착지할 때·다시 열 때·제출할 때 이 시계로 읽어 `State.bundleExpired`로 읽기 전용만 만든다(시계가 되돌아오면 풀리고, `receivedAt` 없는 옛 행은 제외). 닫히거나 만료된 묶음은 읽기 전용이다.
 - **질문 묶음 패널은 오버레이가 아니라 입력바 슬롯의 분기**다(녹음 바 → 묶음 패널 → 입력바). 진행 상태는 VM 메모리 `bundleProgress`이고 키는 (conversationId, 묶음 AI id)다 — `turn#n`이 새 대화에서 겹친다. ✕로 닫은 묶음은 꼬리 item "다시 보기"로 연다.
 - **보낸 묶음 답은 평문으로 저장하고 그릴 때만 나눈다**(`parseBundleAnswer`). 형식은 기록에 얼려지는 문구라 코드 상수다.
 - 빈 대화(`emptyConversation`)·pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)는 **저장 행**으로 판정해 앱 종료 뒤에도 복원된다. `splitTargets`는 오늘 일정과 투두리스트만 읽는 `splitTargetTasks`가 채운다.
@@ -64,9 +64,9 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - TTI trace `chat:turn`은 이 슬라이스 소유다 — 개폐는 VM, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
 ## 여기 두는 것
-- **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `domain/`은 `model/`·`repository/`만 두고 `usecase/`는 없다.
+- **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `domain/usecase/`는 `SendTurnUseCase` 하나다 — 하위 단계가 15개를 넘는 할 일이 있으면 보내지 않고 `TooManySubtasksException`을 던진다(서버가 요청 전체를 422로 거절한다).
   - `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
-- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatConversationDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL·에러 번역이 여기서 끝난다**. 신고는 `ReportRepositoryImpl`.
+- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatConversationDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(재시도·잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 보낸 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). `applyTurn`은 지우지 않고 응답에 없는 항목에 손대지 않는다. 반영 경로는 `updateSnapshot` 하나이고(날짜·시각은 `setPlannedDateTime`), 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
 - `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatTurn.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
