@@ -6,6 +6,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import com.google.common.truth.Truth.assertThat
@@ -30,6 +32,18 @@ class PlanWeekNavigationTest {
 
     private val today = LocalDate.of(2026, 10, 26)
     private val state = mutableStateOf(PlanContract.State(today = today, selectedDay = today))
+
+    @Test
+    fun todayClickDuringFling_returnsToTodayEvenWhenAlreadySelected() {
+        showScreen()
+        startFling()
+
+        compose.onNodeWithText("2026년 10월").performClick()
+        settle()
+
+        compose.runOnIdle { assertThat(state.value.selectedDay).isEqualTo(today) }
+        compose.onNode(isSelected()).assertIsDisplayed()
+    }
 
     @Test
     fun selectionDuringFling_keepsPagerOnSelectedWeekAfterLeavingSelection() {

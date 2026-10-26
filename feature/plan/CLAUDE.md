@@ -84,7 +84,7 @@
 - 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`, 저장)은 타임라인 언제든지 줄의 접힘(메모리)과 다른 값이다 — 한쪽을 접어도 다른 쪽은 그대로다.
 - 완료한 할 일은 펼침 집합에 넣지 않고(`ToggleTaskExpanded` 무시) 목록 카드도 접힌다(`PlanListCard.isExpanded`). 완료를 취소하면 접힌 채로 돌아온다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
-- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
+- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다. 연월 누르기는 날짜가 이미 오늘이어도 넘김을 멈추고 오늘의 주로 돌아간다. 선택 모드 진입·종료 때는 고른 날짜의 주로 맞춘다.
 - 배치·언제든지 줄(`anytime`)·목록 섹션(`list`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 - 목록 섹션(`planListUiState`)은 할 일을 언제든지 줄·타임라인 배치와 같은 판정(`isAnytimeOn`·`isPlacedOn`)으로 고르고, 계획됨 카드의 끝 시각은 `blockMinutes`로 정한다. 목록용 판정·길이를 따로 두면 같은 날 두 보기가 다른 할 일과 다른 끝을 보인다. 아무 때나·완료됨은 `toPlanTasks()`가 낸 순서를 그대로 쓰고, 계획됨만 시작 시각 순으로 다시 놓는다(알림 시각은 넣지 않는다).
 

@@ -54,12 +54,13 @@ internal fun WeekStrip(
     userScrollEnabled: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    todayRequests: Int = 0,
 ) {
     val weekPage = weekPageOf(state.selectedDay)
     val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
     val currentOnShowWeek by rememberUpdatedState(onShowWeek)
 
-    LaunchedEffect(pagerState, weekPage, enabled) {
+    LaunchedEffect(pagerState, weekPage, enabled, todayRequests) {
         pagerState.animateScrollToPage(weekPage)
     }
     // rememberPagerState가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작하므로, 첫 방출은 보내지 않는다.
