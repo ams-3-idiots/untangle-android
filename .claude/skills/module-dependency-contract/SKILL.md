@@ -27,7 +27,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
    - **공유(core 레벨) Repository 계층은 없다**(`core:data` 없음, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core가 아닌 각 피처 `data/repository/`에 둔 형태다. 재도입은 §3의 재도입 신호로 판단한다.
    - **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 `build.gradle.kts`에 추가한다.
 7. **피처 `domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다 — Gradle이 막지 못하는 패키지 경계다.** `core:common` 유틸(논리적 하루·시각 스탬프 같은 계산)이 필요한 계산은 domain이 아니라 `data/repository/` 구현이 맡고, domain은 그 결과(도메인 타입·`Boolean` 등)만 받는다 — 이 값들은 저장 컬럼·prefs에 쓰거나 조회하려고 만드는 **저장 값**이기 때문이다. **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation이 소유한다. **검증**: `grep -rn "^import com.untangle.core.common" feature/*/impl/src/main/kotlin/**/domain`(결과가 있으면 위반).
-8. **`:sync`는 피처가 아닌 별도 층이다.** 서버 동기화는 최상위 `:sync`가 소유한다. `:sync`는 피처와 app을 의존하지 않고, 피처와 core는 `:sync`를 의존하지 않는다. `:sync`가 Room(SSOT)을 갱신하고 피처는 Room `Flow`만 관찰하며 sync를 모른다 — 피처와 공유하는 것은 Room 테이블뿐이다. 모듈 배치 기준: `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 둔다. 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다. 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다(알림·위젯 표면만 있는 모듈도 feature 아래다).
+8. **`:sync`는 피처가 아닌 별도 층이다.** 서버 동기화는 최상위 `:sync`가 소유한다. `:sync`는 피처와 app을 의존하지 않고, 피처와 core는 `:sync`를 의존하지 않는다. `:sync`가 Room(SSOT)을 갱신하고 피처는 Room `Flow`만 관찰하며 sync를 모른다 — 피처와 공유하는 것은 Room 테이블과 `core:database`의 seam(구현은 `:sync`가 바인딩)뿐이다. 서버가 기기 데이터를 읽는 요청 직전에 미전송을 올려야 하는 피처만 그 seam을 부른다. 모듈 배치 기준: `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 둔다. 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다. 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다(알림·위젯 표면만 있는 모듈도 feature 아래다).
 
 ## 2. 엣지 판정 규칙
 
