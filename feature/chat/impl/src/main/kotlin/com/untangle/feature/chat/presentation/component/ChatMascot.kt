@@ -42,14 +42,14 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.tooling.preview.Preview
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.TangleEye
 import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.theme.UntangleTheme
 import kotlinx.coroutines.delay
 
-// Figma Chat/Mascot `2524:61664`는 받침 80 기준이다. 탭 헤더에서는 60으로 줄이고 구름 좌표도 같은 비율로 줄인다.
-private val MascotBaseSize = 60.dp
+// Figma Chat/Mascot `2524:61664`는 받침 80 기준이다. 탭 헤더에서는 52로 줄이고 구름 좌표도 같은 비율로 줄인다.
 private const val FIGMA_BASE = 80f
 private const val OPEN_MILLIS = 200
 private const val OPEN_START_SCALE = 0.85f
@@ -67,6 +67,7 @@ internal fun ChatMascot(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
+    val baseSize = UntangleTheme.dimens.space13
     var answering by remember { mutableStateOf(false) }
     var wasLoading by remember { mutableStateOf(loading) }
     LaunchedEffect(loading) {
@@ -84,7 +85,7 @@ internal fun ChatMascot(
         WindowInsets.isImeVisible || listening -> TangleEye.DownRight
         else -> TangleEye.Up
     }
-    // 동작 줄이기(애니메이션 배율 0)면 깜빡이지 않는다 — Compose 무한 애니메이션은 이 배율을 따르지 않는다.
+    // 동작 줄이기(애니메이션 배율 0)면 깜빡이지 않는다.
     val context = LocalContext.current
     val reduceMotion = remember {
         Settings.Global.getFloat(context.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -102,7 +103,7 @@ internal fun ChatMascot(
                     scaleY = scale
                     alpha = appear.value
                 }
-                .size(MascotBaseSize)
+                .size(baseSize)
                 .shadow(UntangleTheme.dimens.popElevation, CircleShape, ambientColor = colors.label.strong, spotColor = colors.label.strong)
                 .background(colors.background.basic, CircleShape),
         ) {
@@ -110,12 +111,13 @@ internal fun ChatMascot(
                 eye = eye,
                 blinking = !reduceMotion,
                 modifier = Modifier.clip(CircleShape),
-                size = UntangleTheme.dimens.space12,
+                size = UntangleTheme.dimens.space10,
             )
         }
         ThinkingCloud(
             visible = loading,
-            modifier = Modifier.offset(x = MascotBaseSize * (CLOUD_X / FIGMA_BASE)),
+            baseSize = baseSize,
+            modifier = Modifier.offset(x = baseSize * (CLOUD_X / FIGMA_BASE)),
         )
     }
 }
@@ -152,7 +154,7 @@ private val CloudSvgOrigin = Offset(22.5f, 15f)
 
 /** 작은 원 → 중간 원 → 구름 순서로 0.08초 간격 팝하고, 사라질 때는 함께 0.15초 줄며 흐려진다. 점은 0.3초마다 차례로 진해진다. */
 @Composable
-private fun ThinkingCloud(visible: Boolean, modifier: Modifier = Modifier) {
+private fun ThinkingCloud(visible: Boolean, baseSize: Dp, modifier: Modifier = Modifier) {
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
@@ -193,7 +195,7 @@ private fun ThinkingCloud(visible: Boolean, modifier: Modifier = Modifier) {
         val dotColor = colors.primary.normal
         Spacer(
             modifier = Modifier
-                .size(MascotBaseSize * (CLOUD_WIDTH / FIGMA_BASE), MascotBaseSize * (CLOUD_HEIGHT / FIGMA_BASE))
+                .size(baseSize * (CLOUD_WIDTH / FIGMA_BASE), baseSize * (CLOUD_HEIGHT / FIGMA_BASE))
                 .drawWithCache {
                     val unit = size.width / CLOUD_WIDTH
                     val body = PathParser().parsePathString(CLOUD_BODY_PATH).toPath().apply {

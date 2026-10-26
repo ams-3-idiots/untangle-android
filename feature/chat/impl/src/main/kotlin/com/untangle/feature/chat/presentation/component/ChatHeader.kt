@@ -47,7 +47,7 @@ internal fun ChatHeader(
             listening = state.voiceBar != null,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = UntangleTheme.dimens.space1),
+                .padding(top = UntangleTheme.dimens.space3),
         )
     }
 }
