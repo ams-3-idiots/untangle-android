@@ -53,6 +53,17 @@ internal interface ChatConversationDao {
     )
     suspend fun deleteLast(conversationId: String, payload: String)
 
+    @Transaction
+    suspend fun updateAndDeleteLast(
+        conversationId: String,
+        messageId: String,
+        payload: String,
+        rejectedPayload: String,
+    ) {
+        updatePayload(conversationId, messageId, payload)
+        deleteLast(conversationId, rejectedPayload)
+    }
+
     @Query("UPDATE chat_pointer SET server_session_id = :serverSessionId WHERE conversation_id = :conversationId")
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)
 

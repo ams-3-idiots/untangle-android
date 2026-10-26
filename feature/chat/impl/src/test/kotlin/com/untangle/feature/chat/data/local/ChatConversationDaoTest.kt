@@ -80,6 +80,16 @@ class ChatConversationDaoTest {
     }
 
     @Test
+    fun updateAndDeleteLast_rewritesTheSetAndDropsTheLastRowWithTheRejectedPayload() = runTest {
+        append("A", "m0", "m1")
+        dao.append("A", "", "answer")
+
+        dao.updateAndDeleteLast("A", "m1", "closed", "answer")
+
+        assertThat(rows("A")).containsExactly(row("A", 0, "m0"), row("A", 1, "m1", payload = "closed")).inOrder()
+    }
+
+    @Test
     fun writesAimedAtAMissingMessage_changeNothing() = runTest {
         append("A", "m0")
 

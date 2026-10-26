@@ -378,9 +378,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
     override suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage) {
-        transactions.run {
-            closed?.let { conversations.updatePayload(conversationId, it.messageId, it.payload) }
+        // 채팅 DB의 @Transaction 메서드 하나다 — 주입된 transactions는 UntangleDatabase용이라 이 DAO를 묶지 못한다.
+        if (closed == null) {
             conversations.deleteLast(conversationId, rejected.payload)
+        } else {
+            conversations.updateAndDeleteLast(conversationId, closed.messageId, closed.payload, rejected.payload)
         }
     }
 

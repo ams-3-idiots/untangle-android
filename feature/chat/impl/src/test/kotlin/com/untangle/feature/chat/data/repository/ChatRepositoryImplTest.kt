@@ -382,25 +382,16 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `closeBundle closes the set and drops the rejected answer in one transaction`() = runTest {
-        var inTransaction = false
-        coEvery { transactions.run<Any?>(any()) } coAnswers {
-            inTransaction = true
-            try {
-                firstArg<suspend () -> Any?>().invoke()
-            } finally {
-                inTransaction = false
-            }
-        }
-        coEvery { conversations.updatePayload(any(), any(), any()) } coAnswers { check(inTransaction); 1 }
-        coEvery { conversations.deleteLast(any(), any()) } coAnswers { check(inTransaction) }
+    fun `closeBundle closes the set and drops the rejected answer through one DAO transaction`() = runTest {
+        coEvery { conversations.updateAndDeleteLast(any(), any(), any(), any()) } just Runs
+        coEvery { conversations.deleteLast(any(), any()) } just Runs
 
         repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+        repo.closeBundle("c2", closed = null, rejected = StoredMessage("", "answer"))
 
-        coVerifyOrder {
-            conversations.updatePayload("c1", "turn#1", "closed")
-            conversations.deleteLast("c1", "answer")
-        }
+        coVerify(exactly = 1) { conversations.updateAndDeleteLast("c1", "turn#1", "closed", "answer") }
+        coVerify(exactly = 1) { conversations.deleteLast("c2", "answer") }
+        coVerify(exactly = 0) { conversations.updatePayload(any(), any(), any()) }
     }
 
     @Test
