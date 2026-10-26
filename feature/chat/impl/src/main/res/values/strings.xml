@@ -37,7 +37,6 @@
     <string name="chat_feedback_cd_reported">신고 접수됨</string>
     <string name="chat_feedback_cd_thumbs_up">도움이 됐어요</string>
     <string name="chat_cd_refresh">새 대화 시작</string>
-    <string name="chat_header_name">탱글이</string>
     <string name="chat_options_collapse">선택지 접기</string>
     <string name="chat_options_expand">선택지 %1$d개 보기</string>
     <!--
