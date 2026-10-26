@@ -8,7 +8,7 @@ internal sealed interface ChatTurn {
 
     val responseType: ChatResponseType
 
-    /** [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음, #766). */
+    /** [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음). */
     data class Chat(
         val message: String,
         val options: List<String>,

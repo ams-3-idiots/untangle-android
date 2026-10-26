@@ -47,7 +47,7 @@ internal data class ChatTurnResponse(
     val questions: List<QuestionDto>? = null,
 )
 
-/** 질문 묶음의 질문 하나(#766). 요청에 `capabilities: ["question_bundle"]`을 실었을 때만 온다. */
+/** 질문 묶음의 질문 하나. 요청에 `capabilities: ["question_bundle"]`을 실었을 때만 온다. */
 @Serializable
 internal data class QuestionDto(
     val text: String? = null,

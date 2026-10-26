@@ -32,5 +32,5 @@ internal data class ChatTurnRequest(
     val capabilities: List<String>,
 )
 
-/** 이 앱이 질문 묶음(`questions`)을 그릴 수 있다는 표시(#766). 없으면 서버는 질문 하나를 `options`로 보낸다. */
+/** 이 앱이 질문 묶음(`questions`)을 그릴 수 있다는 표시. 없으면 서버는 질문 하나를 `options`로 보낸다. */
 internal const val CAPABILITY_QUESTION_BUNDLE = "question_bundle"
