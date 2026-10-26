@@ -71,7 +71,7 @@ internal class TaskSyncEngine @Inject constructor(
             }
         }
 
-        return when (val outcome = upload()) {
+        return when (val outcome = upload(refreshTombstones = true)) {
             is Upload.Aborted -> SyncRunResult.Unauthenticated
             is Upload.Done -> {
                 // 구간은 그것이 가리키는 두 할 일이 서버에 올라간 뒤에 올린다 — 계약이 정한 순서다.
@@ -83,6 +83,22 @@ internal class TaskSyncEngine @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * 올려보내기만 하는 실행. ID 대조·tombstone 재조회·구간 업로드를 건너뛰고, 직전 묶음이 하나라도 보냈고
+     * 미전송이 남았으면 다음 묶음으로 간다 — 전부 보류된 묶음을 되풀이하면 끝나지 않는다.
+     */
+    suspend fun runUploadOnly(): SyncRunResult {
+        var sent = 0
+        var held = 0
+        do {
+            val outcome = upload(refreshTombstones = false)
+            if (outcome !is Upload.Done) return SyncRunResult.Unauthenticated
+            sent += outcome.sent
+            held += outcome.held
+        } while (outcome.sent > 0 && taskDao.getPendingSync(1).isNotEmpty())
+        return SyncRunResult.Completed(applied = 0, sent = sent, held = held)
     }
 
     // ---------- 내려받기 ----------
@@ -186,7 +202,7 @@ internal class TaskSyncEngine @Inject constructor(
         data object Aborted : Upload
     }
 
-    private suspend fun upload(): Upload {
+    private suspend fun upload(refreshTombstones: Boolean): Upload {
         val pending = taskDao.getPendingSync(UPLOAD_LIMIT)
         if (pending.isEmpty()) return Upload.Done(sent = 0, held = 0)
         val states = syncStateDao.getAll().associateBy { it.taskId }
@@ -234,7 +250,7 @@ internal class TaskSyncEngine @Inject constructor(
         }
 
         // 서버가 자식까지 지웠고 그 최종 revision 은 ID 대조로만 알 수 있다.
-        if (deletedAnyParent) runCatching { refreshRemoteTombstones() }
+        if (deletedAnyParent && refreshTombstones) runCatching { refreshRemoteTombstones() }
 
         return Upload.Done(sent, held)
     }
