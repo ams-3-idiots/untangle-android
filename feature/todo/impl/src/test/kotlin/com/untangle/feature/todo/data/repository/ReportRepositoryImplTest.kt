@@ -21,13 +21,13 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 
-class FeedbackRepositoryImplTest {
+class ReportRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val prefs: TodoPreferencesDataSource = mockk(relaxUnitFun = true)
     private val install: InstallPreferencesDataSource = mockk()
     private val remote: ReportRemoteDataSource = mockk()
-    private val repository = FeedbackRepositoryImpl(
+    private val repository = ReportRepositoryImpl(
         dao,
         prefs,
         install,

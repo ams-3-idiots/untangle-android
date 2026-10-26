@@ -9,9 +9,9 @@ import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.todo.data.remote.dto.ReportRequest
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
-import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.CONTENT_PREFIX
-import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.MAX_INPUT_LENGTH
+import com.untangle.feature.todo.domain.repository.ReportRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository.Companion.CONTENT_PREFIX
+import com.untangle.feature.todo.domain.repository.ReportRepository.Companion.MAX_INPUT_LENGTH
 import kotlinx.coroutines.flow.first
 import java.io.IOException
 import java.time.Clock
@@ -19,13 +19,13 @@ import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
 
-internal class FeedbackRepositoryImpl internal constructor(
+internal class ReportRepositoryImpl internal constructor(
     private val dao: TaskDao,
     private val preferences: TodoPreferencesDataSource,
     private val install: InstallPreferencesDataSource,
     private val remote: ReportRemoteDataSource,
     private val clock: Clock,
-) : FeedbackRepository {
+) : ReportRepository {
 
     /** Hilt는 기본값 파라미터를 채우지 못한다 — 주입 진입점은 시계 없는 이 생성자다. */
     @Inject

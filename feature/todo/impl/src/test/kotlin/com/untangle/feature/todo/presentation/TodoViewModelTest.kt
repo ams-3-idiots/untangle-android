@@ -9,7 +9,7 @@ import com.untangle.core.common.time.atWallClock
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -91,7 +91,7 @@ class TodoViewModelTest {
         home: Flow<List<Todo>> = flowOf(listOf(parent)),
         doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
-        feedbackRepository: FeedbackRepository = mockk(relaxed = true),
+        reportRepository: ReportRepository = mockk(relaxed = true),
         analyticsHelper: AnalyticsHelper = analytics,
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
@@ -102,7 +102,7 @@ class TodoViewModelTest {
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
-            feedbackRepository = feedbackRepository,
+            reportRepository = reportRepository,
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
         )
@@ -397,10 +397,10 @@ class TodoViewModelTest {
     @Test
     fun `피드백 성공은 시트를 닫아도 기록하며 길이는 실제 전송 입력 기준이다`() = runTest {
         val sent = CompletableDeferred<Boolean>()
-        val feedback = mockk<FeedbackRepository>()
+        val feedback = mockk<ReportRepository>()
         coEvery { feedback.send(any()) } coAnswers { sent.await() }
-        val vm = viewModel(feedbackRepository = feedback)
-        val text = "가".repeat(FeedbackRepository.MAX_INPUT_LENGTH + 10)
+        val vm = viewModel(reportRepository = feedback)
+        val text = "가".repeat(ReportRepository.MAX_INPUT_LENGTH + 10)
 
         vm.handleIntent(TodoContract.Intent.SendFeedback("  $text  "))
         assertThat(analytics.ofType("feedback_sent")).isEmpty()
@@ -411,16 +411,16 @@ class TodoViewModelTest {
         assertThat(analytics.single("feedback_sent")).containsExactly(
             "source", "home_prompt",
             "type", "other",
-            "text_length", FeedbackRepository.MAX_INPUT_LENGTH,
+            "text_length", ReportRepository.MAX_INPUT_LENGTH,
         )
         assertThat(vm.uiState.value.feedbackStage).isNull()
     }
 
     @Test
     fun `피드백 전송 실패에는 성공 이벤트가 없다`() = runTest {
-        val feedback = mockk<FeedbackRepository>()
+        val feedback = mockk<ReportRepository>()
         coEvery { feedback.send(any()) } returns false
-        val vm = viewModel(feedbackRepository = feedback)
+        val vm = viewModel(reportRepository = feedback)
 
         vm.handleIntent(TodoContract.Intent.SendFeedback("의견"))
 

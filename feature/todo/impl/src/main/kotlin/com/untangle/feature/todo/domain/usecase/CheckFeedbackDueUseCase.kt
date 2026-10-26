@@ -1,10 +1,10 @@
 package com.untangle.feature.todo.domain.usecase
 
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import javax.inject.Inject
 
 internal class CheckFeedbackDueUseCase @Inject constructor(
-    private val feedback: FeedbackRepository,
+    private val feedback: ReportRepository,
 ) {
     /**
      * 이름과 달리 조회 전용이 아니다 — `true`를 돌려주기 **전에** 마커를 박는다(띄운 뒤 프로세스가

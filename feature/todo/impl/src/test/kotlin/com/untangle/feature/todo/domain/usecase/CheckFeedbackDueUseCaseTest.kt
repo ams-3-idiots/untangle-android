@@ -1,7 +1,7 @@
 package com.untangle.feature.todo.domain.usecase
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -10,7 +10,7 @@ import org.junit.Test
 
 class CheckFeedbackDueUseCaseTest {
 
-    private val feedback: FeedbackRepository = mockk(relaxUnitFun = true)
+    private val feedback: ReportRepository = mockk(relaxUnitFun = true)
     private val useCase = CheckFeedbackDueUseCase(feedback)
 
     private fun given(allowed: Boolean = true, created: Boolean = true) {

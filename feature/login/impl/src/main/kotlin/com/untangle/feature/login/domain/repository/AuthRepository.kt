@@ -6,7 +6,7 @@ package com.untangle.feature.login.domain.repository
  *
  * 모든 [Result.failure]는 `LoginFailure`다 — 계측 `reason`과 서버 사유(`serverDetail`)를 싣고, 문구는 ViewModel이 고른다.
  */
-internal interface LoginRepository {
+internal interface AuthRepository {
 
     suspend fun startGuestSession(): Result<Unit>
 
