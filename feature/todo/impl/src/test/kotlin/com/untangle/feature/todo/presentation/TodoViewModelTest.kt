@@ -45,6 +45,7 @@ import org.junit.After
 import org.junit.Assert.assertThrows
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -396,7 +397,7 @@ class TodoViewModelTest {
 
     @Test
     fun `피드백 성공은 시트를 닫아도 기록하며 길이는 실제 전송 입력 기준이다`() = runTest {
-        val sent = CompletableDeferred<Boolean>()
+        val sent = CompletableDeferred<Unit>()
         val feedback = mockk<ReportRepository>()
         coEvery { feedback.send(any()) } coAnswers { sent.await() }
         val vm = viewModel(reportRepository = feedback)
@@ -405,7 +406,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.SendFeedback("  $text  "))
         assertThat(analytics.ofType("feedback_sent")).isEmpty()
         vm.handleIntent(TodoContract.Intent.CloseFeedbackSheet)
-        sent.complete(true)
+        sent.complete(Unit)
         yield()
 
         assertThat(analytics.single("feedback_sent")).containsExactly(
@@ -419,7 +420,7 @@ class TodoViewModelTest {
     @Test
     fun `피드백 전송 실패에는 성공 이벤트가 없다`() = runTest {
         val feedback = mockk<ReportRepository>()
-        coEvery { feedback.send(any()) } returns false
+        coEvery { feedback.send(any()) } throws IOException()
         val vm = viewModel(reportRepository = feedback)
 
         vm.handleIntent(TodoContract.Intent.SendFeedback("의견"))
