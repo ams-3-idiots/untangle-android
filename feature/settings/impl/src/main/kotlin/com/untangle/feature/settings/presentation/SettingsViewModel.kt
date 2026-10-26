@@ -43,7 +43,7 @@ internal class SettingsViewModel @Inject constructor(
                 // 로케일에 따라 달라지는 표시용 문구라 payload로 싣지 않는다.
                 val content = intent.detailText.orEmpty()
                 viewModelScope.launch {
-                    val success = reportRepository.submitFeedback(reportType, content)
+                    val success = reportRepository.submit(reportType, content)
                     if (success) {
                         analytics.logEvent(
                             "feedback_sent",

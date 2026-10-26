@@ -11,7 +11,7 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -57,7 +57,7 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
-    private val feedbackRepository: FeedbackRepository,
+    private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -299,10 +299,10 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
-                val sent = feedbackRepository.send(intent.text)
+                val sent = reportRepository.send(intent.text)
                 if (sent) {
                     analyticsHelper.logHomeFeedbackSent(
-                        textLength = intent.text.trim().take(FeedbackRepository.MAX_INPUT_LENGTH).length,
+                        textLength = intent.text.trim().take(ReportRepository.MAX_INPUT_LENGTH).length,
                     )
                 }
                 // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.

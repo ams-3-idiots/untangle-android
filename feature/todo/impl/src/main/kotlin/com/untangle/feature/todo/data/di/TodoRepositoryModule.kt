@@ -1,9 +1,9 @@
 package com.untangle.feature.todo.data.di
 
 import com.untangle.core.cache.CacheCleaner
-import com.untangle.feature.todo.data.repository.FeedbackRepositoryImpl
+import com.untangle.feature.todo.data.repository.ReportRepositoryImpl
 import com.untangle.feature.todo.data.repository.TodoRepositoryImpl
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
 import dagger.Binds
@@ -20,7 +20,7 @@ internal abstract class TodoRepositoryModule {
     abstract fun bindTodoRepository(impl: TodoRepositoryImpl): TodoRepository
 
     @Binds
-    abstract fun bindFeedbackRepository(impl: FeedbackRepositoryImpl): FeedbackRepository
+    abstract fun bindReportRepository(impl: ReportRepositoryImpl): ReportRepository
 
     @Binds
     @IntoSet

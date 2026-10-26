@@ -24,7 +24,7 @@ class ReportRepositoryImplTest {
 
     private suspend fun submit(reportType: ReportType, content: String): ReportRequest {
         coEvery { remote.submitReport(capture(sent)) } just Runs
-        repository.submitFeedback(reportType, content)
+        repository.submit(reportType, content)
         return sent.captured
     }
 

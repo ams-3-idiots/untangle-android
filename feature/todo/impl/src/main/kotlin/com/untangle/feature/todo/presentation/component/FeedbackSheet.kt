@@ -27,7 +27,7 @@ import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleTextField
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
-import com.untangle.feature.todo.domain.repository.FeedbackRepository.Companion.MAX_INPUT_LENGTH
+import com.untangle.feature.todo.domain.repository.ReportRepository.Companion.MAX_INPUT_LENGTH
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
 
 private val FeedbackInputMinHeight = 120.dp
