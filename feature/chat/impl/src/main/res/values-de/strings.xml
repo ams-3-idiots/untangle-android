@@ -32,7 +32,6 @@
     <string name="chat_options_expand">Optionen anzeigen (%1$d)</string>
     <string name="chat_error_offline">Du bist offline. Bitte prüfe deine Verbindung.</string>
     <string name="chat_error_rate_limited">Die KI wird gerade stark genutzt. Bitte versuche es in Kürze erneut.</string>
-    <string name="chat_error_quota_exceeded">Das KI-Nutzungslimit für heute ist erreicht. Bitte versuche es morgen wieder.</string>
     <string name="chat_error_server_busy">Die KI ist gerade ausgelastet. Bitte versuche es in Kürze erneut.</string>
     <string name="chat_error_bad_request">Die Anfrage konnte nicht verarbeitet werden. Bitte prüfe deine Eingabe.</string>
     <string name="chat_error_too_many_subtasks">„%1$s“ hat mehr als 15 Teilaufgaben. Der Chat kann so nicht fortgesetzt werden. Bitte reduziere die Anzahl der Teilaufgaben.</string>

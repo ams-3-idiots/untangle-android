@@ -21,6 +21,7 @@ import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatConversationDao
 import com.untangle.feature.chat.data.local.ChatDatabase
@@ -31,7 +32,6 @@ import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -191,7 +191,7 @@ class ChatRepositoryImplTest {
         for ((response, expected) in cases) {
             coEvery { remote.chat(any(), any(), any(), any()) } returns response
 
-            val turn = (repo.chat("session", "request", emptyList()) as ChatOutcome.Success).value
+            val turn = repo.chat("session", "request", emptyList())
 
             assertThat(turn.responseType).isEqualTo(expected)
             if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
@@ -204,20 +204,17 @@ class ChatRepositoryImplTest {
             SocketTimeoutException("read timed out") andThen
             ChatTurnResponse(type = "chat", message = "됐어요")
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
+        assertThat(repo.chat("sess-1", "다시", emptyList())).isEqualTo(ChatTurn.Chat("됐어요", emptyList()))
         coVerify(exactly = 2) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
-    fun `callAi gives up after MAX_RETRIES on a persistent 503 and classifies the status`() = runTest {
+    fun `callAi gives up after MAX_RETRIES on a persistent 503 and throws the last error`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
-        assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
         // 1 initial attempt + MAX_RETRIES(2) = 3 total calls.
         coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
     }
@@ -227,13 +224,11 @@ class ChatRepositoryImplTest {
         // 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로 분류돼 가짜
         // non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가 오염된다.
         coEvery { remote.chat(any(), any(), any(), any()) } coAnswers { awaitCancellation() }
-        var outcome: ChatOutcome<*>? = null
-
-        val job = launch { outcome = repo.chat("sess-1", "다시", emptyList()) }
+        val job = launch { repo.chat("sess-1", "다시", emptyList()) }
         advanceUntilIdle()
         job.cancelAndJoin()
 
-        assertThat(outcome).isNull() // 실패로 접히지 않고 호출부로 전파됐다
+        assertThat(job.isCancelled).isTrue()
         verify(exactly = 0) { crashReporter.recordException(any()) }
         verify(exactly = 0) { crashReporter.log(any()) }
     }
@@ -242,7 +237,7 @@ class ChatRepositoryImplTest {
     fun `callAi stages every retry with its attempt number`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        repo.chat("sess-1", "다시", emptyList())
+        runCatching { repo.chat("sess-1", "다시", emptyList()) }
 
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
@@ -268,8 +263,7 @@ class ChatRepositoryImplTest {
             ),
         )
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        assertThat((outcome as ChatOutcome.Success).value).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
+        assertThat(outcome).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
         assertThat(body.captured.questionSetId).isNull()
         assertThat(body.captured.answers).isNull()
@@ -289,9 +283,8 @@ class ChatRepositoryImplTest {
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
             ChatTurnResponse(type = "chat", message = "됐어요")
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        repo.chat("sess-1", "다시", emptyList())
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         // 재시도는 서버 dedup을 타야 한다 — 키가 갈리면 같은 턴이 두 번 처리된다.
         assertThat(keys).hasSize(2)
         assertThat(keys.toSet()).hasSize(1)
@@ -335,14 +328,13 @@ class ChatRepositoryImplTest {
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
             ChatTurnResponse(type = "chat", message = "고마워요")
 
-        val outcome = repo.submitAnswers(
+        repo.submitAnswers(
             "sess-1",
             "set-1",
             listOf(QuestionAnswer.Choice(1, 2), QuestionAnswer.Skip(2)),
             emptyList(),
         )
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         assertThat(bodies.last()).isEqualTo(
             ChatTurnRequest(
                 tasks = emptyList(),
@@ -354,69 +346,13 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat maps a transient 429 to a rate-limited failure, not a spent quota`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.TooManyRequests,
-            body = """{"type":"about:blank","title":"Too many requests","status":429}""",
-        )
-
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.TooManyRequests, quotaExceeded = false),
-        )
-        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `chat flags the one 429 whose body says the quota is spent`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.TooManyRequests,
-            body = """{"type":"about:blank","title":"Quota exceeded","status":429,"detail":"daily limit"}""",
-        )
-
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat((outcome as ChatOutcome.Failure).quotaExceeded).isTrue()
-        assertThat(outcome.status).isEqualTo(HttpResponseStatus.TooManyRequests)
-    }
-
-    @Test
-    fun `chat treats an unparseable or absent 429 body as a transient rate limit`() = runTest {
-        // 단정할 근거가 없으면 "잠시 몰림" — 틀린 쪽으로 기울어도 사용자는 다시 시도할 수 있다.
-        coEvery { remote.chat(any(), any(), any(), any()) } throws
-            httpError(HttpResponseStatus.TooManyRequests, body = "<html>429</html>")
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).quotaExceeded).isFalse()
-
+    fun `chat throws a 429 without retrying`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).quotaExceeded).isFalse()
-    }
 
-    @Test
-    fun `submitAnswers flags only the 409 whose code says the set was already answered`() = runTest {
-        val answers = listOf(QuestionAnswer.Skip(1))
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.Conflict,
-            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"question_set_not_pending"}""",
-        )
-        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isTrue()
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.Conflict,
-            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"other"}""",
-        )
-        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isFalse()
-    }
-
-    @Test
-    fun `submitAnswers treats a server 422 as a closed set but not a plain chat 422`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
-
-        assertThat((repo.submitAnswers("s", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isTrue()
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).bundleNotPending).isFalse()
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.TooManyRequests)
+        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
@@ -433,41 +369,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat does not send a list whose task has more subtasks than the server accepts`() = runTest {
-        val subtasks = (1..16).map { Subtask(id = "s$it", title = "단계 $it") }
-
-        val outcome = repo.chat(
-            "sess-1",
-            "다시",
-            listOf(Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks)),
-        )
-
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = "보고서 쓰기"),
-        )
-        coVerify(exactly = 0) { remote.chat(any(), any(), any(), any()) }
-    }
-
-    @Test
     fun `chat fails a 422 immediately without retrying`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, quotaExceeded = false),
-        )
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.UnprocessableEntity)
         coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
-    fun `chat maps a persistent socket timeout to a null status`() = runTest {
+    fun `chat throws a persistent socket timeout after the retries`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws SocketTimeoutException()
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        assertThat(outcome.quotaExceeded).isFalse()
+        assertThat(error).isInstanceOf(SocketTimeoutException::class.java)
         coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
     }
 
@@ -475,20 +392,18 @@ class ChatRepositoryImplTest {
     fun `createSession hands the caller the issued session id`() = runTest {
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-42")
 
-        val outcome = repo.createSession()
-
-        assertThat((outcome as ChatOutcome.Success).value).isEqualTo("sess-42")
+        assertThat(repo.createSession()).isEqualTo("sess-42")
     }
 
     @Test
-    fun `createSession fails with a null status when the response carries no session id`() = runTest {
-        // HTTP는 성공했으므로 status로 실을 코드가 없다 — 잔여 실패다.
+    fun `createSession reports and throws a response that carries no session id`() = runTest {
+        // HTTP는 성공했으므로 잔여 실패다.
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = null)
 
-        val outcome = repo.createSession()
+        val error = runCatching { repo.createSession() }.exceptionOrNull()
 
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        assertThat(outcome.quotaExceeded).isFalse()
+        assertThat(error).isInstanceOf(IllegalStateException::class.java)
+        verify(exactly = 1) { crashReporter.recordException(error!!) }
     }
 
     // ---- 세션 작업 목록 · 스냅샷 반영 ------------------------------------------------
@@ -2135,7 +2050,7 @@ class ChatRepositoryImplTest {
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
-        repo.submitAnswers("s1", "set-1", emptyList(), emptyList())
+        runCatching { repo.submitAnswers("s1", "set-1", emptyList(), emptyList()) }
 
         coVerify(exactly = 0) { conversations.deleteSentProposalResults(any(), any()) }
     }

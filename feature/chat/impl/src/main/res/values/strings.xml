@@ -43,7 +43,6 @@
     -->
     <string name="chat_error_offline">You’re offline. Please check your connection.</string>
     <string name="chat_error_rate_limited">@string/chat_error_server_busy</string>
-    <string name="chat_error_quota_exceeded">You’ve reached today’s AI usage limit. Please try again tomorrow.</string>
     <string name="chat_error_server_busy">The AI is busy right now. Please try again in a moment.</string>
     <string name="chat_error_bad_request">We couldn’t process the request. Please check the details.</string>
     <string name="chat_error_too_many_subtasks">“%1$s” has more than 15 subtasks, so we can’t continue this chat. Please reduce the number of subtasks.</string>

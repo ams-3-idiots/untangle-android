@@ -32,7 +32,6 @@
     <string name="chat_options_expand">Mostrar opciones (%1$d)</string>
     <string name="chat_error_offline">No hay conexión a internet. Revisa tu conexión.</string>
     <string name="chat_error_rate_limited">Hay mucha demanda de IA. Inténtalo de nuevo en un momento.</string>
-    <string name="chat_error_quota_exceeded">Alcanzaste el límite de uso de IA de hoy. Vuelve a intentarlo mañana.</string>
     <string name="chat_error_server_busy">El servicio de IA está ocupado. Inténtalo de nuevo en un momento.</string>
     <string name="chat_error_bad_request">No se pudo procesar la solicitud. Revisa el contenido.</string>
     <string name="chat_error_too_many_subtasks">“%1$s” tiene más de 15 subtareas y no se puede continuar el chat. Reduce la cantidad de subtareas.</string>

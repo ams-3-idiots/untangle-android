@@ -29,14 +29,13 @@ class ReportRepositoryImplTest {
         val request = slot<ReportRequest>()
         coEvery { remote.submitReport(capture(request)) } just Runs
 
-        val ok = repo.submit(
+        repo.submit(
             sessionId = "sess-1",
             sessionText = "a".repeat(20001),
             reportType = ReportType.INACCURATE,
             content = "b".repeat(2001),
         )
 
-        assertThat(ok).isTrue()
         assertThat(request.captured.sessionText).hasLength(20000)
         assertThat(request.captured.content).hasLength(2000)
         assertThat(request.captured.sessionId).isEqualTo("sess-1")
@@ -98,54 +97,15 @@ class ReportRepositoryImplTest {
     }
 
     @Test
-    fun `submit returns true on a successful POST`() = runTest {
-        coEvery { remote.submitReport(any()) } just Runs
-        assertThat(
-            repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.CONTENT_REPORT, content = "c"),
-        ).isTrue()
-    }
+    fun `submit throws the failure as is for the caller to catch`() = runTest {
+        for (error in listOf(httpError(HttpResponseStatus.InternalServerError), IOException("offline"))) {
+            coEvery { remote.submitReport(any()) } throws error
 
-    @Test
-    fun `submit returns false when the server rejects with an HTTP error`() = runTest {
-        coEvery { remote.submitReport(any()) } throws httpError(HttpResponseStatus.InternalServerError)
-        assertThat(
-            repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.INACCURATE, content = "c"),
-        ).isFalse()
-    }
+            val thrown = runCatching {
+                repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.OTHER, content = "c")
+            }.exceptionOrNull()
 
-    @Test
-    fun `submit returns false on an offline IOException`() = runTest {
-        coEvery { remote.submitReport(any()) } throws IOException("offline")
-        assertThat(
-            repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.INACCURATE, content = "c"),
-        ).isFalse()
-    }
-
-    @Test
-    fun `submit returns false on any other failure`() = runTest {
-        coEvery { remote.submitReport(any()) } throws IllegalStateException("serialization")
-        assertThat(
-            repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.OTHER, content = "c"),
-        ).isFalse()
-    }
-
-    @Test
-    fun `submit lets a coroutine cancellation through instead of reporting a failed send`() = runTest {
-        // 화면을 떠난 것을 "전송 실패"로 접으면 이미 죽은 스코프에 실패 스낵바가 예약된다.
-        coEvery { remote.submitReport(any()) } coAnswers { awaitCancellation() }
-        var result: Boolean? = null
-
-        val job = launch {
-            result = repo.submit(
-                sessionId = null,
-                sessionText = null,
-                reportType = ReportType.OTHER,
-                content = "c",
-            )
+            assertThat(thrown).isSameInstanceAs(error)
         }
-        advanceUntilIdle()
-        job.cancelAndJoin()
-
-        assertThat(result).isNull()
     }
 }

@@ -32,7 +32,6 @@
     <string name="chat_options_expand">選択肢を%1$d件表示</string>
     <string name="chat_error_offline">ネットワークに接続されていません。接続を確認してください。</string>
     <string name="chat_error_rate_limited">今はAIの利用が集中しています。少し待ってからもう一度お試しください。</string>
-    <string name="chat_error_quota_exceeded">今日のAI利用上限に達しました。明日またお試しください。</string>
     <string name="chat_error_server_busy">AIが一時的に混み合っています。少し待ってからもう一度お試しください。</string>
     <string name="chat_error_bad_request">リクエストを処理できませんでした。内容を確認してください。</string>
     <string name="chat_error_too_many_subtasks">「%1$s」のサブタスクが15件を超えているため、会話を続けられません。サブタスクを減らしてください。</string>

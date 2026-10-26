@@ -21,12 +21,10 @@ import com.untangle.feature.chat.data.local.ChatProposalResultEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
 import com.untangle.feature.chat.data.remote.dto.TaskRequestDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ProposalApplication
@@ -54,7 +52,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -547,30 +544,22 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
+    ): ChatTurn = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
 
     override suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) {
+    ): ChatTurn = turn(sessionId, tasks) {
         ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
-    }.let { outcome ->
-        // 서버의 422는 같은 본문을 다시 보내도 같다 — 24시간 만료도 여기로 와서 닫힌 묶음으로 다룬다.
-        val rejected = outcome is ChatOutcome.Failure &&
-            outcome.status == HttpResponseStatus.UnprocessableEntity && outcome.oversizedTaskTitle == null
-        if (rejected) (outcome as ChatOutcome.Failure).copy(bundleNotPending = true) else outcome
     }
 
     private suspend fun turn(
         sessionId: String,
         tasks: List<Task>,
         body: (List<TaskRequestDto>) -> ChatTurnRequest,
-    ): ChatOutcome<ChatTurn> {
-        tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
-            return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
-        }
+    ): ChatTurn {
         // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
         // 헤더로만 알리고 전송을 막지 않는다. 재시도는 같은 결과를 다시 싣는다.
         val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
@@ -580,31 +569,24 @@ internal class ChatRepositoryImpl @Inject constructor(
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
             },
         )
-        val outcome = callAi { key -> remote.chat(sessionId, request, key, flush).toChatTurn() }.markResponse()
+        // AI 응답 도착 단계는 [callAi] 밖에서 찍는다 — [createSession]도 [callAi]를 탄다.
+        val turn = callAi { key -> remote.chat(sessionId, request, key, flush).toChatTurn() }
+        tti.stage(TtiStage.RESPONSE)
         // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
-        if (outcome is ChatOutcome.Success) conversations.deleteSentProposalResults(sessionId, pending)
-        return outcome
+        conversations.deleteSentProposalResults(sessionId, pending)
+        return turn
     }
 
-    /**
-     * AI 응답 도착 지점 — [callAi] 안이 아니라 **각 플로우에서** 찍는다: [createSession]도 [callAi]를
-     * 타므로 안에 두면 세션 생성 응답까지 이 단계로 잡힌다.
-     */
-    private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =
-        also { if (it is ChatOutcome.Success) tti.stage(TtiStage.RESPONSE) }
-
-    override suspend fun createSession(): ChatOutcome<String> =
+    override suspend fun createSession(): String =
         callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
 
-    // 유일한 예외→도메인 에러 번역 지점. 취소만은 잡지 않는다([runCatchingCancellable]): 접으면 화면을
-    // 떠난 사실이 잔여 버킷으로 분류돼 가짜 non-fatal 리포트와 FAILURE trace로 남는다.
-    private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
+    /** 같은 멱등 키로 다시 보내고, 남은 실패는 그대로 던진다. 취소는 재시도·보고 없이 전파된다. */
+    private suspend fun <T> callAi(block: suspend (String) -> T): T {
         val key = UUID.randomUUID().toString()
         var attempt = 0
         while (true) {
-            val r = runCatchingCancellable { block(key) }
-            if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
-            val e = r.exceptionOrNull()!!
+            val result = runCatchingCancellable { block(key) }
+            val e = result.exceptionOrNull() ?: return result.getOrThrow()
             if (isRetriable(e) && attempt < MAX_RETRIES) {
                 attempt++
                 tti.stage(TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
@@ -619,11 +601,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
-            return ChatOutcome.Failure(
-                e.toFailureStatus(),
-                quotaExceeded = e.isQuotaExceeded(),
-                bundleNotPending = e.isBundleNotPending(),
-            )
+            throw e
         }
     }
 
@@ -633,33 +611,12 @@ internal class ChatRepositoryImpl @Inject constructor(
         else -> false
     }
 
-    /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
-    private fun Throwable.isQuotaExceeded(): Boolean =
-        problemOf(HttpResponseStatus.TooManyRequests)?.title?.trim().equals("Quota exceeded", ignoreCase = true)
-
-    private fun Throwable.isBundleNotPending(): Boolean =
-        problemOf(HttpResponseStatus.Conflict)?.code == "question_set_not_pending"
-
-    private fun Throwable.problemOf(status: HttpResponseStatus): ProblemDto? {
-        if (this !is HttpResponseException || this.status != status) return null
-        val body = cause?.message ?: return null
-        return runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body) }.getOrNull()
-    }
-
-    private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
-        is HttpResponseException -> status
-        else -> null
-    }
-
     private companion object {
         // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
         const val DATED_DEFAULT_ESTIMATE_MINUTES = 60
 
         // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
         const val SERVER_TASK_LIMIT = 20
-
-        // 서버가 받는 할 일 하나의 하위 단계 상한이다 — 하나라도 넘기면 요청 전체가 422다. `chat_error_too_many_subtasks`의 숫자와 같다.
-        const val SERVER_SUBTASK_LIMIT = 15
 
         // 일정은 목록 합계가 15건이 될 때까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
         const val SCHEDULE_FILL_LIMIT = 15
@@ -675,9 +632,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         val TASK_FLUSH_BUDGET = 2.seconds
     }
 }
-
-/** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
-private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 
 private const val TARGET_NOT_FOUND = "target_not_found"
 private const val APPLY_FAILED = "apply_failed"

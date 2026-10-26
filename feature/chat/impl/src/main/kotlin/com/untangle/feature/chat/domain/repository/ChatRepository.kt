@@ -1,6 +1,5 @@
 package com.untangle.feature.chat.domain.repository
 
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ProposalApplication
@@ -17,14 +16,14 @@ internal interface ChatRepository {
 
     suspend fun getSplitTargetTitle(id: String): String?
 
-    suspend fun createSession(): ChatOutcome<String>
+    suspend fun createSession(): String
 
     /** 세션을 만들지 않고 목록도 만들지 않는다 — 발급은 [createSession], 목록은 호출자가 든다. */
     suspend fun chat(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn>
+    ): ChatTurn
 
     /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [chat]과 같다. */
     suspend fun submitAnswers(
@@ -32,7 +31,7 @@ internal interface ChatRepository {
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn>
+    ): ChatTurn
 
     /**
      * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을
