@@ -14,6 +14,6 @@ internal class ChatRemoteDataSource @Inject constructor(
     suspend fun createSession(key: String): CreateSessionResponse =
         checkResponse(service.createSession(key))
 
-    suspend fun chat(sessionId: String, body: ChatTurnRequest, key: String): ChatTurnResponse =
-        checkResponse(service.chat(sessionId, key, ZoneId.systemDefault().id, body))
+    suspend fun chat(sessionId: String, body: ChatTurnRequest, key: String, taskFlush: String): ChatTurnResponse =
+        checkResponse(service.chat(sessionId, key, ZoneId.systemDefault().id, taskFlush, body))
 }
