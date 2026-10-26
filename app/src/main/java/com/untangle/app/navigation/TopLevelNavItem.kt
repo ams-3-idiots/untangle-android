@@ -3,6 +3,7 @@ package com.untangle.app.navigation
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.navigation3.runtime.NavKey
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.feature.chat.api.ChatNavKey
@@ -19,7 +20,7 @@ internal data class TopLevelNavItem(
 )
 
 internal val TOP_LEVEL_NAV_ITEMS: Map<NavKey, TopLevelNavItem> = mapOf(
-    TodoNavKey to TopLevelNavItem(icon = { UntangleIcons.Checkboard }, labelTextId = R.string.app_bottom_bar_label_todo),
+    TodoNavKey to TopLevelNavItem(icon = { ImageVector.vectorResource(R.drawable.ic_tab_todo) }, labelTextId = R.string.app_bottom_bar_label_todo),
     PlanNavKey() to TopLevelNavItem(icon = { UntangleIcons.Calendar }, labelTextId = R.string.app_bottom_bar_label_plan),
     ChatNavKey() to TopLevelNavItem(
         icon = { UntangleIcons.TangleFace },

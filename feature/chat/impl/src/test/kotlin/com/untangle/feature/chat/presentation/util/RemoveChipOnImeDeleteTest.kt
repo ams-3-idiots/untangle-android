@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.component.ChatInputBar
@@ -36,13 +37,14 @@ class RemoveChipOnImeDeleteTest {
     val compose = createComposeRule()
 
     private var chips by mutableStateOf(listOf("보고서 쓰기", "장보기"))
+    private var field by mutableStateOf(TextFieldValue())
     private lateinit var view: View
 
     private fun setUpBar() {
         compose.setContent {
             view = LocalView.current
             UntangleTheme {
-                ChatInputBar(onSend = {}, placeholder = "", taskChips = chips, onRemoveChip = { i -> chips = chips.filterIndexed { j, _ -> j != i } }, emptyAction = null)
+                ChatInputBar(field = field, onFieldChange = { field = it }, onSend = {}, placeholder = "", taskChips = chips, onRemoveChip = { i -> chips = chips.filterIndexed { j, _ -> j != i } }, emptyAction = null)
             }
         }
         compose.onNode(hasSetTextAction()).performClick()
