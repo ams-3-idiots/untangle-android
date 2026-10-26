@@ -44,14 +44,22 @@ internal data class ChatTurnResponse(
     val message: String? = null,
     val options: List<String>? = null,
     val tasks: List<TaskDto>? = null,
+    val questionSetId: String? = null,
     val questions: List<QuestionDto>? = null,
 )
 
-/** 질문 묶음의 질문 하나. 요청에 `capabilities: ["question_bundle"]`을 실었을 때만 온다. */
+/** 질문 묶음의 질문 하나(v3). [questionSetId][ChatTurnResponse.questionSetId]와 함께만 온다. */
 @Serializable
 internal data class QuestionDto(
+    val id: Int? = null,
     val text: String? = null,
-    val options: List<String>? = null,
+    val options: List<QuestionOptionDto>? = null,
+)
+
+@Serializable
+internal data class QuestionOptionDto(
+    val id: Int? = null,
+    val text: String? = null,
 )
 
 /** 오류 본문(RFC7807, 401/404/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가른다. */

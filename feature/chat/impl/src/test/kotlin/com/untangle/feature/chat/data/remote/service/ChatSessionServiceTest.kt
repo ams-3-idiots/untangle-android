@@ -2,6 +2,8 @@ package com.untangle.feature.chat.data.remote.service
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
+import com.untangle.feature.chat.data.remote.dto.toRequestDto
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import okhttp3.MediaType.Companion.toMediaType
@@ -59,22 +61,39 @@ class ChatSessionServiceTest {
         val response = service.chat(
             sessionId = "session-1",
             key = "turn-key",
-            body = ChatTurnRequest(
-                message = "내일 오전 9시에 멘토링 준비하기",
-                tasks = emptyList(),
-                capabilities = listOf("question_bundle"),
-            ),
+            body = ChatTurnRequest(tasks = emptyList(), message = "내일 오전 9시에 멘토링 준비하기"),
         )
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
-        assertThat(request.body.readUtf8()).contains("\"capabilities\":[\"question_bundle\"]")
+        // 쓰지 않는 묶음 필드는 null로도 나가지 않는다 — 두 형태를 섞으면 서버가 422로 거절한다.
+        assertThat(request.body.readUtf8()).isEqualTo("""{"tasks":[],"message":"내일 오전 9시에 멘토링 준비하기"}""")
         assertThat(request.method).isEqualTo("POST")
         assertThat(request.path).isEqualTo("/api/v1/ai-sessions/session-1/chat")
-        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("2")
+        assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("3")
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("turn-key")
         val task = requireNotNull(response.body()?.tasks).single()
         assertThat(task.plannedFor).isEqualTo("2026-10-09")
         assertThat(task.plannedTime).isEqualTo("09:00")
+    }
+
+    @Test
+    fun `bundle submission sends only the set id answers and tasks`() = runTest {
+        server.enqueue(MockResponse().setBody("""{"type":"chat","message":"고마워요"}"""))
+        val answers = listOf(
+            QuestionAnswer.Choice(1, 2),
+            QuestionAnswer.Text(2, "연구계획서 제출이 가장 급해요."),
+            QuestionAnswer.Skip(3),
+        ).map { it.toRequestDto() }
+
+        service.chat("session-1", "submit-key", ChatTurnRequest(tasks = emptyList(), questionSetId = "set-1", answers = answers))
+
+        val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
+        assertThat(request.body.readUtf8()).isEqualTo(
+            """{"tasks":[],"questionSetId":"set-1","answers":[""" +
+                """{"questionId":1,"type":"choice","optionId":2},""" +
+                """{"questionId":2,"type":"text","text":"연구계획서 제출이 가장 급해요."},""" +
+                """{"questionId":3,"type":"skip"}]}""",
+        )
     }
 
     @Test

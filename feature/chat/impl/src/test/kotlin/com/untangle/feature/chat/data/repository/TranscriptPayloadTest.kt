@@ -67,4 +67,16 @@ class TranscriptPayloadTest {
         assertThat(restore(emptyList()).baselineSubtasks).isEmpty()
         assertThat(restore(null).baselineSubtasks).isNull()
     }
+
+    @Test
+    fun `ai row saved with the old question format restores as an ai message without a bundle`() {
+        val payload = """{"type":"ai","id":"ai#1","text":"intro","sessionId":"s","turnIndex":1,""" +
+            """"questions":[{"text":"q","options":["a","b"]}]}"""
+
+        val ai = StoredRow(0, StoredMessage("ai#1", payload)).toUiState() as MessageUiState.Ai
+
+        assertThat(ai.text).isEqualTo("intro")
+        assertThat(ai.questions).isEmpty()
+        assertThat(ai.questionSetId).isNull()
+    }
 }

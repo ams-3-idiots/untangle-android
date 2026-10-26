@@ -79,7 +79,7 @@ internal fun ChatInputStrip(
             questions = bundle.questions,
             progress = progress,
             onIntent = onIntent,
-            onDone = { state.bundleAnswerText?.let { onIntent(ChatContract.Intent.SendTurn(it)) } },
+            onDone = { onIntent(ChatContract.Intent.SubmitBundle) },
             modifier = modifier,
         )
         return

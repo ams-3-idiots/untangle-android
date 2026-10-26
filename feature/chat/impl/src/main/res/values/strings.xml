@@ -51,6 +51,7 @@
     <string name="chat_error_too_many_subtasks">‘%1$s’의 하위 작업이 15개를 넘어 대화할 수 없어요. 하위 작업을 줄여주세요</string>
     <string name="chat_error_session_expired">대화 세션이 만료됐어요. 다시 시도해주세요</string>
     <string name="chat_error_unauthorized">인증이 필요해요. 다시 시도해주세요</string>
+    <string name="chat_error_bundle_closed">이미 답했거나 지난 질문이에요. 이어서 입력해주세요</string>
     <string name="chat_error_unknown">문제가 발생했어요. 잠시 후 다시 시도해주세요</string>
 
     <string name="chat_report_sheet_title">응답 신고하기</string>

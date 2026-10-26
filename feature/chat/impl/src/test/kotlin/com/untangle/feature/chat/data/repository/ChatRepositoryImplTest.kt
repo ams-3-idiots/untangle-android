@@ -20,6 +20,7 @@ import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
@@ -27,6 +28,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
@@ -261,7 +263,8 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         assertThat((outcome as ChatOutcome.Success).value).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
-        assertThat(body.captured.capabilities).containsExactly("question_bundle")
+        assertThat(body.captured.questionSetId).isNull()
+        assertThat(body.captured.answers).isNull()
         assertThat(body.captured.tasks.map { it.id }).containsExactly("t1")
         assertThat(body.captured.tasks.single().estimatedMinutes).isEqualTo(120)
         assertThat(body.captured.tasks.single().subtasks.map { it.title }).containsExactly("박스 사기")
@@ -283,6 +286,32 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         // 재시도는 서버 dedup을 타야 한다 — 키가 갈리면 같은 턴이 두 번 처리된다.
         assertThat(keys).hasSize(2)
+        assertThat(keys.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun `submitAnswers sends the set id and answers without a message and retries with the same key`() = runTest {
+        val bodies = mutableListOf<ChatTurnRequest>()
+        val keys = mutableListOf<String>()
+        coEvery { remote.chat(any(), capture(bodies), capture(keys)) } throws
+            httpError(HttpResponseStatus.ServiceUnavailable) andThen
+            ChatTurnResponse(type = "chat", message = "고마워요")
+
+        val outcome = repo.submitAnswers(
+            "sess-1",
+            "set-1",
+            listOf(QuestionAnswer.Choice(1, 2), QuestionAnswer.Skip(2)),
+            emptyList(),
+        )
+
+        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
+        assertThat(bodies.last()).isEqualTo(
+            ChatTurnRequest(
+                tasks = emptyList(),
+                questionSetId = "set-1",
+                answers = listOf(AnswerRequestDto(1, "choice", optionId = 2), AnswerRequestDto(2, "skip")),
+            ),
+        )
         assertThat(keys.toSet()).hasSize(1)
     }
 

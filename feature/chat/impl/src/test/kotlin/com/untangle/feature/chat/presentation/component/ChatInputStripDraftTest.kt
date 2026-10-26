@@ -12,6 +12,7 @@ import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.SessionHistoryUiState
 import org.junit.Rule
@@ -28,7 +29,7 @@ class ChatInputStripDraftTest {
     @get:Rule
     val compose = createComposeRule()
 
-    private val bundleAi = MessageUiState.Ai(id = "ai-1", text = "몇 가지 물어볼게요", questions = listOf(QuestionUiState("언제 시작해요?", listOf("오늘"))))
+    private val bundleAi = MessageUiState.Ai(id = "ai-1", text = "몇 가지 물어볼게요", questions = listOf(QuestionUiState(1, "언제 시작해요?", listOf(QuestionOptionUiState(1, "오늘")))))
     private val key = "c" to "ai-1"
     private var state by mutableStateOf(ChatContract.State())
 

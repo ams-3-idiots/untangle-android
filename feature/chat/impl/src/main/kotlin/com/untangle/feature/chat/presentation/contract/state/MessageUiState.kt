@@ -9,6 +9,8 @@ import com.untangle.feature.chat.domain.model.Task
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /**
  * One item in the chat transcript(= `ChatContract.State.messages`). 저장 행의
@@ -31,9 +33,10 @@ internal sealed interface MessageUiState {
         val turnIndex: Int? = null,
         /**
          * 이 턴의 질문 묶음 — 있으면 [text]는 도입 문장이다. 기록이 묶음의 정본이라 다시 열어도 남는다.
-         * 키가 없는 옛 행은 빈 목록으로 읽힌다.
+         * 키가 없는 옛 행은 빈 목록으로 읽힌다. [questionSetId]는 제출이 묶음을 가리키는 서버 id다.
          */
         val questions: List<QuestionUiState> = emptyList(),
+        val questionSetId: String? = null,
     ) : MessageUiState
 
     @Serializable
@@ -105,7 +108,10 @@ internal sealed interface MessageUiState {
 
 /** 질문 묶음의 질문 하나 — 저장 행 payload의 일부라 프로퍼티 이름이 곧 저장 계약이다. */
 @Serializable
-internal data class QuestionUiState(val text: String, val options: List<String> = emptyList())
+internal data class QuestionUiState(val id: Int, val text: String, val options: List<QuestionOptionUiState> = emptyList())
+
+@Serializable
+internal data class QuestionOptionUiState(val id: Int, val text: String)
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun MessageUiState.SplitCard.toTask(): Task =
@@ -128,9 +134,17 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
 )
 
-/** 읽을 수 없는 행(모르는 종류·깨진 payload)은 null — 앱을 죽이지 않고 그 행만 건너뛴다. */
-internal fun StoredRow.toUiState(): MessageUiState? =
-    runCatching { TRANSCRIPT_JSON.decodeFromString(MessageUiState.serializer(), message.payload) }.getOrNull()
+/**
+ * 읽을 수 없는 행(모르는 종류·깨진 payload)은 null — 앱을 죽이지 않고 그 행만 건너뛴다.
+ * 질문 id·객체 선택지 이전 형식의 묶음은 읽을 수 없고 서버 id가 없어 제출도 못 하므로, 묶음만 버리고 행은 남긴다.
+ */
+internal fun StoredRow.toUiState(): MessageUiState? = runCatching {
+    val payload = message.payload
+    runCatching { TRANSCRIPT_JSON.decodeFromString(MessageUiState.serializer(), payload) }.getOrElse {
+        val withoutQuestions = JsonObject(TRANSCRIPT_JSON.parseToJsonElement(payload).jsonObject - "questions")
+        TRANSCRIPT_JSON.decodeFromJsonElement(MessageUiState.serializer(), withoutQuestions)
+    }
+}.getOrNull()
 
 internal const val TURN_RESULT_BASE = "turn"
 

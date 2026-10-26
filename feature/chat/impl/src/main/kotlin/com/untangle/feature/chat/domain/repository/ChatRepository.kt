@@ -3,6 +3,7 @@ package com.untangle.feature.chat.domain.repository
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
@@ -19,6 +20,14 @@ internal interface ChatRepository {
     suspend fun chat(
         sessionId: String,
         message: String,
+        tasks: List<Task>,
+    ): ChatOutcome<ChatTurn>
+
+    /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [chat]과 같다. */
+    suspend fun submitAnswers(
+        sessionId: String,
+        questionSetId: String,
+        answers: List<QuestionAnswer>,
         tasks: List<Task>,
     ): ChatOutcome<ChatTurn>
 

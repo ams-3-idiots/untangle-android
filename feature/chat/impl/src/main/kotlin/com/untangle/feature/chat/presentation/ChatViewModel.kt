@@ -22,6 +22,7 @@ import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.MessageSegment
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
@@ -64,6 +65,7 @@ import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.TURN_RESULT_BASE
@@ -294,6 +296,8 @@ internal class ChatViewModel @Inject constructor(
             }
 
             is ChatContract.Intent.ChangeBundlePanel -> onChangeBundlePanel(intent.panel)
+
+            ChatContract.Intent.SubmitBundle -> onSubmitBundle()
         }
     }
 
@@ -718,6 +722,7 @@ internal class ChatViewModel @Inject constructor(
         text: String,
         taskIds: List<String> = emptyList(),
         targetId: String? = null,
+        submission: BundleSubmission? = null,
     ) {
         val state = currentState
         // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
@@ -728,7 +733,7 @@ internal class ChatViewModel @Inject constructor(
         val turnSeq = state.sessionHistory.turnSeq + 1
         // 녹음 바는 입력바만 가려 선택지·칩은 듣는 중에도 눌린다. 답을 기다리는 동안 음성 전송은 무시되므로 듣기를 먼저 버린다.
         if (state.voiceBar != null) cancelVoice()
-        if (state.activeBundle != null && text == state.bundleAnswerText) logBundleSent(state)
+        if (submission != null) logBundleSent(state)
         dispatch(ChatContract.Event.TurnSent(clearsChips = taskIds.isNotEmpty()))
         val message = taskTokenMessage(referenced, text)
         viewModelScope.launch {
@@ -750,7 +755,12 @@ internal class ChatViewModel @Inject constructor(
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
             val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
-            when (val outcome = chatRepository.chat(sessionId, message, sent)) {
+            val outcome = if (submission == null) {
+                chatRepository.chat(sessionId, message, sent)
+            } else {
+                chatRepository.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
+            }
+            when (outcome) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
                     analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
@@ -771,6 +781,14 @@ internal class ChatViewModel @Inject constructor(
                 )
             }
         }
+    }
+
+    /** 말풍선은 묶음 답 문자열로 남고(그리는 모양), 서버에는 질문마다 답 하나를 id로 보낸다. */
+    private fun onSubmitBundle() {
+        val state = currentState
+        val questionSetId = state.activeBundle?.questionSetId ?: return
+        val text = state.bundleAnswerText ?: return
+        onSendTurn(text, submission = BundleSubmission(questionSetId, state.bundleAnswers()))
     }
 
     private fun logBundleSent(state: ChatContract.State) {
@@ -801,7 +819,10 @@ internal class ChatViewModel @Inject constructor(
                 text = text,
                 sessionId = sessionId,
                 turnIndex = turnSeq,
-                questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { QuestionUiState(it.text, it.options) },
+                questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
+                    QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
+                },
+                questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
             ).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
@@ -846,6 +867,8 @@ internal class ChatViewModel @Inject constructor(
             ?.let { uiText(R.string.chat_error_too_many_subtasks, it) }
             ?: uiText(R.string.chat_error_bad_request)
         HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
+        // 묶음이 이미 제출됐거나 새 묶음에 대체됐다.
+        HttpResponseStatus.Conflict -> uiText(R.string.chat_error_bundle_closed)
         HttpResponseStatus.Unauthorized, HttpResponseStatus.Forbidden -> uiText(R.string.chat_error_unauthorized)
         else -> uiText(R.string.chat_error_unknown)
     }
@@ -888,3 +911,15 @@ private fun List<MessageUiState>.userTaskIds(): List<String> =
     filterIsInstance<MessageUiState.User>().flatMap { user ->
         taskTokenSegments(user.text).filterIsInstance<MessageSegment.TaskRef>().map { it.taskId }
     }
+private class BundleSubmission(val questionSetId: String, val answers: List<QuestionAnswer>)
+
+/** 질문마다 답 하나 — 답하지 않았거나 공백뿐인 직접 작성은 skip이다([ChatContract.State.bundleAnswerText]와 같은 판정). */
+private fun ChatContract.State.bundleAnswers(): List<QuestionAnswer> {
+    val answers = bundleProgress?.answers.orEmpty()
+    return activeBundle?.questions.orEmpty().mapIndexed { i, question ->
+        when (val answer = answers[i]) {
+            is BundleAnswer.Option -> QuestionAnswer.Choice(question.id, answer.id)
+            else -> answer.answerText()?.let { QuestionAnswer.Text(question.id, it) } ?: QuestionAnswer.Skip(question.id)
+        }
+    }
+}
