@@ -15,8 +15,7 @@ internal data class PlacedPlanTask(
 internal sealed interface ReminderMove {
     data object Shift : ReminderMove
 
-    /** null이면 알림을 지운다. 지난 시각이면 null로 쓰고 `isReminderDropped`로 알리되, 행의 값과 같으면 지났어도 둔다. */
-    data class Set(val remindAt: Instant?) : ReminderMove
+    data class Restore(val remindAt: Instant?) : ReminderMove
 }
 
 internal sealed interface EstimatedMinutesWrite {

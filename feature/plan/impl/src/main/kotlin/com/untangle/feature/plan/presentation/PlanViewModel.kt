@@ -754,7 +754,7 @@ internal class PlanViewModel @Inject constructor(
                 action.day,
                 before.startTimeBefore,
                 EstimatedMinutesWrite.Set(before.estimatedMinutesBefore),
-                ReminderMove.Set(before.remindAtBefore),
+                ReminderMove.Restore(before.remindAtBefore),
                 DroppedAtWrite.Set(before.droppedAtBefore),
             ) != null
         }

@@ -709,7 +709,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 5),
                 EstimatedMinutesWrite.Set(45),
-                ReminderMove.Set(remindAt),
+                ReminderMove.Restore(remindAt),
                 DroppedAtWrite.Set("2026-10-01T00:00:00.000Z"),
             )
         }
@@ -730,7 +730,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 5),
                 EstimatedMinutesWrite.Set(45),
-                ReminderMove.Set(null),
+                ReminderMove.Restore(null),
                 DroppedAtWrite.Set(null),
             )
         }
@@ -867,7 +867,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
-            repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Set(null), ReminderMove.Set(remindAt), DroppedAtWrite.Set(null))
+            repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Set(null), ReminderMove.Restore(remindAt), DroppedAtWrite.Set(null))
         }
     }
 
@@ -891,7 +891,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 0),
                 EstimatedMinutesWrite.Set(60),
-                ReminderMove.Set(null),
+                ReminderMove.Restore(null),
                 DroppedAtWrite.Set("2026-10-01T00:00:00.000Z"),
             )
         }
@@ -916,7 +916,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
-            repository.placeTask("a", DAY, LocalTime.of(10, 0), EstimatedMinutesWrite.Set(null), ReminderMove.Set(null), DroppedAtWrite.Set(null))
+            repository.placeTask("a", DAY, LocalTime.of(10, 0), EstimatedMinutesWrite.Set(null), ReminderMove.Restore(null), DroppedAtWrite.Set(null))
         }
     }
 
@@ -959,7 +959,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 0),
                 EstimatedMinutesWrite.Set(60),
-                ReminderMove.Set(remindAt),
+                ReminderMove.Restore(remindAt),
                 DroppedAtWrite.Set(null),
             )
         }

@@ -140,13 +140,9 @@ internal class PlanRepositoryImpl internal constructor(
             taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
             val isReminderDropped = when (reminder) {
                 ReminderMove.Shift -> shiftReminder(row, day, start, now)
-                is ReminderMove.Set -> {
-                    val remindAt = reminder.remindAt
-                    // setSchedule과 같은 규칙 — 행의 값과 같으면 손대지 않은 알림이라 지났어도 둔다.
-                    val isPast = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                        remindAt != row.remindAt.toInstantOrNull()
-                    taskDao.setRemindAt(id, remindAt?.takeUnless { isPast }?.toUtcIsoMillis(), now)
-                    isPast
+                is ReminderMove.Restore -> {
+                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
+                    false
                 }
             }
             if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {

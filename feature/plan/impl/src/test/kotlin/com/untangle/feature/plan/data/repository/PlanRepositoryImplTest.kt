@@ -485,48 +485,49 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `받은 알림 값이 미래이면 그대로 쓰고 null이면 알림을 지운다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+    fun `실행 취소는 지난 알림을 복원하고 다시 옮기면 미래 알림으로 되살린다`() = runTest {
+        val original = row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.123Z")
+        givenPlaced(original)
+        val before = requireNotNull(place(LocalTime.of(14, 0)))
+        assertThat(before.remindAtBefore).isEqualTo(Instant.parse("2026-10-05T01:50:00.123Z"))
+        givenPlaced(original.copy(plannedTime = "14:00", remindAt = "2026-10-05T04:50:00.123Z"))
 
-        val set = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T05:00:00Z")))
-        val cleared = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(null))
+        val restored = requireNotNull(place(before.startTimeBefore, reminder = ReminderMove.Restore(before.remindAtBefore)))
 
-        assertThat(set!!.isReminderDropped).isFalse()
-        assertThat(cleared!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T05:00:00.000Z", NOW_ISO) }
+        assertThat(restored.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T01:50:00.123Z", NOW_ISO) }
+        assertThat(callsInTransaction["setRemindAt"]).isTrue()
+        givenPlaced(original)
+        val movedAgain = requireNotNull(place(LocalTime.of(15, 0)))
+        assertThat(movedAgain.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T05:50:00.123Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `실행 취소는 미래 알림과 알림 없음도 그대로 복원한다`() = runTest {
+        givenPlaced(row("a", plannedTime = "16:00", remindAt = "2026-10-05T06:30:00.000Z"))
+
+        val restored = requireNotNull(place(LocalTime.of(14, 0), reminder = ReminderMove.Restore(Instant.parse("2026-10-05T04:30:00Z"))))
+        val cleared = requireNotNull(place(LocalTime.of(14, 0), reminder = ReminderMove.Restore(null)))
+
+        assertThat(restored.isReminderDropped).isFalse()
+        assertThat(cleared.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T04:30:00.000Z", NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
     }
 
     @Test
-    fun `받은 알림 값이 행과 다른 지난 시각이면 null로 쓰고 알림이 빠졌다고 돌려준다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+    fun `실행 취소는 이동할 때 지워진 지난 알림도 복원한다`() = runTest {
+        val original = row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.000Z")
+        givenPlaced(original)
+        val before = requireNotNull(place(LocalTime.of(10, 0)))
+        assertThat(before.isReminderDropped).isTrue()
+        givenPlaced(original.copy(plannedTime = "10:00", remindAt = null))
 
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T02:00:00Z")))
+        val restored = requireNotNull(place(before.startTimeBefore, reminder = ReminderMove.Restore(before.remindAtBefore)))
 
-        assertThat(placed!!.isReminderDropped).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
-        coVerify(exactly = 1) { dao.setRemindAt(any(), any(), any()) }
-    }
-
-    @Test
-    fun `받은 알림 값이 행과 같은 지난 시각이면 그대로 두고 빠졌다고 돌려주지 않는다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T02:00:00.000Z"))
-
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T02:00:00Z")))
-
-        assertThat(placed!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:00:00.000Z", NOW_ISO) }
-        coVerify(exactly = 1) { dao.setRemindAt(any(), any(), any()) }
-    }
-
-    @Test
-    fun `받은 알림 값이 지금과 같은 순간이면 지난 시각으로 치지 않는다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
-
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse(NOW_ISO)))
-
-        assertThat(placed!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", NOW_ISO, NOW_ISO) }
+        assertThat(restored.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T01:50:00.000Z", NOW_ISO) }
     }
 
     @Test
