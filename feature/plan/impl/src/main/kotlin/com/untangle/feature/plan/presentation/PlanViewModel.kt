@@ -126,6 +126,7 @@ internal class PlanViewModel @Inject constructor(
                 deleteTasks(intent.taskIds)
             }
             PlanContract.Intent.StartSelection -> {
+                openJob?.cancel()
                 // 남기면 선택 중에 실행 취소가 보이지 않는 카드의 값을 되돌린다.
                 discardUndo()
                 dispatch(PlanContract.Event.SelectionStarted)

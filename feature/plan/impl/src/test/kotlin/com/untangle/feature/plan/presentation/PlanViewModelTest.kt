@@ -4835,6 +4835,25 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `상세 읽기가 끝나기 전에 선택을 시작하면 늦은 결과가 수정 시트를 열지 않는다`() = runTest {
+        val loaded = CompletableDeferred<PlanTaskDetail>()
+        coEvery { repository.getTaskDetail("a") } coAnswers { loaded.await() }
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
+        coVerify(exactly = 1) { repository.getTaskDetail("a") }
+        assertThat(viewModel.state.edit).isNull()
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        loaded.complete(detail("a"))
+        advanceUntilIdle()
+
+        assertThat(viewModel.state.selectedIds).isEmpty()
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(eventsOf("task_detail_viewed")).isEmpty()
+        assertThat(eventsOf("todo_edit_opened")).isEmpty()
+    }
+
+    @Test
     fun `선택 모드는 저장된 보기를 바꾸지 않고 목록으로 그린다`() {
         val viewModel = viewModel(task("a"))
 
