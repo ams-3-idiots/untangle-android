@@ -23,7 +23,7 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
@@ -83,7 +83,7 @@ class ChatRepositoryImplTest {
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
-    private val conversations: ChatConversationDao = mockk(relaxed = true)
+    private val conversations: ChatDao = mockk(relaxed = true)
     private val taskFlusher: TaskFlusher = mockk { coEvery { flushPending(any()) } returns TaskFlushResult.NONE }
     private val repo =
         ChatRepositoryImpl(dao, remote, crashReporter, tti, transactions, conversations, taskFlusher)
@@ -2073,12 +2073,12 @@ class ChatRepositoryImplConversationTest {
         ).allowMainThreadQueries().build()
         // 대화 저장은 이 다섯에 닿지 않는다 — strict mock이라 닿으면 스텁 없는 호출에서 터진다.
         repo = ChatRepositoryImpl(
-            dao = mockk(),
-            remote = mockk(),
+            taskDao = mockk(),
+            chatDataSource = mockk(),
             crashReporter = mockk(),
             tti = mockk(),
             transactions = mockk(),
-            conversations = db.conversationDao(),
+            conversationDao = db.conversationDao(),
             taskFlusher = TaskFlusher { TaskFlushResult.NONE },
         )
     }
@@ -2133,8 +2133,8 @@ class ChatRepositoryImplConversationTest {
         repo.setTurnSeq(conversation, 8)
 
         val rehydrated = ChatRepositoryImpl(
-            dao = mockk(), remote = mockk(), crashReporter = mockk(), tti = mockk(),
-            transactions = mockk(), conversations = db.conversationDao(), taskFlusher = mockk(),
+            taskDao = mockk(), chatDataSource = mockk(), crashReporter = mockk(), tti = mockk(),
+            transactions = mockk(), conversationDao = db.conversationDao(), taskFlusher = mockk(),
         ).observeConversation(50).first()!!
         val restored = rehydrated.messages.mapNotNull { it.toUiState() }
 

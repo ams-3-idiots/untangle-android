@@ -32,7 +32,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`)이다. 화면은 `observeConversation(limit)` 창만 읽고 VM은 쓰기만 한다.
 - **메시지는 로컬 `conversation_id`로 묶이고 서버 세션 id는 포인터가 가진다.** 수신 버블·카드는 당시 `sessionId`·`turnIndex`를 payload에 둔다. 서버 404는 `server_session_id`만 비우고 같은 대화에 잇는다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신은 포인터가 그 대화를 가리킬 때만 적용된다.
 - **전사에 보이는 것은 전부 저장한다**(live 마커 `Typing`·`activeSegment`만 예외). 옛 `greeting`·`System` 행은 읽되 그리지 않고 두 하위 타입을 지우지 않는다. payload는 `MessageUiState` JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다. **기록에 실리는 카피는 리소스가 아니라 코드 상수**(`PresetMessages.kt`)다(`SaveNotice`는 자리 값만 저장). 은퇴시킬 때는 strings.xml 키를 지운다.
-- **새 대화를 시작하면(`ChatConversationDao.start`) 어느 포인터도 가리키지 않는 대화의 행을 같은 트랜잭션에서 지운다** — 포인터가 떠난 대화는 다시 읽는 경로가 없다. 되돌리기 확인도 새 `conversation_id`로 포인터를 옮기고, `turn#n`이 겹치므로 👍·신고 표시를 함께 비운다.
+- **새 대화를 시작하면(`ChatDao.start`) 어느 포인터도 가리키지 않는 대화의 행을 같은 트랜잭션에서 지운다** — 포인터가 떠난 대화는 다시 읽는 경로가 없다. 되돌리기 확인도 새 `conversation_id`로 포인터를 옮기고, `turn#n`이 겹치므로 👍·신고 표시를 함께 비운다.
 - `chat_pointer.kind`는 PK이고 chat은 `1`만 읽고 쓴다 — 다른 값의 행은 읽지도 지우지도 않는다.
 - **세션이 사라지면 이 DB를 비운다** — `ChatHistoryCleaner`를 `core:cache` `CacheCleaner`로 등록하고, 시점은 `core:auth`가 정한다. 이 피처는 인증 상태를 관찰하지 않는다.
 - **구독 중인 대화의 포인터가 사라지면 VM은 구독을 놓고 State를 새로 만든다**(`Event.ConversationCleared`) — 옛 `conversationId`를 쥐면 발화가 포인터 없는 행에 쌓여 화면에 뜨지 않는다.
@@ -66,7 +66,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 ## 여기 두는 것
 - **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `domain/usecase/`는 `SendTurnUseCase` 하나다 — 하위 단계가 15개를 넘는 할 일이 있으면 보내지 않고 `TooManySubtasksException`을 던진다(서버가 요청 전체를 422로 거절한다).
   - `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
-- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatConversationDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(재시도·잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
+- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(재시도·잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 보낸 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). `applyTurn`은 지우지 않고 응답에 없는 항목에 손대지 않는다. 반영 경로는 `updateSnapshot` 하나이고(날짜·시각은 `setPlannedDateTime`), 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
 - `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatTurn.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
