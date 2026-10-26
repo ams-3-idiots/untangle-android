@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -87,7 +86,7 @@ private fun BriefingHeader(briefing: BriefingUiState) {
         Box(
             modifier = Modifier
                 .size(34.dp)
-                .background(colors.primary.lighter, RoundedCornerShape(10.dp)),
+                .background(colors.primary.lighter, UntangleTheme.shapes.sm),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -154,7 +153,7 @@ private fun PlanRow(plan: TaskUiState) {
         Box(
             Modifier
                 .size(width = 3.dp, height = 30.dp)
-                .background(colors.primary.normal, RoundedCornerShape(2.dp)),
+                .background(colors.primary.normal, UntangleTheme.shapes.pill),
         )
         RowTexts(plan.title, meta, Modifier.weight(1f))
     }
