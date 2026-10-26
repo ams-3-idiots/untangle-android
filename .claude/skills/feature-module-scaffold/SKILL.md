@@ -43,7 +43,7 @@ feature/{name}/impl/
     │   │   ├── service/      internal: 피처 소유 Retrofit service (@GET…: Response<Dto>)
     │   │   └── datasource/   internal: RemoteDataSource — service 호출 + checkResponse 언랩만 담당하는 얇은 seam. data/repository/에 DTO 반환
     │   ├── di/               internal: Hilt @Module — ServiceModule(@Provides 공유 Retrofit→피처 service) + RepositoryModule(@Binds repository 구현→domain 인터페이스). di/는 remote/·repository/의 형제(data/ 직계 자식)
-    │   └── repository/       internal: Repository 구현체(offline-first; local DAO + remote RemoteDataSource 조합, Entity/DTO↔domain ACL, checkResponse 언랩 결과 소비 + runCatching 예외→도메인 에러 번역 단일 지점). @Module은 여기 두지 않음
+    │   └── repository/       internal: Repository 구현체(offline-first; local DAO + remote RemoteDataSource 조합, Entity/DTO↔domain ACL, checkResponse 언랩 결과 소비, 실패는 잡지 않고 던짐 — ViewModel이 runCatchingCancellable로 잡는다). @Module은 여기 두지 않음
     └── domain/               internal: data/·presentation/의 형제
         ├── model/            internal: 도메인 값 타입 + 피처 에러 타입
         ├── usecase/          internal: 피처 전용 UseCase (domain/repository 인터페이스에만 의존·다른 UseCase 주입 금지; 조합·규칙이 있을 때만, 계약 §4-B)

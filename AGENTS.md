@@ -79,7 +79,7 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 ### 네트워크·인증 계약
 
 - 피처 Retrofit service는 `Response<Dto>`를 반환하고 `checkResponse`로 언랩한다. 공통 성공 래퍼나 결과 CallAdapter를 새로 도입하면 지적한다 — `core:network`는 전송 요소(구성된 `Retrofit` · 인터셉터 · `checkResponse` · 에러 계약 · `TokenProvider`/`TokenRefresher` seam)만 제공한다.
-- `IOException`은 매핑 없이 전파한다. 도메인 에러 번역의 단일 지점은 피처 Repository의 `runCatching` 3분기(HTTP / 오프라인 / 기타)다. 그 밖에서 에러를 삼키거나 번역하면 지적한다.
+- `IOException`은 매핑 없이 전파한다. Repository·RemoteDataSource는 실패를 잡거나 번역하지 않고 그대로 던진다 — `Result` 반환형·`Boolean`/null 실패 신호·실패 래퍼 타입(`XxxOutcome`·`XxxFailure`)을 만들면 지적한다. 잡는 자리는 ViewModel(규칙이 있으면 UseCase)의 `runCatchingCancellable`이고, 예외 타입과 `HttpResponseException.status`로 `UiText` 문구·계측 값을 고른다. 사용자에게 알리지 않는 실패(파싱 허용·부수 작업의 최선 시도)만 그 자리에서 잡을 수 있다.
 - 에러 **본문 파싱은 피처 소유**다. `core:network`로 올리지 않는다.
 - 토큰 문자열은 `core:auth` 밖으로 나가지 않는다. 다른 모듈이 raw 토큰을 읽거나, 로그·analytics·크래시 리포트에 실으면 **P0**로 올린다. 다른 피처는 `core:network`의 `TokenProvider` seam으로만 인증 요청을 보낸다.
 
