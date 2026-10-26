@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 
 /*
  * 전 필드 nullable + `= null` 기본값 — `ignoreUnknownKeys`는 *unknown* 키만 막고, absent/null 키를
- * 막는 건 nullable+기본값 쪽이다(역할이 다르다). 프로퍼티 이름이 곧 wire 키.
+ * 막는 건 nullable+기본값 쪽이다(역할이 다르다).
  */
 
 @Serializable
