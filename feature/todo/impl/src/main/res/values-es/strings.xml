@@ -1,0 +1,48 @@
+<resources>
+    <string name="todo_home_title">Tareas</string>
+    <string name="todo_home_cd_add">Agregar tarea</string>
+    <string name="todo_home_cd_menu">Menú</string>
+    <string name="todo_menu_hide_done">Ocultar tareas completadas</string>
+    <string name="todo_menu_show_done">Mostrar tareas completadas</string>
+    <string name="todo_empty_title">Aún no hay tareas para hoy</string>
+    <string name="todo_empty_description">Cuéntale a Tangle lo que tienes en mente.\nLo convertiré en tus tareas de hoy.</string>
+    <string name="todo_empty_open_chat">Planificar el día con Tangle</string>
+
+    <string name="todo_card_cd_collapse_subtasks">Ocultar subtareas</string>
+    <string name="todo_card_cd_expand_subtasks">Mostrar subtareas</string>
+    <string name="todo_card_cd_move_date">Fecha</string>
+    <string name="todo_card_action_move_date">Cambiar fecha</string>
+    <string name="todo_card_cd_selected">Seleccionada</string>
+    <string name="todo_card_cd_unselected">Sin seleccionar</string>
+
+
+    <string name="todo_edit_cd_close">Cerrar</string>
+    <string name="todo_edit_day_none">Sin fecha</string>
+    <string name="todo_edit_day_yesterday">Ayer</string>
+    <string name="todo_edit_day_today">Hoy</string>
+    <string name="todo_edit_day_tomorrow">Mañana</string>
+
+
+
+    <string name="todo_delete">Eliminar</string>
+
+    <string name="todo_snackbar_moved_ro">Se movió al %2$d/%1$d (%3$s)</string>
+    <string name="todo_snackbar_moved_euro">Se movió al %2$d/%1$d (%3$s)</string>
+    <string name="todo_snackbar_moved_count">Tareas movidas al %3$d/%2$d: %1$d</string>
+    <string name="todo_snackbar_reminder_past">No se guardó el recordatorio porque la hora ya pasó</string>
+    <string name="todo_snackbar_moved_reminder_skipped">%1$s · No se guardó el recordatorio porque la hora ya pasó</string>
+    <string name="todo_snackbar_deleted">Tarea eliminada</string>
+    <string name="todo_snackbar_deleted_count">Tareas eliminadas: %1$d</string>
+    <string name="todo_snackbar_undo">Deshacer</string>
+
+    <string name="todo_feedback_title">¿Algo te resultó difícil al usar la app?</string>
+    <string name="todo_feedback_placeholder">Cuéntanos lo que quieras.</string>
+    <string name="todo_feedback_notice">¡Tus comentarios nos ayudan a mejorar tu experiencia!</string>
+    <string name="todo_feedback_send">Enviar</string>
+    <string name="todo_feedback_done_title">Gracias por tus comentarios</string>
+    <string name="todo_feedback_done_body">Tu opinión nos ayuda a mejorar Untangle.</string>
+    <string name="todo_feedback_done_hint">Si quieres una respuesta más rápida, usa la opción de abajo.</string>
+    <string name="todo_feedback_done_route">Configuración → Contactar → Envía comentarios en el chat abierto cuando quieras</string>
+    <string name="todo_feedback_send_failure">No se pudieron enviar tus comentarios. Inténtalo de nuevo en un momento.</string>
+
+</resources>

@@ -1,0 +1,31 @@
+<resources>
+    <string name="settings_title">Configuración</string>
+
+    <string name="settings_row_notification">Configuración de notificaciones</string>
+    <string name="settings_row_feedback">Enviar comentarios</string>
+    <string name="settings_row_contact">Contactar</string>
+    <string name="settings_row_terms">Términos de servicio</string>
+    <string name="settings_row_privacy">Privacidad</string>
+    <string name="settings_row_delete_account">Restablecer la app</string>
+
+    <string name="settings_delete_account_dialog_title">¿Restablecer la app?</string>
+    <string name="settings_delete_account_dialog_body">Se eliminarán todas tus tareas, tu nombre y tu historial de conversaciones para empezar de nuevo. Esta acción no se puede deshacer.</string>
+
+    <string name="settings_feedback_type_inaccurate">Información incorrecta</string>
+    <string name="settings_feedback_type_incomplete_response">Respuesta incompleta</string>
+    <string name="settings_feedback_type_content_report">Reportar contenido</string>
+    <string name="settings_feedback_type_other">Otro</string>
+    <string name="settings_report_notice">Al enviar, lo que escribiste se enviará a los servidores de Untangle para su revisión con el fin de mejorar el servicio y mantenerlo seguro.</string>
+    <string name="settings_feedback_submit_success">Comentarios enviados. Gracias por compartir tu opinión.</string>
+    <string name="settings_feedback_submit_failure">No se pudieron enviar tus comentarios. Inténtalo de nuevo en un momento.</string>
+    <string name="settings_delete_account_failure">No se pudo restablecer la app. Inténtalo de nuevo en un momento.</string>
+
+    <string name="settings_version_caption">Versión %1$s</string>
+
+    <string name="settings_session_recording_title">Registro de uso de la pantalla</string>
+    <string name="settings_session_recording_caption">Registramos las pantallas y las interacciones de la app para mejorar su facilidad de uso. Al desactivarlo, dejamos de recopilar registros nuevos (los registros ya recopilados se conservan).</string>
+    <string name="settings_privacy_policy_link">Política de privacidad</string>
+
+    <string name="settings_notification_reminder_title">Recordatorios de tareas</string>
+
+</resources>

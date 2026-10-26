@@ -32,6 +32,7 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.dateLabel
 import com.untangle.core.ui.component.DayNumber
 import com.untangle.core.ui.component.labelRes
 import com.untangle.feature.plan.R
@@ -100,7 +101,7 @@ private fun WeekCell(
 ) {
     val colors = UntangleTheme.colors
     val weekday = stringResource(day.date.dayOfWeek.labelRes())
-    val description = stringResource(R.string.plan_week_cd_day, day.date.monthValue, day.date.dayOfMonth, weekday)
+    val description = dateLabel(day.date, "MMMMEEEEd")
     val state = listOfNotNull(
         stringResource(R.string.plan_day_today).takeIf { day.isToday },
         stringResource(R.string.plan_week_cd_has_tasks).takeIf { day.hasDot },

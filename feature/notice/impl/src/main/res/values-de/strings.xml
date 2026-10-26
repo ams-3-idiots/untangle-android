@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="notice_screen_title">Neuigkeiten</string>
+    <string name="notice_personal_label">Für dich</string>
+    <string name="notice_card_cd_unread">Ungelesen</string>
+    <string name="notice_card_cd_expanded">Ausgeklappt</string>
+    <string name="notice_card_cd_collapsed">Eingeklappt</string>
+    <string name="notice_card_cd_expand_action">Inhalt anzeigen</string>
+    <string name="notice_card_cd_collapse_action">Inhalt ausblenden</string>
+    <string name="notice_empty_title">Noch keine Neuigkeiten</string>
+    <string name="notice_empty_description">Hier erfährst du von Updates und Verbesserungen</string>
+    <string name="notice_error_title">Neuigkeiten konnten nicht geladen werden</string>
+    <string name="notice_error_description">Prüfe deine Internetverbindung und versuche es erneut</string>
+    <string name="notice_error_retry">Erneut versuchen</string>
+    <string name="notice_list_date_pattern">d. MMM</string>
+</resources>

@@ -59,7 +59,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import com.untangle.core.common.time.formatHour
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.appLocale
 import com.untangle.core.ui.component.clockLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -521,14 +523,7 @@ private fun HourGrid(
 }
 
 @Composable
-private fun hourLabel(hour: Int): String {
-    val displayHour = if (hour % 12 == 0) 12 else hour % 12
-    return if (hour in 12 until 24) {
-        stringResource(R.string.plan_hour_pm, displayHour)
-    } else {
-        stringResource(R.string.plan_hour_am, displayHour)
-    }
-}
+private fun hourLabel(hour: Int): String = formatHour(hour % 24, appLocale())
 
 @Composable
 private fun NowLine(nowMinute: Int) {

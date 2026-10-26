@@ -1,0 +1,31 @@
+<resources>
+    <string name="settings_title">설정</string>
+
+    <string name="settings_row_notification">알림 설정</string>
+    <string name="settings_row_feedback">피드백 보내기</string>
+    <string name="settings_row_contact">문의하기</string>
+    <string name="settings_row_terms">이용약관</string>
+    <string name="settings_row_privacy">개인정보 처리</string>
+    <string name="settings_row_delete_account">앱 초기화하기</string>
+
+    <string name="settings_delete_account_dialog_title">앱을 초기화할까요?</string>
+    <string name="settings_delete_account_dialog_body">할 일, 이름, 대화 기록이 모두 사라지고 새로운 상태로 시작해요. 되돌릴 수 없어요.</string>
+
+    <string name="settings_feedback_type_inaccurate">부정확</string>
+    <string name="settings_feedback_type_incomplete_response">불완전한 응답</string>
+    <string name="settings_feedback_type_content_report">콘텐츠 신고</string>
+    <string name="settings_feedback_type_other">기타</string>
+    <string name="settings_report_notice">제출 시 작성 내용이 Untangle 서버로 전송되어 서비스 개선과 안전을 위해 검토됩니다.</string>
+    <string name="settings_feedback_submit_success">피드백이 전송됐어요. 소중한 의견 감사합니다</string>
+    <string name="settings_feedback_submit_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
+    <string name="settings_delete_account_failure">초기화에 실패했어요. 잠시 후 다시 시도해주세요</string>
+
+    <string name="settings_version_caption">버전 %1$s</string>
+
+    <string name="settings_session_recording_title">화면 이용 기록</string>
+    <string name="settings_session_recording_caption">앱 화면과 조작을 기록해 사용성 개선에 사용해요. 끄면 이후로는 수집하지 않아요 (끄기 전에 수집된 기록은 남아 있어요).</string>
+    <string name="settings_privacy_policy_link">개인정보 처리방침</string>
+
+    <string name="settings_notification_reminder_title">할 일 리마인더</string>
+
+</resources>

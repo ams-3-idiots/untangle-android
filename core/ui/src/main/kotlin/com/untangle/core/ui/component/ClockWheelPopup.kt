@@ -18,6 +18,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.PopupProperties
+import com.untangle.core.common.time.clockFields
 import com.untangle.core.designsystem.component.UntangleWheelItemHeight
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.R
@@ -32,6 +33,7 @@ private val HOUR_OPTIONS: List<Int> = (1..12).toList()
 
 /**
  * 오전/오후·시·분 세 열의 시각 앵커 팝업. 정본 732:530.
+ * 24시간제 여부, 오전/오후 열의 앞뒤, 시 자릿수는 앱 언어의 시각 라벨 패턴을 따른다.
  *
  * `DropdownMenu` 안에서 고정 크기로 감싼다 — 무제한 높이 측정이 휠의 `BoxWithConstraints`를
  * 폴백시키고, `LazyColumn`은 intrinsic 측정을 지원하지 않는다.
@@ -47,12 +49,16 @@ internal fun ClockWheelPopup(
 ) {
     require(minuteStep > 0 && 60 % minuteStep == 0) { "minuteStep must divide 60: $minuteStep" }
     val minuteOptions = remember(minuteStep) { (0 until 60 step minuteStep).toList() }
+    val locale = appLocale()
+    val fields = remember(locale) { clockFields(locale) }
+    val is24Hour = fields.is24Hour
     val isPm = isAfternoon(time)
-    val selectedHour = clockHour12(time)
+    val selectedHour = if (is24Hour) time.hour else clockHour12(time)
     val selectedMinute = minuteOptions.minBy { abs(it - time.minute) }
 
     fun emit(pm: Boolean, hour: Int, minute: Int) {
         val hour24 = when {
+            is24Hour -> hour
             pm && hour != 12 -> hour + 12
             !pm && hour == 12 -> 0
             else -> hour
@@ -81,27 +87,33 @@ internal fun ClockWheelPopup(
                     .background(UntangleTheme.colors.background.gray),
             )
             Row(modifier = Modifier.padding(horizontal = UntangleTheme.dimens.space3)) {
-                WheelColumn(
-                    width = MERIDIEM_COLUMN_WIDTH,
-                    items = listOf(false, true),
-                    selected = isPm,
-                    onSelect = { emit(it, selectedHour, selectedMinute) },
-                    label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
-                )
+                val meridiem = @Composable {
+                    WheelColumn(
+                        width = MERIDIEM_COLUMN_WIDTH,
+                        items = listOf(false, true),
+                        selected = isPm,
+                        onSelect = { emit(it, selectedHour, selectedMinute) },
+                        label = { stringResource(if (it) R.string.ui_wheel_meridiem_pm else R.string.ui_wheel_meridiem_am) },
+                    )
+                }
+                if (!is24Hour && fields.meridiemFirst) meridiem()
                 WheelColumn(
                     width = HOUR_COLUMN_WIDTH,
-                    items = HOUR_OPTIONS,
+                    items = if (is24Hour) (0..23).toList() else HOUR_OPTIONS,
                     selected = selectedHour,
                     onSelect = { emit(isPm, it, selectedMinute) },
-                    label = { stringResource(R.string.ui_wheel_hour_number, it) },
+                    label = {
+                        stringResource(if (fields.padsHour) R.string.ui_wheel_two_digit else R.string.ui_wheel_hour_number, it)
+                    },
                 )
                 WheelColumn(
                     width = MINUTE_COLUMN_WIDTH,
                     items = minuteOptions,
                     selected = selectedMinute,
                     onSelect = { emit(isPm, selectedHour, it) },
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.ui_wheel_two_digit, it) },
                 )
+                if (!is24Hour && !fields.meridiemFirst) meridiem()
             }
         }
     }
@@ -139,7 +151,7 @@ private fun ClockWheelPopupPreview() {
                     items = (0 until 60 step 5).toList(),
                     selected = 0,
                     onSelect = {},
-                    label = { stringResource(R.string.ui_wheel_minute_two_digit, it) },
+                    label = { stringResource(R.string.ui_wheel_two_digit, it) },
                 )
             }
         }

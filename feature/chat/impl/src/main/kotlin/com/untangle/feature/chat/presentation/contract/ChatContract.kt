@@ -93,6 +93,8 @@ internal interface ChatContract {
             val text: String,
             val taskIds: List<String> = emptyList(),
             val targetId: String? = null,
+            val preset: String? = null,
+            val arguments: List<String> = emptyList(),
         ) : Intent
 
         data class RemoveChip(val taskId: String) : Intent

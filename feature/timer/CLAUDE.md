@@ -39,7 +39,7 @@
 - `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
 ### 그 밖
-- 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 집중 시간을 어떻게 적는지가 피처의 표시 정책이라 환산까지 모듈이 갖는다.
+- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다. 1분 미만을 버리는 환산은 이 모듈이 갖는다.
 - `presentation/component/FocusLabel.kt`의 `focusLabel()` — 누적 집중 초를 배지 문구로. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
 
 ## 여기 두지 않는 것

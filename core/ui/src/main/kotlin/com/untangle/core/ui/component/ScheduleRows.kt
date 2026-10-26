@@ -375,13 +375,7 @@ private fun menuLabel(option: ReminderOption): String {
 private fun reminderLabel(minutes: Int): String = when {
     minutes == 0 -> stringResource(R.string.ui_reminder_on_time)
     minutes == ReminderOption.DAY_BEFORE.minutesBefore -> stringResource(R.string.ui_reminder_day_before)
-    minutes % MINUTES_PER_HOUR == 0 -> stringResource(R.string.ui_reminder_hours_before, minutes / MINUTES_PER_HOUR)
-    minutes < MINUTES_PER_HOUR -> stringResource(R.string.ui_reminder_minutes_before, minutes)
-    else -> stringResource(
-        R.string.ui_reminder_hours_minutes_before,
-        minutes / MINUTES_PER_HOUR,
-        minutes % MINUTES_PER_HOUR,
-    )
+    else -> stringResource(R.string.ui_reminder_duration_before, durationLabel(minutes))
 }
 
 private fun defaultWheelTime(): LocalTime {

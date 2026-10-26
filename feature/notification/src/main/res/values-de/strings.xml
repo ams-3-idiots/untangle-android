@@ -1,0 +1,10 @@
+<resources>
+    <string name="notification_reminder_channel_name">Aufgabenerinnerungen</string>
+
+    <string name="notification_reminder_body">Jetzt starten | %1$s</string>
+
+    <string name="notification_reminder_body_ahead">Start in %1$s · %2$s</string>
+    <string name="notification_reminder_time_tomorrow">Morgen %1$s</string>
+    <string name="notification_reminder_lead_day">1 Tag</string>
+
+</resources>

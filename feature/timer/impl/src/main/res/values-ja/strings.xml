@@ -1,0 +1,47 @@
+<resources>
+    <string name="timer_start_button">開始</string>
+    <string name="timer_stop_button">一時停止</string>
+    <string name="timer_resume_button">再開</string>
+    <string name="timer_reset_button">リセット</string>
+    <string name="timer_complete_button">タスクを完了</string>
+    <string name="timer_done_button">完了</string>
+    <string name="timer_extend_button">集中を続ける</string>
+    <string name="timer_break_button">5分休憩</string>
+    <string name="timer_break_end_button">休憩を終える</string>
+    <string name="timer_finish_button">完了にせず終了</string>
+
+    <string name="timer_cd_close">閉じる</string>
+
+    <string name="timer_mode_pomodoro">ポモドーロ</string>
+    <string name="timer_mode_stopwatch">ストップウォッチ</string>
+
+    <string name="timer_ready_subtitle">今始めると%1$sに終わります</string>
+    <string name="timer_stopwatch_ready_subtitle">時間制限なしで集中した時間を記録します</string>
+
+    <string name="timer_paused_label">一時停止中</string>
+    <string name="timer_minute_unit">分</string>
+
+    <string name="timer_reset_dialog_title">タイマーをリセットしますか？</string>
+    <string name="timer_reset_dialog_body">1分未満の時間は記録されません。</string>
+
+    <string name="timer_exit_dialog_title">タイマーを終了しますか？</string>
+    <string name="timer_exit_dialog_body">終了するとタイマーが停止します。1分未満の時間は記録されません。</string>
+    <string name="timer_exit_button">終了する</string>
+
+    <string name="timer_dialog_keep_button">集中を続ける</string>
+
+    <string name="timer_subtask_header">サブタスク</string>
+    <string name="timer_subtask_count_format">%1$d / %2$d</string>
+
+    <string name="timer_finished_label">ポモドーロ完了</string>
+    <string name="timer_finished_title">%1$d分間集中しました</string>
+    <string name="timer_finished_question">%1$sも完了しましたか？</string>
+    <string name="timer_break_title">少し休みましょう</string>
+
+    <string name="timer_finished_body">時間になりました</string>
+
+    <string name="timer_channel_name">実行中のタイマー</string>
+
+
+    <string name="timer_remaining_format">%1$02d:%2$02d</string>
+</resources>

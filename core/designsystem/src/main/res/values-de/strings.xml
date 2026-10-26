@@ -1,0 +1,7 @@
+<resources>
+    <string name="ds_checkbox_cd_checked">Erledigt</string>
+    <string name="ds_checkbox_cd_unchecked">Nicht erledigt</string>
+
+    <string name="ds_dialog_confirm">OK</string>
+    <string name="ds_dialog_dismiss">Abbrechen</string>
+</resources>

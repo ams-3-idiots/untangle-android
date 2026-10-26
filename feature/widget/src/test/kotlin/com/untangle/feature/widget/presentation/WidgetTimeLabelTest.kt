@@ -1,6 +1,8 @@
 package com.untangle.feature.widget.presentation
 
 import android.content.Context
+import android.content.res.Configuration
+import java.util.Locale
 import android.text.format.DateFormat
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
@@ -17,9 +19,20 @@ import org.robolectric.shadows.ShadowSettings
 @Config(sdk = [34])
 class WidgetTimeLabelTest {
 
-    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val context = ApplicationProvider.getApplicationContext<Context>().let {
+        it.createConfigurationContext(Configuration(it.resources.configuration).apply { setLocale(Locale.KOREA) })
+    }
 
-    /** 앱 홈 카드의 알림 칩(`todo_reminder_time_am`·`_pm`)과 글자 그대로 같은 표기여야 한다. */
+    @Test
+    fun `German app locale formats time in 24 hours even when process locale is Korean`() {
+        val german = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(Locale.GERMANY)
+        })
+        assertThat(german.widgetTimeLabel(at(14, 5))).isEqualTo("14:05")
+    }
+
+
+    /** 앱 홈 카드의 알림 칩과 같은 formatClock 표기여야 한다. */
     @Test
     fun widgetTimeLabel_writesMorningAndAfternoonInTwelveHourForm() {
         assertThat(context.widgetTimeLabel(at(9, 0))).isEqualTo("오전 9:00")
@@ -41,6 +54,14 @@ class WidgetTimeLabelTest {
 
         // 앱 안의 알림 칩과 같은 표기여야 같은 할 일의 시각이 두 자리에서 다르게 읽히지 않는다.
         assertThat(context.widgetTimeLabel(at(23, 59))).isEqualTo("오후 11:59")
+    }
+
+    @Test
+    fun `unsupported app language uses English fallback time instead of Korean`() {
+        val unsupported = context.createConfigurationContext(Configuration(context.resources.configuration).apply {
+            setLocale(Locale.FRANCE)
+        })
+        assertThat(unsupported.widgetTimeLabel(at(14, 5)).replace('\u202f', ' ')).isEqualTo("2:05 PM")
     }
 
     private fun at(hour: Int, minute: Int): LocalTime = LocalTime.of(hour, minute)

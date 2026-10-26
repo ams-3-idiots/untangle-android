@@ -63,6 +63,10 @@ import com.untangle.feature.chat.presentation.contract.activeBundle
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.answerText
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_CHIP_QUESTION
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SAVED
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_MORE
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
 import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.constants.chipQuestionText
@@ -245,8 +249,13 @@ internal class ChatViewModel(
 
     override fun handleIntent(intent: ChatContract.Intent) {
         when (intent) {
-            is ChatContract.Intent.SendTurn ->
-                onSendTurn(intent.text, taskIds = intent.taskIds, targetId = intent.targetId)
+            is ChatContract.Intent.SendTurn -> onSendTurn(
+                intent.text,
+                taskIds = intent.taskIds,
+                targetId = intent.targetId,
+                preset = intent.preset,
+                arguments = intent.arguments,
+            )
 
             is ChatContract.Intent.RemoveChip ->
                 dispatch(ChatContract.Event.TaskChipsReplaced(currentState.taskChipIds - intent.taskId))
@@ -576,7 +585,7 @@ internal class ChatViewModel(
     private fun onTapChip(chip: ChatChip) {
         if (!currentState.emptyConversation) return
         analyticsHelper.logChatChipTapped(chip)
-        onSendTurn(chipQuestionText(chip))
+        onSendTurn(chipQuestionText(chip), preset = PRESET_CHIP_QUESTION, arguments = listOf(chip.wire))
     }
 
     /**
@@ -586,7 +595,9 @@ internal class ChatViewModel(
     private fun onEnterSplitTarget(requestId: String, itemId: String) {
         viewModelScope.launch {
             entryRestoreJob?.join()
-            chatRepository.getSplitTargetTitle(itemId)?.let { onSendTurn(splitRequestText(it), targetId = itemId) }
+            chatRepository.getSplitTargetTitle(itemId)?.let {
+                onSendTurn(splitRequestText(it), targetId = itemId, preset = PRESET_SPLIT_REQUEST, arguments = listOf(it))
+            }
             savedStateHandle[KEY_LAST_REQUEST_ID] = requestId
         }
     }
@@ -630,7 +641,7 @@ internal class ChatViewModel(
                 savedCount = picked.size,
             )
 
-            onSendTurn(dumpSavedText(picked.map { it.title }))
+            onSendTurn(dumpSavedText(picked.map { it.title }), preset = PRESET_SAVED, arguments = picked.map { it.title })
         }
     }
 
@@ -683,7 +694,7 @@ internal class ChatViewModel(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id)
+        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id, preset = PRESET_SPLIT_MORE, arguments = listOf(card.parent.title))
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -723,7 +734,7 @@ internal class ChatViewModel(
                 chatRepository.appendMessage(conversationId, notice.toStored())
             }
 
-            onSendTurn(dumpSavedText(listOf(parent.title)))
+            onSendTurn(dumpSavedText(listOf(parent.title)), preset = PRESET_SAVED, arguments = listOf(parent.title))
         }
     }
 
@@ -818,6 +829,8 @@ internal class ChatViewModel(
         taskIds: List<String> = emptyList(),
         targetId: String? = null,
         submission: BundleSubmission? = null,
+        preset: String? = null,
+        arguments: List<String> = emptyList(),
     ) {
         val state = currentState
         // 넘겨받은 뒤 지운 할 일은 제목을 잃어 칩에서 빠졌으므로 토큰으로도 싣지 않는다.
@@ -838,7 +851,7 @@ internal class ChatViewModel(
                 taskChipCount = referenced.size,
             )
             tti.start(TTI_TURN)
-            chatRepository.appendMessage(conversationId, MessageUiState.User(message).toStored())
+            chatRepository.appendMessage(conversationId, MessageUiState.User(message, preset, arguments).toStored())
             chatRepository.setTurnSeq(conversationId, turnSeq)
             val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.

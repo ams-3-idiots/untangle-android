@@ -7,13 +7,17 @@ import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 
 @Composable
 fun UntangleTheme(
     content: @Composable () -> Unit,
 ) {
     val colors = UntangleLightColors
-    val typography = UntangleDefaultTypography
+    val locales = LocalConfiguration.current.locales
+    // APK 언어 리소스가 지원 언어뿐이라(app localeFilters) 플랫폼이 고른 언어가 0번에 온다.
+    val typography = remember(locales) { UntangleDefaultTypography.forLanguage(locales[0].language) }
     val shapes = UntangleShapes()
     val dimens = UntangleDimens()
     CompositionLocalProvider(

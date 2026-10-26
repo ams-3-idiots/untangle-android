@@ -1,0 +1,5 @@
+<resources>
+    <string name="login_dev_start">開発用アカウントで始める</string>
+
+    <string name="login_error_dev_unavailable">開発用アカウントでログインできませんでした。TEST_KEYとサーバーの状態を確認してください。</string>
+</resources>

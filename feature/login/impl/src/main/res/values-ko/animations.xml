@@ -1,0 +1,7 @@
+<resources>
+    <array name="login_intro_animations">
+        <item>@raw/login_intro_1</item>
+        <item>@raw/login_intro_2</item>
+        <item>@raw/login_intro_3</item>
+    </array>
+</resources>

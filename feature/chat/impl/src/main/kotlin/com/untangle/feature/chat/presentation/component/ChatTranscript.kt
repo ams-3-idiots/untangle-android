@@ -18,13 +18,13 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
@@ -34,6 +34,8 @@ import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.appLocale
+import com.untangle.core.ui.component.asString
 import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.taskTokenSegments
@@ -41,6 +43,8 @@ import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
+import com.untangle.feature.chat.presentation.util.bundleAnswerDisplay
+import com.untangle.feature.chat.presentation.util.displayText
 import com.untangle.feature.chat.presentation.util.plannedDateLine
 import java.time.LocalDate
 
@@ -63,20 +67,28 @@ internal fun ChatMessageItem(
 ) {
     when (message) {
         is MessageUiState.Ai -> {
+            val text = message.displayText().asString()
             val briefing = message.briefing
             if (briefing == null) {
                 // 도입 문장 없이 온 질문 묶음은 패널만 그린다.
-                if (message.text.isNotBlank()) AiBubble(message.text)
+                if (text.isNotBlank()) AiBubble(text)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-                    if (message.text.isNotBlank()) AiBubble(message.text)
+                    if (text.isNotBlank()) AiBubble(text)
                     BriefingCard(briefing, Modifier.widthIn(max = AiBubbleMaxWidth))
                 }
             }
         }
         is MessageUiState.User -> {
             val answers = remember(message.text) { parseBundleAnswer(message.text) }
-            if (answers == null) UserMessage(message.text, state.taskTitles) else BundleAnswerMessage(answers)
+            when {
+                message.preset != null -> UserMessage(
+                    message.displayText(appLocale(), booleanResource(R.bool.chat_preset_saved_joins_with_comma)).asString(),
+                    state.taskTitles,
+                )
+                answers == null -> UserMessage(message.text, state.taskTitles)
+                else -> BundleAnswerMessage(answers)
+            }
         }
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
@@ -381,7 +393,7 @@ private fun BundleAnswerMessage(answers: List<Pair<String, String>>) {
                         style = UntangleTheme.typography.caption2,
                         color = colors.staticWhite.copy(alpha = QUESTION_ALPHA),
                     )
-                    Text(text = answer, style = UntangleTheme.typography.body3, color = colors.staticWhite)
+                    Text(text = bundleAnswerDisplay(answer).asString(), style = UntangleTheme.typography.body3, color = colors.staticWhite)
                 }
             }
         }

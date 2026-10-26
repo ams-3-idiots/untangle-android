@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.untangle.core.ui.component.appLocale
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -141,7 +142,7 @@ private fun VoiceBar(
                 .padding(end = UntangleTheme.dimens.space3),
         ) {
             Text(
-                text = "%d:%02d".format(bar.elapsedSeconds / 60, bar.elapsedSeconds % 60),
+                text = "%d:%02d".format(appLocale(), bar.elapsedSeconds / 60, bar.elapsedSeconds % 60),
                 style = UntangleTheme.typography.body4,
                 color = UntangleTheme.colors.label.normal,
             )

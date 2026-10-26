@@ -1,0 +1,1113 @@
+{
+  "version": 1,
+  "locales": [
+    "en",
+    "ja",
+    "de",
+    "es"
+  ],
+  "copy": {
+    "date": {
+      "ko": "9월 29일",
+      "en": "Sep 29",
+      "ja": "9月29日",
+      "de": "29. Sept.",
+      "es": "29 sept."
+    },
+    "today_tasks": {
+      "ko": "오늘 할 일",
+      "en": "Today’s tasks",
+      "ja": "今日のタスク",
+      "de": "Heutige Aufgaben",
+      "es": "Tareas de hoy"
+    },
+    "reply": {
+      "ko": "바로 시작할 수 있게 4단계로 나눠 봤어요",
+      "en": "Here are 4 steps to get you started",
+      "ja": "すぐ始められる4ステップに分けました",
+      "de": "Mit diesen 4 Schritten kannst du starten",
+      "es": "Aquí tienes 4 pasos para empezar"
+    },
+    "request": {
+      "ko": "발표 자료 만들어야 하는데 막막해",
+      "en": "This presentation feels overwhelming",
+      "ja": "発表資料作りが大変で困ってる",
+      "de": "Die Präsentation überfordert mich",
+      "es": "Me abruma preparar la presentación"
+    },
+    "assignment_meta": {
+      "ko": "30분 · 오후 2:00",
+      "en": "30 min · 2:00 PM",
+      "ja": "30分 · 午後2:00",
+      "de": "30 Min. · 14:00",
+      "es": "30 min · 14:00"
+    },
+    "assignment": {
+      "ko": "과제 제출하기",
+      "en": "Submit assignment",
+      "ja": "課題を提出する",
+      "de": "Aufgabe abgeben",
+      "es": "Entregar tarea"
+    },
+    "presentation": {
+      "ko": "발표 자료 만들기",
+      "en": "Prepare presentation",
+      "ja": "発表資料を作る",
+      "de": "Präsentation vorbereiten",
+      "es": "Preparar presentación"
+    },
+    "duration": {
+      "ko": "2시간",
+      "en": "2 hr",
+      "ja": "2時間",
+      "de": "2 Std.",
+      "es": "2 h"
+    },
+    "progress0": {
+      "ko": "2시간 · 0/4",
+      "en": "2 hr · 0/4",
+      "ja": "2時間 · 0/4",
+      "de": "2 Std. · 0/4",
+      "es": "2 h · 0/4"
+    },
+    "progress1": {
+      "ko": "2시간 · 1/4",
+      "en": "2 hr · 1/4",
+      "ja": "2時間 · 1/4",
+      "de": "2 Std. · 1/4",
+      "es": "2 h · 1/4"
+    },
+    "progress2": {
+      "ko": "2시간 · 2/4",
+      "en": "2 hr · 2/4",
+      "ja": "2時間 · 2/4",
+      "de": "2 Std. · 2/4",
+      "es": "2 h · 2/4"
+    },
+    "progress3": {
+      "ko": "2시간 · 3/4",
+      "en": "2 hr · 3/4",
+      "ja": "2時間 · 3/4",
+      "de": "2 Std. · 3/4",
+      "es": "2 h · 3/4"
+    },
+    "progress4": {
+      "ko": "2시간 · 4/4",
+      "en": "2 hr · 4/4",
+      "ja": "2時間 · 4/4",
+      "de": "2 Std. · 4/4",
+      "es": "2 h · 4/4"
+    },
+    "rehearse": {
+      "ko": "발표 리허설 1회",
+      "en": "Rehearse once",
+      "ja": "発表を1回練習する",
+      "de": "Einmal Probe halten",
+      "es": "Ensayar una vez"
+    },
+    "draft": {
+      "ko": "장표 초안 만들기",
+      "en": "Draft slides",
+      "ja": "スライドの下書きを作る",
+      "de": "Folien entwerfen",
+      "es": "Crear borrador de diapositivas"
+    },
+    "outline": {
+      "ko": "목차 5줄 적기",
+      "en": "Write a 5-line outline",
+      "ja": "目次を5行書く",
+      "de": "Gliederung in 5 Zeilen",
+      "es": "Escribir un esquema de 5 líneas"
+    },
+    "references": {
+      "ko": "레퍼런스 3개 찾기",
+      "en": "Find 3 references",
+      "ja": "参考資料を3つ探す",
+      "de": "3 Referenzen suchen",
+      "es": "Buscar 3 referencias"
+    },
+    "subtasks": {
+      "ko": "하위 작업",
+      "en": "Subtasks",
+      "ja": "サブタスク",
+      "de": "Teilaufgaben",
+      "es": "Subtareas"
+    },
+    "alarm": {
+      "ko": "오후 3:03",
+      "en": "3:03 PM",
+      "ja": "午後3:03",
+      "de": "15:03",
+      "es": "15:03"
+    },
+    "focus10": {
+      "ko": "10분 집중",
+      "en": "10 min focus",
+      "ja": "10分集中",
+      "de": "10 Min. Fokus",
+      "es": "10 min"
+    },
+    "focus12": {
+      "ko": "12분 집중",
+      "en": "12 min focus",
+      "ja": "12分集中",
+      "de": "12 Min. Fokus",
+      "es": "12 min"
+    },
+    "lock_date": {
+      "ko": "9월 29일 월요일",
+      "en": "Monday, Sep 29",
+      "ja": "9月29日 月曜日",
+      "de": "Montag, 29. September",
+      "es": "Lunes, 29 de septiembre"
+    },
+    "start7": {
+      "ko": "지금 시작 | 오후 7:00",
+      "en": "Start now | 7:00 PM",
+      "ja": "今から開始 | 午後7:00",
+      "de": "Jetzt starten | 19:00",
+      "es": "Empieza ahora | 19:00"
+    },
+    "start2": {
+      "ko": "지금 시작 | 오후 2:00",
+      "en": "Start now | 2:00 PM",
+      "ja": "今から開始 | 午後2:00",
+      "de": "Jetzt starten | 14:00",
+      "es": "Empieza ahora | 14:00"
+    },
+    "app_now": {
+      "ko": "Untangle · 지금",
+      "en": "Untangle · now",
+      "ja": "Untangle · 今",
+      "de": "Untangle · jetzt",
+      "es": "Untangle · ahora"
+    },
+    "exercise": {
+      "ko": "운동 가기",
+      "en": "Work out",
+      "ja": "運動する",
+      "de": "Zum Sport gehen",
+      "es": "Ir a entrenar"
+    },
+    "read": {
+      "ko": "책 읽기",
+      "en": "Read a book",
+      "ja": "本を読む",
+      "de": "Ein Buch lesen",
+      "es": "Leer un libro"
+    },
+    "breakfast": {
+      "ko": "아침 챙겨 먹기",
+      "en": "Eat breakfast",
+      "ja": "朝食を食べる",
+      "de": "Frühstücken",
+      "es": "Desayunar"
+    },
+    "time7": {
+      "ko": "오후 7:00",
+      "en": "7:00 PM",
+      "ja": "午後7:00",
+      "de": "19:00",
+      "es": "19:00"
+    },
+    "time2": {
+      "ko": "오후 2:00",
+      "en": "2:00 PM",
+      "ja": "午後2:00",
+      "de": "14:00",
+      "es": "14:00"
+    },
+    "time9": {
+      "ko": "오전 9:00",
+      "en": "9:00 AM",
+      "ja": "午前9:00",
+      "de": "09:00",
+      "es": "09:00"
+    },
+    "today": {
+      "ko": "오늘",
+      "en": "Today",
+      "ja": "今日",
+      "de": "Heute",
+      "es": "Hoy"
+    }
+  },
+  "layers": [
+    {
+      "page": 1,
+      "asset": 0,
+      "layer": 10,
+      "key": "date",
+      "size": 12,
+      "width": 220,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Subtitle",
+      "source_sha256": "0eea8812d8930e2a3eb6f6368e0a97500f3a0dd04c80861ccdcee7d08bffe7db"
+    },
+    {
+      "page": 1,
+      "asset": 0,
+      "layer": 11,
+      "key": "today_tasks",
+      "size": 22,
+      "width": 260,
+      "weight": "Bold",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "124c9d44fa5777fc3663596fa7a9d31edaa065cba91d9d8aed069891d057fb2a"
+    },
+    {
+      "page": 1,
+      "asset": 2,
+      "layer": 0,
+      "key": "reply",
+      "size": 14,
+      "width": 231,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "바로 시작할 수 있게 4단계로 나눠 봤어요",
+      "source_sha256": "4f151083b4ed56ec65158ed6d934572bcdc2c24a9cd5c59fa82fe4293fb39488"
+    },
+    {
+      "page": 1,
+      "asset": 4,
+      "layer": 0,
+      "key": "request",
+      "size": 14,
+      "width": 190,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "발표 자료 만들어야 하는데 막막해",
+      "source_sha256": "b2aedc532bc936515f73617bcdf1602d768e894e5cee4a066d22de6d8eabc0d9"
+    },
+    {
+      "page": 1,
+      "asset": 5,
+      "layer": 0,
+      "key": "assignment_meta",
+      "size": 13,
+      "width": 200,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta",
+      "source_sha256": "a0159d780fc2085cfc740b53983432b127641ac1918ad9d2bc399b039b94ac98"
+    },
+    {
+      "page": 1,
+      "asset": 5,
+      "layer": 2,
+      "key": "assignment",
+      "size": 16,
+      "width": 215,
+      "weight": "SemiBold",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "b32a6c2843d783c8cc576525fbfa4de7fb10a34596a3bde8799f1aac823e5611"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 0,
+      "key": "presentation",
+      "size": 16,
+      "width": 215,
+      "weight": "SemiBold",
+      "align": "left",
+      "strike": 5,
+      "name": "Title/완료",
+      "source_sha256": "c2a3e6161d6b9959cf029fc5883bfbf8862ae80649871aeaed3053a1fdf8a4ec"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 16,
+      "key": "presentation",
+      "size": 16,
+      "width": 215,
+      "weight": "SemiBold",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "d46f34a78d03344be3d21c0773485295258b330f11e6a29768108088b213d64b"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 2,
+      "key": "progress4",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/4개 완료",
+      "source_sha256": "2d85480d40237cf2333128d867e75419a9f759cee8de42389ddca6a8c77a9036"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 3,
+      "key": "progress3",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/3개 완료",
+      "source_sha256": "764e4f5cf1b45a7f69d0defa855c65fd725b3ec02dfe98ef5798bf87b76451e7"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 4,
+      "key": "progress2",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/2개 완료",
+      "source_sha256": "b2a7c17ef4a5debdab324a5c62187353a55503af4e95c73ab32b0f7a25ac7cad"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 5,
+      "key": "progress1",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/1개 완료",
+      "source_sha256": "a461ce3fd6befa17dcf2b1dc65832a6531b9d2b1c8529bbef59e0db88936ad12"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 13,
+      "key": "progress0",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/후",
+      "source_sha256": "e2b2b27f38e533fa12367b17faa4aa118e271b31367611c0ecd901e06c430c83"
+    },
+    {
+      "page": 1,
+      "asset": 7,
+      "layer": 14,
+      "key": "duration",
+      "size": 13,
+      "width": 120,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Meta/전",
+      "source_sha256": "e55fcd4b23d3d523fc12118eaaefdbe44c577fd8a3007bffc7453d20fd3b3ddd"
+    },
+    {
+      "page": 1,
+      "asset": 10,
+      "layer": 0,
+      "key": "rehearse",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "7367d27facacec26d7aea6a7ab25fe8193f5e6dfdfb60c251d4a19bc69e5c405"
+    },
+    {
+      "page": 1,
+      "asset": 10,
+      "layer": 2,
+      "key": "rehearse",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "b7d1002210b10b022c1834c3d58ebb1842d06ffc26026f22bb53e8eb0737d945"
+    },
+    {
+      "page": 1,
+      "asset": 12,
+      "layer": 0,
+      "key": "draft",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "be188d7f53afba1948f54b17efe868722cc68d69c62896cfd1108f45ba0d7ddd"
+    },
+    {
+      "page": 1,
+      "asset": 12,
+      "layer": 2,
+      "key": "draft",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "f17d8d32a39f7072a383c499ed9c419224e399d6485bc47b0fae4f7e4f96d761"
+    },
+    {
+      "page": 1,
+      "asset": 14,
+      "layer": 0,
+      "key": "outline",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "2e36d259fc66ceca553359c610c39bd9e5269c7e35856f569acdb6401f159c0d"
+    },
+    {
+      "page": 1,
+      "asset": 14,
+      "layer": 2,
+      "key": "outline",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "e54e4926ab7da82347f2b374dba34012c2d191c177f3427131b983318fa41f76"
+    },
+    {
+      "page": 1,
+      "asset": 16,
+      "layer": 0,
+      "key": "references",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "177acd7fc4635a86d3181e3c95c6f447e3813095dfdadea114f7d9ad5308f7ba"
+    },
+    {
+      "page": 1,
+      "asset": 16,
+      "layer": 2,
+      "key": "references",
+      "size": 15,
+      "width": 185,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "366fcf14b68555d5ec81ce010ef04c6977cbde655e08edda9734d559906e2147"
+    },
+    {
+      "page": 2,
+      "asset": 0,
+      "layer": 31,
+      "key": "subtasks",
+      "size": 14,
+      "width": 180,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 0,
+      "name": "Subtask header",
+      "source_sha256": "62bfd9093d521d985e6014ebfae607dafe80f04fe1920ebf52d8d94f8bd28333"
+    },
+    {
+      "page": 2,
+      "asset": 0,
+      "layer": 37,
+      "key": "alarm",
+      "size": 12,
+      "width": 50,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Alarm time",
+      "source_sha256": "11badb7fd4f0980ea9d1a00499f24765c5338e2c8167639092f789db88774162"
+    },
+    {
+      "page": 2,
+      "asset": 0,
+      "layer": 43,
+      "key": "presentation",
+      "size": 16,
+      "width": 235,
+      "weight": "SemiBold",
+      "align": "center",
+      "strike": 0,
+      "name": "Task",
+      "source_sha256": "2792ed9f787d18e49f4f7a32dd6145e1388334bd42c2b9ab7237ad7e4e57c36e"
+    },
+    {
+      "page": 2,
+      "asset": 25,
+      "layer": 1,
+      "key": "rehearse",
+      "size": 14,
+      "width": 223,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "9ea75a77a09d970b8635d6695a5050880017b30d65c76cc0ab8329463df54160"
+    },
+    {
+      "page": 2,
+      "asset": 26,
+      "layer": 1,
+      "key": "draft",
+      "size": 14,
+      "width": 223,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "b7f4c669a785b9df5f382f13dce8dbc531beddf4477a660ed1676ab53adefc56"
+    },
+    {
+      "page": 2,
+      "asset": 27,
+      "layer": 2,
+      "key": "outline",
+      "size": 14,
+      "width": 160,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "f76c99cbd2dbf3ce095134d73b9c8d551b0630f091a01dbb339ef70d070a4e15"
+    },
+    {
+      "page": 2,
+      "asset": 27,
+      "layer": 4,
+      "key": "outline",
+      "size": 14,
+      "width": 160,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "53493b47741cdbebac2d5ad0451250a5ec363dc5a7d1aa13ad0e3dc7e6076042"
+    },
+    {
+      "page": 2,
+      "asset": 30,
+      "layer": 2,
+      "key": "references",
+      "size": 14,
+      "width": 160,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 5,
+      "name": "Label/완료",
+      "source_sha256": "9f69404c27b707107569892aeb59fb42f2df339d30f5bfdab3cc86bed4d1575a"
+    },
+    {
+      "page": 2,
+      "asset": 30,
+      "layer": 4,
+      "key": "references",
+      "size": 14,
+      "width": 160,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Label",
+      "source_sha256": "9805575233d97de4fbd6e7bd3ac6d4f78e6b16b8fc7534f7e950b32fa6c74341"
+    },
+    {
+      "page": 2,
+      "asset": 28,
+      "layer": 0,
+      "key": "focus12",
+      "size": 11,
+      "width": 54,
+      "weight": "Regular",
+      "align": "center",
+      "strike": 0,
+      "name": "12분 집중",
+      "source_sha256": "a7a5f184a8431dddd78a3786564acebfe9d4b150e0cefa2c01129bdea648bf0e"
+    },
+    {
+      "page": 2,
+      "asset": 31,
+      "layer": 0,
+      "key": "focus10",
+      "size": 11,
+      "width": 55,
+      "weight": "Regular",
+      "align": "center",
+      "strike": 0,
+      "name": "10분 집중",
+      "source_sha256": "cef5991a1f2289465e323f8e9c8ea5289c4e54cc54a7b53d84dd206427cffbe6"
+    },
+    {
+      "page": 3,
+      "asset": 0,
+      "layer": 4,
+      "key": "lock_date",
+      "size": 12,
+      "width": 280,
+      "weight": "Regular",
+      "align": "center",
+      "strike": 0,
+      "name": "Date",
+      "source_sha256": "5102443423735f05cc127d2b528fb17cb424167a4d8a03b0c438938487ef8f41"
+    },
+    {
+      "page": 3,
+      "asset": 2,
+      "layer": 0,
+      "key": "start7",
+      "size": 13,
+      "width": 206,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Body",
+      "source_sha256": "9975a23000583b89ab5b7f59c0375379a51272b1d7d3a3628839c1ce47c3fc4c"
+    },
+    {
+      "page": 3,
+      "asset": 2,
+      "layer": 1,
+      "key": "exercise",
+      "size": 14,
+      "width": 206,
+      "weight": "SemiBold",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "b5fe944375362beae20ce085174d1f4aba07f1c9d43dbbdfac1a5ed5c0bead57"
+    },
+    {
+      "page": 3,
+      "asset": 2,
+      "layer": 2,
+      "key": "app_now",
+      "size": 11,
+      "width": 206,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "App name",
+      "source_sha256": "e492814daa423a7512ae1fd009c1315499fd33f94b63cd4d65b1db2a19c59769"
+    },
+    {
+      "page": 3,
+      "asset": 3,
+      "layer": 0,
+      "key": "start2",
+      "size": 13,
+      "width": 206,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Body",
+      "source_sha256": "259d55ba949f0c594251c05ce6c063cf32a50fd86840c21d0646a93c4a54c3f7"
+    },
+    {
+      "page": 3,
+      "asset": 3,
+      "layer": 1,
+      "key": "assignment",
+      "size": 14,
+      "width": 206,
+      "weight": "SemiBold",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "a06fb3e18c56acb78e777298c419d63c0e93b7b009b30eacd2b4030a08fa3f4b"
+    },
+    {
+      "page": 3,
+      "asset": 3,
+      "layer": 2,
+      "key": "app_now",
+      "size": 11,
+      "width": 206,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "App name",
+      "source_sha256": "f8c19b42be8a0eb0cdfe9ddb932e763b3e81b0a1e8d98a5585686135b6fd79ae"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 2,
+      "key": "exercise",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 3,
+      "name": "Title/운동 가기/완료",
+      "source_sha256": "954b9a32c324538dd34df11d13cc59314c7c84ec9fd657e2c3b9f87a749779bb"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 3,
+      "key": "read",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 0,
+      "name": "Title/책 읽기",
+      "source_sha256": "2a3825f0b51d040076c5f33374f57e34086f3644850aa8c7681ad108d1ed498c"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 5,
+      "key": "time7",
+      "size": 12,
+      "width": 150,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Time/운동 가기",
+      "source_sha256": "e94fb667812c6bfca9c5cf18fcdc04de7a7106bf4f8390263cc14588d9ef4513"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 6,
+      "key": "exercise",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 0,
+      "name": "Title/운동 가기",
+      "source_sha256": "4130caeb99ef33c74a2d24c9cb930aec84504614bea3b13875f9dc3403708ac8"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 8,
+      "key": "time2",
+      "size": 12,
+      "width": 150,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Time/과제 제출하기",
+      "source_sha256": "3c272207ea95860eb384a0e7417b28e4d13cd4e7ccbfd8241fdbc00964a899f8"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 10,
+      "key": "assignment",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 3,
+      "name": "Title/과제 제출하기/완료",
+      "source_sha256": "bed754117e7a18f493107513c1d80f36b917d73dea4c594f5dab63086adc31ac"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 11,
+      "key": "assignment",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 0,
+      "name": "Title/과제 제출하기",
+      "source_sha256": "f6929558b0b69ec90098e6ec403302a070b0914301e114259dac5395b5c8e078"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 13,
+      "key": "time9",
+      "size": 12,
+      "width": 150,
+      "weight": "Regular",
+      "align": "left",
+      "strike": 0,
+      "name": "Time/아침 챙겨 먹기",
+      "source_sha256": "e2058ca83f657f42c46fc6316a54afba7c67aea48995450839ebe90f4c1f2084"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 14,
+      "key": "breakfast",
+      "size": 13.5,
+      "width": 206,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 5,
+      "name": "Title/아침 챙겨 먹기",
+      "source_sha256": "0ee7b09f59badc58e913e11e263810ab7e2c947ddfd00da5559c16ad15f14932"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 21,
+      "key": "today",
+      "size": 16,
+      "width": 34,
+      "weight": "Medium",
+      "align": "left",
+      "strike": 0,
+      "name": "Title",
+      "source_sha256": "6a5793c5068071407ee6b98f643dd873f9fcc303d610a68bfd4d338f3a747ce1"
+    }
+  ],
+  "originals": {
+    "1": {
+      "ios": "0f209fe07d67d25980cc3eacf15e33553d0224bef23eaf377c2c928fb84eecfb",
+      "android": "034d0afa1eb261f0d80029bfdcaa7ee064e1bc25f4d936914f54dce10376207c"
+    },
+    "2": {
+      "ios": "28f04dda059f7cf8554925bd5596e2a29ef0b290801abc9f856e8af8dbdb0396",
+      "android": "b009f551ffa892fafbdeeb031d94d89371046a4d57c535e78257b51049971a28"
+    },
+    "3": {
+      "ios": "3827c7e2a8e054b32ec95f5ec27917ca1e2200e56587ac752f87aa6818239d97",
+      "android": "a505d4cc5189c1433b88c546a74b7330f326ca4973a245a485a7f6598009a7bf"
+    }
+  },
+  "unchanged_text": [
+    {
+      "page": 2,
+      "asset": 2,
+      "layer": 0,
+      "text": "03:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 3,
+      "layer": 0,
+      "text": "04:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 4,
+      "layer": 0,
+      "text": "05:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 5,
+      "layer": 0,
+      "text": "06:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 6,
+      "layer": 0,
+      "text": "07:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 7,
+      "layer": 0,
+      "text": "08:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 8,
+      "layer": 0,
+      "text": "09:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 9,
+      "layer": 0,
+      "text": "10:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 10,
+      "layer": 0,
+      "text": "11:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 11,
+      "layer": 0,
+      "text": "12:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 12,
+      "layer": 0,
+      "text": "13:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 13,
+      "layer": 0,
+      "text": "14:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 14,
+      "layer": 0,
+      "text": "15:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 15,
+      "layer": 0,
+      "text": "16:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 16,
+      "layer": 0,
+      "text": "17:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 17,
+      "layer": 0,
+      "text": "18:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 18,
+      "layer": 0,
+      "text": "19:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 19,
+      "layer": 0,
+      "text": "20:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 20,
+      "layer": 0,
+      "text": "21:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 21,
+      "layer": 0,
+      "text": "22:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 22,
+      "layer": 0,
+      "text": "23:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 23,
+      "layer": 0,
+      "text": "24:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 24,
+      "layer": 0,
+      "text": "25:00",
+      "reason": "duration_digits"
+    },
+    {
+      "page": 2,
+      "asset": 33,
+      "layer": 0,
+      "text": "2 / 4",
+      "reason": "progress_digits"
+    },
+    {
+      "page": 2,
+      "asset": 34,
+      "layer": 0,
+      "text": "1 / 4",
+      "reason": "progress_digits"
+    },
+    {
+      "page": 2,
+      "asset": 35,
+      "layer": 0,
+      "text": "0 / 4",
+      "reason": "progress_digits"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 0,
+      "text": "2",
+      "reason": "task_count_digits"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 19,
+      "text": "3",
+      "reason": "task_count_digits"
+    },
+    {
+      "page": 3,
+      "asset": 4,
+      "layer": 20,
+      "text": "4",
+      "reason": "task_count_digits"
+    },
+    {
+      "page": 3,
+      "asset": 8,
+      "layer": 0,
+      "text": "1:59 / 2:00 / 7:00",
+      "reason": "clock_digits"
+    }
+  ]
+}

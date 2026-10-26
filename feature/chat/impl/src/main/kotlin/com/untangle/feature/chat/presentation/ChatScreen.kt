@@ -54,6 +54,7 @@ import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 import com.untangle.feature.chat.presentation.component.TrailingAction
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.util.blurredEdges
@@ -184,7 +185,7 @@ internal fun ChatScreen(
                                 ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
                                     dismissKeyboard()
                                     val targetId = state.splitTargets.firstOrNull { it.title == title }?.id
-                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId = targetId))
+                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId = targetId, preset = PRESET_SPLIT_REQUEST, arguments = listOf(title)))
                                 }
                             }
                         }

@@ -11,7 +11,7 @@ import org.robolectric.annotation.Config
 
 // Robolectric 4.14.1은 SDK 35까지만 지원하고 compileSdk는 37이라 기본값으로는 뜨지 않는다.
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], qualifiers = "ko")
 class ClockRangeLabelTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -35,6 +35,19 @@ class ClockRangeLabelTest {
     @Test
     fun `자정을 넘기면 원래 시작부터 다음 날의 끝까지 적는다`() {
         assertThat(context.clockRangeLabel(at(23, 0), at(1, 0))).isEqualTo("오후 11:00 ~ 오전 1:00")
+    }
+
+    @Test
+    @Config(qualifiers = "de")
+    fun `독일어 오후 범위는 양 끝을 24시간제로 표시한다`() {
+        assertThat(context.clockRangeLabel(at(13, 5), at(13, 35))).isEqualTo("13:05 – 13:35")
+    }
+
+    @Test
+    @Config(qualifiers = "en-rUS")
+    fun `영어 오후 범위는 양 끝에 올바른 시각을 표시한다`() {
+        val range = context.clockRangeLabel(at(13, 5), at(13, 35)).replace('\u202F', ' ').replace('\u00A0', ' ')
+        assertThat(range).isEqualTo("1:05 PM – 1:35 PM")
     }
 
     private fun at(hour: Int, minute: Int): LocalTime = LocalTime.of(hour, minute)

@@ -1,0 +1,87 @@
+<resources>
+    <string name="ui_dropdown_cd_selected">Ausgewählt</string>
+
+    <string name="ui_estimate_chip_label">Dauer</string>
+
+    <string name="ui_none">Nicht festgelegt</string>
+
+    <string name="ui_memo_label">Notizen</string>
+
+    <string name="ui_duration_hours_half">%1$d,5 Std.</string>
+    <string name="ui_duration_hours_minutes">%1$d Std. %2$d Min.</string>
+    <string name="ui_duration_hours">%1$d Std.</string>
+    <string name="ui_duration_minutes">%1$d Min.</string>
+
+    <string name="ui_wheel_meridiem_am">AM</string>
+    <string name="ui_wheel_meridiem_pm">PM</string>
+    <string name="ui_wheel_hour_number">%1$d</string>
+    <string name="ui_wheel_two_digit">%1$02d</string>
+    <string name="ui_wheel_hours">%1$d Std.</string>
+    <string name="ui_wheel_minutes">%1$d Min.</string>
+
+
+    <string name="ui_week_day_mon">Mo</string>
+    <string name="ui_week_day_tue">Di</string>
+    <string name="ui_week_day_wed">Mi</string>
+    <string name="ui_week_day_thu">Do</string>
+    <string name="ui_week_day_fri">Fr</string>
+    <string name="ui_week_day_sat">Sa</string>
+    <string name="ui_week_day_sun">So</string>
+
+    <string name="ui_date">Datum</string>
+    <string name="ui_cd_close">Schließen</string>
+    <string name="ui_date_sheet_cd_confirm">Bestätigen</string>
+    <string name="ui_date_sheet_today">Heute</string>
+    <string name="ui_date_sheet_tomorrow">Morgen</string>
+    <string name="ui_date_sheet_next_week">Nächste Woche</string>
+    <string name="ui_date_sheet_cd_prev_month">Vorheriger Monat</string>
+    <string name="ui_date_sheet_cd_next_month">Nächster Monat</string>
+
+    <string name="ui_schedule_time">Uhrzeit</string>
+    <string name="ui_schedule_reminder">Erinnerung</string>
+    <string name="ui_schedule_cd_clear_time">Startzeit entfernen</string>
+    <string name="ui_schedule_cd_clear_reminder">Erinnerung entfernen</string>
+    <string name="ui_reminder_on_time">Zur Startzeit</string>
+    <string name="ui_reminder_day_before">1 Tag vorher</string>
+    <string name="ui_reminder_custom">Benutzerdefiniert</string>
+
+    <string name="ui_cd_add">Hinzufügen</string>
+    <string name="ui_add_sheet_title_placeholder">Welche Aufgabe steht an?</string>
+
+    <string name="ui_report_sheet_type_label">Welche Art von Problem möchtest du melden?</string>
+    <string name="ui_report_sheet_type_placeholder">Auswählen</string>
+    <string name="ui_report_sheet_detail_placeholder">Weitere Details (optional)</string>
+    <string name="ui_cancel">Abbrechen</string>
+    <string name="ui_delete">Löschen</string>
+    <string name="ui_report_sheet_submit">Absenden</string>
+
+    <string name="ui_screen_header_cd_back">Zurück</string>
+    <string name="ui_selection_count">Ausgewählt: %1$d</string>
+    <string name="ui_selection_select_all">Alle auswählen</string>
+    <string name="ui_selection_move_date">Verschieben</string>
+    <string name="ui_selection_chat">Chat</string>
+    <string name="ui_menu_select_tasks">Aufgaben auswählen</string>
+    <string name="ui_menu_notice">Neuigkeiten</string>
+    <string name="ui_menu_settings">Einstellungen</string>
+
+    <string name="ui_edit_sheet_title">Aufgabe bearbeiten</string>
+    <string name="ui_edit_sheet_cd_save">Speichern</string>
+    <string name="ui_edit_sheet_estimate_label">Geschätzte Dauer</string>
+    <string name="ui_edit_sheet_focused_label">Tatsächliche Fokuszeit</string>
+    <string name="ui_edit_sheet_subtask_section">Teilaufgaben</string>
+    <string name="ui_edit_sheet_split_cta">Aufgabe aufteilen</string>
+    <string name="ui_edit_sheet_split_more_cta">Weiter aufteilen</string>
+    <string name="ui_edit_sheet_subtask_add_placeholder">Teilaufgabe hinzufügen</string>
+    <string name="ui_edit_sheet_subtask_cd_options">Optionen für Teilaufgaben</string>
+    <string name="ui_edit_sheet_subtask_edit">Bearbeiten</string>
+    <string name="ui_edit_sheet_memo_placeholder">Hier eine Notiz schreiben</string>
+    <string name="ui_edit_sheet_start_timer">Aufgabe starten</string>
+    <string name="ui_edit_sheet_delete_dialog_title">Diese Aufgabe löschen?</string>
+    <string name="ui_edit_sheet_delete_dialog_body">Diese Aufgabe kann nach dem Löschen nicht wiederhergestellt werden.</string>
+    <string name="ui_edit_sheet_save_prompt_title">Änderungen speichern?</string>
+    <string name="ui_edit_sheet_save_prompt_body">Nicht gespeicherte Änderungen gehen verloren.</string>
+    <string name="ui_edit_sheet_discard">Nicht speichern</string>
+
+    <string name="ui_reminder_duration_before">%1$s vorher</string>
+    <string name="ui_time_range">%1$s – %2$s</string>
+</resources>

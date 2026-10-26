@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.material3.Text
+import com.untangle.core.ui.component.dateLabel
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -65,7 +66,7 @@ internal fun PlanHeader(
 
     Box(modifier = modifier.fillMaxWidth()) {
         Text(
-            text = stringResource(R.string.plan_header_year_month, selectedDay.year, selectedDay.monthValue),
+            text = dateLabel(selectedDay, "yMMMM"),
             style = UntangleTheme.typography.title1,
             color = colors.label.strong,
             modifier = Modifier
