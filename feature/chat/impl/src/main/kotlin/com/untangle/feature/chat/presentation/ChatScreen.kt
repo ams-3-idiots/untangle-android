@@ -3,6 +3,7 @@ package com.untangle.feature.chat.presentation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -126,7 +127,13 @@ internal fun ChatScreen(
                 .fillMaxSize()
                 .imePadding(),
         ) {
-            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            // 버튼·스크롤이 소비하지 않은 탭만 여기까지 올라와 키보드를 내린다.
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .pointerInput(Unit) { detectTapGestures { dismissKeyboard() } },
+            ) {
                 // 아래 고정 리스트다(`reverseLayout`) — 대화의 끝이 뷰포트 바닥에 못 박혀, 키보드가
                 // 오르내려 높이가 바뀌어도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로
                 // 공급**해야 시간 순서가 위→아래로 읽힌다: index 0 = 대화의 끝(꼬리 액션).
@@ -251,6 +258,7 @@ internal fun ChatScreen(
             if (state.emptyConversation) {
                 ChatFeatureChips(
                     onChip = { onIntent(ChatContract.Intent.TapChip(it)) },
+                    modifier = Modifier.padding(bottom = UntangleTheme.dimens.space4),
                 )
             }
             ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
