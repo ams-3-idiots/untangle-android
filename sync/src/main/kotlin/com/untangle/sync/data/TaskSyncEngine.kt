@@ -86,19 +86,12 @@ internal class TaskSyncEngine @Inject constructor(
     }
 
     /**
-     * 올려보내기만 하는 실행. ID 대조·tombstone 재조회·구간 업로드를 건너뛰고, 직전 묶음이 하나라도 보냈고
-     * 미전송이 남았으면 다음 묶음으로 간다 — 전부 보류된 묶음을 되풀이하면 끝나지 않는다.
+     * 올려보내기만 하는 실행. ID 대조·tombstone 재조회·구간 업로드를 건너뛴다. 묶음은 하나뿐이다 — 묶음을
+     * 되풀이하면 매번 같은 첫 행부터 읽어 보류된 행을 다시 보낸다. 남은 행은 다음 전체 실행이 가져간다.
      */
-    suspend fun runUploadOnly(): SyncRunResult {
-        var sent = 0
-        var held = 0
-        do {
-            val outcome = upload(refreshTombstones = false)
-            if (outcome !is Upload.Done) return SyncRunResult.Unauthenticated
-            sent += outcome.sent
-            held += outcome.held
-        } while (outcome.sent > 0 && taskDao.getPendingSync(1).isNotEmpty())
-        return SyncRunResult.Completed(applied = 0, sent = sent, held = held)
+    suspend fun runUploadOnly(): SyncRunResult = when (val outcome = upload(refreshTombstones = false)) {
+        is Upload.Aborted -> SyncRunResult.Unauthenticated
+        is Upload.Done -> SyncRunResult.Completed(applied = 0, sent = outcome.sent, held = outcome.held)
     }
 
     // ---------- 내려받기 ----------

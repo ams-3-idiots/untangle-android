@@ -229,6 +229,20 @@ class TaskSyncTest {
     }
 
     @Test
+    fun aSlowPendingCheckIsInsideTheBudget() = runTest(StandardTestDispatcher()) {
+        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT)
+        coEvery { taskDao.getPendingSync(1) } coAnswers {
+            delay(BUDGET * 3)
+            emptyList()
+        }
+
+        val flush = async { sync.flushPending(BUDGET) }
+        testScheduler.advanceUntilIdle()
+
+        assertThat(flush.await()).isEqualTo(TaskFlushResult.TIMEOUT)
+    }
+
+    @Test
     fun aFlushOverBudgetReturnsTimeoutAndTheUploadKeepsGoing() = runTest(StandardTestDispatcher()) {
         val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT)
         var finished = false

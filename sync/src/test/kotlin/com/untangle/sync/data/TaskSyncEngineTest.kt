@@ -284,15 +284,13 @@ class TaskSyncEngineTest {
     }
 
     @Test
-    fun uploadOnlyStopsWhenABatchSendsNothing() = runTest {
+    fun uploadOnlySendsASingleBatchSoHeldRowsAreNotResent() = runTest {
         pendingForUpload(row(ID, updatedAt = NOW))
-        coEvery { taskDao.getPendingSync(1) } returns listOf(row(ID, updatedAt = NOW))
         coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1))
         coEvery { remote.patchTask(ID, 1, any()) } throws httpError(412)
 
         val result = engine.runUploadOnly()
 
-        // 전부 보류된 묶음을 되풀이하면 끝나지 않는다.
         assertThat(result).isEqualTo(SyncRunResult.Completed(applied = 0, sent = 0, held = 1))
         coVerify(exactly = 1) { remote.patchTask(ID, 1, any()) }
     }

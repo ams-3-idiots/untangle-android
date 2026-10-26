@@ -15,7 +15,7 @@
 | `data/remote/dto/` | 요청·응답 DTO와 ACL. **응답 DTO는 전 필드 nullable**(빠뜨린 필드에서 역직렬화가 터지는 대신 그 행 하나만 보류), **요청 DTO에는 기본값을 두지 않는다**(PATCH 에서 생략은 "유지한다"는 뜻인데 kotlinx.serialization 이 기본값과 같은 값을 본문에서 뺀다). `SyncTimestamps`는 서버 offset ISO-8601 ↔ Room UTC 밀리초 변환이고, 읽지 못한 값과 Room 32비트를 넘는 `focusedSeconds`는 null 이라 그 행을 적용하지 않는다. `FocusRecordDto`는 구간 업로드 요청·응답이며 구간은 수집 기록이라 `If-Match` 가 없다. |
 | `data/remote/service/`·`datasource/` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). service 는 `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 하며 datasource 는 언랩만 한다 — 실패를 삼키거나 번역하지 않는다. |
 | `data/remote/SyncFailure` | 실패 번역의 **단일 지점**. 본문을 여는 것은 409 하나뿐이다. |
-| `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. `runUploadOnly`는 ID 대조·tombstone 재조회·구간 업로드를 건너뛰고 100건 묶음을 올리며, 한 건도 보내지 못한 묶음에서 멈춘다. |
+| `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. `runUploadOnly`는 ID 대조·tombstone 재조회·구간 업로드를 건너뛰고 100건 묶음 하나만 올린다(되풀이하면 보류된 행을 다시 보낸다). |
 | `TaskSync` | 밖으로 나가는 유일한 클래스. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부르고, 피처는 `TaskFlusher.flushPending`으로만 닿는다. |
 
 ## 여기 두지 않는 것

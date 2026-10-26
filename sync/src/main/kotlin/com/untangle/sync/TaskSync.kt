@@ -144,12 +144,14 @@ class TaskSync internal constructor(
      * 실행은 끝까지 간다.
      */
     internal suspend fun flushPending(budget: Duration): TaskFlushResult {
-        val pending = runCatchingCancellable { taskDao.getPendingSync(1).isNotEmpty() }
-            .getOrElse { return TaskFlushResult.FAILED }
-        if (!pending) return TaskFlushResult.NONE
-        if (!isOnline()) return TaskFlushResult.OFFLINE
         val flush = scope.async {
-            runCatchingCancellable { runLock.withLock { uploadPending() } }.getOrDefault(TaskFlushResult.FAILED)
+            runCatchingCancellable {
+                when {
+                    taskDao.getPendingSync(1).isEmpty() -> TaskFlushResult.NONE
+                    !isOnline() -> TaskFlushResult.OFFLINE
+                    else -> runLock.withLock { uploadPending() }
+                }
+            }.getOrDefault(TaskFlushResult.FAILED)
         }
         return withTimeoutOrNull(budget) { flush.await() } ?: TaskFlushResult.TIMEOUT
     }
