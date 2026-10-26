@@ -387,24 +387,11 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `closeBundle closes the set and drops the rejected answer in one transaction`() = runTest {
-        var inTransaction = false
-        coEvery { transactions.run<Any?>(any()) } coAnswers {
-            inTransaction = true
-            try {
-                firstArg<suspend () -> Any?>().invoke()
-            } finally {
-                inTransaction = false
-            }
-        }
-        coEvery { conversations.updatePayload(any(), any(), any()) } coAnswers { check(inTransaction); 1 }
-        coEvery { conversations.deleteLast(any(), any()) } coAnswers { check(inTransaction) }
-
+    fun `closeBundle closes the set and drops the rejected answer in one chat-db transaction`() = runTest {
         repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
 
-        coVerifyOrder {
-            conversations.updatePayload("c1", "turn#1", "closed")
-            conversations.deleteLast("c1", "answer")
+        coVerify(exactly = 1) {
+            conversations.closeBundleAndDropAnswer("c1", StoredMessage("turn#1", "closed"), "answer")
         }
     }
 
@@ -1893,18 +1880,49 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `appendMessages writes the AI row and its cards in one transaction`() = runTest {
-        var inTransaction = false
-        coEvery { transactions.run<Any?>(any()) } coAnswers {
-            inTransaction = true
-            firstArg<suspend () -> Any?>().invoke().also { inTransaction = false }
+    fun `appendMessages writes the AI row and its cards through one chat-db transaction`() = runTest {
+        val rows = listOf(MessageUiState.Ai(id = "a", text = "응").toStored(), MessageUiState.User("u").toStored())
+
+        repo.appendMessages("c1", rows)
+
+        coVerify(exactly = 1) { conversations.appendMessageGroup("c1", rows) }
+        coVerify(exactly = 0) { conversations.append(any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyProposal keeps a removed subtask the user edited after the proposal and drops the untouched ones`() =
+        runTest {
+            val rows = mutableMapOf(
+                "p" to taskEntity("p", title = "옛 제목"),
+                "keep" to taskEntity("keep", title = "단계", parentId = "p"),
+                "edited" to taskEntity("edited", title = "내가 고친 단계", parentId = "p"),
+                "same" to taskEntity("same", title = "그대로", parentId = "p"),
+            )
+            coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+            coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+            coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+            val before = Task(
+                id = "p", title = "옛 제목",
+                subtasks = listOf(Subtask("keep", "단계"), Subtask("edited", "원래 단계"), Subtask("same", "그대로")),
+            )
+            val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("keep", "단계")))
+
+            repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+            coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("same"), any(), any()) }
         }
-        val written = mutableListOf<Boolean>()
-        coEvery { conversations.append(any(), any(), any()) } answers { written += inTransaction }
 
-        repo.appendMessages("c1", listOf(MessageUiState.Ai(id = "a", text = "응").toStored(), MessageUiState.User("u").toStored()))
+    @Test
+    fun `applyProposal keeps the schedule the user gave an undated task after the proposal`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(5), plannedTime = "18:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+        val before = Task(id = "p", title = "task-p")
+        val after = Task(id = "p", title = "task-p", plannedFor = dayKey(3), plannedTime = "09:30")
 
-        assertThat(written).containsExactly(true, true)
+        repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
     }
 
     @Test

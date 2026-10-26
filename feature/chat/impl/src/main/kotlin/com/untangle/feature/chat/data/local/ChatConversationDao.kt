@@ -5,6 +5,7 @@ import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.untangle.feature.chat.domain.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -41,6 +42,12 @@ internal interface ChatConversationDao {
         )
     }
 
+    /** 한 응답의 AI 행과 카드 행은 전부 저장되거나 하나도 저장되지 않는다. */
+    @Transaction
+    suspend fun appendMessageGroup(conversationId: String, messages: List<StoredMessage>) {
+        messages.forEach { append(conversationId, it.messageId, it.payload) }
+    }
+
     @Query(
         "UPDATE chat_messages SET payload = :payload " +
             "WHERE conversation_id = :conversationId AND message_id = :messageId AND payload != :payload",
@@ -52,6 +59,13 @@ internal interface ChatConversationDao {
             "(SELECT MAX(seq) FROM chat_messages WHERE conversation_id = :conversationId AND payload = :payload)",
     )
     suspend fun deleteLast(conversationId: String, payload: String)
+
+    /** 묶음을 닫는 것과 거절된 답 행을 지우는 것은 함께 일어난다. */
+    @Transaction
+    suspend fun closeBundleAndDropAnswer(conversationId: String, closed: StoredMessage?, rejectedPayload: String) {
+        closed?.let { updatePayload(conversationId, it.messageId, it.payload) }
+        deleteLast(conversationId, rejectedPayload)
+    }
 
     @Query("UPDATE chat_pointer SET server_session_id = :serverSessionId WHERE conversation_id = :conversationId")
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)

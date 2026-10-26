@@ -188,7 +188,16 @@ internal class ChatRepositoryImpl @Inject constructor(
                     }
                     ProposalChange.CHANGED -> {
                         val target = checkNotNull(before)
-                        ProposalApplication(ProposalResult.Applied(id, target.id), applySplit(sessionId, target, checkNotNull(after)))
+                        val card = checkNotNull(after)
+                        // 제안을 받은 뒤 사용자가 고친 단계는 카드에서 빠져도 지우지 않는다 — 기준선에서 뺀다.
+                        val kept = card.subtasks.mapTo(HashSet()) { it.id }
+                        val untouched = target.copy(
+                            subtasks = target.subtasks.filter { it.id in kept || dao.getTask(it.id)?.title == it.title },
+                        )
+                        ProposalApplication(
+                            ProposalResult.Applied(id, target.id),
+                            split(sessionId, untouched, card, baselineHasSchedule = true),
+                        )
                     }
                     ProposalChange.DELETED -> {
                         val target = checkNotNull(before)
@@ -239,10 +248,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask> =
         apply(sessionId, emptyList(), items, emptyList(), isCardSave = true)
 
-    override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> {
+    override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> =
+        split(sessionId, baseline, card, baselineHasSchedule = false)
+
+    // 제안의 기준선은 서버가 일정까지 채워 보낸 값이라 날짜 없음도 "날짜 없던 행"으로 읽는다.
+    private suspend fun split(sessionId: String, baseline: Task?, card: Task, baselineHasSchedule: Boolean): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true)
+        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule = baselineHasSchedule)
     }
 
     private suspend fun apply(
@@ -251,6 +264,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         received: List<Task>,
         removedSubtaskIds: List<String>,
         isCardSave: Boolean,
+        baselineHasSchedule: Boolean = false,
     ): List<CreatedTask> = transactions.run {
         // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
         val now = utcNowIsoMillis()
@@ -329,9 +343,9 @@ internal class ChatRepositoryImpl @Inject constructor(
                         else -> plan.estimatedMinutes
                     }
                     // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 카드 저장의 날짜 없는 기준선은 일정 필드가
-                    // 없던 옛 쪼개기 카드일 수 있어 옮겨졌는지 가릴 근거가 없으므로 카드 값을 쓴다.
+                    // 없던 옛 쪼개기 카드일 수 있어 옮겨졌는지 가릴 근거가 없으므로 카드 값을 쓴다(제안 기준선은 제외).
                     val movedWhileWaiting = sentPlan != null &&
-                        (sentPlan.plannedFor != null || !isCardSave) &&
+                        (sentPlan.plannedFor != null || !isCardSave || baselineHasSchedule) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
                     // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지움은 [Task.scheduleCleared]로만 온다.
                     // 카드 저장은 보낸 날짜를 뺐을 때 지운다.
@@ -441,17 +455,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     override suspend fun appendMessages(conversationId: String, messages: List<StoredMessage>) {
-        transactions.run { messages.forEach { appendMessage(conversationId, it) } }
+        conversations.appendMessageGroup(conversationId, messages)
     }
 
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
     override suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage) {
-        transactions.run {
-            closed?.let { conversations.updatePayload(conversationId, it.messageId, it.payload) }
-            conversations.deleteLast(conversationId, rejected.payload)
-        }
+        conversations.closeBundleAndDropAnswer(conversationId, closed, rejected.payload)
     }
 
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
