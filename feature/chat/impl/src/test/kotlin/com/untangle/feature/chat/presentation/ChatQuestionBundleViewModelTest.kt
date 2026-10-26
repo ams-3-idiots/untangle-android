@@ -539,24 +539,26 @@ class ChatQuestionBundleViewModelTest {
     }
 
     @Test
-    fun `받은 지 24시간이 지난 묶음은 다시 열어도 닫힌 읽기 전용이고 shown이 나가지 않는다`() {
+    fun `받은 지 24시간이 지난 묶음은 읽기 전용으로 보이지만 닫힘을 저장하지 않고 shown이 나가지 않는다`() {
         window.value = window(bundle3.copy(receivedAt = now.toEpochMilli() - BUNDLE_EXPIRY_MILLIS))
         reflectWrites()
 
         val state = enteredViewModel().uiState.value
 
-        assertThat(storedAi().bundleClosed).isTrue()
+        assertThat(storedAi().bundleClosed).isFalse()
         assertThat(state.bundleReadOnly).isTrue()
         assertThat(state.bundlePanelVisible).isFalse()
         assertThat(state.bundleReopenVisible).isTrue()
-        assertThat(enteredViewModel().uiState.value.bundleReadOnly).isTrue()
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
         verify(exactly = 0) { analytics.logEvent("question_bundle_shown", any()) }
     }
 
     @Test
-    fun `살아 있는 VM에서 24시간이 지나면 다시 열거나 제출할 때 묶음을 닫고 보내지 않는다`() {
+    fun `살아 있는 VM에서 24시간이 지나면 제출을 막고 저장 없이 읽기 전용이 되며 시계가 돌아오면 다시 답할 수 있다`() {
         var millis = now.toEpochMilli()
         val clock = mockk<Clock> { every { millis() } answers { millis } }
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.Conflict)
         window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
         reflectWrites()
         val viewModel = enteredViewModel(clock)
@@ -565,16 +567,17 @@ class ChatQuestionBundleViewModelTest {
         millis += BUNDLE_EXPIRY_MILLIS
         viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
 
-        assertThat(storedAi().bundleClosed).isTrue()
+        assertThat(storedAi().bundleClosed).isFalse()
         assertThat(viewModel.uiState.value.bundleReadOnly).isTrue()
         coVerify(exactly = 0) { chatRepository.submitAnswers(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
 
         millis = now.toEpochMilli()
-        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
-        val reopened = enteredViewModel(clock)
-        millis += BUNDLE_EXPIRY_MILLIS
-        reopened.onShown(null)
-        assertThat(reopened.uiState.value.bundleReadOnly).isTrue()
+        viewModel.onShown(null)
+        assertThat(viewModel.uiState.value.bundleReadOnly).isFalse()
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+        coVerify(exactly = 1) { chatRepository.submitAnswers(any(), any(), any(), any()) }
     }
 
     @Test
