@@ -64,6 +64,7 @@ import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
+// todo taskDao , ,chatRemoteDataSource-> chatDataSource ,conversation -> conversationDao 라고 이름 수정
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val remote: ChatRemoteDataSource,
@@ -191,15 +192,12 @@ internal class ChatRepositoryImpl @Inject constructor(
                     }
                     ProposalChange.CHANGED -> {
                         val target = checkNotNull(before)
-                        val card = checkNotNull(after)
-                        // 제안을 받은 뒤 사용자가 고친 단계는 카드에서 빠져도 지우지 않는다 — 기준선에서 뺀다.
-                        val kept = card.subtasks.mapTo(HashSet()) { it.id }
-                        val untouched = target.copy(
-                            subtasks = target.subtasks.filter { it.id in kept || dao.getTask(it.id)?.title == it.title },
-                        )
+                        // 되돌리기는 이 스탬프로 카드가 지운 하위 작업만 되살린다.
+                        val now = utcNowIsoMillis()
                         ProposalApplication(
                             ProposalResult.Applied(id, target.id),
-                            split(sessionId, untouched, card, baselineHasSchedule = true),
+                            changeTo(sessionId, target, checkNotNull(after), now),
+                            deletedAt = now,
                         )
                     }
                     ProposalChange.DELETED -> {
@@ -226,21 +224,62 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun undoProposal(
         sessionId: String,
-        proposalId: String,
-        taskId: String,
-        change: ProposalChange,
+        proposal: TaskProposal,
         deletedAt: String?,
+        completedIds: List<String>,
     ): Boolean =
         runCatchingCancellable {
             val now = utcNowIsoMillis()
-            when (change) {
-                ProposalChange.CREATED -> dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
-                // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저·나중에 따로 지운 행은 지운 채 남는다.
-                ProposalChange.DELETED -> dao.restoreSoftDeleted(taskId, deletedAt = checkNotNull(deletedAt), updatedAt = now)
-                ProposalChange.CHANGED -> error("changed proposals are not undoable")
+            transactions.run {
+                when (proposal.change) {
+                    ProposalChange.CREATED ->
+                        dao.softDeleteWithSubtasks(checkNotNull(proposal.after).id, deletedAt = now, updatedAt = now)
+                    // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저·나중에 따로 지운 행은 지운 채 남는다.
+                    ProposalChange.DELETED ->
+                        dao.restoreSoftDeleted(checkNotNull(proposal.before).id, checkNotNull(deletedAt), updatedAt = now)
+                    // 반영한 값을 기준선으로 원래 값을 다시 반영한다 — 반영 뒤 사용자가 고친 축은 그대로 둔다.
+                    ProposalChange.CHANGED -> {
+                        val original = checkNotNull(proposal.before).withoutCompletedSubtasks()
+                        check(getPlacement(original.id) != null) { "undo target is not active" }
+                        deletedAt?.let { dao.restoreSoftDeleted(original.id, it, updatedAt = now) }
+                        // 반영은 완료 행을 건너뛰므로 수락이 완료로 돌린 단계를 먼저 연다 — 그 뒤 사용자가 다시 연 단계는 그대로다.
+                        completedIds.filter { dao.getTask(it)?.status == TaskStatus.DONE.toCode() }
+                            .forEach { dao.setStatus(it, TaskStatus.ACTIVE.toCode(), completedAt = null, updatedAt = now) }
+                        val applied = checkNotNull(proposal.after).withoutCompletedSubtasks().asApplied(original)
+                        // 원래 값의 소요 시간 없음은 그대로 되돌린다 — 60분 기본값은 사용자가 확정한 카드의 몫이다.
+                        changeTo(sessionId, applied, original, now, defaultsEstimate = false)
+                    }
+                }
             }
-            recordProposalResult(sessionId, ProposalResult.Rejected(proposalId))
+            recordProposalResult(sessionId, ProposalResult.Rejected(proposal.id))
         }.onFailure { crashReporter.recordException(it) }.isSuccess
+
+    /** [target]에서 [card]로 바꾼다. 제안을 받은 뒤 사용자가 고친 단계는 카드에서 빠져도 지우지 않는다 — 기준선에서 뺀다. */
+    private suspend fun changeTo(
+        sessionId: String,
+        target: Task,
+        card: Task,
+        now: String,
+        defaultsEstimate: Boolean = true,
+    ): List<CreatedTask> {
+        val kept = card.subtasks.mapTo(HashSet()) { it.id }
+        val untouched = target.copy(
+            subtasks = target.subtasks.filter { it.id in kept || dao.getTask(it.id)?.title == it.title },
+        )
+        return split(sessionId, untouched, card, baselineHasSchedule = true, now = now, defaultsEstimate = defaultsEstimate)
+    }
+
+    /**
+     * 반영이 실제로 남긴 값 — 날짜가 있고 소요 시간이 없는 카드는 60분으로 저장했고, 카드에서 빠진 [original]의 단계는
+     * 지웠거나(스탬프로 되살린다) 사용자가 고쳐 남겼다. 기준선에 원래 값으로 넣어야 고친 단계를 덮지 않는다.
+     */
+    private fun Task.asApplied(original: Task): Task {
+        val ids = subtasks.mapTo(HashSet()) { it.id }
+        return copy(
+            estimatedMinutes = estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { plannedFor != null },
+            subtasks = subtasks + original.subtasks.filterNot { it.id in ids },
+        )
+    }
 
     override suspend fun applyTurn(
         sessionId: String,
@@ -255,12 +294,22 @@ internal class ChatRepositoryImpl @Inject constructor(
         split(sessionId, baseline, card, baselineHasSchedule = false)
 
     // 제안의 기준선은 서버가 일정까지 채워 보낸 값이라 날짜 없음도 "날짜 없던 행"으로 읽는다.
-    private suspend fun split(sessionId: String, baseline: Task?, card: Task, baselineHasSchedule: Boolean): List<CreatedTask> {
+    private suspend fun split(
+        sessionId: String,
+        baseline: Task?,
+        card: Task,
+        baselineHasSchedule: Boolean,
+        now: String = utcNowIsoMillis(),
+        defaultsEstimate: Boolean = true,
+    ): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule = baselineHasSchedule)
+        return apply(
+            sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule, now, defaultsEstimate,
+        )
     }
 
+    // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
     private suspend fun apply(
         sessionId: String,
         sent: List<Task>,
@@ -268,9 +317,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         removedSubtaskIds: List<String>,
         isCardSave: Boolean,
         baselineHasSchedule: Boolean = false,
+        now: String = utcNowIsoMillis(),
+        defaultsEstimate: Boolean = true,
     ): List<CreatedTask> = transactions.run {
-        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
-        val now = utcNowIsoMillis()
         val today = logicalTodayKey()
         val createdTasks = mutableListOf<CreatedTask>()
         val sentById = sent.associateBy { it.id }
@@ -293,7 +342,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             val existing = dao.getTask(id)
             val cardDate = plan?.plannedFor
             val cardTime = plan?.plannedTime.takeIf { cardDate != null }
-            val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null }
+            val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null && defaultsEstimate }
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
                 existing == null && sentTitle != null -> return false

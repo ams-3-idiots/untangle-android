@@ -129,6 +129,15 @@ internal interface ChatContract {
 
         data class UndoProposal(val cardId: String) : Intent
 
+        data class ReopenProposal(val cardId: String) : Intent
+
+        /** 수정 시트가 확정한 값 — 결정 전 카드의 제안 값만 바꾸고, 수락이 그 값을 반영한다. */
+        data class EditProposal(
+            val cardId: String,
+            val after: TaskUiState,
+            val subtasks: List<SubtaskUiState>,
+        ) : Intent
+
         /** 저장 안내 칩 — [plannedFor]가 null이면 할 일 탭, 있으면 그 날짜의 계획 탭이다. */
         data class OpenPlacement(val plannedFor: String?) : Intent
 

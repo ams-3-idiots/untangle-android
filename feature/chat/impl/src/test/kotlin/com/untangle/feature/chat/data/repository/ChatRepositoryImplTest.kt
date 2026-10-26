@@ -1889,7 +1889,8 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isTrue()
+        assertThat(repo.undoProposal("s1", proposal(ProposalChange.CREATED, null, Task(id = "n1", title = "새 할 일")), null))
+            .isTrue()
 
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
         assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
@@ -1899,7 +1900,8 @@ class ChatRepositoryImplTest {
     fun `undoProposal keeps the applied result when the delete fails`() = runTest {
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
 
-        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isFalse()
+        assertThat(repo.undoProposal("s1", proposal(ProposalChange.CREATED, null, Task(id = "n1", title = "새 할 일")), null))
+            .isFalse()
 
         coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
@@ -1910,10 +1912,163 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("s1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z")).isTrue()
+        val deleted = proposal(ProposalChange.DELETED, Task(id = "t1", title = "지운 것"), null)
+
+        assertThat(repo.undoProposal("s1", deleted, "2026-10-24T09:00:00.000Z")).isTrue()
 
         coVerify(exactly = 1) { dao.restoreSoftDeleted("t1", "2026-10-24T09:00:00.000Z", any()) }
-        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "s1", "rejected", null, null, null))
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `applyProposal stamps a changed card with the time it removed subtasks`() = runTest {
+        coEvery { dao.getTask(any()) } coAnswers { taskEntity(firstArg(), parentId = "p".takeIf { firstArg<String>() != "p" }) }
+        coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+        val before = Task(id = "p", title = "task-p", subtasks = listOf(Subtask("gone", "task-gone")))
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, before.copy(subtasks = emptyList())))
+
+        val stamp = slot<String>()
+        coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("gone"), capture(stamp), any()) }
+        assertThat(applied.deletedAt).isEqualTo(stamp.captured)
+    }
+
+    @Test
+    fun `undoProposal puts a changed card's original values and subtasks back and overwrites the result as rejected`() =
+        runTest {
+            // 반영 뒤의 행 — s1은 고친 제목, s3은 카드가 더한 단계, s2는 카드가 지웠다가 되살린 단계다.
+            val rows = mutableMapOf(
+                "p" to taskEntity("p", title = "새 제목"),
+                "s1" to taskEntity("s1", title = "새 단계", parentId = "p"),
+                "s2" to taskEntity("s2", title = "지운 단계", parentId = "p"),
+                "s3" to taskEntity("s3", title = "더한 단계", parentId = "p"),
+            )
+            coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+            coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+            coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+            coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+            val stored = slot<ChatProposalResultEntity>()
+            coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+            val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계"), Subtask("s2", "지운 단계")))
+            val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("s1", "새 단계"), Subtask("s3", "더한 단계")))
+
+            val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+            assertThat(undone).isTrue()
+            coVerify(exactly = 1) { dao.restoreSoftDeleted("p", "2026-10-24T09:00:00.000Z", any()) }
+            coVerify(exactly = 1) { dao.updateSnapshot("p", "옛 제목", any(), any(), any(), any()) }
+            coVerify(exactly = 1) { dao.updateSnapshot("s1", "옛 단계", any(), any(), any(), any()) }
+            coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("s3"), any(), any()) }
+            assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
+        }
+
+    @Test
+    fun `undoProposal keeps values the user changed after a changed card was applied`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", title = "내가 고친 제목")
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+
+        val undone = repo.undoProposal(
+            "s1",
+            proposal(ProposalChange.CHANGED, Task(id = "p", title = "옛 제목"), Task(id = "p", title = "새 제목")),
+            null,
+        )
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal keeps a step the user renamed before accepting even though the card left it out`() = runTest {
+        // 수락 전에 고친 s1은 반영이 지우지 않고 남겼다 — 되돌리기가 원래 제목으로 덮으면 안 된다.
+        val rows = mapOf(
+            "p" to taskEntity("p", title = "새 제목"),
+            "s1" to taskEntity("s1", title = "내가 고친 단계", parentId = "p"),
+        )
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계")))
+        val after = Task(id = "p", title = "새 제목")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", "옛 제목", any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot("s1", any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal reopens the steps the accept completed and leaves the ones the user already reopened`() = runTest {
+        val rows = mutableMapOf(
+            "p" to taskEntity("p", title = "새 제목"),
+            "s1" to taskEntity("s1", title = "새 단계", parentId = "p", status = "done"),
+            "s2" to taskEntity("s2", title = "옛 단계2", parentId = "p"),
+        )
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.setStatus(any(), any(), any(), any()) } coAnswers {
+            rows[firstArg()] = checkNotNull(rows[firstArg()]).copy(status = secondArg())
+        }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계"), Subtask("s2", "옛 단계2")))
+        val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("s1", "새 단계"), Subtask("s2", "옛 단계2")))
+
+        val undone = repo.undoProposal(
+            "s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z", listOf("s1", "s2"),
+        )
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.setStatus("s1", "active", null, any()) }
+        coVerify(exactly = 0) { dao.setStatus("s2", any(), any(), any()) }
+        // 다시 연 단계라야 반영이 원래 제목을 되돌린다.
+        coVerify(exactly = 1) { dao.updateSnapshot("s1", "옛 단계", any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal puts back the original estimate over the 60-minute default the card saved`() = runTest {
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask("p") } returns taskEntity("p", estimatedMinutes = 60, plannedFor = "2026-10-26")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "task-p", estimatedMinutes = 30, plannedFor = "2026-10-26")
+        val after = Task(id = "p", title = "task-p", plannedFor = "2026-10-26")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", any(), any(), 30, any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal clears the 60-minute default when the original had no estimate`() = runTest {
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask("p") } returns taskEntity("p", estimatedMinutes = 60, plannedFor = "2026-10-26")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "task-p", plannedFor = "2026-10-26")
+        val after = Task(id = "p", title = "새 제목", plannedFor = "2026-10-26")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", any(), any(), null, any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal fails and keeps the applied result when the changed target is gone or inactive`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", status = "done")
+
+        val undone = repo.undoProposal(
+            "s1",
+            proposal(ProposalChange.CHANGED, Task(id = "p", title = "옛 제목"), Task(id = "p", title = "새 제목")),
+            null,
+        )
+
+        assertThat(undone).isFalse()
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
 
     @Test

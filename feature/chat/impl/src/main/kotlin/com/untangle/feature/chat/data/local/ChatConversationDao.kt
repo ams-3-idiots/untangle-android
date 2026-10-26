@@ -8,6 +8,7 @@ import androidx.room.Upsert
 import com.untangle.feature.chat.domain.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 
+//todo ChatDao로 네이밍 수정해줘
 @Dao
 internal interface ChatConversationDao {
 

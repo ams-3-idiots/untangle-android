@@ -320,7 +320,7 @@ class ChatViewModelTest {
 
     @Test
     fun `추가 카드 되돌리기는 만든 항목을 지우고 카드를 되돌림으로 바꾸며 다시 누를 수 없다`() {
-        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns true
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
 
         enteredViewModel(cardInTranscript = createdCard).apply {
             handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
@@ -329,11 +329,13 @@ class ChatViewModelTest {
         enteredViewModel(cardInTranscript = createdCard.copy(decision = ProposalDecision.UNDONE))
             .handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
 
-        coVerify(exactly = 1) { chatRepository.undoProposal("server-1", "pr-1", "n1", ProposalChange.CREATED, null) }
+        coVerify(exactly = 1) {
+            chatRepository.undoProposal("server-1", match { it.id == "pr-1" && it.change == ProposalChange.CREATED }, null)
+        }
     }
 
     @Test
-    fun `반영한 삭제 카드 되돌리기는 지운 항목을 되살리고 변경 카드는 되돌리지 않는다`() {
+    fun `반영한 삭제·변경 카드 되돌리기는 반영 때 찍은 스탬프로 되돌린다`() {
         val deleteCard = changeCard.copy(
             id = "proposal#pr-3",
             proposalId = "pr-3",
@@ -342,24 +344,131 @@ class ChatViewModelTest {
             decision = ProposalDecision.APPLIED,
             deletedAt = "2026-10-24T09:00:00.000Z",
         )
-        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns true
+        val appliedChange = changeCard.copy(decision = ProposalDecision.APPLIED, deletedAt = "2026-10-24T10:00:00.000Z")
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns true
 
         enteredViewModel(cardInTranscript = deleteCard).apply {
             handleIntent(ChatContract.Intent.UndoProposal(deleteCard.id))
             decidedPayload(deleteCard, ProposalDecision.UNDONE)
         }
-        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.APPLIED))
-            .handleIntent(ChatContract.Intent.UndoProposal(changeCard.id))
+        enteredViewModel(cardInTranscript = appliedChange).apply {
+            handleIntent(ChatContract.Intent.UndoProposal(appliedChange.id))
+            decidedPayload(appliedChange, ProposalDecision.UNDONE)
+        }
 
-        coVerify(exactly = 1) { chatRepository.undoProposal(any(), any(), any(), any(), any()) }
-        coVerify(exactly = 1) { chatRepository.undoProposal("server-1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z") }
+        coVerify(exactly = 1) {
+            chatRepository.undoProposal("server-1", match { it.id == "pr-3" && it.change == ProposalChange.DELETED }, "2026-10-24T09:00:00.000Z")
+        }
+        coVerify(exactly = 1) {
+            chatRepository.undoProposal(
+                "server-1",
+                match { it.id == "pr-2" && it.before?.id == "t1" && it.after != null },
+                "2026-10-24T10:00:00.000Z",
+            )
+        }
+    }
+
+    @Test
+    fun `스탬프 없이 반영된 옛 변경 카드는 되돌리지 않는다`() {
+        val oldChange = changeCard.copy(decision = ProposalDecision.APPLIED)
+
+        enteredViewModel(cardInTranscript = oldChange).handleIntent(ChatContract.Intent.UndoProposal(oldChange.id))
+
+        assertThat(oldChange.canUndo).isFalse()
+        coVerify(exactly = 0) { chatRepository.undoProposal(any(), any(), any()) }
     }
 
     @Test
     fun `되돌리기가 실패하면 카드는 반영한 채 남는다`() {
-        coEvery { chatRepository.undoProposal(any(), any(), any(), any(), any()) } returns false
+        coEvery { chatRepository.undoProposal(any(), any(), any()) } returns false
 
         enteredViewModel(cardInTranscript = createdCard).handleIntent(ChatContract.Intent.UndoProposal(createdCard.id))
+
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
+    }
+
+    @Test
+    fun `거절한 카드의 다시 보기는 할 일을 바꾸지 않고 결정 전으로 돌려 다시 수락할 수 있다`() {
+        val rejected = changeCard.copy(decision = ProposalDecision.REJECTED)
+
+        enteredViewModel(cardInTranscript = rejected).apply {
+            handleIntent(ChatContract.Intent.ReopenProposal(rejected.id))
+            coVerify(exactly = 1) {
+                chatRepository.updateMessage(CONVERSATION_ID, rejected.id, rejected.copy(decision = null).toStored().payload)
+            }
+        }
+        coVerify(exactly = 0) { chatRepository.applyProposal(any(), any()) }
+        coVerify(exactly = 0) { chatRepository.recordProposalResult(any(), any()) }
+    }
+
+    @Test
+    fun `거절하지 않은 카드의 다시 보기는 무시한다`() {
+        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.APPLIED))
+            .handleIntent(ChatContract.Intent.ReopenProposal(changeCard.id))
+        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.UNDONE))
+            .handleIntent(ChatContract.Intent.ReopenProposal(changeCard.id))
+
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
+    }
+
+    @Test
+    fun `결정 전 변경 카드의 수정은 제안 값만 바꾸고 수락은 고친 값을 반영한다`() {
+        val edited = TaskUiState(id = "t1", title = "거실 청소", estimatedMinutes = 30)
+        val steps = listOf(SubtaskUiState(id = "s1", title = "청소기 돌리기"))
+        val updated = changeCard.copy(after = edited, afterSubtasks = steps)
+        coEvery { chatRepository.applyProposal(any(), any()) } returns ProposalApplication(ProposalResult.Applied("pr-2", "t1"))
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+
+        enteredViewModel(cardInTranscript = changeCard).handleIntent(ChatContract.Intent.EditProposal(changeCard.id, edited, steps))
+        coVerify(exactly = 1) { chatRepository.updateMessage(CONVERSATION_ID, changeCard.id, updated.toStored().payload) }
+
+        enteredViewModel(cardInTranscript = updated).handleIntent(ChatContract.Intent.DecideProposal(updated.id, accept = true))
+        coVerify(exactly = 1) {
+            chatRepository.applyProposal("server-1", match { it.after?.title == "거실 청소" && it.after?.subtasks?.single()?.id == "s1" })
+        }
+    }
+
+    @Test
+    fun `수락은 시트에서 체크한 단계를 완료로 돌리고 되돌리기에 그 목록을 넘긴다`() {
+        val steps = listOf(SubtaskUiState(id = "s1", title = "청소기", isDone = true), SubtaskUiState(id = "s2", title = "걸레"))
+        val card = changeCard.copy(afterSubtasks = steps)
+        coEvery { chatRepository.applyProposal(any(), any()) } returns
+            ProposalApplication(ProposalResult.Applied("pr-2", "t1"), deletedAt = "2026-10-26T09:00:00.000Z")
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+        coEvery { chatRepository.markDone(listOf("s1")) } returns listOf("s1")
+        coEvery { chatRepository.undoProposal(any(), any(), any(), any()) } returns true
+
+        enteredViewModel(cardInTranscript = card).handleIntent(ChatContract.Intent.DecideProposal(card.id, accept = true))
+        val accepted = card.copy(
+            decision = ProposalDecision.APPLIED,
+            deletedAt = "2026-10-26T09:00:00.000Z",
+            completedIds = listOf("s1"),
+        )
+        coVerify(exactly = 1) { chatRepository.updateMessage(CONVERSATION_ID, card.id, accepted.toStored().payload) }
+
+        enteredViewModel(cardInTranscript = accepted).handleIntent(ChatContract.Intent.UndoProposal(card.id))
+        coVerify(exactly = 1) { chatRepository.undoProposal("server-1", any(), "2026-10-26T09:00:00.000Z", listOf("s1")) }
+    }
+
+    @Test
+    fun `반영하지 못한 수락은 체크한 단계를 완료로 돌리지 않는다`() {
+        val card = changeCard.copy(afterSubtasks = listOf(SubtaskUiState(id = "s1", title = "청소기", isDone = true)))
+        coEvery { chatRepository.applyProposal(any(), any()) } returns
+            ProposalApplication(ProposalResult.Failed("pr-2", "target_not_found"))
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+
+        enteredViewModel(cardInTranscript = card).handleIntent(ChatContract.Intent.DecideProposal(card.id, accept = true))
+
+        coVerify(exactly = 0) { chatRepository.markDone(any()) }
+    }
+
+    @Test
+    fun `결정한 카드의 수정은 무시한다`() {
+        val edited = TaskUiState(id = "t1", title = "거실 청소")
+        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.REJECTED))
+            .handleIntent(ChatContract.Intent.EditProposal(changeCard.id, edited, emptyList()))
+        enteredViewModel(cardInTranscript = changeCard.copy(decision = ProposalDecision.APPLIED))
+            .handleIntent(ChatContract.Intent.EditProposal(changeCard.id, edited, emptyList()))
 
         coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
     }

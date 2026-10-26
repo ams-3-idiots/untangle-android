@@ -282,6 +282,8 @@ internal class ChatViewModel(
             is ChatContract.Intent.DecideProposal -> onDecideProposal(intent.cardId, intent.accept)
 
             is ChatContract.Intent.UndoProposal -> onUndoProposal(intent.cardId)
+            is ChatContract.Intent.ReopenProposal -> onReopenProposal(intent.cardId)
+            is ChatContract.Intent.EditProposal -> onEditProposal(intent)
 
             is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
 
@@ -654,7 +656,15 @@ internal class ChatViewModel(
         launchWrite {
             val decided = if (accept) {
                 val application = applyProposal(sessionId, card.toProposal() ?: return@launchWrite)
-                card.copy(decision = application.decision(), deletedAt = application.deletedAt)
+                // 반영이 쓴 하위 작업은 전부 active다 — 시트에서 체크한 단계만 뒤이어 완료로 돌린다.
+                val completedIds = if (application.result is ProposalResult.Applied) {
+                    chatRepository.markDone(card.afterSubtasks.filter { it.isDone }.map { it.id })
+                } else {
+                    emptyList()
+                }
+                application.created.filter { it.parentId != null && it.id in completedIds }
+                    .forEach { analyticsHelper.logCreatedSubtaskCompleted(it) }
+                card.copy(decision = application.decision(), deletedAt = application.deletedAt, completedIds = completedIds)
             } else {
                 chatRepository.recordProposalResult(sessionId, ProposalResult.Rejected(card.proposalId))
                 card.copy(decision = ProposalDecision.REJECTED)
@@ -667,14 +677,31 @@ internal class ChatViewModel(
         val state = currentState
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findProposalCard(cardId) ?: return
-        if (card.decision != ProposalDecision.APPLIED || card.change == ProposalChange.CHANGED) return
-        val taskId = (card.after ?: card.before)?.id ?: return
+        if (!card.canUndo) return
+        val proposal = card.toProposal() ?: return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            if (chatRepository.undoProposal(sessionId, card.proposalId, taskId, card.change, card.deletedAt)) {
+            if (chatRepository.undoProposal(sessionId, proposal, card.deletedAt, card.completedIds)) {
                 updateStored(conversationId, card.copy(decision = ProposalDecision.UNDONE))
             }
         }
+    }
+
+    /** 거절은 아무것도 바꾸지 않았으므로 결정 전으로 돌리기만 한다 — 다시 결정하면 결과를 덮어쓴다. */
+    private fun onReopenProposal(cardId: String) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(cardId) ?: return
+        if (card.decision != ProposalDecision.REJECTED) return
+        launchWrite { updateStored(conversationId, card.copy(decision = null)) }
+    }
+
+    private fun onEditProposal(intent: ChatContract.Intent.EditProposal) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(intent.cardId) ?: return
+        if (card.decision != null || card.change != ProposalChange.CHANGED) return
+        launchWrite { updateStored(conversationId, card.copy(after = intent.after, afterSubtasks = intent.subtasks)) }
     }
 
     private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication {
