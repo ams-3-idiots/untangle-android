@@ -87,6 +87,7 @@ internal fun buildUntangleDatabase(
         MIGRATION_10_11,
         MIGRATION_11_12,
         MIGRATION_12_13,
+        MIGRATION_13_14,
     )
     .build()
 
@@ -194,6 +195,20 @@ private val MIGRATION_12_13 = object : Migration(12, 13) {
                 "`dropped_at` TEXT NOT NULL, PRIMARY KEY(`task_id`), " +
                 "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
                 "ON UPDATE NO ACTION ON DELETE CASCADE )",
+        )
+    }
+}
+
+private val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("DROP INDEX IF EXISTS `index_tasks_parent_id`")
+        db.execSQL("DROP INDEX IF EXISTS `index_tasks_status`")
+        db.execSQL("DROP INDEX IF EXISTS `index_tasks_planned_for`")
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_sort_order` ON `tasks` (`parent_id`, `sort_order`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_planned_for` ON `tasks` (`parent_id`, `planned_for`)",
         )
     }
 }
