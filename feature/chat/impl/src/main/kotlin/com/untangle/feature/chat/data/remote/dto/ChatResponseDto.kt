@@ -17,6 +17,7 @@ internal data class SubtaskDto(
     val id: String? = null,
     val title: String? = null,
     val changeType: String? = null,
+    val isCompleted: Boolean? = null,
 )
 
 @Serializable
@@ -31,6 +32,7 @@ internal data class TaskDto(
     val changeType: String? = null,
     val subtasks: List<SubtaskDto>? = null,
     val scheduleCleared: Boolean? = null,
+    val isCompleted: Boolean? = null,
 )
 
 /**
@@ -46,6 +48,27 @@ internal data class ChatTurnResponse(
     val tasks: List<TaskDto>? = null,
     val questionSetId: String? = null,
     val questions: List<QuestionDto>? = null,
+    val proposals: List<ProposalDto>? = null,
+    val briefing: BriefingDto? = null,
+)
+
+/** 제안 카드 하나(v4). [changeType]이 `created`면 [before], `deleted`면 [after]가 null이다. */
+@Serializable
+internal data class ProposalDto(
+    val proposalId: String? = null,
+    val proposalType: String? = null,
+    val changeType: String? = null,
+    val before: TaskDto? = null,
+    val after: TaskDto? = null,
+)
+
+@Serializable
+internal data class BriefingDto(
+    val date: String? = null,
+    val plans: List<TaskDto>? = null,
+    val todos: List<TaskDto>? = null,
+    val planCount: Int? = null,
+    val todoCount: Int? = null,
 )
 
 /** 질문 묶음의 질문 하나(v3). [questionSetId][ChatTurnResponse.questionSetId]와 함께만 온다. */

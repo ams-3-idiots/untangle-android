@@ -443,7 +443,7 @@ internal class ChatViewModel @Inject constructor(
                     options = when (val turn = event.turn) {
                         is ChatTurn.Chat -> turn.options
                         is ChatTurn.Tasks -> turn.options
-                        is ChatTurn.Unknown -> emptyList()
+                        is ChatTurn.Proposal, is ChatTurn.Unknown -> emptyList()
                     },
                 )
 
@@ -810,6 +810,7 @@ internal class ChatViewModel @Inject constructor(
         val text = when (turn) {
             is ChatTurn.Chat -> turn.message
             is ChatTurn.Tasks -> turn.message
+            is ChatTurn.Proposal -> turn.message
             is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
         }
         chatRepository.appendMessage(
