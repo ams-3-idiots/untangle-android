@@ -20,6 +20,7 @@
 | `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 세션 폐기의 삭제가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖고, root 할 일이 샘플인 구간은 빠진다(`tasks` 행이 없는 구간은 대상이다). |
 | `model/TaskDropStateEntity`, `model/PlanDayRow` | public | `task_drop_state` 행은 끌어 놓은 시각(`dropped_at`, `created_at`과 같은 UTC ISO 밀리초)을 담는 **기기 전용** 값이라 서버로 보내지 않고, 공동 DDL인 `tasks`에는 칸을 더하지 않는다. `task_id`에 `ON DELETE CASCADE` FK라 `deleteAll`이 비우고, 행이 없으면 끌어 놓은 적이 없다. `setDroppedAt`·`clearDroppedAt` 쓰기는 `tasks.updated_at`을 올리지 않는다. **`tasks` 행을 지웠다 다시 넣으면 CASCADE로 이 값이 지워지므로** `tasks` 쓰기는 upsert·UPDATE여야 한다. `PlanDayRow`는 `observePlanDay`의 행이다. |
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
+| `TaskFlusher`·`TaskFlushResult` | public | 미전송 할 일을 지금 올리는 seam. 구현은 `:sync`가 바인딩한다(소비처: `feature:chat`). 헤더 값은 `wire`이고 enum 이름으로 대신하지 않는다(R8이 바꾼다). |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). 지연·재시도 범위는 `FlowRetryTest`가 잠근다. |
 | `UntangleDatabase` | internal | `@Database(version = 14, exportSchema = true)`. DI만 생성. |
 | `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`를 한 트랜잭션으로 비우는 `CacheCleaner`. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
