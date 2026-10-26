@@ -3,6 +3,7 @@ package com.untangle.feature.chat.data.remote.dto
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import org.junit.Test
@@ -83,6 +84,51 @@ class ChatDtoMappersTest {
 
         assertThat(turn.changes).isEmpty()
     }
+
+    @Test
+    fun `questions keep their order and options`() {
+        val turn = chatTurn(
+            questions = listOf(
+                QuestionDto("이사 날짜는 정해졌어요?", listOf("다음 달 초예요", "아직 안 정했어요")),
+                QuestionDto("논문 마감은 언제예요?", listOf("이번 주", "다음 주")),
+            ),
+        )
+
+        assertThat(turn.message).isEqualTo("몇 가지만 물어볼게요.")
+        assertThat(turn.questions).containsExactly(
+            Question("이사 날짜는 정해졌어요?", listOf("다음 달 초예요", "아직 안 정했어요")),
+            Question("논문 마감은 언제예요?", listOf("이번 주", "다음 주")),
+        ).inOrder()
+    }
+
+    @Test
+    fun `questions drop the top-level options`() {
+        val turn = chatTurn(options = listOf("a"), questions = listOf(QuestionDto("q", listOf("b"))))
+
+        assertThat(turn.options).isEmpty()
+        assertThat(turn.questions).containsExactly(Question("q", listOf("b")))
+    }
+
+    @Test
+    fun `absent or empty questions keep the top-level options`() {
+        listOf(null, emptyList<QuestionDto>()).forEach { questions ->
+            val turn = chatTurn(options = listOf("a"), questions = questions)
+
+            assertThat(turn.options).containsExactly("a")
+            assertThat(turn.questions).isEmpty()
+        }
+    }
+
+    @Test
+    fun `a question without text is dropped alone`() {
+        val turn = chatTurn(questions = listOf(QuestionDto(" "), QuestionDto("q")))
+
+        assertThat(turn.questions).containsExactly(Question("q", emptyList()))
+    }
+
+    private fun chatTurn(options: List<String>? = null, questions: List<QuestionDto>?): ChatTurn.Chat =
+        ChatTurnResponse(type = "chat", message = "몇 가지만 물어볼게요.", options = options, questions = questions)
+            .toChatTurn() as ChatTurn.Chat
 
     private fun tasksTurn(task: TaskDto, outcome: String = "dumped"): ChatTurn.Tasks =
         ChatTurnResponse(type = "tasks", outcome = outcome, message = "m", tasks = listOf(task)).toChatTurn()

@@ -28,4 +28,9 @@ internal data class TaskRequestDto(
 internal data class ChatTurnRequest(
     val message: String,
     val tasks: List<TaskRequestDto>,
+    // 기본값을 두지 않는다 — network Json에 encodeDefaults가 없어 기본값 필드는 본문에서 빠진다.
+    val capabilities: List<String>,
 )
+
+/** 이 앱이 질문 묶음(`questions`)을 그릴 수 있다는 표시. 없으면 서버는 질문 하나를 `options`로 보낸다. */
+internal const val CAPABILITY_QUESTION_BUNDLE = "question_bundle"
