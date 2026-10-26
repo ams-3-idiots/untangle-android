@@ -36,6 +36,8 @@ internal interface ChatContract {
         val taskTitles: Map<String, String?> = emptyMap(),
         /** 활성 묶음에 답하는 진행 상태 — 메모리에만 있어 프로세스가 죽으면 첫 질문·빈 답으로 돌아간다. */
         val bundleProgress: BundleProgressUiState? = null,
+        /** 활성 묶음을 받은 지 24시간이 지났다고 VM이 이 시계로 읽은 값 — 저장하지 않아 시계가 되돌아오면 풀린다. */
+        val bundleExpired: Boolean = false,
     ) : BaseContract.State {
 
         val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
@@ -63,7 +65,7 @@ internal interface ChatContract {
          */
         val activeBundle: MessageUiState.Ai? get() = sessionHistory.history.activeBundle()
 
-        val bundleReadOnly: Boolean get() = activeBundle?.bundleClosed == true
+        val bundleReadOnly: Boolean get() = activeBundle?.let { it.bundleClosed || bundleExpired } == true
 
         /** 응답을 기다리는 동안엔 막 보낸 묶음 답이 아직 기록에 착지하지 않아 활성 묶음이 남아 있을 수 있다. */
         val bundlePanelVisible: Boolean
@@ -163,7 +165,9 @@ internal interface ChatContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class ConversationLoaded(val window: SessionHistoryWindow) : Event
+        data class ConversationLoaded(val window: SessionHistoryWindow, val bundleExpired: Boolean) : Event
+
+        data class BundleExpiryChecked(val expired: Boolean) : Event
 
         data object ConversationCleared : Event
 

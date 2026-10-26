@@ -220,14 +220,11 @@ internal class ChatViewModel(
                     // 구독이 바뀌기 전에 이미 방출된 옛 창은 버린다.
                     if (limit != windowLimit.value) return@collect
                     if (window != null) {
-                        // 만료한 묶음은 닫고 나서 착지시킨다 — 쓰기가 다시 방출한 창이 읽기 전용으로 연다.
-                        if (closeIfExpired(window.conversationId, window.toUiState().history.activeBundle())) {
-                            return@collect
-                        }
                         val bundleBefore = currentState.bundleProgress?.key
-                        dispatch(ChatContract.Event.ConversationLoaded(window))
+                        val expired = window.toUiState().history.activeBundle()?.isExpired() == true
+                        dispatch(ChatContract.Event.ConversationLoaded(window, bundleExpired = expired))
                         val bundle = currentState.activeBundle
-                        if (bundle != null && !bundle.bundleClosed && currentState.bundleProgress?.key != bundleBefore) {
+                        if (bundle != null && !currentState.bundleReadOnly && currentState.bundleProgress?.key != bundleBefore) {
                             analyticsHelper.logQuestionBundleShown(questionCount = bundle.questions.size)
                         }
                     } else {
@@ -334,11 +331,12 @@ internal class ChatViewModel(
     private fun MessageUiState.Ai.isExpired(): Boolean =
         receivedAt?.let { clock.millis() - it >= BUNDLE_EXPIRY_MILLIS } == true
 
-    /** 창 방출만으로는 부족하다 — VM은 Activity 스코프라 기록이 그대로면 24시간이 지나도 창이 다시 오지 않는다. */
-    private suspend fun closeIfExpired(conversationId: String?, bundle: MessageUiState.Ai?): Boolean {
-        if (conversationId == null || bundle == null || bundle.bundleClosed || !bundle.isExpired()) return false
-        updateStored(conversationId, bundle.copy(bundleClosed = true))
-        return true
+    /**
+     * 만료는 저장하지 않고 이 시계로 그때그때 가린다 — 기기 시계가 잘못 앞서 있었어도 되돌리면 다시 답할 수 있다.
+     * 창 방출만으로는 부족하다: VM은 Activity 스코프라 기록이 그대로면 24시간이 지나도 창이 다시 오지 않는다.
+     */
+    private fun refreshBundleExpiry() {
+        dispatch(ChatContract.Event.BundleExpiryChecked(currentState.activeBundle?.isExpired() == true))
     }
 
     private fun onAnswerBundleQuestion(answer: BundleAnswer) {
@@ -455,17 +453,26 @@ internal class ChatViewModel(
         dispatch(ChatContract.Event.VoiceBarChanged(null))
     }
 
+    /**
+     * 읽기 전용 묶음은 닫힌 채 시작한다 — 입력바를 가리지 않고 다시 보기로만 연다. 409의 두 쓰기가 한 창으로
+     * 합쳐 오면 키가 그대로라 진행 상태가 남으므로, 읽기 전용으로 바뀐 순간에도 새로 시작한다.
+     */
+    private fun ChatContract.State.withBundleProgress(next: ChatContract.State): ChatContract.State {
+        val key = next.sessionHistory.conversationId?.let { id -> next.activeBundle?.let { id to it.id } }
+        val panel = if (next.bundleReadOnly) BundlePanel.CLOSED else BundlePanel.OPEN
+        val kept = bundleProgress?.takeIf { it.key == key && bundleReadOnly == next.bundleReadOnly }
+        return next.copy(bundleProgress = key?.let { kept ?: BundleProgressUiState(it, panel = panel) })
+    }
+
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            is ChatContract.Event.ConversationLoaded -> {
-                val next = state.copy(sessionHistory = event.window.toUiState())
-                val key = next.activeBundle?.let { event.window.conversationId to it.id }
-                // 읽기 전용 묶음은 닫힌 채 시작한다 — 입력바를 가리지 않고 다시 보기로만 연다. 409의 두 쓰기가 한 창으로
-                // 합쳐 오면 키가 그대로라 진행 상태가 남으므로, 읽기 전용으로 바뀐 순간에도 새로 시작한다.
-                val panel = if (next.bundleReadOnly) BundlePanel.CLOSED else BundlePanel.OPEN
-                val kept = state.bundleProgress?.takeIf { it.key == key && state.bundleReadOnly == next.bundleReadOnly }
-                next.copy(bundleProgress = key?.let { kept ?: BundleProgressUiState(it, panel = panel) })
-            }
+            is ChatContract.Event.ConversationLoaded ->
+                state.withBundleProgress(
+                    state.copy(sessionHistory = event.window.toUiState(), bundleExpired = event.bundleExpired),
+                )
+
+            is ChatContract.Event.BundleExpiryChecked ->
+                if (state.bundleExpired == event.expired) state else state.withBundleProgress(state.copy(bundleExpired = event.expired))
 
             ChatContract.Event.ConversationCleared ->
                 ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
@@ -539,7 +546,7 @@ internal class ChatViewModel(
             running?.join()
             if (windowLimit.value == null) open()
             resolveEntry()
-            closeIfExpired(currentState.sessionHistory.conversationId, currentState.activeBundle)
+            refreshBundleExpiry()
         }
     }
 
@@ -894,7 +901,7 @@ internal class ChatViewModel(
         if (state.bundleReadOnly) return
         val bundle = state.activeBundle ?: return
         if (bundle.isExpired()) {
-            viewModelScope.launch { closeIfExpired(state.sessionHistory.conversationId, bundle) }
+            refreshBundleExpiry()
             return
         }
         val questionSetId = bundle.questionSetId ?: return
