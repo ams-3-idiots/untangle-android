@@ -1,9 +1,9 @@
 package com.untangle.feature.login.data.di
 
-import com.untangle.feature.login.data.repository.LoginRepositoryImpl
+import com.untangle.feature.login.data.repository.AuthRepositoryImpl
 import com.untangle.feature.login.data.repository.OnboardingRepositoryImpl
 import com.untangle.feature.login.data.repository.SampleTaskRepositoryImpl
-import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.repository.AuthRepository
 import com.untangle.feature.login.domain.repository.OnboardingRepository
 import com.untangle.feature.login.domain.repository.SampleTaskRepository
 import dagger.Binds
@@ -20,7 +20,7 @@ import dagger.hilt.components.SingletonComponent
 internal abstract class LoginRepositoryModule {
 
     @Binds
-    abstract fun loginRepository(impl: LoginRepositoryImpl): LoginRepository
+    abstract fun authRepository(impl: AuthRepositoryImpl): AuthRepository
 
     @Binds
     abstract fun sampleTaskRepository(impl: SampleTaskRepositoryImpl): SampleTaskRepository

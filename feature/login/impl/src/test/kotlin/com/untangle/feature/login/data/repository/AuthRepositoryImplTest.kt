@@ -21,7 +21,7 @@ import org.junit.Test
 import java.io.IOException
 import kotlin.coroutines.cancellation.CancellationException
 
-class LoginRepositoryImplTest {
+class AuthRepositoryImplTest {
 
     private val tokenManager: TokenManager = mockk(relaxed = true)
     private val devSession: TestLogin = mockk(relaxed = true)
@@ -31,7 +31,7 @@ class LoginRepositoryImplTest {
     private val seedSampleTasks: SeedSampleTasksUseCase = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
 
-    private val repo = LoginRepositoryImpl(
+    private val repo = AuthRepositoryImpl(
         tokenManager,
         devSession,
         analytics,

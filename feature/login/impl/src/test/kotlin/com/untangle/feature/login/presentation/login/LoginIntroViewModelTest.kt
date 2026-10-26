@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.repository.AuthRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,7 +28,7 @@ import org.junit.Test
 class LoginIntroViewModelTest {
 
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val loginRepository: LoginRepository = mockk {
+    private val authRepository: AuthRepository = mockk {
         every { isDevSessionAvailable } returns false
     }
     private lateinit var viewModel: LoginViewModel
@@ -36,7 +36,7 @@ class LoginIntroViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        viewModel = LoginViewModel(loginRepository, analytics)
+        viewModel = LoginViewModel(authRepository, analytics)
     }
 
     @After
@@ -72,7 +72,7 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `발급 중에는 장이 넘어가지 않는다`() {
-        coEvery { loginRepository.startGuestSession() } coAnswers { awaitCancellation() }
+        coEvery { authRepository.startGuestSession() } coAnswers { awaitCancellation() }
         viewModel.handleIntent(LoginContract.Intent.PageSettled(2))
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
         assertThat(viewModel.uiState.value.isLoading).isTrue()
@@ -85,7 +85,7 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `발급에 실패해도 3장에 남고 실패를 기록한다`() {
-        coEvery { loginRepository.startGuestSession() } returns
+        coEvery { authRepository.startGuestSession() } returns
             Result.failure(LoginFailure(LoginFailureReason.OFFLINE))
         viewModel.handleIntent(LoginContract.Intent.PageSettled(2))
 
@@ -98,29 +98,29 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `게스트 세션 성공은 완료를 한 번 알린다`() = runTest {
-        coEvery { loginRepository.startGuestSession() } returns Result.success(Unit)
+        coEvery { authRepository.startGuestSession() } returns Result.success(Unit)
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
-        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+        coVerify(exactly = 1) { authRepository.startGuestSession() }
     }
 
     @Test
     fun `개발 계정 로그인 성공은 완료를 한 번 알린다`() = runTest {
-        coEvery { loginRepository.startDevSession() } returns Result.success(Unit)
+        coEvery { authRepository.startDevSession() } returns Result.success(Unit)
 
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
-        coVerify(exactly = 1) { loginRepository.startDevSession() }
+        coVerify(exactly = 1) { authRepository.startDevSession() }
     }
 
     @Test
     fun `게스트 세션 실패는 오류만 알리고 완료를 알리지 않는다`() = runTest {
-        coEvery { loginRepository.startGuestSession() } returns
+        coEvery { authRepository.startGuestSession() } returns
             Result.failure(LoginFailure(LoginFailureReason.OFFLINE))
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
@@ -133,7 +133,7 @@ class LoginIntroViewModelTest {
     @Test
     fun `게스트 발급 중 다시 게스트 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
         val result = CompletableDeferred<Result<Unit>>()
-        coEvery { loginRepository.startGuestSession() } coAnswers { result.await() }
+        coEvery { authRepository.startGuestSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
@@ -141,13 +141,13 @@ class LoginIntroViewModelTest {
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
-        coVerify(exactly = 1) { loginRepository.startGuestSession() }
+        coVerify(exactly = 1) { authRepository.startGuestSession() }
     }
 
     @Test
     fun `개발 로그인 중 다시 개발 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
         val result = CompletableDeferred<Result<Unit>>()
-        coEvery { loginRepository.startDevSession() } coAnswers { result.await() }
+        coEvery { authRepository.startDevSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
@@ -155,13 +155,13 @@ class LoginIntroViewModelTest {
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
-        coVerify(exactly = 1) { loginRepository.startDevSession() }
+        coVerify(exactly = 1) { authRepository.startDevSession() }
     }
 
     @Test
     fun `게스트 발급 중 개발 시작을 요청해도 첫 요청만 실행하고 완료한다`() = runTest {
         val result = CompletableDeferred<Result<Unit>>()
-        coEvery { loginRepository.startGuestSession() } coAnswers { result.await() }
+        coEvery { authRepository.startGuestSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
@@ -169,8 +169,8 @@ class LoginIntroViewModelTest {
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
-        coVerify(exactly = 1) { loginRepository.startGuestSession() }
-        coVerify(exactly = 0) { loginRepository.startDevSession() }
+        coVerify(exactly = 1) { authRepository.startGuestSession() }
+        coVerify(exactly = 0) { authRepository.startDevSession() }
     }
 
     private suspend fun assertNoSideEffect() {
