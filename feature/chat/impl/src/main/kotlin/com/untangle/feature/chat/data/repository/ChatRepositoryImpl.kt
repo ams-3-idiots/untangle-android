@@ -562,7 +562,10 @@ internal class ChatRepositoryImpl @Inject constructor(
         // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
         // 헤더로만 알리고 전송을 막지 않는다. 재시도는 같은 결과를 다시 싣는다.
         val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
-        val pending = conversationDao.proposalResults(sessionId)
+        // 기기 DB 실패는 호출자에게 오프라인과 같은 문구로 보이므로 여기서 보고한다.
+        val pending = runCatchingCancellable { conversationDao.proposalResults(sessionId) }
+            .onFailure(crashReporter::recordException)
+            .getOrThrow()
         val request = body(tasks.map { it.toRequestDto() }).copy(
             proposalResults = pending.map {
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
@@ -571,8 +574,10 @@ internal class ChatRepositoryImpl @Inject constructor(
         // AI 응답 도착 단계는 [callAi] 밖에서 찍는다 — [createSession]도 [callAi]를 탄다.
         val turn = callAi { key -> chatDataSource.chat(sessionId, request, key, flush).toChatTurn() }
         tti.stage(TtiStage.RESPONSE)
-        // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
-        conversationDao.deleteSentProposalResults(sessionId, pending)
+        // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다. 서버가 이미 답했으므로 지우기에
+        // 실패해도 답을 버리지 않는다(남은 결과는 다음 요청에 다시 실린다).
+        runCatchingCancellable { conversationDao.deleteSentProposalResults(sessionId, pending) }
+            .onFailure(crashReporter::recordException)
         return turn
     }
 

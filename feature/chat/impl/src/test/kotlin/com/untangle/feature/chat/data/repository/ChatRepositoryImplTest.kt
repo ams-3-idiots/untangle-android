@@ -2046,6 +2046,17 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `chat keeps the answered turn and reports when clearing sent proposal results fails`() = runTest {
+        val failure = IllegalStateException("disk")
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
+        coEvery { conversations.deleteSentProposalResults(any(), any()) } throws failure
+        coEvery { remote.chat(any(), any(), any(), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+
+        assertThat(repo.chat("s1", "안녕", emptyList())).isEqualTo(ChatTurn.Chat("응", emptyList()))
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
     fun `submitAnswers keeps stored proposal results when the request fails`() = runTest {
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
