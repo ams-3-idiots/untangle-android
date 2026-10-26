@@ -46,7 +46,7 @@ import java.time.LocalDate
 
 // 탱글 쪽(말풍선·결과 카드)과 사용자 쪽 상한은 하나로 합치지 않는다.
 private val AiBubbleMaxWidth = 315.dp
-private val UserBubbleMaxWidth = 267.dp
+private val UserBubbleMaxWidth = 315.dp
 
 /**
  * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
