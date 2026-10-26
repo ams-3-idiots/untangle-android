@@ -63,9 +63,8 @@ internal fun StatusColumn(
 
 /** [TangleFace]는 정사각을 채우므로 원형 클립은 호출부 몫이다. */
 @Composable
-internal fun StatusMascot(eyesUp: Boolean = true) {
+internal fun StatusMascot() {
     TangleFace(
-        eyesUp = eyesUp,
         modifier = Modifier.clip(CircleShape),
         size = MascotSize,
     )

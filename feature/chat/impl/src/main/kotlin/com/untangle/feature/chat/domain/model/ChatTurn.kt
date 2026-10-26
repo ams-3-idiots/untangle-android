@@ -11,7 +11,7 @@ internal sealed interface ChatTurn {
     val briefing: Briefing?
 
     /**
-     * [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음, #766).
+     * [questions]가 있으면 [message]는 도입 문장이고 [options]는 비어 있다(질문 묶음).
      * [questionSetId]와 [questions]는 함께 있거나 함께 없다 — 제출이 이 id로 묶음을 가리킨다.
      */
     data class Chat(
