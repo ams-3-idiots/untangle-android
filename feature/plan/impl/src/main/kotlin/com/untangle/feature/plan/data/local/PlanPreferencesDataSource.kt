@@ -8,9 +8,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import com.untangle.core.cache.CacheCleaner
-import com.untangle.core.datastore.KeyHandoff
 import com.untangle.core.datastore.PreferencesStoreFactory
-import com.untangle.core.datastore.SharedStore
 import com.untangle.core.datastore.dataOrEmpty
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanViewMode
@@ -24,17 +22,7 @@ import javax.inject.Singleton
 internal class PlanPreferencesDataSource(private val dataStore: DataStore<Preferences>) : CacheCleaner {
 
     @Inject
-    constructor(factory: PreferencesStoreFactory) : this(
-        factory.create(FILE, KeyHandoff(SharedStore.User, setOf(ANYTIME_COLLAPSED))),
-    )
-
-    val anytimeCollapsed: Flow<Boolean> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[ANYTIME_COLLAPSED] ?: false }
-        .distinctUntilChanged()
-
-    suspend fun setAnytimeCollapsed(collapsed: Boolean) {
-        dataStore.edit { prefs -> prefs[ANYTIME_COLLAPSED] = collapsed }
-    }
+    constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
 
     val viewMode: Flow<PlanViewMode> = dataStore.dataOrEmpty()
         .map { prefs -> if (prefs[VIEW_MODE] == VIEW_MODE_LIST) PlanViewMode.LIST else PlanViewMode.CALENDAR }
@@ -90,7 +78,6 @@ internal class PlanPreferencesDataSource(private val dataStore: DataStore<Prefer
 
     private companion object {
         const val FILE = "untangle_plan"
-        val ANYTIME_COLLAPSED = booleanPreferencesKey("planAnytimeCollapsed")
         val VIEW_MODE = stringPreferencesKey("planViewMode")
         const val VIEW_MODE_CALENDAR = "calendar"
         const val VIEW_MODE_LIST = "list"

@@ -1,9 +1,9 @@
 <resources>
     <string name="plan_header_cd_menu">Menu</string>
     <string name="plan_header_cd_go_today">Go to today</string>
-    <string name="plan_header_menu_notice">Updates</string>
-    <string name="plan_header_menu_settings">Settings</string>
     <string name="plan_week_cd_has_tasks">Has tasks</string>
+    <string name="plan_card_cd_selected">Selected</string>
+    <string name="plan_card_cd_unselected">Not selected</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">Tasks: %1$d</string>
     <string name="plan_anytime_cd_collapse">Hide tasks</string>
@@ -24,6 +24,12 @@
     <string name="plan_snackbar_moved">Moved to %1$s</string>
     <string name="plan_snackbar_moved_minute">@string/plan_snackbar_moved</string>
     <string name="plan_snackbar_moved_anytime">Moved to Anytime</string>
+    <string name="plan_snackbar_moved_day_ro">Moved to %1$d/%2$d (%3$s)</string>
+    <string name="plan_snackbar_moved_day_euro">@string/plan_snackbar_moved_day_ro</string>
+    <string name="plan_snackbar_moved_count">Tasks moved: %1$d · %2$d/%3$d</string>
+    <string name="plan_snackbar_moved_reminder_skipped">%1$s · Reminder not saved: the time has passed</string>
+    <string name="plan_snackbar_deleted">Task deleted</string>
+    <string name="plan_snackbar_deleted_count">Tasks deleted: %1$d</string>
     <string name="plan_snackbar_lengthened_until">Extended by %1$d min · Ends at %2$s</string>
     <string name="plan_snackbar_shortened_until">Shortened by %1$d min · Ends at %2$s</string>
     <string name="plan_snackbar_lengthened_from">Extended by %1$d min · Starts at %2$s</string>

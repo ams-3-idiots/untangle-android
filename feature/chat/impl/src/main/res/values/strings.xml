@@ -8,9 +8,17 @@
     <string name="chat_cta_split_more">Break down further</string>
     <!-- 쪼개기 카드 저장 CTA. 저장 뒤 라벨은 두 카드가 공유하는 `chat_card_saved`. -->
     <string name="chat_split_card_save">Save as is</string>
-    <!-- 인사 아래 진입 칩 2개. -->
-    <string name="chat_chip_dump">List your tasks</string>
-    <string name="chat_chip_split">Break down</string>
+    <!-- 빈 대화의 가운데 인사 두 줄 -->
+    <string name="chat_greeting_title">Hi!</string>
+    <string name="chat_greeting_body">What do you need to do today?</string>
+    <!-- 빈 대화에서 입력바 위에 가로로 놓는 네모 칩 3개(머릿속 할 일 정리 · 밀린 할 일 정리 · 쪼개기)와 그 위 라벨. -->
+    <string name="chat_chip_label">✨ Here’s what Tangle can do</string>
+    <string name="chat_chip_dump">Sort out what’s on your mind</string>
+    <string name="chat_chip_dump_desc">Say it all at once and I’ll organize it</string>
+    <string name="chat_chip_backlog">Catch up on overdue tasks</string>
+    <string name="chat_chip_backlog_desc">Tell me what you’ve put off and I’ll replan it</string>
+    <string name="chat_chip_split">Break down a task</string>
+    <string name="chat_chip_split_desc">Turn a daunting task into steps you can start now</string>
     <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
     <string name="chat_dump_card_save_empty">Select tasks to save</string>
     <string name="chat_card_saved">Saved</string>
@@ -26,9 +34,7 @@
     <string name="chat_restart_dialog_confirm">Start over</string>
     <string name="chat_feedback_cd_reported">Report received</string>
     <string name="chat_feedback_cd_thumbs_up">Helpful</string>
-    <string name="chat_sheet_cd_refresh">Start a new conversation</string>
-    <string name="chat_cd_close">Close</string>
-    <string name="chat_sheet_cd_title">Chat</string>
+    <string name="chat_cd_refresh">Start a new conversation</string>
     <string name="chat_options_collapse">Hide options</string>
     <string name="chat_options_expand">Show options (%1$d)</string>
     <!--
@@ -43,6 +49,7 @@
     <string name="chat_error_too_many_subtasks">“%1$s” has more than 15 subtasks, so we can’t continue this chat. Please reduce the number of subtasks.</string>
     <string name="chat_error_session_expired">This chat session has expired. Please try again.</string>
     <string name="chat_error_unauthorized">Authentication is needed. Please try again.</string>
+    <string name="chat_error_bundle_closed">This question was already answered or has expired. Please keep typing.</string>
     <string name="chat_error_unknown">Something went wrong. Please try again in a moment.</string>
 
     <string name="chat_report_sheet_title">Report response</string>
@@ -65,25 +72,63 @@
     <string name="chat_input_placeholder_dump">Write down your tasks in any order</string>
     <string name="chat_input_placeholder_split_pick">You can also type a task to break down</string>
     <string name="chat_input_placeholder_default">Write whatever comes to mind…</string>
+    <string name="chat_input_placeholder_task_chips">Add what you’d like me to do</string>
+    <string name="chat_task_chip_deleted">Deleted task</string>
     <string name="chat_voice_permission_denied">Please allow microphone access</string>
     <string name="chat_voice_permission_action">Settings</string>
     <string name="chat_voice_error_no_speech">I couldn’t understand that. Please say it again.</string>
     <string name="chat_voice_cd_start">Enter by voice</string>
     <string name="chat_voice_cd_discard">Cancel recording</string>
-    <string name="chat_voice_cd_send">Send</string>
+    <string name="chat_cd_send">Send</string>
     <string name="chat_voice_error_network">The connection is unstable. Try again in a moment or type your message.</string>
     <string name="chat_voice_error_busy">Please try again in a moment</string>
     <string name="chat_voice_error_other">Voice input isn’t available right now. Please type your message.</string>
+    <string name="chat_bundle_page" translatable="false">%1$d / %2$d</string>
+    <string name="chat_bundle_write">Write my own</string>
+    <string name="chat_bundle_skip">Skip</string>
+    <string name="chat_bundle_skipped">Skipped</string>
+    <string name="chat_bundle_done">Done</string>
+    <string name="chat_bundle_reopen">Review questions (%1$d)</string>
+    <string name="chat_bundle_cd_previous">Previous question</string>
+    <string name="chat_bundle_cd_next">Next question</string>
+    <string name="chat_bundle_cd_close">Close questions</string>
+    <string name="chat_briefing_title">Today’s plan</string>
+    <string name="chat_briefing_date">%3$s, %1$d/%2$d</string>
+    <string name="chat_briefing_counts">Planned %1$d · Anytime %2$d</string>
+    <string name="chat_briefing_plans">Planned · By time</string>
+    <string name="chat_briefing_todos">Anytime</string>
+    <string name="chat_briefing_time_undecided">Time not set</string>
+    <string name="chat_proposal_add">Add</string>
+    <string name="chat_proposal_change">Change</string>
+    <string name="chat_proposal_delete">Delete</string>
+    <string name="chat_proposal_accept">Accept</string>
+    <string name="chat_proposal_reject">Decline</string>
+    <string name="chat_proposal_undo">Undo</string>
+    <string name="chat_proposal_saved">@string/chat_card_saved</string>
+    <string name="chat_proposal_changed">Changed</string>
+    <string name="chat_proposal_deleted">Deleted</string>
+    <string name="chat_proposal_rejected">Declined</string>
+    <string name="chat_proposal_undone">Undone</string>
+    <string name="chat_proposal_failed">Couldn’t apply the change</string>
+    <string name="chat_proposal_line_title">Title</string>
+    <string name="chat_proposal_line_date">Date</string>
+    <string name="chat_proposal_line_time">Time</string>
+    <string name="chat_proposal_line_alarm">Reminder</string>
+    <string name="chat_proposal_alarm_dated" translatable="false">%1$s %2$s</string>
+    <string name="chat_proposal_line_estimate">Estimated time</string>
+    <string name="chat_proposal_line_subtasks">Subtasks</string>
+    <string name="chat_proposal_subtask_count">%1$d</string>
 
-    <string name="chat_preset_greeting">Hi!\nWhat would you like to plan today?</string>
     <string name="chat_preset_split_intro">What task feels hard to start?</string>
     <string name="chat_preset_sample_split_intro">Tell me one task you need to do today. I’ll break it down for you!</string>
     <string name="chat_preset_dump_intro_1">Tell me all the tasks on your mind!\nI’ll help you organize them.</string>
     <string name="chat_preset_dump_intro_2">Tell me about today’s tasks in any order.\nI’ll help you organize them.</string>
     <string name="chat_preset_dump_intro_3">Write down your tasks in any order. I’ll organize them and add them to your tasks.</string>
-    <string name="chat_preset_restart_notice">New conversation started · Your previous conversation won’t be saved</string>
     <string name="chat_preset_unknown_turn">Please update the app to view this response.</string>
     <string name="chat_preset_saved">Saved %1$s</string>
     <string name="chat_preset_split_request">Break down %1$s for me</string>
     <string name="chat_preset_split_more">Break down %1$s into smaller steps</string>
+    <string name="chat_preset_chip_question_dump">What does “Sort out what’s on your mind” do?</string>
+    <string name="chat_preset_chip_question_backlog">What does “Catch up on overdue tasks” do?</string>
+    <string name="chat_preset_chip_question_split">What does “Break down a task” do?</string>
 </resources>

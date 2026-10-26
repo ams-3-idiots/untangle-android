@@ -2,13 +2,11 @@
     <string name="todo_home_title">タスク</string>
     <string name="todo_home_cd_add">タスクを追加</string>
     <string name="todo_home_cd_menu">メニュー</string>
-    <string name="todo_menu_select_tasks">タスクを選択</string>
-    <string name="todo_menu_notice">お知らせ</string>
-    <string name="todo_menu_settings">設定</string>
     <string name="todo_menu_hide_done">完了したタスクを非表示</string>
     <string name="todo_menu_show_done">完了したタスクを表示</string>
-    <string name="todo_empty_title">まだタスクはありません</string>
-    <string name="todo_empty_description">思いついたタスクをタングルに気軽に話してみてください</string>
+    <string name="todo_empty_title">今日のタスクはまだありません</string>
+    <string name="todo_empty_description">頭に浮かんでいることをタングルに話してみてください。\n今日のタスクに整理します。</string>
+    <string name="todo_empty_open_chat">タングルと今日の計画を立てる</string>
 
     <string name="todo_card_cd_collapse_subtasks">サブタスクを折りたたむ</string>
     <string name="todo_card_cd_expand_subtasks">サブタスクを展開</string>
@@ -17,8 +15,6 @@
     <string name="todo_card_cd_selected">選択済み</string>
     <string name="todo_card_cd_unselected">未選択</string>
 
-    <string name="todo_selection_count">%1$d件選択中</string>
-    <string name="todo_selection_select_all">すべて選択</string>
 
     <string name="todo_edit_cd_close">閉じる</string>
     <string name="todo_edit_day_none">なし</string>

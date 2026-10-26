@@ -3,7 +3,7 @@ package com.untangle.feature.login.presentation.login
 import androidx.compose.ui.text.TextLinkStyles
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.repository.AuthRepository
 import com.untangle.feature.login.presentation.LegalLinks
 import com.untangle.feature.login.presentation.component.legalConsentText
 import io.mockk.coVerify
@@ -15,7 +15,7 @@ import org.junit.Test
 class LoginLinkAnalyticsTest {
 
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val loginRepository: LoginRepository = mockk {
+    private val authRepository: AuthRepository = mockk {
         every { isDevSessionAvailable } returns false
     }
 
@@ -45,8 +45,8 @@ class LoginLinkAnalyticsTest {
 
         verify(exactly = 1) { analytics.logEvent("login_link_tapped", mapOf("which" to "privacy")) }
         assertThat(opened).containsExactly(LegalLinks.TERMS_OF_SERVICE_URL, LegalLinks.PRIVACY_POLICY_URL).inOrder()
-        coVerify(exactly = 0) { loginRepository.startGuestSession() }
-        coVerify(exactly = 0) { loginRepository.startDevSession() }
+        coVerify(exactly = 0) { authRepository.startGuestSession() }
+        coVerify(exactly = 0) { authRepository.startDevSession() }
     }
 
     @Test
@@ -60,7 +60,7 @@ class LoginLinkAnalyticsTest {
     }
 
     private fun consentText(openUri: (String) -> Unit) = LoginViewModel(
-        loginRepository,
+        authRepository,
         analytics,
     ).let { vm ->
         legalConsentText(

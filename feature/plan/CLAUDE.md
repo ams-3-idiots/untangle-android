@@ -8,8 +8,8 @@
 - 화면 계측(`screen_view plan`)은 app이 목적지 단위로 하고 이 모듈은 보내지 않는다.
 
 ## 여기 두는 것
-- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 파일 아래 private `Navigator` 확장 함수에 잇는다.
-- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 "소식"·"설정" 순서이고, 드롭다운은 `feature:todo` `HomeHeader`와 같은 치수의 private 사본이라(다른 feature의 impl을 의존할 수 없다) 한쪽 모양을 바꾸면 다른 쪽도 맞춘다.
+- **public은 `PlanRoute`와 `planEntry`**, 나머지는 전부 `internal`. 스낵바 호스트는 app이 소유해 콜백으로 받는다. 화면 이동은 ViewModel의 의도 효과를 `PlanRoute`가 콜백으로 올리고 `planEntry`가 목적지 api의 `Navigator` 확장 함수에 잇는다. api는 자기 키로 가는 `navigateToPlanDay`를 둔다.
+- **헤더(`PlanHeader`)의 + 는 입력 시트를 날짜 줄에서 고른 날짜(`selectedDay`)로 연다** — 오늘로 열면 다른 날을 보는 사용자에게 보이지 않는 곳에 할 일이 생긴다. ⋯ 메뉴는 `core:ui` `HeaderMenu`로 "작업 선택"(고를 할 일이 있을 때만)·"소식"·"설정" 순서다.
 - **`PlanViewModel`은 entry 범위다** — 계획 탭 entry는 탭을 오가거나 요청이 실린 키로 바뀌어도 계획 탭 스택에서 빠지지 않아 ViewModel과 화면 상태가 남는다. 시작 전 화면으로 전체를 바꿀 때만 정리된다.
 
 ## 데이터
@@ -20,7 +20,7 @@
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
-- 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. `Set`은 받은 값을 계산 없이 쓰고 지난 시각은 `ReminderMove.Set` KDoc의 규칙을 따른다 — 실행 취소가 그 사이 지난 알림을 되살리지 않는다.
+- 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드는 `untangle_plan`의 할 일 id 집합(`planExpandedTaskIds`)이다. `observeExpandedTaskIds`가 저장된 id를 `TaskDao.observeActiveIdsAmong`으로 관찰해 active이고 지워지지 않은 id만 내고, 나머지는 그 자리에서 저장에서 뺀다 — 지우고 완료하는 쓰기가 plan·todo·chat·timer·widget·`:sync`에 흩어져 있어 경로마다 빼면 하나를 놓친다. 빼기(`removeExpandedTaskIds`)는 키가 없으면 쓰지 않는다: 세션 폐기가 파일을 비운 뒤 늦게 온 관찰 결과가 옛 계정의 id를 되살리지 않는다. 관찰은 `PlanViewModel`이 살아 있는 동안만 돌고, 꺼져 있던 사이의 변화는 다음 구독의 첫 방출에서 걸러진다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않아 끌고 있는 사이 동기화가 바꾼 값을 호출자의 옛 값이 덮지 않는다. `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
@@ -32,13 +32,19 @@
 
 ## 언제든지 줄
 - 고른 날(`day`)에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`, null 없음). 줄은 할 일이 없어도 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리거나 가려지면 안 된다. 블록을 끄는 동안 줄 전체가 점선 놓을 자리(Figma J-3)이며 줄 크기는 같다.
-- 접힘 값은 `selectedDay`와 달리 기기에 저장한다(`data/local/PlanPreferencesDataSource`의 `untangle_plan`, 계정 수명이라 `CacheCleaner`로 등록해 세션이 사라지면 비운다).
+- 접힘 값(`State.anytimeCollapsed`)은 `selectedDay`처럼 ViewModel 메모리에만 두고 기기에 저장하지 않는다. 계획 탭 entry가 새로 생기면 접힌 채 시작하고, 탭을 오가는 동안은 펼친 상태가 남는다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 다시 쓰지 않는다.
 
 ## 목록 보기
-- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그리고, null(아직 읽지 않음)이면 어느 보기도 그리지 않는다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
+- `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(보기·목록 섹션 접힘·펼친 카드, `PreferencesLoaded` 한 이벤트로 함께 온다)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않고 헤더·주간 줄만 보인다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
 - 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠(`core:ui` `ExpandChevron`)는 펼침(`ToggleTaskExpanded`)이다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
 - 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+
+## 선택 모드
+- **선택 모드는 `State.selectedIds`(null = 아님)이고 저장하지 않는다** — 화면 상태가 다시 만들어지면 끝난다. `PlanRoute`는 탭을 떠날 때(구성 변경 제외) `EndSelection`을 보내고, app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알리며 `onDispose`에서 false로 되돌린다.
+- 선택 중에는 저장된 보기와 상관없이 목록으로 그린다(`State.shownViewMode`) — `viewMode`를 쓰지 않으므로 `setViewMode`도 `plan_view_changed`도 없다. 헤더는 `core:ui` `SelectionHeader`, 하단 바 자리는 `SelectionActionBar`이고 날짜 줄은 흐리게 막는다(`WeekStrip(enabled = false)`).
+- **고르는 대상은 `State.selectableTasks`다** — 펼친 묶음의 카드 가운데 `plannedFor == day`인 할 일(전날에서 넘어온 조각은 빠진다). `DayLoaded`·`PreferencesLoaded`마다 `pruneSelection`이 고른 집합을 줄이고, 고를 할 일이 없어지면 모드를 끝낸다. 선택 중 카드는 체크 자리에 장식 선택 표시를 그리고 꺾쇠·하위 작업 체크를 막는다. 날짜 고르기·완료·펼침·열기·보기 바꾸기·놓기·조절·추가는 `handleIntent`가 버린다(`isIgnoredInSelection`).
+- 날짜 옮기기·삭제는 `MoveTasks`·`DeleteTasks`를 그대로 쓰고, 이 둘과 채팅은 선택 모드를 **먼저** 끝낸다. 채팅은 `State.selectionChatIds`(아무 때나 목록 순서 먼저, 그다음 시작 시각 순, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘긴다(`source = plan_select`). 시작은 떠 있는 실행 취소를 닫고(`discardUndo`), 외부 진입도 선택을 끝낸다.
 
 ## 보기 전환
 - 끄는 상태는 `PlanRoute`가 쥐므로 보기 버튼은 누른 순간의 `isGesturing`을 `Intent.ChangeViewMode(mode, isDragging)`에 싣는다.
@@ -58,9 +64,9 @@
 - 길이 조절은 `Intent.ResizeTask`가 `placeTask(Set(분), Shift, Keep)`를 한 번 쓴다 — 끌어 놓은 시각을 찍지 않아 칸 순서가 그대로다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 끝이 24:00 안으로 들어와 길이가 몇 시간씩 줄어든다.
 - 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨진다(`awaitDragOrLongPress`) — 그래서 선택된 블록 위에서는 세로로 끌어도 타임라인이 스크롤되지 않는다. 끄는 동안 점은 `BlockDragOverlay`의 들린 블록에 그린다.
 - 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 되어(`isDraggable`) `blockSelectGesture`로 선택한다. `ResizeHandle`은 down을 소비해 빈 곳 탭(선택 해제)과 스크롤이 받지 않게 한다.
-- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것)이고 `pendingResizes`는 따로 시작·길이를 덮는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같되 줄 높이가 바뀌지 않아 아래 보정 표시는 켜지 않는다).
-- 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정해 타임라인 화면 위치를 지킨다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않는다. 되돌림도 보정하도록 `PlanRoute`가 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소(`UndoDrop` 전)에서 표시를 켠다.
-- 실행 취소는 ViewModel이 마지막 놓기 하나(`lastDrop`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(dropId, UndoMessage)`를 낸다(놓기로 지난 알림이 빠진 것은 안내하지 않는다). 놓기 id(`dropSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않는다. `Intent.UndoDrop(dropId)`는 id가 같을 때만 `NonCancellable`로 놓기 전 넷을 `placeTask` 한 번(`Set` 갈래)으로 쓰고 대기 값은 넣지 않으며, 실패하거나 행이 없으면 `SideEffect.UndoFailed`를 낸다. 새 놓기와 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
+- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이다(null은 줄에 놓은 것)이고 `pendingResizes`는 따로 시작·길이를 덮는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패와 행 없음은 `DropReverted(taskId, startTime)`가 그 놓기의 값일 때만 항목을 빼고 `SideEffect.DropFailed(taskId)`를 내며, `PlanRoute`가 그 할 일의 놓은 상태만 지운다(길이 조절은 `ResizeReverted`·`ResizeFailed`로 같되 줄 높이가 바뀌지 않아 아래 보정 표시는 켜지 않는다). 일괄 옮기기는 옮기는 할 일의 두 대기 값을 쓰기 전에 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 계속 덮는다.
+- 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정해 타임라인 화면 위치를 지킨다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않는다. 되돌림도 보정하도록 `PlanRoute`가 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소(`Undo` 전)에서 표시를 켠다.
+- 실행 취소는 ViewModel이 놓기·일괄 옮기기(`MoveTasks`)·일괄 삭제(`DeleteTasks`) 가운데 마지막 동작 하나(`lastAction`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo(actionId, UndoMessage)`를 낸다(놓기로 지난 알림이 빠진 것은 안내하지 않는다). 일괄 동작의 개수는 고른 수가 아니라 저장소가 실제로 쓴 할 일 수이고(`setSchedules` 결과, `PlanDeletion.ids`), 쓴 할 일이 없으면 기록도 안내도 남기지 않는다. 동작 id(`actionSeq`)는 세 동작이 함께 쓰며 쓰기를 보내는 순간 매기고 그때 앞 기록을 비우므로, 쓰기가 진행 중인 동안 앞 스낵바의 실행 취소는 쓰지 않는다. `Intent.Undo(actionId)`는 id가 같을 때만 `NonCancellable`로 되돌린다: 놓기는 놓기 전 넷을 `placeTask` 한 번(알림은 `Restore` 갈래)으로 쓰고 대기 값은 넣지 않으며, 일괄 옮기기는 `setSchedules`가 같은 트랜잭션에서 읽어 돌려준 쓰기 전 날짜·시작 시각·알림(`PlanScheduleChange.before`)을 `setSchedules` 한 번으로 — 화면 상태는 앞선 놓기의 방출 전일 수 있다 —, 일괄 삭제는 `restoreAll`로 되살린다. 실패하거나 되돌린 행이 하나도 없으면 `SideEffect.UndoFailed`를 낸다. 일괄 쓰기는 할 일 탭 저장소와 같은 `TaskDao` 호출·거절 규칙으로 쓴다(`PlanRepositoryImplTest`가 값을 잠근다). 새 동작과 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 떠 있는 스낵바도 닫는다 — 시트 값을 실행 취소가 덮지 않고, 누를 곳 없는 버튼이 남지 않는다.
 
 ## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`가 잠그고 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
@@ -75,10 +81,10 @@
 ## Route·화면 상태
 - 고른 날짜는 ViewModel 메모리에만 두고 기기에 저장하지 않는다.
 - 마지막에 본 보기(`viewMode`)·목록 섹션 접힘(`collapsedListSections`)·펼친 카드(`expandedTaskIds`)는 `untangle_plan`에 저장하고(서버로 보내지 않는다) 화면 상태는 스토어 관찰로만 바뀐다 — 토글은 쓰기만 하고 실패하면 상태가 그대로다. 저장값이 없으면 캘린더, 완료됨만 접힘(`PlanListSection.DEFAULT_COLLAPSED`)이다. 섹션 접힘과 펼침은 날짜·보기와 무관한 값 하나씩이다.
-- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`)은 타임라인 언제든지 줄의 접힘(`planAnytimeCollapsed`)과 다른 키다 — 한쪽을 접어도 다른 쪽은 그대로다.
+- 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`, 저장)은 타임라인 언제든지 줄의 접힘(메모리)과 다른 값이다 — 한쪽을 접어도 다른 쪽은 그대로다.
 - 완료한 할 일은 펼침 집합에 넣지 않고(`ToggleTaskExpanded` 무시) 목록 카드도 접힌다(`PlanListCard.isExpanded`). 완료를 취소하면 접힌 채로 돌아온다.
 - 초기 스크롤은 레이아웃 전에 계산해 `ScrollState`의 초기값으로 준다 — 레이아웃 뒤에 `scrollTo`하면 첫 프레임이 0시에서 그려진 뒤 점프한다.
-- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다.
+- 날짜 줄(`WeekStrip`)은 `HorizontalPager`이고 보이는 주를 State로 따로 두지 않는다 — 고른 날(`selectedDay`)이 정본이라 `State.weekDaysOf(day)`로 파생한다. 멈출 때마다(같은 페이지여도) `Intent.ShowWeek(monday)`로 알리고 `showWeek`가 판정한다. 블록을 끌거나 길이를 조절하는 동안(`isGesturing`)은 넘어가지 않는다. 연월 누르기는 날짜가 이미 오늘이어도 넘김을 멈추고 오늘의 주로 돌아간다. 선택 모드 진입·종료 때는 고른 날짜의 주로 맞춘다.
 - 배치·언제든지 줄(`anytime`)·목록 섹션(`list`)·스크롤 판정은 `PlanContract.State`의 파생 값이고 `PlanViewModelTest`가 잠근다. 컴포저블에 판정을 옮기지 않는다.
 - 목록 섹션(`planListUiState`)은 할 일을 언제든지 줄·타임라인 배치와 같은 판정(`isAnytimeOn`·`isPlacedOn`)으로 고르고, 계획됨 카드의 끝 시각은 `blockMinutes`로 정한다. 목록용 판정·길이를 따로 두면 같은 날 두 보기가 다른 할 일과 다른 끝을 보인다. 아무 때나·완료됨은 `toPlanTasks()`가 낸 순서를 그대로 쓰고, 계획됨만 시작 시각 순으로 다시 놓는다(알림 시각은 넣지 않는다).
 

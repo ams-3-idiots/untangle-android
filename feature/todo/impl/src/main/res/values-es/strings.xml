@@ -2,13 +2,11 @@
     <string name="todo_home_title">Tareas</string>
     <string name="todo_home_cd_add">Agregar tarea</string>
     <string name="todo_home_cd_menu">Menú</string>
-    <string name="todo_menu_select_tasks">Seleccionar tareas</string>
-    <string name="todo_menu_notice">Novedades</string>
-    <string name="todo_menu_settings">Configuración</string>
     <string name="todo_menu_hide_done">Ocultar tareas completadas</string>
     <string name="todo_menu_show_done">Mostrar tareas completadas</string>
-    <string name="todo_empty_title">Aún no hay tareas</string>
-    <string name="todo_empty_description">Cuéntanos las tareas que tengas en mente</string>
+    <string name="todo_empty_title">Aún no hay tareas para hoy</string>
+    <string name="todo_empty_description">Cuéntale a Tangle lo que tienes en mente.\nLo convertiré en tus tareas de hoy.</string>
+    <string name="todo_empty_open_chat">Planificar el día con Tangle</string>
 
     <string name="todo_card_cd_collapse_subtasks">Ocultar subtareas</string>
     <string name="todo_card_cd_expand_subtasks">Mostrar subtareas</string>
@@ -17,8 +15,6 @@
     <string name="todo_card_cd_selected">Seleccionada</string>
     <string name="todo_card_cd_unselected">Sin seleccionar</string>
 
-    <string name="todo_selection_count">Seleccionadas: %1$d</string>
-    <string name="todo_selection_select_all">Seleccionar todas</string>
 
     <string name="todo_edit_cd_close">Cerrar</string>
     <string name="todo_edit_day_none">Sin fecha</string>

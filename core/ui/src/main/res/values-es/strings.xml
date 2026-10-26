@@ -47,15 +47,22 @@
 
     <string name="ui_cd_add">Agregar</string>
     <string name="ui_add_sheet_title_placeholder">¿Qué tienes que hacer?</string>
-    <string name="ui_input_bar_cd_send">Enviar</string>
 
     <string name="ui_report_sheet_type_label">¿Qué tipo de problema quieres reportar?</string>
     <string name="ui_report_sheet_type_placeholder">Seleccionar</string>
     <string name="ui_report_sheet_detail_placeholder">Cuéntanos más (opcional)</string>
     <string name="ui_cancel">Cancelar</string>
+    <string name="ui_delete">Eliminar</string>
     <string name="ui_report_sheet_submit">Enviar</string>
 
     <string name="ui_screen_header_cd_back">Volver</string>
+    <string name="ui_selection_count">Seleccionadas: %1$d</string>
+    <string name="ui_selection_select_all">Seleccionar todas</string>
+    <string name="ui_selection_move_date">Reprogramar</string>
+    <string name="ui_selection_chat">Chat</string>
+    <string name="ui_menu_select_tasks">Seleccionar tareas</string>
+    <string name="ui_menu_notice">Novedades</string>
+    <string name="ui_menu_settings">Configuración</string>
 
     <string name="ui_edit_sheet_title">Editar tarea</string>
     <string name="ui_edit_sheet_cd_save">Guardar</string>
@@ -67,7 +74,6 @@
     <string name="ui_edit_sheet_subtask_add_placeholder">Agregar subtarea</string>
     <string name="ui_edit_sheet_subtask_cd_options">Opciones de subtarea</string>
     <string name="ui_edit_sheet_subtask_edit">Editar</string>
-    <string name="ui_edit_sheet_delete">Eliminar</string>
     <string name="ui_edit_sheet_memo_placeholder">Escribe una nota aquí</string>
     <string name="ui_edit_sheet_start_timer">Iniciar tarea</string>
     <string name="ui_edit_sheet_delete_dialog_title">¿Eliminar esta tarea?</string>

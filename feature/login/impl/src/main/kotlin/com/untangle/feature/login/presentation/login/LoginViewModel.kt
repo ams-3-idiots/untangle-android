@@ -8,17 +8,17 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.login.R
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 internal class LoginViewModel @Inject constructor(
-    private val loginRepository: LoginRepository,
+    private val authRepository: AuthRepository,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<LoginContract.State, LoginContract.Intent, LoginContract.Event, LoginContract.SideEffect>(
-    LoginContract.State(devSessionAvailable = loginRepository.isDevSessionAvailable),
+    LoginContract.State(devSessionAvailable = authRepository.isDevSessionAvailable),
 ) {
 
     private var lastViewedPage: Int? = null
@@ -51,7 +51,7 @@ internal class LoginViewModel @Inject constructor(
                 if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    loginRepository.startGuestSession()
+                    authRepository.startGuestSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
                         .onFailure { reportFailure(it) }
@@ -62,7 +62,7 @@ internal class LoginViewModel @Inject constructor(
                 if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    loginRepository.startDevSession()
+                    authRepository.startDevSession()
                         .also { dispatch(LoginContract.Event.LoginFinished) }
                         .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
                         .onFailure { reportFailure(it) }

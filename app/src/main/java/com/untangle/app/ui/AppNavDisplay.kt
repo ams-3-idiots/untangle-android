@@ -22,7 +22,6 @@ internal fun AppNavDisplay(
     padding: PaddingValues,
 ) {
     NavDisplay(
-        // 콘텐츠 wrapper는 데코레이터보다 먼저 만들어야 저장 상태 키가 중복되지 않는다.
         entries = rememberStackEntries(navigator.state) { key ->
             val entry = entryProvider(key)
             NavEntry(navEntry = entry) {

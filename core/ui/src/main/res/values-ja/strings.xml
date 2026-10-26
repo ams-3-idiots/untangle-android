@@ -47,15 +47,22 @@
 
     <string name="ui_cd_add">追加</string>
     <string name="ui_add_sheet_title_placeholder">どんなタスクがありますか？</string>
-    <string name="ui_input_bar_cd_send">送信</string>
 
     <string name="ui_report_sheet_type_label">どのような問題を報告しますか？</string>
     <string name="ui_report_sheet_type_placeholder">選択</string>
     <string name="ui_report_sheet_detail_placeholder">詳しく教えてください（任意）</string>
     <string name="ui_cancel">キャンセル</string>
+    <string name="ui_delete">削除</string>
     <string name="ui_report_sheet_submit">送信</string>
 
     <string name="ui_screen_header_cd_back">戻る</string>
+    <string name="ui_selection_count">%1$d件選択中</string>
+    <string name="ui_selection_select_all">すべて選択</string>
+    <string name="ui_selection_move_date">日付を変更</string>
+    <string name="ui_selection_chat">チャット</string>
+    <string name="ui_menu_select_tasks">タスクを選択</string>
+    <string name="ui_menu_notice">お知らせ</string>
+    <string name="ui_menu_settings">設定</string>
 
     <string name="ui_edit_sheet_title">タスクを編集</string>
     <string name="ui_edit_sheet_cd_save">保存</string>
@@ -67,7 +74,6 @@
     <string name="ui_edit_sheet_subtask_add_placeholder">サブタスクを追加</string>
     <string name="ui_edit_sheet_subtask_cd_options">サブタスクのオプション</string>
     <string name="ui_edit_sheet_subtask_edit">編集</string>
-    <string name="ui_edit_sheet_delete">削除</string>
     <string name="ui_edit_sheet_memo_placeholder">ここにメモを入力</string>
     <string name="ui_edit_sheet_start_timer">タスクを開始</string>
     <string name="ui_edit_sheet_delete_dialog_title">このタスクを削除しますか？</string>

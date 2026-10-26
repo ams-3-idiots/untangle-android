@@ -34,16 +34,21 @@ internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = log
     ),
 )
 
-/** 전송 시도마다 1회 — 실패한 턴도 분모에 남긴다. 번호는 로컬 대화에서 1부터 센다. */
+/**
+ * 전송 시도마다 1회 — 실패한 턴도 분모에 남긴다. 번호는 로컬 대화에서 1부터 센다. [textLength]는 할 일 토큰을
+ * 뺀 입력 글의 길이다(토큰 하나가 45자라 섞으면 칩이 글로 잡힌다).
+ */
 internal fun AnalyticsHelper.logChatTurnSent(
     turnIndex: Int,
     textLength: Int,
+    taskChipCount: Int,
 ) = logEvent(
     type = EVENT_CHAT_TURN_SENT,
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TURN_INDEX to turnIndex,
         PARAM_TEXT_LENGTH to textLength,
+        PARAM_TASK_CHIP_COUNT to taskChipCount,
     ),
 )
 
@@ -119,6 +124,7 @@ private const val PARAM_STATUS = "status"
 private const val PARAM_HTTP_CODE = "http_code"
 private const val PARAM_TURN_INDEX = "turn_index"
 private const val PARAM_TEXT_LENGTH = "text_length"
+private const val PARAM_TASK_CHIP_COUNT = "task_chip_count"
 private const val PARAM_CARD_TYPE = "card_type"
 private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
@@ -186,7 +192,12 @@ internal enum class CardField(val wire: String) {
     Title("title"), Estimate("estimate"), Reminder("reminder"), Subtask("subtask"), Memo("memo"),
 }
 
-internal fun AnalyticsHelper.logChatChipTapped(chip: CardType) = logEvent(
+/** 빈 대화의 네모 칩 — 결과 카드가 아니라 진입이라 [CardType]과 어휘를 따로 둔다. iOS와 같은 값이다. */
+internal enum class ChatChip(val wire: String) {
+    Dump("dump"), Split("split"), Backlog("backlog"),
+}
+
+internal fun AnalyticsHelper.logChatChipTapped(chip: ChatChip) = logEvent(
     type = "chat_chip_tapped",
     params = mapOf(PARAM_ONBOARDING to false, "chip" to chip.wire),
 )
@@ -196,9 +207,16 @@ internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardFi
     params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
 )
 
-internal fun AnalyticsHelper.logChatClosed(turns: Int, cardsSaved: Int, elapsedMs: Long) = logEvent(
+internal const val SOURCE_FAB = "fab"
+
+internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
+    type = "chat_opened",
+    params = mapOf("source" to source, PARAM_ONBOARDING to false),
+)
+
+internal fun AnalyticsHelper.logChatClosed(cardsSaved: Int) = logEvent(
     type = "chat_closed",
-    params = mapOf("turns" to turns, "cards_saved" to cardsSaved, "elapsed_ms" to elapsedMs),
+    params = mapOf("cards_saved" to cardsSaved),
 )
 
 internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
@@ -224,7 +242,7 @@ internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = log
     ),
 )
 
-/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 시트 닫힘·백그라운드·회전 취소는 남기지 않는다. */
+/** 휴지통만 `voice_input_failed`의 `cancelled`로 남기고, 탭 떠남·백그라운드·회전 취소는 남기지 않는다. */
 internal fun AnalyticsHelper.logVoiceInputStarted() = logEvent(type = "voice_input_started")
 
 internal fun AnalyticsHelper.logVoiceInputCompleted(textLength: Int) = logEvent(
@@ -249,3 +267,28 @@ internal fun AnalyticsHelper.logVoiceInputDiscarded() = logEvent(
     type = "voice_input_failed",
     params = mapOf("reason" to "cancelled"),
 )
+
+/** 묶음 하나에 패널이 처음 보일 때 1회 — 접었다 펴기·다시 보기는 세지 않는다. */
+internal fun AnalyticsHelper.logQuestionBundleShown(questionCount: Int) = logEvent(
+    type = "question_bundle_shown",
+    params = mapOf(PARAM_QUESTION_COUNT to questionCount),
+)
+
+/** `answered_count`(직접 작성 포함) + `skipped_count`(답하지 않은 채 완료한 질문 포함) = `question_count`. */
+internal fun AnalyticsHelper.logQuestionBundleSent(
+    questionCount: Int,
+    answeredCount: Int,
+    writtenCount: Int,
+) = logEvent(
+    type = "question_bundle_sent",
+    params = mapOf(
+        PARAM_QUESTION_COUNT to questionCount,
+        "answered_count" to answeredCount,
+        "skipped_count" to questionCount - answeredCount,
+        "written_count" to writtenCount,
+    ),
+)
+
+internal fun AnalyticsHelper.logQuestionBundleClosed() = logEvent(type = "question_bundle_closed")
+
+private const val PARAM_QUESTION_COUNT = "question_count"

@@ -83,7 +83,7 @@ class SettingsViewModelTest {
     fun `피드백 전송 성공이 확정된 뒤 원문 없이 유형과 입력 길이만 기록한다`() = runTest {
         val response = CompletableDeferred<Boolean>()
         val content = "개인적인 피드백 내용"
-        coEvery { reportRepository.submitFeedback(ReportType.INCOMPLETE_RESPONSE, content) } coAnswers {
+        coEvery { reportRepository.submit(ReportType.INCOMPLETE_RESPONSE, content) } coAnswers {
             response.await()
         }
         val vm = viewModel()
@@ -109,7 +109,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `피드백 전송 실패는 성공 이벤트를 남기지 않고 결과 메시지를 전달한다`() = runTest {
-        coEvery { reportRepository.submitFeedback(any(), any()) } returns false
+        coEvery { reportRepository.submit(any(), any()) } returns false
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
@@ -122,12 +122,12 @@ class SettingsViewModelTest {
     @Test
     fun `긴 피드백 성공은 전송 한도인 이천 자까지만 기록하고 저장소 입력은 보존한다`() = runTest {
         val content = "  ${"가".repeat(2100)}  "
-        coEvery { reportRepository.submitFeedback(ReportType.OTHER, content) } returns true
+        coEvery { reportRepository.submit(ReportType.OTHER, content) } returns true
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = 3, detailText = content))
 
-        coVerify(exactly = 1) { reportRepository.submitFeedback(ReportType.OTHER, content) }
+        coVerify(exactly = 1) { reportRepository.submit(ReportType.OTHER, content) }
         verify(exactly = 1) {
             analytics.logEvent(
                 "feedback_sent",
@@ -138,7 +138,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `입력 길이는 바깥 공백을 빼고 세며 공백만 있으면 폴백 코드 대신 영을 기록한다`() = runTest {
-        coEvery { reportRepository.submitFeedback(any(), any()) } returns true
+        coEvery { reportRepository.submit(any(), any()) } returns true
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = 3, detailText = "  의견  "))
@@ -160,7 +160,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `유형 선택은 고정된 wire 값으로 기록하고 내용 생략은 길이 영이다`() = runTest {
-        coEvery { reportRepository.submitFeedback(any(), any()) } returns true
+        coEvery { reportRepository.submit(any(), any()) } returns true
         val vm = viewModel()
 
         listOf("inaccurate", "incomplete_response", "content_report", "other").forEachIndexed { index, type ->
@@ -173,12 +173,12 @@ class SettingsViewModelTest {
                 )
             }
         }
-        coVerify(exactly = 4) { reportRepository.submitFeedback(any(), "") }
+        coVerify(exactly = 4) { reportRepository.submit(any(), "") }
     }
 
     @Test
     fun `잘못된 유형 인덱스는 실제 전송하는 기타 유형으로 기록한다`() = runTest {
-        coEvery { reportRepository.submitFeedback(ReportType.OTHER, "") } returns true
+        coEvery { reportRepository.submit(ReportType.OTHER, "") } returns true
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = -1, detailText = null))
@@ -201,7 +201,7 @@ class SettingsViewModelTest {
         vm.handleIntent(SettingsContract.Intent.ContactTapped)
 
         verify(exactly = 1) { analytics.logEvent("settings_contact_tapped", emptyMap()) }
-        coVerify(exactly = 0) { reportRepository.submitFeedback(any(), any()) }
+        coVerify(exactly = 0) { reportRepository.submit(any(), any()) }
     }
 
     @Test

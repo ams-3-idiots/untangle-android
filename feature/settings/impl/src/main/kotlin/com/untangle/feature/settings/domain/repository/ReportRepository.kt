@@ -4,5 +4,5 @@ import com.untangle.feature.settings.domain.model.ReportType
 
 internal interface ReportRepository {
 
-    suspend fun submitFeedback(reportType: ReportType, content: String): Boolean
+    suspend fun submit(reportType: ReportType, content: String): Boolean
 }

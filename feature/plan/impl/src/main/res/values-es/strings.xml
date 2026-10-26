@@ -1,9 +1,9 @@
 <resources>
     <string name="plan_header_cd_menu">Menú</string>
     <string name="plan_header_cd_go_today">Ir a hoy</string>
-    <string name="plan_header_menu_notice">Novedades</string>
-    <string name="plan_header_menu_settings">Configuración</string>
     <string name="plan_week_cd_has_tasks">Hay tareas</string>
+    <string name="plan_card_cd_selected">Seleccionada</string>
+    <string name="plan_card_cd_unselected">No seleccionada</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">Tareas: %1$d</string>
     <string name="plan_anytime_cd_collapse">Ocultar tareas</string>
@@ -24,6 +24,12 @@
     <string name="plan_snackbar_moved">Se movió a %1$s</string>
     <string name="plan_snackbar_moved_minute">Se movió a %1$s</string>
     <string name="plan_snackbar_moved_anytime">Se movió a las tareas sin hora</string>
+    <string name="plan_snackbar_moved_day_ro">Se movió al %2$d/%1$d (%3$s)</string>
+    <string name="plan_snackbar_moved_day_euro">Se movió al %2$d/%1$d (%3$s)</string>
+    <string name="plan_snackbar_moved_count">Tareas movidas al %3$d/%2$d: %1$d</string>
+    <string name="plan_snackbar_moved_reminder_skipped">%1$s · No se guardó el recordatorio porque la hora ya pasó</string>
+    <string name="plan_snackbar_deleted">Tarea eliminada</string>
+    <string name="plan_snackbar_deleted_count">Tareas eliminadas: %1$d</string>
     <string name="plan_snackbar_lengthened_until">Se agregaron %1$d min · hasta %2$s</string>
     <string name="plan_snackbar_shortened_until">Se redujo en %1$d min · hasta %2$s</string>
     <string name="plan_snackbar_lengthened_from">Se agregaron %1$d min · desde %2$s</string>

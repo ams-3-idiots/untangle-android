@@ -13,14 +13,11 @@ import androidx.compose.material3.SnackbarResult
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.hideFromAccessibility
-import androidx.compose.ui.semantics.semantics
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -29,12 +26,11 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.designsystem.component.UntangleBottomBar
 import com.untangle.core.designsystem.component.UntangleBottomBarItem
-import com.untangle.core.designsystem.component.UntangleBottomBarTangleItem
 import com.untangle.core.designsystem.component.UntangleSnackbar
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.TrackPageJank
 import com.untangle.core.ui.TrackScreenViewEvent
-import com.untangle.feature.chat.ChatRoute
+import com.untangle.feature.chat.chatEntry
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.login.loginEntry
@@ -50,7 +46,6 @@ import com.untangle.feature.timer.api.TimerNavKey
 import com.untangle.feature.timer.timerEntry
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.todoEntry
-import untangle.ai.kr.R
 
 @Composable
 internal fun UntangleApp(
@@ -110,31 +105,25 @@ private fun UntangleAppContent(appState: UntangleAppState) {
 
     val topKey = appState.topKey
     val showBottomBar = appState.showBottomBar
+
     TrackPageJank(pageName = topKey?.let { key -> key::class.simpleName } ?: "Unknown")
     TrackScreenViewEvent(screenName = topKey.analyticsScreenName())
 
-    // 오버레이가 이미 열린 동안 잠그지 않으면 방금 띄운 챗을 인자 없는 자동 오픈이 갈아치운다.
-    // 할 일 탭이 맨 위일 때만 연다 — 전환·예측 뒤로 가기 중에는 뒤에 깔린 홈도 컴포즈된다.
-    // 값이 아니라 State로 넘기는 이유는 todoEntry의 KDoc 참조(Nav3 엔트리 캡처 staleness).
-    val homeUncovered = rememberUpdatedState(topKey is TodoNavKey && navigator.state.overlay == null)
     val entryProvider = entryProvider {
         loginEntry(navigator)
         todoEntry(
             navigator = navigator,
             onShowSnackbar = onShowSnackbar,
-            homeUncovered = homeUncovered,
-            onSelectionModeChange = { appState.todoSelecting = it },
+            onSelectionModeChange = { appState.setSelecting(TodoNavKey::class, it) },
         )
         settingsEntry(navigator, onShowSnackbar)
         timerEntry(navigator)
         noticeEntry(navigator)
-        planEntry(navigator, onShowSnackbar)
+        planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })
+        chatEntry(navigator, onShowSnackbar)
     }
 
     Scaffold(
-        modifier = Modifier.semantics {
-            if (navigator.state.overlay is ChatNavKey) hideFromAccessibility()
-        },
         containerColor = Color.Transparent,
         contentWindowInsets = WindowInsets(0, 0, 0, 0),
         bottomBar = {
@@ -146,19 +135,19 @@ private fun UntangleAppContent(appState: UntangleAppState) {
                             onClick = { navigator.navigate(navKey) },
                             icon = navItem.icon(),
                             label = stringResource(navItem.labelTextId),
+                            modifier = when (navKey) {
+                                is ChatNavKey -> Modifier.testTag(CHAT_FAB_TEST_TAG)
+                                is PlanNavKey -> Modifier.testTag(PLAN_TAB_TEST_TAG)
+                                else -> Modifier
+                            },
+                            keepIconColors = navItem.keepIconColors,
                         )
                     }
-                    UntangleBottomBarTangleItem(
-                        label = stringResource(R.string.app_bottom_bar_label_chat),
-                        onClick = { navigator.navigate(ChatNavKey(source = "fab")) },
-                        modifier = Modifier.testTag(CHAT_FAB_TEST_TAG),
-                    )
                 }
             }
         },
         snackbarHost = {
             val dimens = UntangleTheme.dimens
-            // 하단 바가 보이면 Scaffold가 스낵바를 바 위에 놓고, 바가 내비 영역을 이미 품는다.
             SnackbarHost(
                 hostState = snackbarHostState,
                 modifier = Modifier
@@ -174,15 +163,8 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             padding = padding,
         )
     }
-
-    ChatRoute(navigator)
 }
 
-/**
- * NavKey의 `simpleName`을 쓰지 않는 이유는 그것이 코드 심볼이라 클래스를 리네임하면 분석
- * 택소노미가 조용히 바뀌기 때문 — 값은 여기 고정한다. 새 백스택 목적지는 여기 등재해야 하며,
- * 빠지면 `unknown`으로 뭉친다.
- */
 internal fun NavKey?.analyticsScreenName(): String = when (this) {
     LoginNavKey -> "login"
     is TodoNavKey -> "home"
@@ -192,9 +174,11 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     NotificationSettingsNavKey -> "notification_settings"
     NoticeNavKey -> "notice"
     is TimerNavKey -> "timer"
+    is ChatNavKey -> "chat"
     else -> "unknown"
 }
 
-/** `BaselineProfileGenerator.kt`·`ChatEntryBenchmarks.kt`가 이 문자열을 하드코딩으로 복제한다 — 리네임 시 동반 수정. */
 private const val CHAT_FAB_TEST_TAG = "chat_fab"
+
+private const val PLAN_TAB_TEST_TAG = "plan_tab"
 

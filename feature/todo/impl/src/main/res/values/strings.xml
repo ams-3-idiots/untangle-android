@@ -3,13 +3,11 @@
     <string name="todo_home_title">Tasks</string>
     <string name="todo_home_cd_add">Add task</string>
     <string name="todo_home_cd_menu">Menu</string>
-    <string name="todo_menu_select_tasks">Select tasks</string>
-    <string name="todo_menu_notice">Updates</string>
-    <string name="todo_menu_settings">Settings</string>
     <string name="todo_menu_hide_done">Hide completed tasks</string>
     <string name="todo_menu_show_done">Show completed tasks</string>
-    <string name="todo_empty_title">No tasks yet</string>
-    <string name="todo_empty_description">Share any tasks on your mind with Tangle</string>
+    <string name="todo_empty_title">No tasks for today yet</string>
+    <string name="todo_empty_description">Tell Tangle what’s on your mind.\nI’ll turn it into today’s tasks.</string>
+    <string name="todo_empty_open_chat">Plan today with Tangle</string>
 
     <!-- 홈 카드 -->
     <string name="todo_card_cd_collapse_subtasks">Hide subtasks</string>
@@ -19,8 +17,6 @@
     <string name="todo_card_cd_selected">Selected</string>
     <string name="todo_card_cd_unselected">Not selected</string>
 
-    <string name="todo_selection_count">Selected: %1$d</string>
-    <string name="todo_selection_select_all">Select all</string>
 
     <!-- 상세/편집 시트 -->
     <string name="todo_edit_cd_close">Close</string>

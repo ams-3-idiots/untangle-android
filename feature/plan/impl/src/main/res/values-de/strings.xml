@@ -1,9 +1,9 @@
 <resources>
     <string name="plan_header_cd_menu">Menü</string>
     <string name="plan_header_cd_go_today">Zu heute wechseln</string>
-    <string name="plan_header_menu_notice">Neuigkeiten</string>
-    <string name="plan_header_menu_settings">Einstellungen</string>
     <string name="plan_week_cd_has_tasks">Aufgaben vorhanden</string>
+    <string name="plan_card_cd_selected">Ausgewählt</string>
+    <string name="plan_card_cd_unselected">Nicht ausgewählt</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">Aufgaben: %1$d</string>
     <string name="plan_anytime_cd_collapse">Aufgaben ausblenden</string>
@@ -24,6 +24,12 @@
     <string name="plan_snackbar_moved">Auf %1$s verschoben</string>
     <string name="plan_snackbar_moved_minute">Auf %1$s verschoben</string>
     <string name="plan_snackbar_moved_anytime">Ohne feste Uhrzeit eingeplant</string>
+    <string name="plan_snackbar_moved_day_ro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="plan_snackbar_moved_day_euro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="plan_snackbar_moved_count">Aufgaben verschoben: %1$d · Neues Datum: %3$d.%2$d.</string>
+    <string name="plan_snackbar_moved_reminder_skipped">%1$s · Keine Erinnerung gespeichert: Der Zeitpunkt liegt schon zurück</string>
+    <string name="plan_snackbar_deleted">Aufgabe gelöscht</string>
+    <string name="plan_snackbar_deleted_count">Gelöschte Aufgaben: %1$d</string>
     <string name="plan_snackbar_lengthened_until">Um %1$d Min. verlängert · bis %2$s</string>
     <string name="plan_snackbar_shortened_until">Um %1$d Min. verkürzt · bis %2$s</string>
     <string name="plan_snackbar_lengthened_from">Um %1$d Min. verlängert · ab %2$s</string>

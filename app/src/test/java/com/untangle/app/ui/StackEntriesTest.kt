@@ -32,6 +32,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.entryProvider
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.navigation.Navigator
+import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
@@ -156,6 +157,7 @@ class StackEntriesTest {
                     entry<PlanNavKey>(clazzContentKey = { PlanNavKey::class.java.name }) {
                         ProbeScreen("plan")
                     }
+                    entry<ChatNavKey>(clazzContentKey = { ChatNavKey::class.java.name }) { ProbeScreen("chat") }
                     entry<SettingsNavKey> { ProbeScreen("detail") }
                 }
                 Box(modifier = Modifier.size(240.dp, 320.dp)) {

@@ -567,6 +567,7 @@ private fun previewTask(
     title = title,
     plannedFor = day,
     startTime = start,
+    remindAt = null,
     estimatedMinutes = minutes,
     subtaskMinutesSum = 0,
     isSample = false,

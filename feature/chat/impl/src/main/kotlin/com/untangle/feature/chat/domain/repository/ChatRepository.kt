@@ -3,10 +3,15 @@ package com.untangle.feature.chat.domain.repository
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ProposalApplication
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalResult
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskPlacement
+import com.untangle.feature.chat.domain.model.TaskProposal
 import kotlinx.coroutines.flow.Flow
 
 internal interface ChatRepository {
@@ -22,13 +27,25 @@ internal interface ChatRepository {
         tasks: List<Task>,
     ): ChatOutcome<ChatTurn>
 
+    /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [chat]과 같다. */
+    suspend fun submitAnswers(
+        sessionId: String,
+        questionSetId: String,
+        answers: List<QuestionAnswer>,
+        tasks: List<Task>,
+    ): ChatOutcome<ChatTurn>
+
     /**
      * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을
      * 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
      * 각 부모의 활성 하위 단계를 싣는다. 전송 **순간에** 뜬다: 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
-     * [targetId]가 상한에 밀려 빠졌으면 끝에 더한다(서버 상한 안에서).
+     * [targetId]와 [referencedIds](메시지 토큰이 가리키는 할 일, 상태·날짜 무관)가 빠졌으면 끝에 더하고, 합계가 서버 상한을
+     * 넘으면 그 밖의 항목을 뒤에서 덜어 낸다.
      */
-    suspend fun sessionTasks(targetId: String? = null): List<Task>
+    suspend fun sessionTasks(targetId: String? = null, referencedIds: List<String> = emptyList()): List<Task>
+
+    /** 지워지지 않은 할 일의 id → 제목. 찾지 못한 id는 결과에 없고, 어떻게 보일지는 쓰는 쪽이 정한다. */
+    fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>>
 
     /**
      * 쪼개기 후보: 오늘 배정된 활성 부모 할 일 뒤에 투두리스트 항목(각각 할 일 탭 순서) + 각 부모의 활성 하위 단계.
@@ -60,6 +77,24 @@ internal interface ChatRepository {
     /** 지워졌거나 active가 아니면 null — 반영이 건너뛴 부모(대기 중 완료·보관)는 놓인 자리가 없다. */
     suspend fun getPlacement(id: String): TaskPlacement?
 
+    // 대상이 활성 행이 아니면 `target_not_found`, 그 밖의 실패는 `apply_failed`다. 완료된 하위 작업은 그대로 남는다.
+    suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication
+
+    /** 다음 채팅 요청([chat]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
+    suspend fun recordProposalResult(sessionId: String, result: ProposalResult)
+
+    /**
+     * 추가 카드면 만든 항목을, 삭제 카드면 지운 항목을 하위 작업과 함께 되돌리고 결과를 거절로 덮어쓴다.
+     * 되돌리기가 실패하면 결과는 그대로 두고 false다. 변경 카드는 되돌리지 않는다.
+     */
+    suspend fun undoProposal(
+        sessionId: String,
+        proposalId: String,
+        taskId: String,
+        change: ProposalChange,
+        deletedAt: String?,
+    ): Boolean
+
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */
     fun observeConversation(limit: Int): Flow<SessionHistoryWindow?>
 
@@ -73,12 +108,17 @@ internal interface ChatRepository {
 
     suspend fun appendMessage(conversationId: String, message: StoredMessage)
 
-    // 아래 둘은 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
+    /** 한 트랜잭션으로 잇는다 — 한 턴의 AI 행과 카드가 일부만 남지 않는다. */
+    suspend fun appendMessages(conversationId: String, messages: List<StoredMessage>)
+
+    // 그 대화에서 messageId가 같은 행 전부에 닿는다 — id가 빈 사용자 발화 행을 대상으로 삼지 않는다.
     suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean
 
-    /** 같은 자리(seq)에서 id와 내용을 함께 바꾼다 — 쪼개기 초안 교체용. */
-    suspend fun replaceMessage(conversationId: String, oldMessageId: String, message: StoredMessage)
-
+    /**
+     * 서버가 거절한 묶음 답을 되돌린다 — [closed](닫은 묶음 행)로 덮어쓰고, 내용이 [rejected]와 같은 행 중 가장 나중 것
+     * 하나를 지운다. 한 트랜잭션이라 중간에 끊겨도 답 행만 남아 묶음을 다시 볼 수 없게 되지 않는다.
+     */
+    suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage)
 
     /** 포인터가 [conversationId]를 가리킬 때만 갱신한다([setTurnSeq]도 같다) — 늦게 온 답이 새 대화의 포인터를 건드리지 않게. */
     suspend fun setServerSession(conversationId: String, serverSessionId: String?)

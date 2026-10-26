@@ -11,7 +11,7 @@ import com.untangle.core.network.error.isCommonErrorHandling
 import com.untangle.feature.login.data.remote.dto.ProblemDto
 import com.untangle.feature.login.domain.model.LoginFailure
 import com.untangle.feature.login.domain.model.LoginFailureReason
-import com.untangle.feature.login.domain.repository.LoginRepository
+import com.untangle.feature.login.domain.repository.AuthRepository
 import com.untangle.feature.login.domain.usecase.SeedSampleTasksUseCase
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
@@ -23,14 +23,14 @@ import javax.inject.Inject
  * 커밋까지 `:core:auth` 안에서 끝난다. 나머지는 계측 발화와 예외를 [LoginFailure]로 옮기는 단일
  * 번역 지점이다.
  */
-internal class LoginRepositoryImpl @Inject constructor(
+internal class AuthRepositoryImpl @Inject constructor(
     private val tokenManager: TokenManager,
     private val devSession: TestLogin,
     private val analytics: AnalyticsHelper,
     private val attributionTracker: AttributionTracker,
     private val seedSampleTasks: SeedSampleTasksUseCase,
     private val crashReporter: CrashReporter,
-) : LoginRepository {
+) : AuthRepository {
 
     override suspend fun startGuestSession(): Result<Unit> {
         return tokenManager.ensureGuestSession {

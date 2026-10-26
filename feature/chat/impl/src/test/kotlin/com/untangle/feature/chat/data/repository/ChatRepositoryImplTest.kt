@@ -1,5 +1,10 @@
 package com.untangle.feature.chat.data.repository
 
+import com.untangle.feature.chat.data.local.ChatProposalResultEntity
+import com.untangle.feature.chat.domain.model.ProposalResult
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalType
+import com.untangle.feature.chat.domain.model.TaskProposal
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
@@ -20,6 +25,7 @@ import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
+import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
@@ -27,6 +33,7 @@ import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
@@ -46,6 +53,7 @@ import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
+import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
 import io.mockk.slot
@@ -260,6 +268,8 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         assertThat((outcome as ChatOutcome.Success).value).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
+        assertThat(body.captured.questionSetId).isNull()
+        assertThat(body.captured.answers).isNull()
         assertThat(body.captured.tasks.map { it.id }).containsExactly("t1")
         assertThat(body.captured.tasks.single().estimatedMinutes).isEqualTo(120)
         assertThat(body.captured.tasks.single().subtasks.map { it.title }).containsExactly("박스 사기")
@@ -281,6 +291,32 @@ class ChatRepositoryImplTest {
         assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         // 재시도는 서버 dedup을 타야 한다 — 키가 갈리면 같은 턴이 두 번 처리된다.
         assertThat(keys).hasSize(2)
+        assertThat(keys.toSet()).hasSize(1)
+    }
+
+    @Test
+    fun `submitAnswers sends the set id and answers without a message and retries with the same key`() = runTest {
+        val bodies = mutableListOf<ChatTurnRequest>()
+        val keys = mutableListOf<String>()
+        coEvery { remote.chat(any(), capture(bodies), capture(keys)) } throws
+            httpError(HttpResponseStatus.ServiceUnavailable) andThen
+            ChatTurnResponse(type = "chat", message = "고마워요")
+
+        val outcome = repo.submitAnswers(
+            "sess-1",
+            "set-1",
+            listOf(QuestionAnswer.Choice(1, 2), QuestionAnswer.Skip(2)),
+            emptyList(),
+        )
+
+        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
+        assertThat(bodies.last()).isEqualTo(
+            ChatTurnRequest(
+                tasks = emptyList(),
+                questionSetId = "set-1",
+                answers = listOf(AnswerRequestDto(1, "choice", optionId = 2), AnswerRequestDto(2, "skip")),
+            ),
+        )
         assertThat(keys.toSet()).hasSize(1)
     }
 
@@ -321,6 +357,46 @@ class ChatRepositoryImplTest {
 
         coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
         assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).quotaExceeded).isFalse()
+    }
+
+    @Test
+    fun `submitAnswers flags only the 409 whose code says the set was already answered`() = runTest {
+        val answers = listOf(QuestionAnswer.Skip(1))
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(
+            HttpResponseStatus.Conflict,
+            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"question_set_not_pending"}""",
+        )
+        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isTrue()
+
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(
+            HttpResponseStatus.Conflict,
+            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"other"}""",
+        )
+        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isFalse()
+    }
+
+    @Test
+    fun `submitAnswers treats a server 422 as a closed set but not a plain chat 422`() = runTest {
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
+
+        assertThat((repo.submitAnswers("s", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isTrue()
+        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).bundleNotPending).isFalse()
+    }
+
+    @Test
+    fun `closeBundle closes the set and drops the rejected answer through one DAO transaction`() = runTest {
+        coEvery { conversations.updateAndDeleteLast(any(), any(), any(), any()) } just Runs
+        coEvery { conversations.deleteLast(any(), any()) } just Runs
+
+        repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+        repo.closeBundle("c2", closed = null, rejected = StoredMessage("", "answer"))
+
+        coVerify(exactly = 1) { conversations.updateAndDeleteLast("c1", "turn#1", "closed", "answer") }
+        coVerify(exactly = 1) { conversations.deleteLast("c2", "answer") }
+        coVerify(exactly = 0) { conversations.updatePayload(any(), any(), any()) }
     }
 
     @Test
@@ -639,6 +715,57 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
 
         listOf("sub", "done", "sample").forEach { assertThat(repo.sessionTasks(targetId = it)).isEmpty() }
+    }
+
+    @Test
+    fun `sessionTasks adds referenced tasks of any status or date that the list left out`() = runTest {
+        stubToday(todayRows(2))
+        coEvery { dao.getActiveUndatedParents() } returns emptyList()
+        stubSchedule(emptyList())
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
+        coEvery { dao.getTask("far") } returns taskEntity("far", plannedFor = dayKey(40))
+        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
+        coEvery { dao.getTask("gone") } returns null
+
+        val listed = repo.sessionTasks(referencedIds = listOf("t2", "done", "far", "sample", "gone", "done"))
+
+        assertThat(listed.map { it.id }).containsExactly("t1", "t2", "done", "far").inOrder()
+        assertThat(listed.single { it.id == "far" }.plannedFor).isEqualTo(dayKey(40))
+    }
+
+    @Test
+    fun `sessionTasks drops unreferenced listed tasks from the end to fit referenced ones under the server limit`() =
+        runTest {
+            stubToday(todayRows(20))
+            coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
+            coEvery { dao.getTask("x") } returns taskEntity("x", status = "done")
+            coEvery { dao.getTask("y") } returns taskEntity("y")
+
+            val listed = repo.sessionTasks(targetId = "todo1", referencedIds = listOf("t20", "x", "y"))
+
+            assertThat(listed.map { it.id })
+                .containsExactlyElementsIn((1..16).map { "t$it" } + listOf("t20", "todo1", "x", "y")).inOrder()
+        }
+
+    @Test
+    fun `observeTaskTitles maps live rows to their current titles and skips the query for no ids`() = runTest {
+        every { dao.observeTasksAmong(listOf("a", "b")) } returns flowOf(listOf(taskEntity("a", title = "보고서")))
+
+        assertThat(repo.observeTaskTitles(listOf("a", "b")).first()).containsExactly("a", "보고서")
+        assertThat(repo.observeTaskTitles(emptyList()).first()).isEmpty()
+        verify(exactly = 0) { dao.observeTasksAmong(emptyList()) }
+    }
+
+    @Test
+    fun `observeTaskTitles splits ids over the SQLite variable limit and merges the chunks`() = runTest {
+        val ids = (1..1_000).map { "t$it" }
+        every { dao.observeTasksAmong(any()) } answers {
+            val chunk = firstArg<List<String>>()
+            check(chunk.size < 999)
+            flowOf(listOf(taskEntity(chunk.last())))
+        }
+
+        assertThat(repo.observeTaskTitles(ids).first().keys).containsExactly("t900", "t1000")
     }
 
     @Test
@@ -1606,6 +1733,224 @@ class ChatRepositoryImplTest {
         assertThat(created.map { it.id }).containsExactly("a")
         coVerify(exactly = 0) { dao.softDeleteActiveSubtasks(any(), any(), any()) }
     }
+    // ---- 제안 카드 — 적용 · 결과 보관 -------------------------------------------------------
+
+    private fun proposal(change: ProposalChange, before: Task?, after: Task?) = TaskProposal(
+        id = "pr-1",
+        type = ProposalType.UPDATE_TODO,
+        change = change,
+        before = before,
+        after = after,
+        changes = emptyMap(),
+    )
+
+    private fun storedResult(id: String) = ChatProposalResultEntity(id, "s1", "rejected", null, null, null)
+
+    @Test
+    fun `applyProposal inserts an accepted created card and reports its new id`() = runTest {
+        val inserted = mutableListOf<TaskEntity>()
+        coEvery { dao.getTask(any()) } returns null
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.CREATED, null, Task(id = "n1", title = "새 할 일")))
+
+        assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "n1"))
+        assertThat(inserted.map { it.id }).containsExactly("n1")
+        assertThat(applied.created.map { it.id }).containsExactly("n1")
+    }
+
+    @Test
+    fun `applyProposal leaves completed subtasks untouched when it applies a changed card`() = runTest {
+        val rows = mutableMapOf(
+            "p" to taskEntity("p", title = "옛 제목"),
+            "s1" to taskEntity("s1", title = "옛 단계", parentId = "p"),
+            "s2" to taskEntity("s2", title = "끝난 단계", parentId = "p", status = "done"),
+        )
+        val inserted = mutableListOf<TaskEntity>()
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.insertIfAbsent(capture(inserted)) } returns 1L
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+        val done = Subtask("s2", "끝난 단계", isCompleted = true)
+        val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계"), done))
+        val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("s1", "새 단계"), done, Subtask("s3", "더한 단계")))
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+        assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
+        coVerify { dao.updateSnapshot("p", "새 제목", any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot("s2", any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.setStatus("s2", any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteActiveSubtasks(match { "s2" in it }, any(), any()) }
+        assertThat(inserted.map { it.id }).containsExactly("s3")
+    }
+
+    @Test
+    fun `applyProposal soft-deletes an accepted deleted card with its subtasks`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p")
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "p", title = "지울 것"), null))
+
+        val stamp = slot<String>()
+        assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("p", capture(stamp), any()) }
+        assertThat(applied.deletedAt).isEqualTo(stamp.captured)
+    }
+
+    @Test
+    fun `applyProposal checks the target in the same transaction as the write`() = runTest {
+        var inTransaction = false
+        coEvery { transactions.run<Any?>(any()) } coAnswers {
+            inTransaction = true
+            try { firstArg<suspend () -> Any?>().invoke() } finally { inTransaction = false }
+        }
+        coEvery { dao.getTask("p") } answers { check(inTransaction); taskEntity("p") }
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } answers { check(inTransaction) }
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "p", title = "지울 것"), null))
+
+        assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
+    }
+
+    @Test
+    fun `applyProposal changes nothing and reports target_not_found when the target is gone or inactive`() = runTest {
+        coEvery { dao.getTask("gone") } returns null
+        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
+
+        val changed = repo.applyProposal(
+            "s1",
+            proposal(ProposalChange.CHANGED, Task(id = "gone", title = "a"), Task(id = "gone", title = "b")),
+        )
+        val deleted = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "done", title = "a"), null))
+
+        assertThat(changed.result).isEqualTo(ProposalResult.Failed("pr-1", "target_not_found"))
+        assertThat(deleted.result).isEqualTo(ProposalResult.Failed("pr-1", "target_not_found"))
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyProposal reports apply_failed when applying throws`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p")
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.DELETED, Task(id = "p", title = "a"), null))
+
+        assertThat(applied.result).isEqualTo(ProposalResult.Failed("pr-1", "apply_failed"))
+    }
+
+    @Test
+    fun `recordProposalResult stores the wire values of the result`() = runTest {
+        val stored = slot<ChatProposalResultEntity>()
+        coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+
+        repo.recordProposalResult("s1", ProposalResult.Failed("pr-1", "target_not_found"))
+
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "accepted", "failed", null, "target_not_found"))
+    }
+
+    @Test
+    fun `undoProposal soft-deletes a created task and overwrites the result as rejected`() = runTest {
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
+        val stored = slot<ChatProposalResultEntity>()
+        coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+
+        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isTrue()
+
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `undoProposal keeps the applied result when the delete fails`() = runTest {
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
+
+        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isFalse()
+
+        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
+    }
+
+    @Test
+    fun `undoProposal restores a deleted task by its own deletion stamp and overwrites the result as rejected`() = runTest {
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        val stored = slot<ChatProposalResultEntity>()
+        coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+
+        assertThat(repo.undoProposal("s1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z")).isTrue()
+
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("t1", "2026-10-24T09:00:00.000Z", any()) }
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "s1", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `appendMessages writes the AI row and its cards through one chat-db transaction`() = runTest {
+        val rows = listOf(MessageUiState.Ai(id = "a", text = "응").toStored(), MessageUiState.User("u").toStored())
+
+        repo.appendMessages("c1", rows)
+
+        coVerify(exactly = 1) { conversations.appendMessageGroup("c1", rows) }
+        coVerify(exactly = 0) { conversations.append(any(), any(), any()) }
+    }
+
+    @Test
+    fun `applyProposal keeps a removed subtask the user edited after the proposal and drops the untouched ones`() =
+        runTest {
+            val rows = mutableMapOf(
+                "p" to taskEntity("p", title = "옛 제목"),
+                "keep" to taskEntity("keep", title = "단계", parentId = "p"),
+                "edited" to taskEntity("edited", title = "내가 고친 단계", parentId = "p"),
+                "same" to taskEntity("same", title = "그대로", parentId = "p"),
+            )
+            coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+            coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+            coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+            val before = Task(
+                id = "p", title = "옛 제목",
+                subtasks = listOf(Subtask("keep", "단계"), Subtask("edited", "원래 단계"), Subtask("same", "그대로")),
+            )
+            val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("keep", "단계")))
+
+            repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+            coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("same"), any(), any()) }
+        }
+
+    @Test
+    fun `applyProposal keeps the schedule the user gave an undated task after the proposal`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", plannedFor = dayKey(5), plannedTime = "18:00")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } just Runs
+        val before = Task(id = "p", title = "task-p")
+        val after = Task(id = "p", title = "task-p", plannedFor = dayKey(3), plannedTime = "09:30")
+
+        repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+        coVerify(exactly = 0) { dao.setPlannedDateTime(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `chat carries stored proposal results and clears only the sent ones on success`() = runTest {
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"), storedResult("b"))
+        val request = slot<ChatTurnRequest>()
+        coEvery { remote.chat(any(), capture(request), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+
+        repo.chat("s1", "안녕", emptyList())
+
+        assertThat(request.captured.proposalResults.map { it.proposalId to it.decision })
+            .containsExactly("a" to "rejected", "b" to "rejected").inOrder()
+        coVerify(exactly = 1) { conversations.deleteSentProposalResults("s1", listOf(storedResult("a"), storedResult("b"))) }
+    }
+
+    @Test
+    fun `submitAnswers keeps stored proposal results when the request fails`() = runTest {
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
+
+        repo.submitAnswers("s1", "set-1", emptyList(), emptyList())
+
+        coVerify(exactly = 0) { conversations.deleteSentProposalResults(any(), any()) }
+    }
 }
 
 // 대화 저장의 계약은 SQL의 WHERE다 — 목 DAO로는 호출만 확인돼 vacuous하므로 실 DB로 대조한다.
@@ -1829,20 +2174,17 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `update and replace reach the stored rows by message id`() = runTest {
+    fun `update reaches the stored rows by message id`() = runTest {
         val conversation = repo.startConversation(listOf(StoredMessage("greet", "g")))
         repo.appendMessage(conversation, StoredMessage("", "u"))
-        repo.appendMessage(conversation, StoredMessage("split#p#1", "draft"))
         repo.appendMessage(conversation, StoredMessage("turn#1", "a"))
 
-        repo.replaceMessage(conversation, "split#p#1", StoredMessage("split#p#2", "redraft"))
         repo.updateMessage(conversation, "turn#1", "a-edited")
 
         assertThat(window()!!.messages).containsExactly(
             StoredRow(0, StoredMessage("greet", "g")),
             StoredRow(1, StoredMessage("", "u")),
-            StoredRow(2, StoredMessage("split#p#2", "redraft")),
-            StoredRow(3, StoredMessage("turn#1", "a-edited")),
+            StoredRow(2, StoredMessage("turn#1", "a-edited")),
         ).inOrder()
     }
 

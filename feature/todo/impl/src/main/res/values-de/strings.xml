@@ -2,13 +2,11 @@
     <string name="todo_home_title">Aufgaben</string>
     <string name="todo_home_cd_add">Aufgabe hinzufügen</string>
     <string name="todo_home_cd_menu">Menü</string>
-    <string name="todo_menu_select_tasks">Aufgaben auswählen</string>
-    <string name="todo_menu_notice">Neuigkeiten</string>
-    <string name="todo_menu_settings">Einstellungen</string>
     <string name="todo_menu_hide_done">Erledigte Aufgaben ausblenden</string>
     <string name="todo_menu_show_done">Erledigte Aufgaben anzeigen</string>
-    <string name="todo_empty_title">Noch keine Aufgaben</string>
-    <string name="todo_empty_description">Erzähl Untangle einfach, welche Aufgaben dir gerade einfallen</string>
+    <string name="todo_empty_title">Für heute noch keine Aufgaben</string>
+    <string name="todo_empty_description">Erzähl Untangle, was dir durch den Kopf geht.\nIch mache daraus deine Aufgaben für heute.</string>
+    <string name="todo_empty_open_chat">Den Tag mit Untangle planen</string>
 
     <string name="todo_card_cd_collapse_subtasks">Teilaufgaben ausblenden</string>
     <string name="todo_card_cd_expand_subtasks">Teilaufgaben anzeigen</string>
@@ -17,8 +15,6 @@
     <string name="todo_card_cd_selected">Ausgewählt</string>
     <string name="todo_card_cd_unselected">Nicht ausgewählt</string>
 
-    <string name="todo_selection_count">Ausgewählt: %1$d</string>
-    <string name="todo_selection_select_all">Alle auswählen</string>
 
     <string name="todo_edit_cd_close">Schließen</string>
     <string name="todo_edit_day_none">Ohne Datum</string>

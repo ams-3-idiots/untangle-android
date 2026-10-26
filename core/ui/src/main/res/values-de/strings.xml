@@ -47,15 +47,22 @@
 
     <string name="ui_cd_add">Hinzufügen</string>
     <string name="ui_add_sheet_title_placeholder">Welche Aufgabe steht an?</string>
-    <string name="ui_input_bar_cd_send">Senden</string>
 
     <string name="ui_report_sheet_type_label">Welche Art von Problem möchtest du melden?</string>
     <string name="ui_report_sheet_type_placeholder">Auswählen</string>
     <string name="ui_report_sheet_detail_placeholder">Weitere Details (optional)</string>
     <string name="ui_cancel">Abbrechen</string>
+    <string name="ui_delete">Löschen</string>
     <string name="ui_report_sheet_submit">Absenden</string>
 
     <string name="ui_screen_header_cd_back">Zurück</string>
+    <string name="ui_selection_count">Ausgewählt: %1$d</string>
+    <string name="ui_selection_select_all">Alle auswählen</string>
+    <string name="ui_selection_move_date">Verschieben</string>
+    <string name="ui_selection_chat">Chat</string>
+    <string name="ui_menu_select_tasks">Aufgaben auswählen</string>
+    <string name="ui_menu_notice">Neuigkeiten</string>
+    <string name="ui_menu_settings">Einstellungen</string>
 
     <string name="ui_edit_sheet_title">Aufgabe bearbeiten</string>
     <string name="ui_edit_sheet_cd_save">Speichern</string>
@@ -67,7 +74,6 @@
     <string name="ui_edit_sheet_subtask_add_placeholder">Teilaufgabe hinzufügen</string>
     <string name="ui_edit_sheet_subtask_cd_options">Optionen für Teilaufgaben</string>
     <string name="ui_edit_sheet_subtask_edit">Bearbeiten</string>
-    <string name="ui_edit_sheet_delete">Löschen</string>
     <string name="ui_edit_sheet_memo_placeholder">Hier eine Notiz schreiben</string>
     <string name="ui_edit_sheet_start_timer">Aufgabe starten</string>
     <string name="ui_edit_sheet_delete_dialog_title">Diese Aufgabe löschen?</string>

@@ -54,15 +54,24 @@
 
     <string name="ui_cd_add">Add</string>
     <string name="ui_add_sheet_title_placeholder">What do you need to do?</string>
-    <string name="ui_input_bar_cd_send">Send</string>
 
     <string name="ui_report_sheet_type_label">What kind of issue would you like to report?</string>
     <string name="ui_report_sheet_type_placeholder">Select</string>
     <string name="ui_report_sheet_detail_placeholder">Tell us more (optional)</string>
     <string name="ui_cancel">Cancel</string>
+    <string name="ui_delete">Delete</string>
     <string name="ui_report_sheet_submit">Submit</string>
 
     <string name="ui_screen_header_cd_back">Back</string>
+
+    <!-- 할 일·계획 탭이 함께 쓰는 선택 모드 막대와 헤더 ⋯ 메뉴. -->
+    <string name="ui_selection_count">Selected: %1$d</string>
+    <string name="ui_selection_select_all">Select all</string>
+    <string name="ui_selection_move_date">Reschedule</string>
+    <string name="ui_selection_chat">Chat</string>
+    <string name="ui_menu_select_tasks">Select tasks</string>
+    <string name="ui_menu_notice">Updates</string>
+    <string name="ui_menu_settings">Settings</string>
 
     <!-- 할 일·계획·채팅 수정 시트(`EditSheet`). -->
     <string name="ui_edit_sheet_title">Edit task</string>
@@ -75,7 +84,6 @@
     <string name="ui_edit_sheet_subtask_add_placeholder">Add a subtask</string>
     <string name="ui_edit_sheet_subtask_cd_options">Subtask options</string>
     <string name="ui_edit_sheet_subtask_edit">Edit</string>
-    <string name="ui_edit_sheet_delete">Delete</string>
     <string name="ui_edit_sheet_memo_placeholder">Add a note</string>
     <string name="ui_edit_sheet_start_timer">Start task</string>
     <string name="ui_edit_sheet_delete_dialog_title">Delete this task?</string>

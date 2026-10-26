@@ -1,9 +1,9 @@
 <resources>
     <string name="plan_header_cd_menu">メニュー</string>
     <string name="plan_header_cd_go_today">今日に移動</string>
-    <string name="plan_header_menu_notice">お知らせ</string>
-    <string name="plan_header_menu_settings">設定</string>
     <string name="plan_week_cd_has_tasks">タスクあり</string>
+    <string name="plan_card_cd_selected">選択済み</string>
+    <string name="plan_card_cd_unselected">未選択</string>
     <string name="plan_block_subtask_progress">%1$d/%2$d</string>
     <string name="plan_anytime_summary">タスク%1$d件</string>
     <string name="plan_anytime_cd_collapse">タスクを折りたたむ</string>
@@ -24,6 +24,12 @@
     <string name="plan_snackbar_moved">%1$sに移動しました</string>
     <string name="plan_snackbar_moved_minute">%1$sに移動しました</string>
     <string name="plan_snackbar_moved_anytime">開始時刻を未設定にしました</string>
+    <string name="plan_snackbar_moved_day_ro">%1$d月%2$d日（%3$s）に移動しました</string>
+    <string name="plan_snackbar_moved_day_euro">%1$d月%2$d日（%3$s）に移動しました</string>
+    <string name="plan_snackbar_moved_count">%1$d件のタスクを%2$d月%3$d日に移動しました</string>
+    <string name="plan_snackbar_moved_reminder_skipped">%1$s · 指定時刻を過ぎているため、リマインダーは保存しませんでした</string>
+    <string name="plan_snackbar_deleted">タスクを削除しました</string>
+    <string name="plan_snackbar_deleted_count">%1$d件のタスクを削除しました</string>
     <string name="plan_snackbar_lengthened_until">%1$d分延長しました · %2$sまで</string>
     <string name="plan_snackbar_shortened_until">%1$d分短縮しました · %2$sまで</string>
     <string name="plan_snackbar_lengthened_from">%1$d分延長しました · %2$sから</string>

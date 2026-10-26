@@ -11,7 +11,7 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.domain.repository.FeedbackRepository
+import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -43,7 +43,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
@@ -58,8 +57,7 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
-    private val feedbackRepository: FeedbackRepository,
-    private val chatAutoOpenGate: ChatAutoOpenGate,
+    private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
@@ -114,7 +112,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             is TodoContract.Intent.ToggleDone ->
-                onToggleDone(intent.todo)
+                currentState.items.firstOrNull { it.id == intent.id }?.let(::onToggleDone)
 
             is TodoContract.Intent.EditTodo -> {
                 cancelFeedbackCheck()
@@ -132,13 +130,11 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.OpenAddSheet -> {
                 cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.AddSheetOpened)
             }
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
-                chatAutoOpenGate.tryConsume()
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -192,23 +188,12 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.NavigateToSettings)
             }
 
-            TodoContract.Intent.ConsiderAutoOpenChat -> {
-                if (!currentState.isChatAutoOpenable()) return
-                viewModelScope.launch {
-                    if (todoRepository.hasTodayTodos()) return@launch
-                    // 게이트 소비는 마지막 — 앞 조건이 어긋난 채 소비하면 정작 띄워야 할 때 못 띄운다.
-                    // 조회가 도는 사이 홈이 채워졌거나 실행 취소 스낵바가 떴을 수 있어 다시 본다.
-                    if (currentState.isChatAutoOpenable() && chatAutoOpenGate.tryConsume()) {
-                        setSideEffect(TodoContract.SideEffect.NavigateToChat(source = "auto_empty"))
-                    }
-                }
-            }
-
             is TodoContract.Intent.ToggleExpand ->
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
 
             is TodoContract.Intent.ToggleSubtask ->
-                onToggleSubtask(intent.subtask)
+                currentState.items.firstNotNullOfOrNull { todo -> todo.subtasks.firstOrNull { it.id == intent.id } }
+                    ?.let(::onToggleSubtask)
 
             TodoContract.Intent.CloseEdit ->
                 dispatch(TodoContract.Event.EditClosed)
@@ -284,9 +269,12 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.DismissDiscardPrompt ->
                 dispatch(TodoContract.Event.DiscardPromptClosed)
 
+            TodoContract.Intent.OpenChat ->
+                setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "empty_state"))
+
             TodoContract.Intent.SplitTodo -> {
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
-                // 열린 ModalBottomSheet은 자체 window라 챗 오버레이 위를 덮는다.
+                // 열린 ModalBottomSheet은 자체 window라 채팅 탭으로 넘어가는 동안 그 위를 덮는다.
                 val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
                     "detail_split_more"
                 } else {
@@ -296,9 +284,9 @@ internal class TodoViewModel @Inject constructor(
                 val id = commitEditAndClose()
                 id?.let {
                     val chat = if (isSample) {
-                        TodoContract.SideEffect.NavigateToChat(source = source, splitIntro = true)
+                        TodoContract.SideEffect.NavigateToChat.SplitIntro(source = source)
                     } else {
-                        TodoContract.SideEffect.NavigateToChat(source = source, itemId = it)
+                        TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source)
                     }
                     setSideEffect(chat)
                 }
@@ -311,10 +299,10 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
-                val sent = feedbackRepository.send(intent.text)
+                val sent = reportRepository.send(intent.text)
                 if (sent) {
                     analyticsHelper.logHomeFeedbackSent(
-                        textLength = intent.text.trim().take(FeedbackRepository.MAX_INPUT_LENGTH).length,
+                        textLength = intent.text.trim().take(ReportRepository.MAX_INPUT_LENGTH).length,
                     )
                 }
                 // 보내는 중에 닫았으면 결과로 시트를 되살리지 않는다 — 전송 자체는 이미 나갔다.
@@ -424,6 +412,15 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.SelectionEnded)
                 startDelete(ids) { todoRepository.deleteAll(ids) }
             }
+
+            TodoContract.Intent.SendSelectedToChat -> {
+                val ids = currentState.selectionChatIds
+                if (ids.isEmpty()) return
+                dispatch(TodoContract.Event.SelectionEnded)
+                setSideEffect(
+                    TodoContract.SideEffect.NavigateToChat.AttachTasks(taskIds = ids.take(CHAT_TASK_LIMIT), source = "todo_select"),
+                )
+            }
         }
     }
 
@@ -450,8 +447,8 @@ internal class TodoViewModel @Inject constructor(
     }
 
     /**
-     * [undoActionId][TodoContract.State.undoActionId]를 쓰기 **전에** 세운다 — 쓰기 뒤 Room 방출이 먼저 오면 빈 홈이
-     * 스낵바보다 먼저 챗을 연다.
+     * [undoActionId][TodoContract.State.undoActionId]를 쓰기 **전에** 세운다 — 쓰는 동안 온 다음 동작이 id를 이어받아야
+     * 늦게 끝난 앞 쓰기가 스낵바를 띄우지 않는다.
      */
     private fun startAction(write: suspend (actionId: Long) -> Pair<LastAction, TodoContract.UndoMessage>) {
         val actionId = ++actionSeq
@@ -508,11 +505,6 @@ internal class TodoViewModel @Inject constructor(
                     }
                     is LastAction.Deleted -> todoRepository.restoreAll(action.todoIds, action.deletedAt)
                 }
-            }
-            // 되돌린 행이 하나라도 홈 방출에 다시 보인 뒤에 비운다 — 먼저 비우면 아직 빈 홈이 챗을 연다.
-            // 일괄 되살리기는 한 트랜잭션이라 방출 하나에 모두 실린다.
-            withTimeoutOrNull(UNDO_REAPPEAR_TIMEOUT_MS) {
-                uiState.first { state -> state.items.any { it.id in action.todoIds } }
             }
             if (currentState.undoActionId == actionId) dispatch(TodoContract.Event.UndoActionChanged(null))
         }
@@ -898,9 +890,6 @@ internal class TodoViewModel @Inject constructor(
         )
     }
 
-    private fun TodoContract.State.isChatAutoOpenable(): Boolean =
-        home is TodoHomeUiState.Empty && undoActionId == null
-
     private fun TodoContract.State.updateSuccess(
         transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
     ): TodoContract.State =
@@ -921,8 +910,8 @@ internal class TodoViewModel @Inject constructor(
         /** 레퍼런스 녹화 실측(체크 채움 ~0.2s + 유지 ~0.3s)을 반올림한 값. */
         const val COMPLETION_HOLD_MS = 200L
 
-        /** 되돌린 행이 홈에 돌아오길 기다리는 상한 — 동기화가 먼저 지웠으면 끝내 돌아오지 않는다. */
-        const val UNDO_REAPPEAR_TIMEOUT_MS = 2_000L
+        /** 채팅 한 메시지에 담을 수 있는 할 일 토큰 수. */
+        const val CHAT_TASK_LIMIT = 10
     }
 }
 

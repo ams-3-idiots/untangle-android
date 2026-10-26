@@ -19,7 +19,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import com.untangle.feature.chat.presentation.util.displayText
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.chat.presentation.contract.constants.Greeting
 import java.util.Locale
 
 @RunWith(RobolectricTestRunner::class)
@@ -27,14 +26,13 @@ import java.util.Locale
 class TranscriptPayloadTest {
 
     @Test
-    fun `legacy greeting resolves display resource without rewriting stored payload`() {
-        val payload = """{"type":"ai","id":"greeting","text":"안녕하세요!\n오늘 무엇을 함께 계획해볼까요?"}"""
-        val restored = StoredRow(0, StoredMessage("greeting", payload)).toUiState() as MessageUiState.Ai
+    fun `legacy dump intro resolves display resource without rewriting stored payload`() {
+        val payload = """{"type":"ai","id":"dump_intro","text":"지금 생각나는 일들을 전부 말씀해주세요!\n제가 정리해드릴게요"}"""
+        val restored = StoredRow(0, StoredMessage("dump_intro", payload)).toUiState() as MessageUiState.Ai
         assertThat(restored.displayText()).isInstanceOf(UiText.Res::class.java)
         val context = ApplicationProvider.getApplicationContext<Context>()
-        assertThat(restored.displayText().resolve(context)).isEqualTo(context.getString(R.string.chat_preset_greeting))
-        assertThat(restored.text).isEqualTo(Greeting.text)
-        assertThat(restored.toStored().payload).contains("안녕하세요!")
+        assertThat(restored.displayText().resolve(context)).isEqualTo(context.getString(R.string.chat_preset_dump_intro_1))
+        assertThat(restored.toStored().payload).contains("지금 생각나는 일들을")
         assertThat(restored.copy(id = "turn#1", sessionId = "server").displayText()).isEqualTo(UiText.Raw(restored.text))
     }
 
@@ -116,5 +114,17 @@ class TranscriptPayloadTest {
 
         assertThat(restore(emptyList()).baselineSubtasks).isEmpty()
         assertThat(restore(null).baselineSubtasks).isNull()
+    }
+
+    @Test
+    fun `ai row saved with the old question format restores as an ai message without a bundle`() {
+        val payload = """{"type":"ai","id":"ai#1","text":"intro","sessionId":"s","turnIndex":1,""" +
+            """"questions":[{"text":"q","options":["a","b"]}]}"""
+
+        val ai = StoredRow(0, StoredMessage("ai#1", payload)).toUiState() as MessageUiState.Ai
+
+        assertThat(ai.text).isEqualTo("intro")
+        assertThat(ai.questions).isEmpty()
+        assertThat(ai.questionSetId).isNull()
     }
 }
