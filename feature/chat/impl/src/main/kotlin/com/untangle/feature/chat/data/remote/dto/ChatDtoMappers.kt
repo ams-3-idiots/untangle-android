@@ -32,16 +32,19 @@ internal fun ChatTurnResponse.toChatTurn(): ChatTurn {
         else -> ChatResponseType.UNKNOWN
     }
     val briefing = briefing?.toBriefing()
+    // 묶음이 있으면 최상위 options는 버린다 — 같은 턴에 선택지 패널과 질문 묶음을 함께 그리지 않는다.
+    val bundle = if (type == "chat") questionBundle() else null
+    // 서버가 도입 문장 없이 묶음만 보내기도 한다(계약 위반) — 묶음은 패널이 그리므로 빈 문장으로 받는다.
+    if (bundle != null && message.isNullOrBlank()) {
+        return ChatTurn.Chat("", emptyList(), bundle.second, bundle.first, briefing)
+    }
     // 빈 말풍선 방지 — 그릴 문장이 없으면 종류를 따지지 않는다.
     val text = message?.takeIf { it.isNotBlank() }
         ?: return ChatTurn.Unknown(message.orEmpty(), responseType, briefing)
     return when (type) {
-        "chat" -> {
-            // 묶음이 있으면 최상위 options는 버린다 — 같은 턴에 선택지 패널과 질문 묶음을 함께 그리지 않는다.
-            val bundle = questionBundle()
+        "chat" ->
             if (bundle == null) ChatTurn.Chat(text, options.orEmpty(), briefing = briefing)
             else ChatTurn.Chat(text, emptyList(), bundle.second, bundle.first, briefing)
-        }
         "tasks" -> {
             val dtos = tasks ?: return ChatTurn.Unknown(text, responseType, briefing)
             val changes = mutableMapOf<String, ChangeType>()

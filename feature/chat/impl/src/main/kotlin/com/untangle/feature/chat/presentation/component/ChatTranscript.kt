@@ -65,10 +65,11 @@ internal fun ChatMessageItem(
         is MessageUiState.Ai -> {
             val briefing = message.briefing
             if (briefing == null) {
-                AiBubble(message.text)
+                // 도입 문장 없이 온 질문 묶음은 패널만 그린다.
+                if (message.text.isNotBlank()) AiBubble(message.text)
             } else {
                 Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-                    AiBubble(message.text)
+                    if (message.text.isNotBlank()) AiBubble(message.text)
                     BriefingCard(briefing, Modifier.widthIn(max = AiBubbleMaxWidth))
                 }
             }
