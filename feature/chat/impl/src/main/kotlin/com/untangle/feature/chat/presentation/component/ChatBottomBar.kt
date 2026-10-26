@@ -24,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleIconButton
@@ -59,6 +60,8 @@ internal fun ChatInputStrip(
             end = UntangleTheme.dimens.gutter,
             bottom = UntangleTheme.dimens.space3,
         )
+    // 녹음 바·묶음 패널로 입력바가 컴포지션에서 빠져도 쓰던 글이 남도록 이 스트립이 든다.
+    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     val voiceBar = state.voiceBar
     if (voiceBar != null) {
         VoiceBar(
@@ -83,6 +86,8 @@ internal fun ChatInputStrip(
         return
     }
     ChatInputBar(
+        field = field,
+        onFieldChange = { field = it },
         onSend = { onIntent(ChatContract.Intent.SendTurn(it, taskIds = state.inputChipIds)) },
         placeholder = placeholderFor(state),
         taskChips = state.inputChipTitles,

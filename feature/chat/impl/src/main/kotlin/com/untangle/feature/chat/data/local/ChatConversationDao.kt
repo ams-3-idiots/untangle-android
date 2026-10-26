@@ -60,10 +60,14 @@ internal interface ChatConversationDao {
     )
     suspend fun deleteLast(conversationId: String, payload: String)
 
-    /** 묶음을 닫는 것과 거절된 답 행을 지우는 것은 함께 일어난다. */
     @Transaction
-    suspend fun closeBundleAndDropAnswer(conversationId: String, closed: StoredMessage?, rejectedPayload: String) {
-        closed?.let { updatePayload(conversationId, it.messageId, it.payload) }
+    suspend fun updateAndDeleteLast(
+        conversationId: String,
+        messageId: String,
+        payload: String,
+        rejectedPayload: String,
+    ) {
+        updatePayload(conversationId, messageId, payload)
         deleteLast(conversationId, rejectedPayload)
     }
 

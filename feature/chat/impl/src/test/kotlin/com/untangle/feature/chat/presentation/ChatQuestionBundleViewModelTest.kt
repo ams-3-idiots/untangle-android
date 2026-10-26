@@ -250,7 +250,7 @@ class ChatQuestionBundleViewModelTest {
 
     private fun ChatViewModel.panel(panel: BundlePanel) = handleIntent(ChatContract.Intent.ChangeBundlePanel(panel))
 
-    private val ChatViewModel.progress get() = uiState.value.bundleProgress!!
+    private val ChatViewModel.progress get() = requireNotNull(uiState.value.bundleProgress) { "묶음 진행 상태가 없다" }
 
     @Test
     fun `활성 묶음이 오면 첫 질문과 빈 답으로 펼친 패널이 보이고 shown이 한 번 나간다`() {
@@ -259,8 +259,9 @@ class ChatQuestionBundleViewModelTest {
         val state = enteredViewModel().uiState.value
 
         assertThat(state.bundlePanelVisible).isTrue()
-        assertThat(state.bundleProgress!!.index).isEqualTo(0)
-        assertThat(state.bundleProgress!!.answers).isEmpty()
+        val progress = requireNotNull(state.bundleProgress) { "묶음 진행 상태가 없다" }
+        assertThat(progress.index).isEqualTo(0)
+        assertThat(progress.answers).isEmpty()
         verify(exactly = 1) { analytics.logEvent("question_bundle_shown", mapOf("question_count" to 3)) }
     }
 
@@ -472,7 +473,7 @@ class ChatQuestionBundleViewModelTest {
         coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns ChatOutcome.Failure(status = null)
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
-        val text = viewModel.uiState.value.bundleAnswerText!!
+        val text = requireNotNull(viewModel.uiState.value.bundleAnswerText) { "묶음 답이 없다" }
         coEvery { chatRepository.appendMessage(any(), any()) } answers { window.value = window(bundle3, MessageUiState.User(text)) }
 
         viewModel.handleIntent(ChatContract.Intent.SubmitBundle)

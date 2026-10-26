@@ -387,12 +387,16 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `closeBundle closes the set and drops the rejected answer in one chat-db transaction`() = runTest {
-        repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+    fun `closeBundle closes the set and drops the rejected answer through one DAO transaction`() = runTest {
+        coEvery { conversations.updateAndDeleteLast(any(), any(), any(), any()) } just Runs
+        coEvery { conversations.deleteLast(any(), any()) } just Runs
 
-        coVerify(exactly = 1) {
-            conversations.closeBundleAndDropAnswer("c1", StoredMessage("turn#1", "closed"), "answer")
-        }
+        repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+        repo.closeBundle("c2", closed = null, rejected = StoredMessage("", "answer"))
+
+        coVerify(exactly = 1) { conversations.updateAndDeleteLast("c1", "turn#1", "closed", "answer") }
+        coVerify(exactly = 1) { conversations.deleteLast("c2", "answer") }
+        coVerify(exactly = 0) { conversations.updatePayload(any(), any(), any()) }
     }
 
     @Test
