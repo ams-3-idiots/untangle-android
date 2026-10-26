@@ -1,5 +1,5 @@
 <resources>
-    <string name="todo_home_title">Aufgaben</string>
+    <string name="todo_home_title">Archiv</string>
     <string name="todo_home_cd_add">Aufgabe hinzufügen</string>
     <string name="todo_home_cd_menu">Menü</string>
     <string name="todo_menu_hide_done">Erledigte Aufgaben ausblenden</string>
