@@ -864,11 +864,16 @@ internal class ChatViewModel(
                         val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
                         created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
                     }
-                    // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다.
-                    val saved = (turn as? ChatTurn.Proposal)?.proposals.orEmpty()
-                        .filter { it.change == ProposalChange.CREATED }
-                        .associate { it.id to applyProposal(sessionId, it).decision() }
-                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn, saved)
+                    // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
+                    // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
+                    val created = (turn as? ChatTurn.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
+                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
+                    created.forEach { proposal ->
+                        val decision = applyProposal(sessionId, proposal).decision()
+                        if (decision != ProposalDecision.APPLIED) {
+                            updateStored(conversationId, proposal.toCard(turnSeq, sessionId, decision))
+                        }
+                    }
                     if (currentState.sessionHistory.conversationId == conversationId) {
                         dispatch(ChatContract.Event.TurnReceived(turn))
                     }

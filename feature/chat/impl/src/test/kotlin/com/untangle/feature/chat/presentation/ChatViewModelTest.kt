@@ -227,6 +227,29 @@ class ChatViewModelTest {
             .isLessThan(stored.decoded().indexOfFirst { it is MessageUiState.ProposalCard })
         coVerify(exactly = 1) { chatRepository.recordProposalResult("server-1", ProposalResult.Applied("pr-1", "n1")) }
         coVerify(exactly = 0) { chatRepository.applyProposal(any(), changed) }
+        coVerifyOrder {
+            chatRepository.appendMessages(CONVERSATION_ID, any())
+            chatRepository.applyProposal("server-1", created)
+        }
+    }
+
+    @Test
+    fun `추가 카드 반영이 실패해도 카드 행은 남고 카드와 결과가 실패로 기록된다`() {
+        val created = TaskProposal("pr-1", ProposalType.CREATE_TODO, ProposalChange.CREATED, null, Task("n1", "빨래"), emptyMap())
+        coEvery { chatRepository.applyProposal(any(), any()) } returns
+            ProposalApplication(ProposalResult.Failed("pr-1", "apply_failed"))
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+        coEvery { chatRepository.chat(any(), any(), any()) } returns
+            ChatOutcome.Success(ChatTurn.Proposal("추가할게요.", listOf(created)))
+        val stored = capturedMessages()
+
+        enteredViewModel(serverSessionId = "server-1").apply {
+            handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+            decidedPayload(createdCard.copy(turnIndex = 2), ProposalDecision.FAILED)
+        }
+
+        assertThat(stored.decoded().filterIsInstance<MessageUiState.ProposalCard>().map { it.proposalId }).containsExactly("pr-1")
+        coVerify(exactly = 1) { chatRepository.recordProposalResult("server-1", ProposalResult.Failed("pr-1", "apply_failed")) }
     }
 
     @Test
