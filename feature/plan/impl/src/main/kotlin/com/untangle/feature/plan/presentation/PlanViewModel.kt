@@ -292,8 +292,12 @@ internal class PlanViewModel @Inject constructor(
                     pendingStarts = state.stillPending(event),
                     pendingResizes = state.stillResizing(event),
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
-                    completingSubtaskIds = state.completingSubtaskIds.intersect(event.tasks.remainingSubtaskIds()),
-                    completingTaskIds = state.completingTaskIds.intersect(event.tasks.remainingTaskIds()),
+                    completingSubtaskIds = state.completingSubtaskIds.intersect(
+                        event.tasks.remainingSubtaskIds() + state.subtaskCompletionHolds,
+                    ),
+                    completingTaskIds = state.completingTaskIds.intersect(
+                        event.tasks.remainingTaskIds() + state.taskCompletionHolds,
+                    ),
                 ).pruneSelection()
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
@@ -315,13 +319,29 @@ internal class PlanViewModel @Inject constructor(
                 state.copy(viewMode = event.mode, collapsedListSections = event.sections, expandedTaskIds = event.taskIds)
                     .pruneSelection()
             is PlanContract.Event.SubtaskCompletionStarted ->
-                state.copy(completingSubtaskIds = state.completingSubtaskIds + event.subtaskId)
+                state.copy(
+                    completingSubtaskIds = state.completingSubtaskIds + event.subtaskId,
+                    subtaskCompletionHolds = state.subtaskCompletionHolds + event.subtaskId,
+                )
+            is PlanContract.Event.SubtaskCompletionHoldEnded ->
+                state.copy(subtaskCompletionHolds = state.subtaskCompletionHolds - event.subtaskId)
             is PlanContract.Event.SubtaskCompletionCancelled ->
-                state.copy(completingSubtaskIds = state.completingSubtaskIds - event.subtaskId)
+                state.copy(
+                    completingSubtaskIds = state.completingSubtaskIds - event.subtaskId,
+                    subtaskCompletionHolds = state.subtaskCompletionHolds - event.subtaskId,
+                )
             is PlanContract.Event.TaskCompletionStarted ->
-                state.copy(completingTaskIds = state.completingTaskIds + event.taskId)
+                state.copy(
+                    completingTaskIds = state.completingTaskIds + event.taskId,
+                    taskCompletionHolds = state.taskCompletionHolds + event.taskId,
+                )
+            is PlanContract.Event.TaskCompletionHoldEnded ->
+                state.copy(taskCompletionHolds = state.taskCompletionHolds - event.taskId)
             is PlanContract.Event.TaskCompletionCancelled ->
-                state.copy(completingTaskIds = state.completingTaskIds - event.taskId)
+                state.copy(
+                    completingTaskIds = state.completingTaskIds - event.taskId,
+                    taskCompletionHolds = state.taskCompletionHolds - event.taskId,
+                )
             // 놓기와 조절은 같은 할 일의 앞선 대기 값을 서로 지운다 — 남은 값이 뒤따른 쓰기를 덮지 않게.
             is PlanContract.Event.TaskDropped ->
                 state.copy(
@@ -564,6 +584,7 @@ internal class PlanViewModel @Inject constructor(
             taskCompletionJobs[taskId] = viewModelScope.launch {
                 delay(TASK_COMPLETION_HOLD_MS)
                 taskCompletionJobs -= taskId
+                dispatch(PlanContract.Event.TaskCompletionHoldEnded(taskId))
                 withContext(NonCancellable) { writeDone(task, toDone = true) }
             }
             return
@@ -583,6 +604,8 @@ internal class PlanViewModel @Inject constructor(
                         subtaskCount = task.subtaskCount,
                         completedSubtasks = task.completedSubtaskCount,
                     )
+                } else {
+                    dispatch(PlanContract.Event.TaskCompletionCancelled(task.id))
                 }
             }
             .onFailure {
@@ -822,6 +845,7 @@ internal class PlanViewModel @Inject constructor(
             delay(SUBTASK_COMPLETION_HOLD_MS)
             // 하위 행과 상위 완료는 두 번에 나눠 쓰므로 중간에 끊으면 상위가 완료되지 않는다.
             subtaskCompletionJobs -= subtaskId
+            dispatch(PlanContract.Event.SubtaskCompletionHoldEnded(subtaskId))
             withContext(NonCancellable) {
                 runCatchingCancellable { planRepository.setSubtaskDone(subtaskId, true) }
                     .onSuccess {
