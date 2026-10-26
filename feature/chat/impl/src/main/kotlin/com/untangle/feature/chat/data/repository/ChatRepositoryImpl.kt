@@ -7,6 +7,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
+import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.retryOnError
 import com.untangle.core.database.dao.TaskDao
@@ -61,6 +62,7 @@ import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.seconds
 
 internal class ChatRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
@@ -69,6 +71,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     private val tti: TtiTracker,
     private val transactions: TransactionRunner,
     private val conversations: ChatConversationDao,
+    private val taskFlusher: TaskFlusher,
 ) : ChatRepository {
 
 
@@ -519,13 +522,16 @@ internal class ChatRepositoryImpl @Inject constructor(
         tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
             return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
         }
+        // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
+        // 헤더로만 알리고 전송을 막지 않는다. 재시도는 같은 결과를 다시 싣는다.
+        val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
         val pending = conversations.proposalResults(sessionId)
         val request = body(tasks.map { it.toRequestDto() }).copy(
             proposalResults = pending.map {
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
             },
         )
-        val outcome = callAi { key -> remote.chat(sessionId, request, key).toChatTurn() }.markResponse()
+        val outcome = callAi { key -> remote.chat(sessionId, request, key, flush).toChatTurn() }.markResponse()
         // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
         if (outcome is ChatOutcome.Success) conversations.deleteSentProposalResults(sessionId, pending)
         return outcome
@@ -615,6 +621,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         const val MAX_RETRIES = 2
 
         const val RETRY_DELAY_MILLIS = 600L
+
+        // 넘기면 기다리지 않고 보낸다 — 대기는 타이핑 표시 안에 들어가고, 올리기는 뒤에서 이어진다.
+        val TASK_FLUSH_BUDGET = 2.seconds
     }
 }
 
