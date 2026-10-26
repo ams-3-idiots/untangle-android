@@ -2,8 +2,6 @@ package com.untangle.feature.notice.data.remote.dto
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.domain.model.NoticeFailure
-import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import java.time.Instant
 import kotlinx.serialization.json.Json
 import org.junit.Assert.assertThrows
@@ -219,8 +217,7 @@ class NoticeDtoMappersTest {
     private fun mapped(dto: NoticeDto): Notice = NoticeResponseDto(listOf(dto)).toNotices().single()
 
     private fun assertInvalidResponse(response: NoticeResponseDto) {
-        val failure = assertThrows(NoticeFailure::class.java) { response.toNotices() }
-        assertThat(failure.reason).isEqualTo(NoticeFailureReason.INVALID_RESPONSE)
+        assertThrows(IllegalStateException::class.java) { response.toNotices() }
     }
 
     private companion object {

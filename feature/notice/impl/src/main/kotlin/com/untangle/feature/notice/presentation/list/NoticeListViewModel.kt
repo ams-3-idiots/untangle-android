@@ -4,6 +4,7 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -95,7 +96,7 @@ internal class NoticeListViewModel @Inject constructor(
     private fun fetchNotices() {
         dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Loading))
         viewModelScope.launch {
-            noticeRepository.fetchNotices().fold(
+            runCatchingCancellable { noticeRepository.fetchNotices() }.fold(
                 onSuccess = {
                     dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Success))
                 },

@@ -62,7 +62,7 @@ class NoticeRepositoryStorageTest {
     fun `authenticated fetch stores notices`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "first")
 
-        noticeRepository.fetchNotices().getOrThrow()
+        noticeRepository.fetchNotices()
 
         assertThat(noticeRepository.observeNotices().first().single().title).isEqualTo("first")
     }
@@ -74,7 +74,7 @@ class NoticeRepositoryStorageTest {
             response(title = "previous account")
         }
 
-        noticeRepository.fetchNotices().getOrThrow()
+        noticeRepository.fetchNotices()
 
         assertThat(noticeRepository.observeNotices().first()).isEmpty()
     }
@@ -82,10 +82,10 @@ class NoticeRepositoryStorageTest {
     @Test
     fun `failed fetch keeps the last stored notices`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "cached")
-        noticeRepository.fetchNotices().getOrThrow()
+        noticeRepository.fetchNotices()
         coEvery { noticeRemoteDataSource.getNotices() } throws IOException("offline")
 
-        val result = noticeRepository.fetchNotices()
+        val result = runCatching { noticeRepository.fetchNotices() }
 
         assertThat(result.isFailure).isTrue()
         assertThat(noticeRepository.observeNotices().first().single().title).isEqualTo("cached")
@@ -94,11 +94,11 @@ class NoticeRepositoryStorageTest {
     @Test
     fun `read notice stays read after a later fetch updates its contents`() = runTest {
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "before")
-        noticeRepository.fetchNotices().getOrThrow()
+        noticeRepository.fetchNotices()
         noticeRepository.markRead(NOTICE_ID)
         coEvery { noticeRemoteDataSource.getNotices() } returns response(title = "after")
 
-        noticeRepository.fetchNotices().getOrThrow()
+        noticeRepository.fetchNotices()
 
         val notice = noticeRepository.observeNotices().first().single()
         assertThat(notice.title).isEqualTo("after")

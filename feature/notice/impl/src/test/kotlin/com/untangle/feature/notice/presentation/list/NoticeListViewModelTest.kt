@@ -39,7 +39,7 @@ class NoticeListViewModelTest {
     private val noticeRepository: NoticeRepository = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private lateinit var storedNotices: MutableStateFlow<List<Notice>>
-    private lateinit var fetchResult: CompletableDeferred<Result<List<Notice>>>
+    private lateinit var fetchResult: CompletableDeferred<List<Notice>>
 
     @Before
     fun setUp() {
@@ -81,7 +81,7 @@ class NoticeListViewModelTest {
     fun `처음 가져오기에 실패하면 오류를 표시한다`() = runTest {
         val vm = viewModel()
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -94,7 +94,7 @@ class NoticeListViewModelTest {
         storedNotices.value = listOf(cached)
         val vm = viewModel()
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -105,7 +105,7 @@ class NoticeListViewModelTest {
     fun `저장된 소식이 없고 가져오기에 성공하면 빈 상태를 표시한다`() = runTest {
         val vm = viewModel()
 
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -115,12 +115,12 @@ class NoticeListViewModelTest {
     @Test
     fun `빈 목록을 받은 뒤 다시 가져오기에 실패하면 오류를 표시한다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
         vm.handleIntent(NoticeListContract.Intent.Retry)
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -130,7 +130,7 @@ class NoticeListViewModelTest {
     @Test
     fun `빈 목록을 받은 뒤 다시 가져오는 동안에는 로딩을 표시한다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
 
@@ -143,7 +143,7 @@ class NoticeListViewModelTest {
     @Test
     fun `오류에서 다시 시도하면 로딩으로 돌아가고 다시 가져온다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
 
