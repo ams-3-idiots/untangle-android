@@ -3,7 +3,6 @@ package com.untangle.feature.login.data.repository
 import android.os.Build
 import android.util.Log
 import com.untangle.core.auth.AuthTokens
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.checkResponse
 import com.untangle.feature.login.BuildConfig
 import com.untangle.feature.login.data.remote.dto.toAuthTokens
@@ -31,23 +30,11 @@ internal class TestLoginImpl @Inject constructor(
             Log.w(AUTH_LOG_TAG, "dev login: TEST_KEY is empty — set it in local.properties")
             return null
         }
-        return runCatchingCancellable {
-            checkResponse(
-                service.testLogin(
-                    TestLoginRequestDto(testKey = testKey, deviceInfo = DEVICE_INFO),
-                ),
-            ).toAuthTokens()
-        }.fold(
-            onSuccess = { tokens ->
-                Log.i(AUTH_LOG_TAG, "dev login: test-login session acquired")
-                tokens
-            },
-            onFailure = { e ->
-                // 메시지에 요청·응답 내용이 실릴 수 있어 타입만 남긴다.
-                Log.w(AUTH_LOG_TAG, "dev login: test-login failed (${e.javaClass.simpleName})")
-                null
-            },
-        )
+        val tokens = checkResponse(
+            service.testLogin(TestLoginRequestDto(testKey = testKey, deviceInfo = DEVICE_INFO)),
+        ).toAuthTokens()
+        Log.i(AUTH_LOG_TAG, "dev login: test-login session acquired")
+        return tokens
     }
 }
 

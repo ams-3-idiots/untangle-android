@@ -12,6 +12,6 @@ internal interface TestLogin {
     /** prod flavor에서는 항상 `false`. */
     val isAvailable: Boolean
 
-    /** `null` = 사용 불가·실패. 취소만 전파한다. */
+    /** `null`이면 테스트 키가 없다. 요청 실패는 그대로 던진다. */
     suspend fun attempt(): AuthTokens?
 }
