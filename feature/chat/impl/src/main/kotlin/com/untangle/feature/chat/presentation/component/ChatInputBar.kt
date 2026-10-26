@@ -21,9 +21,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,6 +57,9 @@ import com.untangle.feature.chat.presentation.util.RemoveChipOnImeDelete
  */
 @Composable
 internal fun ChatInputBar(
+    /** 글 초안 — 묶음 패널·녹음 바로 이 바가 컴포지션에서 빠져도 남도록 호출부가 든다. */
+    field: TextFieldValue,
+    onFieldChange: (TextFieldValue) -> Unit,
     onSend: (String) -> Unit,
     placeholder: String,
     /** 글 앞에 놓인 할 일 칩의 제목, 순서대로. 칩이 있으면 글이 비어도 보낼 수 있다. */
@@ -69,7 +70,6 @@ internal fun ChatInputBar(
     emptyAction: (@Composable () -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
-    var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
     // 커서 앞에 놓인 칩 수. 칩 수 이상이면 커서는 글 안에 있다(토큰이 글 앞에만 오므로 글이 칩 사이에 들어가지 않는다).
     var chipCursor by remember { mutableIntStateOf(Int.MAX_VALUE) }
     val cursor = chipCursor.coerceAtMost(taskChips.size)
@@ -90,7 +90,7 @@ internal fun ChatInputBar(
         val trimmed = field.text.trim()
         if (trimmed.isNotEmpty() || taskChips.isNotEmpty()) {
             onSend(trimmed)
-            field = TextFieldValue()
+            onFieldChange(TextFieldValue())
         }
     }
 
@@ -141,7 +141,7 @@ internal fun ChatInputBar(
                         )
                         .clickable(interactionSource = null, indication = null) {
                             chipCursor = index + 1
-                            field = field.copy(selection = TextRange.Zero)
+                            onFieldChange(field.copy(selection = TextRange.Zero))
                             focusRequester.requestFocus()
                         },
                 )
@@ -151,7 +151,7 @@ internal fun ChatInputBar(
                     value = field,
                     onValueChange = {
                         if (it.text != field.text || it.selection != field.selection) chipCursor = Int.MAX_VALUE
-                        field = it
+                        onFieldChange(it)
                     },
                     // 줄 전체 폭을 차지해 칩이 있으면 늘 칩 줄 아래에서 시작한다(Figma 여러 할 일 탱글에게 보내기 02).
                     modifier = Modifier
@@ -239,6 +239,8 @@ private const val CARET_BLINK_MILLIS = 500
 private fun ChatInputBarChipsPreview() {
     UntangleTheme {
         ChatInputBar(
+            field = TextFieldValue(),
+            onFieldChange = {},
             onSend = {},
             placeholder = "부탁할 말을 이어서 적어 보세요",
             taskChips = listOf("보고서 쓰기", "장보기"),
@@ -254,6 +256,8 @@ private fun ChatInputBarChipsPreview() {
 private fun ChatInputBarEmptyPreview() {
     UntangleTheme {
         ChatInputBar(
+            field = TextFieldValue(),
+            onFieldChange = {},
             onSend = {},
             placeholder = "무엇이든 적어 보세요",
             taskChips = emptyList(),

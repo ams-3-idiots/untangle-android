@@ -79,8 +79,6 @@ internal fun QuestionBundlePanel(
             .clip(shape)
             .background(colors.background.basic)
             .border(dimens.hairline, colors.line.normal, shape)
-            // 큰 글꼴·키보드로 남은 높이가 모자라면 건너뛰기·완료가 잘리지 않게 본문이 스크롤된다.
-            .verticalScroll(rememberScrollState())
             .padding(start = dimens.space3, end = dimens.space3, top = dimens.space2, bottom = dimens.space4),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
@@ -103,9 +101,13 @@ internal fun QuestionBundlePanel(
             }
         }
         if (multiple) BundleProgressBar(count = questions.size, progress = progress)
+        // 질문 본문만 남은 높이 안에서 스크롤되고, 아래 건너뛰기·완료는 선택지가 길어도 밀려나지 않는다.
         Column(
             verticalArrangement = Arrangement.spacedBy(dimens.space4),
-            modifier = Modifier.padding(horizontal = dimens.space2),
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = dimens.space2),
         ) {
             Text(text = question.text, style = UntangleTheme.typography.body1, color = colors.label.strong)
             Column(verticalArrangement = Arrangement.spacedBy(dimens.space2)) {
@@ -134,28 +136,30 @@ internal fun QuestionBundlePanel(
                     )
                 }
             }
-            Row(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                Text(
-                    text = stringResource(R.string.chat_bundle_skip),
-                    style = UntangleTheme.typography.body3,
-                    color = colors.label.neutral,
-                    modifier = Modifier
-                        .pressScaleClickable(
-                            onClick = { onIntent(ChatContract.Intent.AnswerBundleQuestion(BundleAnswer.Skipped)) },
-                        )
-                        .padding(end = dimens.space3, top = dimens.space3, bottom = dimens.space3),
-                )
-                if (last) {
-                    UntangleButton(
-                        text = stringResource(R.string.chat_bundle_done),
-                        onClick = onDone,
-                        size = UntangleButtonSize.Medium,
+        }
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = dimens.space2, end = dimens.space2, top = dimens.space3),
+        ) {
+            Text(
+                text = stringResource(R.string.chat_bundle_skip),
+                style = UntangleTheme.typography.body3,
+                color = colors.label.neutral,
+                modifier = Modifier
+                    .pressScaleClickable(
+                        onClick = { onIntent(ChatContract.Intent.AnswerBundleQuestion(BundleAnswer.Skipped)) },
                     )
-                }
+                    .padding(end = dimens.space3, top = dimens.space3, bottom = dimens.space3),
+            )
+            if (last) {
+                UntangleButton(
+                    text = stringResource(R.string.chat_bundle_done),
+                    onClick = onDone,
+                    size = UntangleButtonSize.Medium,
+                )
             }
         }
     }
