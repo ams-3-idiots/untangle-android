@@ -2076,7 +2076,7 @@ class ChatRepositoryImplConversationTest {
     }
 
     @Test
-    fun `startConversation seeds from seq 0 and moves the pointer, keeping the old rows`() = runTest {
+    fun `startConversation seeds from seq 0 and moves the pointer, dropping the old rows`() = runTest {
         val old = repo.startConversation(listOf(StoredMessage("greet", "g1")))
         repo.appendMessage(old, StoredMessage("", "u1"))
         repo.setServerSession(old, "s1")
@@ -2098,8 +2098,7 @@ class ChatRepositoryImplConversationTest {
                 ),
             ),
         )
-        assertThat(db.conversationDao().observeNewest(old, limit = 10).first().map { it.payload })
-            .containsExactly("u1", "g1").inOrder()
+        assertThat(db.conversationDao().observeNewest(old, limit = 10).first()).isEmpty()
     }
 
     @Test

@@ -4,7 +4,7 @@
 AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 카드로 고치는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
 - 채팅은 하단 바 오른쪽 끝의 **탭 목적지**다(`backToOriginKeys`라 루트에서 뒤로 가면 출발한 탭으로 돌아간다, `core/navigation/CLAUDE.md`). `chatEntry`가 이동 콜백을 `PlanNavKey`·`TodoNavKey`로 바꾸고, `ChatRoute`가 ViewModel·권한·계측·스낵바를 배선한다. api는 탭 키 `ChatNavKey(request: ChatRequest?)`를 둔다.
-- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개(머릿속 할 일 정리·밀린 할 일 정리·쪼개기)를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다(옛 행은 둔다). 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. 요청 `ChatRequest`는 용도별 하위 타입이다. `Open`(할 일 탭 빈 상태의 버튼)은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `SplitIntro`(샘플의 대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro` 메시지와 같은 id)를 대화에 덧붙인다. `AttachTasks`(할 일 탭 선택 모드의 채팅)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
+- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개(머릿속 할 일 정리·밀린 할 일 정리·쪼개기)를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다. 오늘 할 일 상태로 대화를 고르는 진입 판정은 없다. 요청 `ChatRequest`는 용도별 하위 타입이다. `Open`(할 일 탭 빈 상태의 버튼)은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `SplitIntro`(샘플의 대상 없는 쪼개기)는 `SampleSplitIntro`(`SplitIntro` 메시지와 같은 id)를 대화에 덧붙인다. `AttachTasks`(할 일 탭 선택 모드의 채팅)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
 - **열림은 채팅 탭이 맨 위인 구간이다** — `NavDisplay`는 맨 위 entry만 그리므로 `ChatRoute`가 컴포지션에 들어오면 `onShown(request)`, 떠나면(회전 제외) `onHidden()`이다. VM은 탭 스택 entry 스코프라 탭 전환을 넘어 살고, `onShown`이 매번 대화 구독을 확인하고 쪼개기 후보를 다시 읽는다. 요청은 `SavedStateHandle`의 마지막 요청 id로 한 번만 처리한다 — 키는 처리 뒤에도 탭 스택에 남아 재생성·탭 복귀 때 다시 들어온다.
 
 ## 대화 한 턴
@@ -31,7 +31,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`)이다. 화면은 `observeConversation(limit)` 창만 읽고 VM은 쓰기만 한다.
 - **메시지는 로컬 `conversation_id`로 묶이고 서버 세션 id는 포인터가 가진다.** 수신 버블·카드는 당시 `sessionId`·`turnIndex`를 payload에 둔다. 서버 404는 `server_session_id`만 비우고 같은 대화에 잇는다. 늦게 온 답은 **전송 시점의 대화 id**로 쓰고, 포인터 갱신은 포인터가 그 대화를 가리킬 때만 적용된다.
 - **전사에 보이는 것은 전부 저장한다**(live 마커 `Typing`·`activeSegment`만 예외). 옛 `greeting`·`System` 행은 읽되 그리지 않고 두 하위 타입을 지우지 않는다. payload는 `MessageUiState` JSON이고 **각 서브타입의 `@SerialName`이 저장 계약**이다. **기록에 실리는 카피는 리소스가 아니라 코드 상수**(`PresetMessages.kt`)다(`SaveNotice`는 자리 값만 저장). 은퇴시킬 때는 strings.xml 키를 지운다.
-- 되돌리기 확인은 새 `conversation_id`로 포인터를 옮기고 옛 행은 남긴다 — `turn#n`이 겹치므로 👍·신고 표시를 함께 비운다.
+- **새 대화를 시작하면(`ChatConversationDao.start`) 어느 포인터도 가리키지 않는 대화의 행을 같은 트랜잭션에서 지운다** — 포인터가 떠난 대화는 다시 읽는 경로가 없다. 되돌리기 확인도 새 `conversation_id`로 포인터를 옮기고, `turn#n`이 겹치므로 👍·신고 표시를 함께 비운다.
 - `chat_pointer.kind`는 PK이고 chat은 `1`만 읽고 쓴다 — 다른 값의 행은 읽지도 지우지도 않는다.
 - **세션이 사라지면 이 DB를 비운다** — `ChatHistoryCleaner`를 `core:cache` `CacheCleaner`로 등록하고, 시점은 `core:auth`가 정한다. 이 피처는 인증 상태를 관찰하지 않는다.
 - **구독 중인 대화의 포인터가 사라지면 VM은 구독을 놓고 State를 새로 만든다**(`Event.ConversationCleared`) — 옛 `conversationId`를 쥐면 발화가 포인터 없는 행에 쌓여 화면에 뜨지 않는다.

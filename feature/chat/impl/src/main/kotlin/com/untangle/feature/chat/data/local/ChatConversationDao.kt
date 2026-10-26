@@ -26,10 +26,15 @@ internal interface ChatConversationDao {
     @Query("SELECT MAX(seq) FROM chat_messages WHERE conversation_id = :conversationId")
     suspend fun maxSeq(conversationId: String): Int?
 
+    // conversation_id != 새 id로 지우면 다른 kind의 포인터가 가리키는 행까지 지운다.
+    @Query("DELETE FROM chat_messages WHERE conversation_id NOT IN (SELECT conversation_id FROM chat_pointer)")
+    suspend fun deleteUnpointedMessages()
+
     @Transaction
     suspend fun start(pointer: ChatPointerEntity, seed: List<ChatMessageEntity>) {
         insert(seed)
         upsertPointer(pointer)
+        deleteUnpointedMessages()
     }
 
     @Transaction

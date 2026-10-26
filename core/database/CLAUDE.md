@@ -21,9 +21,9 @@
 | `model/TaskDropStateEntity`, `model/PlanDayRow` | public | `task_drop_state` 행은 끌어 놓은 시각(`dropped_at`, `created_at`과 같은 UTC ISO 밀리초)을 담는 **기기 전용** 값이라 서버로 보내지 않고, 공동 DDL인 `tasks`에는 칸을 더하지 않는다. `task_id`에 `ON DELETE CASCADE` FK라 `deleteAll`이 비우고, 행이 없으면 끌어 놓은 적이 없다. `setDroppedAt`·`clearDroppedAt` 쓰기는 `tasks.updated_at`을 올리지 않는다. **`tasks` 행을 지웠다 다시 넣으면 CASCADE로 이 값이 지워지므로** `tasks` 쓰기는 upsert·UPDATE여야 한다. `PlanDayRow`는 `observePlanDay`의 행이다. |
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). 지연·재시도 범위는 `FlowRetryTest`가 잠근다. |
-| `UntangleDatabase` | internal | `@Database(version = 13, exportSchema = true)`. DI만 생성. |
+| `UntangleDatabase` | internal | `@Database(version = 14, exportSchema = true)`. DI만 생성. |
 | `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`를 한 트랜잭션으로 비우는 `CacheCleaner`. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
-| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`12→13`). |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`13→14`). |
 
 컬럼별 의미·포맷은 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 그 자리에서 말한다. 동작 불변식은 `TaskDao*Test`(쿼리 가족별 파일, 공통 픽스처 `TaskDaoTestBase`)·`FocusRecordDaoTest`·`DatabaseMigrationPolicyTest`가 잠근다 — 여기 산문으로 옮겨 적지 말 것.
 
@@ -54,7 +54,7 @@
 ## 스키마를 바꿀 때
 destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:
 
-1. `@Database(version)` ↑ (현재 **13**)
+1. `@Database(version)` ↑ (현재 **14**)
 2. `Migration` 객체 작성 + `buildUntangleDatabase`의 `addMigrations`에 등록
 3. 빌드로 나온 `schemas/com.untangle.core.database.UntangleDatabase/<version>.json`을 **커밋**. 마이그레이션이 만드는 DDL은 그 json의 `createSql`과 **글자 그대로** 같아야 한다 — Room이 마이그레이션 직후 스키마를 검증한다.
 4. `DatabaseMigrationPolicyTest.SHIPPED_VERSION_AHEAD_OF_CODE`를 **코드 version보다 앞서게** 올린다. 같아지면 그 판정이 vacuous해진다.
