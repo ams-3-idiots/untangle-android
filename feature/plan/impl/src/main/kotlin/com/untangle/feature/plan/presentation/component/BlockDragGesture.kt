@@ -95,7 +95,7 @@ internal fun Modifier.blockDragGesture(
                                 is DropTarget.Timeline -> {
                                     val minute = target.startMinute
                                     drag.place(minute)
-                                    drag.dropResizePending = true
+                                    drag.dropResizePending = drag.lifted?.fromAnytime == true
                                     currentOnDrop(LocalTime.of(minute / 60, minute % 60))
                                 }
                                 DropTarget.Anytime -> {
