@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +29,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.untangle.core.designsystem.component.UntangleIconSize
 import com.untangle.core.designsystem.component.UntangleLoadingDots
 import com.untangle.core.designsystem.component.pressScaleClickable
 import com.untangle.core.designsystem.icon.UntangleIcons
@@ -37,6 +38,7 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.util.plannedDateLine
@@ -61,7 +63,10 @@ internal fun ChatMessageItem(
 ) {
     when (message) {
         is MessageUiState.Ai -> AiBubble(message.text)
-        is MessageUiState.User -> UserMessage(message.text, state.taskTitles)
+        is MessageUiState.User -> {
+            val answers = remember(message.text) { parseBundleAnswer(message.text) }
+            if (answers == null) UserMessage(message.text, state.taskTitles) else BundleAnswerMessage(answers)
+        }
         MessageUiState.Typing -> TypingIndicator()
         is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
             DumpCardView(
@@ -177,25 +182,30 @@ internal fun ChoicePillList(
     }
 }
 
-/** 탭 = 즉시 전송이라 pressed 하이라이트는 순간 피드백일 뿐 선택 상태가 아니다. */
+/**
+ * 탭 = 즉시 전송인 자리에서는 pressed 하이라이트가 순간 피드백일 뿐이다. 질문 묶음 패널은 고른 답을
+ * [selected]로 남긴다(Figma Chip/Choice 선택됨 `2414:60182`).
+ */
 @Composable
 internal fun ChoicePill(
     label: String,
     onClick: () -> Unit,
+    selected: Boolean = false,
 ) {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.pill
     val interaction = remember { MutableInteractionSource() }
-    val pressed by interaction.collectIsPressedAsState()
-    Box(
-        contentAlignment = Alignment.CenterStart,
+    val highlighted = selected || interaction.collectIsPressedAsState().value
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
+        verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (pressed) colors.background.lightViolet else colors.background.basic)
+            .background(if (highlighted) colors.background.lightViolet else colors.background.basic)
             .border(
                 width = UntangleTheme.dimens.hairline,
-                color = if (pressed) colors.primary.normal else colors.primary.light,
+                color = if (highlighted) colors.primary.normal else colors.primary.light,
                 shape = shape,
             )
             .clickable(
@@ -210,7 +220,16 @@ internal fun ChoicePill(
             text = label,
             style = UntangleTheme.typography.caption1,
             color = colors.label.strong,
+            modifier = Modifier.weight(1f),
         )
+        if (selected) {
+            Icon(
+                imageVector = UntangleIcons.Check,
+                contentDescription = null,
+                tint = colors.primary.normal,
+                modifier = Modifier.size(UntangleIconSize.small),
+            )
+        }
     }
 }
 
@@ -317,6 +336,40 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
         }
     }
 }
+
+/** Figma Chat/Answers `2396:59440` — 저장은 평문이고, 묶음 답 형식으로 읽힐 때만 질문과 답을 나눠 그린다. */
+@Composable
+private fun BundleAnswerMessage(answers: List<Pair<String, String>>) {
+    val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm.copy(bottomEnd = CornerSize(0.dp))
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.End,
+    ) {
+        Column(
+            verticalArrangement = Arrangement.spacedBy(AnswerBlockGap),
+            modifier = Modifier
+                .widthIn(max = UserBubbleMaxWidth)
+                .clip(shape)
+                .background(colors.primary.normal)
+                .padding(UntangleTheme.dimens.space3),
+        ) {
+            answers.forEach { (question, answer) ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = question,
+                        style = UntangleTheme.typography.caption2,
+                        color = colors.staticWhite.copy(alpha = QUESTION_ALPHA),
+                    )
+                    Text(text = answer, style = UntangleTheme.typography.body3, color = colors.staticWhite)
+                }
+            }
+        }
+    }
+}
+
+private val AnswerBlockGap = 10.dp
+private const val QUESTION_ALPHA = 0.8f
 
 @Composable
 internal fun TypingIndicator() {

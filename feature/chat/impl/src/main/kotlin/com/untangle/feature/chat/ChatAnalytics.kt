@@ -267,3 +267,28 @@ internal fun AnalyticsHelper.logVoiceInputDiscarded() = logEvent(
     type = "voice_input_failed",
     params = mapOf("reason" to "cancelled"),
 )
+
+/** 묶음 하나에 패널이 처음 보일 때 1회 — 접었다 펴기·다시 보기는 세지 않는다. */
+internal fun AnalyticsHelper.logQuestionBundleShown(questionCount: Int) = logEvent(
+    type = "question_bundle_shown",
+    params = mapOf(PARAM_QUESTION_COUNT to questionCount),
+)
+
+/** `answered_count`(직접 작성 포함) + `skipped_count`(답하지 않은 채 완료한 질문 포함) = `question_count`. */
+internal fun AnalyticsHelper.logQuestionBundleSent(
+    questionCount: Int,
+    answeredCount: Int,
+    writtenCount: Int,
+) = logEvent(
+    type = "question_bundle_sent",
+    params = mapOf(
+        PARAM_QUESTION_COUNT to questionCount,
+        "answered_count" to answeredCount,
+        "skipped_count" to questionCount - answeredCount,
+        "written_count" to writtenCount,
+    ),
+)
+
+internal fun AnalyticsHelper.logQuestionBundleClosed() = logEvent(type = "question_bundle_closed")
+
+private const val PARAM_QUESTION_COUNT = "question_count"

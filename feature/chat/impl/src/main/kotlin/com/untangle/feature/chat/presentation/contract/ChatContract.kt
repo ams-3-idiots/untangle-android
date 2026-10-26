@@ -6,7 +6,9 @@ import com.untangle.feature.chat.ChatChip
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
+import com.untangle.feature.chat.presentation.contract.constants.BUNDLE_SKIPPED
 import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
+import com.untangle.feature.chat.presentation.contract.constants.bundleAnswerText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.SessionHistoryUiState
@@ -32,6 +34,8 @@ internal interface ChatContract {
         val taskChipIds: List<String> = emptyList(),
         /** 입력바 칩과 보낸 말풍선 토큰이 가리키는 할 일의 지금 제목. 값이 null이면 지워진 할 일, 키가 없으면 아직 읽기 전이다. */
         val taskTitles: Map<String, String?> = emptyMap(),
+        /** 활성 묶음에 답하는 진행 상태 — 메모리에만 있어 프로세스가 죽으면 첫 질문·빈 답으로 돌아간다. */
+        val bundleProgress: BundleProgressUiState? = null,
     ) : BaseContract.State {
 
         val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
@@ -60,6 +64,21 @@ internal interface ChatContract {
         val activeBundle: MessageUiState.Ai?
             get() = (sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
                 as? MessageUiState.Ai)?.takeIf { it.questions.isNotEmpty() }
+
+        /** 응답을 기다리는 동안엔 막 보낸 묶음 답이 아직 기록에 착지하지 않아 활성 묶음이 남아 있을 수 있다. */
+        val bundlePanelVisible: Boolean
+            get() = activeBundle != null && !loading && bundleProgress != null && bundleProgress.panel != BundlePanel.CLOSED
+
+        val bundleReopenVisible: Boolean
+            get() = activeBundle != null && !loading && bundleProgress?.panel == BundlePanel.CLOSED
+
+        /** 완료가 보낼 묶음 답 — 답하지 않았거나 공백뿐인 직접 작성은 [BUNDLE_SKIPPED]. */
+        val bundleAnswerText: String?
+            get() {
+                val questions = activeBundle?.questions ?: return null
+                val answers = bundleProgress?.answers.orEmpty()
+                return bundleAnswerText(questions.mapIndexed { i, q -> q.text to (answers[i].answerText() ?: BUNDLE_SKIPPED) })
+            }
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -126,6 +145,13 @@ internal interface ChatContract {
 
         /** 탭 떠남·백그라운드·회전 — 아무것도 보내지 않는다. */
         data object CancelVoice : Intent
+
+        /** 지금 보는 질문의 답. 선택지는 잠깐 뒤, 건너뛰기는 바로 다음 질문으로 넘어간다(마지막 질문은 넘어가지 않는다). */
+        data class AnswerBundleQuestion(val answer: BundleAnswer) : Intent
+
+        data class ShowBundleQuestion(val index: Int) : Intent
+
+        data class ChangeBundlePanel(val panel: BundlePanel) : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -159,6 +185,7 @@ internal interface ChatContract {
         data class VoiceBarChanged(val bar: VoiceBarUiState?) : Event
 
         data class TaskChipsReplaced(val ids: List<String>) : Event
+        data class BundleProgressChanged(val progress: BundleProgressUiState) : Event
     }
 
     /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */
@@ -188,3 +215,26 @@ internal data class VoiceBarUiState(
     val levels: List<Float> = emptyList(),
     val transcript: String? = null,
 )
+
+/** [key]는 대화 id와 묶음 AI 메시지 id다 — 결과 버블 id는 새 대화에서 다시 1부터 세어 겹친다. */
+internal data class BundleProgressUiState(
+    val key: Pair<String, String>,
+    val index: Int = 0,
+    val answers: Map<Int, BundleAnswer> = emptyMap(),
+    val panel: BundlePanel = BundlePanel.OPEN,
+)
+
+internal sealed interface BundleAnswer {
+    data class Option(val text: String) : BundleAnswer
+    data object Skipped : BundleAnswer
+    data class Written(val text: String) : BundleAnswer
+}
+
+internal enum class BundlePanel { OPEN, CLOSED }
+
+/** 묶음 답에 실릴 답 — 건너뛰었거나 비어 있으면 null. 줄바꿈은 [bundleAnswerText]가 편다. */
+internal fun BundleAnswer?.answerText(): String? = when (this) {
+    is BundleAnswer.Option -> text
+    is BundleAnswer.Written -> text.trim().ifEmpty { null }
+    BundleAnswer.Skipped, null -> null
+}

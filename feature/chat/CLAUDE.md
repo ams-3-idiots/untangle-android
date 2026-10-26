@@ -41,6 +41,8 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - **아래 고정 리스트**(`LazyColumn(reverseLayout = true)`) — 키보드가 오르내려도 마지막 메시지가 가려지지 않는다. 대신 **항목을 역순으로 공급**하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거 판정은 `tailKey` 주석).
 - **꼬리 액션 표면**(쪼개기 후보 pill)은 `MessageUiState`가 아니라 State를 읽어 리스트 꼬리 item으로 그린다. 서버 선택지(`State.options`)는 대화 바닥의 **고정 패널**(`SplitOptionsPanel`)이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 스크롤백이나 목록 꼬리를 따라가면 답할 자리를 잃는다.
 - **활성 질문 묶음(`State.activeBundle`)은 마지막 발화(AI·사용자)가 묶음을 가진 AI 메시지일 때만 있다** — 플래그로 저장하지 않고 기록에서 매번 파생한다. 사용자 메시지가 하나라도 뒤에 붙으면(직접 보낸 글·묶음 답·실패한 전송) 그 묶음은 끝난다.
+- **질문 묶음 패널(`QuestionBundlePanel`)은 오버레이가 아니라 입력바 슬롯의 분기**다(녹음 바 → 묶음 패널 → 입력바). 지금 질문·고른 답·닫힘은 VM 메모리의 `bundleProgress`이고 키는 (conversationId, 묶음 AI id)다 — 결과 버블 id `turn#n`이 새 대화에서 다시 1부터 세어 겹친다. 프로세스가 끝나면 진행 상태는 사라지고 묶음은 처음부터 다시 열린다. 접기는 두지 않는다 — 닫기(✕)가 같은 일을 하고 다시 보기로 언제든 되돌아온다. 닫은 묶음은 꼬리 item "질문 N개 다시 보기"로 다시 연다.
+- **보낸 묶음 답은 평문으로 저장하고, 그릴 때만 형식을 읽어 질문·답으로 나눈다**(`parseBundleAnswer`, 형식이 아니면 일반 사용자 말풍선). 형식(질문 줄 + `→ 답` 줄, 블록 사이 빈 줄)은 서버로 가는 문구라 코드 상수다.
 - 빈 대화(`emptyConversation`)·쪼개기 후보 pill(`splitPickVisible`)·플레이스홀더(`placeholderFor`)의 판정 근거는 전부 **저장 행**이라 앱이 종료된 뒤에도 복원된다. 쪼개기 후보(`splitTargets`)는 오늘 일정과 투두리스트 항목만 읽는 `splitTargetTasks`가 채운다.
 - 입력창은 대화 목록 아래의 별도 영역에 배치하므로 입력창 바깥 여백으로 대화가 비치지 않는다.
 - **키보드**: 키보드 여백은 `ChatScreen`의 `imePadding()`이 처리하고, 키보드는 app의 하단 바를 덮는다(`app/CLAUDE.md`). 키보드를 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다. 뒤로가기는 키보드가 먼저 소비한다.
@@ -56,6 +58,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - `chat_opened`·`chat_closed`는 채팅 탭이 맨 위인 구간마다 한 번씩이다. `chat_opened`의 `source`는 요청의 값이고 요청 없는 하단 바 진입은 `fab`이다. `chat_closed`는 `cards_saved` 하나만 싣고, 이 값은 그 열림에서 시작해 닫히기 전 성공한 저장 수다. 열림마다 발화 수·머문 시간은 세지 않는다(발화는 `chat_turn_sent`, 머문 시간은 GA4 화면 체류 시간).
 - `chat_card_edited`는 잠기지 않은 초안의 실제 변경 필드마다 하나이고 Room 갱신 행이 있을 때만 남긴다. `CardField`에는 날짜·시작 시각이 없어(iOS·GA4 공유 어휘라 넓히지 않는다) 그것만 바꾼 확정은 이벤트 없이 저장만 된다(따라 옮겨진 알림은 `reminder`로 남는다). `chat_report_submitted`는 서버 접수 성공에만 남긴다.
 - `task_created`는 `applyTurn`·`applySplit`이 반환한 `CreatedTask`마다 한 번(카드 저장·자동 반영 공통, 새 쪼개기 부모 포함)이고 값은 삽입한 행에서 읽는다. outcome이 updated이거나 불명인 자동 반영은 `source`를 생략한다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 active→done 전이와 교집합을 내 `task_status_changed`를 남긴다.
+- 질문 묶음: `question_bundle_shown`은 묶음당 한 번(진행 상태 키가 새로 생길 때, 다시 보기에서는 남기지 않음), `question_bundle_sent`는 완료로 보낸 글이 묶음 답과 같을 때 `question_count`·`answered_count`·`skipped_count`·`written_count`, `question_bundle_closed`는 ✕마다 남긴다. 키는 잠정이며 GA4·iOS 합의 전이다.
 - `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`·`chat_chip_tapped`는 iOS와 **이름·파라미터를 공유하는 계약**이다. `chip`은 `CardType`과 섞지 않는다.
 - TTI trace `chat:turn`은 **이 슬라이스 소유**다. 개폐는 `ChatViewModel`, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
