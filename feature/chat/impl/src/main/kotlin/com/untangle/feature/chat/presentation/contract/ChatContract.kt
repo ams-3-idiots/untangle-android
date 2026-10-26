@@ -123,6 +123,10 @@ internal interface ChatContract {
 
         data class SaveSplitCard(val cardId: String) : Intent
 
+        data class DecideProposal(val cardId: String, val accept: Boolean) : Intent
+
+        data class UndoProposal(val cardId: String) : Intent
+
         /** 저장 안내 칩 — [plannedFor]가 null이면 할 일 탭, 있으면 그 날짜의 계획 탭이다. */
         data class OpenPlacement(val plannedFor: String?) : Intent
 

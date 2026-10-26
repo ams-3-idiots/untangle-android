@@ -139,6 +139,15 @@ class ChatDtoMappersTest {
     }
 
     @Test
+    fun `a bundle without an intro is still a bundle but a plain blank chat is not`() {
+        val bundle = decode("""{"type":"chat","message":"","questionSetId":"set-1","questions":[{"id":1,"text":"q"}]}""")
+        val plain = decode("""{"type":"chat","message":" "}""")
+
+        assertThat(bundle).isEqualTo(ChatTurn.Chat("", emptyList(), listOf(Question(1, "q", emptyList())), "set-1"))
+        assertThat(plain).isInstanceOf(ChatTurn.Unknown::class.java)
+    }
+
+    @Test
     fun `questions without a set id are not a bundle`() {
         val turn = chatTurn(questions = listOf(QuestionDto(1, "q")), questionSetId = null)
 
