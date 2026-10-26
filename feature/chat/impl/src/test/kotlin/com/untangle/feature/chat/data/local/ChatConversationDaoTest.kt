@@ -108,6 +108,20 @@ class ChatConversationDaoTest {
         assertThat(dao.observePointer(KIND_B).first()?.conversationId).isEqualTo("B")
     }
 
+    @Test
+    fun start_dropsTheMessagesNoPointerReachesAndKeepsOtherKinds() = runTest {
+        dao.start(pointer(KIND_A, "A"), seed = emptyList())
+        append("A", "a0")
+        dao.start(pointer(KIND_B, "B"), seed = emptyList())
+        append("B", "b0")
+
+        dao.start(pointer(KIND_A, "C"), seed = listOf(row("C", 0, "c0")))
+
+        assertThat(rows("A")).isEmpty()
+        assertThat(rows("B")).containsExactly(row("B", 0, "b0"))
+        assertThat(rows("C")).containsExactly(row("C", 0, "c0"))
+    }
+
     private companion object {
         const val KIND_A = 1
         const val KIND_B = 2
