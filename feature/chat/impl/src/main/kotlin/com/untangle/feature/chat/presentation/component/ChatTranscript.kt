@@ -62,7 +62,17 @@ internal fun ChatMessageItem(
     onEditCard: (String) -> Unit = {},
 ) {
     when (message) {
-        is MessageUiState.Ai -> AiBubble(message.text)
+        is MessageUiState.Ai -> {
+            val briefing = message.briefing
+            if (briefing == null) {
+                AiBubble(message.text)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
+                    AiBubble(message.text)
+                    BriefingCard(briefing, Modifier.widthIn(max = AiBubbleMaxWidth))
+                }
+            }
+        }
         is MessageUiState.User -> {
             val answers = remember(message.text) { parseBundleAnswer(message.text) }
             if (answers == null) UserMessage(message.text, state.taskTitles) else BundleAnswerMessage(answers)

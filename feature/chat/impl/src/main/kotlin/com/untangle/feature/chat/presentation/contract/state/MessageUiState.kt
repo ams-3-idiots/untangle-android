@@ -1,11 +1,13 @@
 package com.untangle.feature.chat.presentation.contract.state
 
+import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -41,6 +43,7 @@ internal sealed interface MessageUiState {
         val receivedAt: Long? = null,
         /** 더 답할 수 없는 묶음(이미 답함·만료) — 패널이 읽기 전용이다. */
         val bundleClosed: Boolean = false,
+        val briefing: BriefingUiState? = null,
     ) : MessageUiState
 
     @Serializable
@@ -116,6 +119,28 @@ internal data class QuestionUiState(val id: Int, val text: String, val options: 
 
 @Serializable
 internal data class QuestionOptionUiState(val id: Int, val text: String)
+
+/** 표시만 한다. 개수는 서버 값이라 목록 길이와 다를 수 있다. */
+@Serializable
+internal data class BriefingUiState(
+    val date: String? = null,
+    val plans: List<TaskUiState> = emptyList(),
+    val todos: List<TaskUiState> = emptyList(),
+    val planCount: Int = 0,
+    val todoCount: Int = 0,
+)
+
+internal fun Briefing.toUiState(): BriefingUiState = BriefingUiState(
+    date = date,
+    plans = plans.filterNot { it.isCompleted }
+        .sortedWith(compareBy(nullsFirst()) { it.plannedTime.toPlannedTimeOrNull() })
+        .map { it.toUiState() },
+    // 할 일 절은 날짜 없는 할 일만 보인다 — 계획 절에 든 항목이 함께 오면 두 번 보인다.
+    todos = todos.filter { todo -> !todo.isCompleted && todo.plannedFor == null && plans.none { it.id == todo.id } }
+        .map { it.toUiState() },
+    planCount = planCount,
+    todoCount = todoCount,
+)
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun MessageUiState.SplitCard.toTask(): Task =

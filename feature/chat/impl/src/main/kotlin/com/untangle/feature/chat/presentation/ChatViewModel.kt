@@ -881,6 +881,7 @@ internal class ChatViewModel(
                 },
                 questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
                 receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
+                briefing = turn.briefing?.toUiState(),
             ).toStored(),
         )
         if (turn !is ChatTurn.Tasks) return
