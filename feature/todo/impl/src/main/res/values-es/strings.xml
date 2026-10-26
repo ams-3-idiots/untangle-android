@@ -1,5 +1,5 @@
 <resources>
-    <string name="todo_home_title">Tareas</string>
+    <string name="todo_home_title">Archivo</string>
     <string name="todo_home_cd_add">Agregar tarea</string>
     <string name="todo_home_cd_menu">Menú</string>
     <string name="todo_menu_hide_done">Ocultar tareas completadas</string>

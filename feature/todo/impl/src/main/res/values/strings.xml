@@ -1,6 +1,6 @@
 <resources>
     <!-- 홈(오늘 할 일) -->
-    <string name="todo_home_title">Tasks</string>
+    <string name="todo_home_title">Archive</string>
     <string name="todo_home_cd_add">Add task</string>
     <string name="todo_home_cd_menu">Menu</string>
     <string name="todo_menu_hide_done">Hide completed tasks</string>
