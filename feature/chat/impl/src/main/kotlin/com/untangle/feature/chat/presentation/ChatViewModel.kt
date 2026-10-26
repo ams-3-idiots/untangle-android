@@ -22,9 +22,13 @@ import com.untangle.feature.chat.cardTypeOrNull
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.MessageSegment
+import com.untangle.feature.chat.domain.model.ProposalApplication
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.model.taskTokenMessage
@@ -55,6 +59,7 @@ import com.untangle.feature.chat.logVoiceInputStarted
 import com.untangle.feature.chat.presentation.contract.BundleAnswer
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
+import com.untangle.feature.chat.presentation.contract.activeBundle
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.answerText
@@ -65,6 +70,7 @@ import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
 import com.untangle.feature.chat.presentation.contract.constants.splitMoreText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
+import com.untangle.feature.chat.presentation.contract.state.ProposalDecision
 import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
@@ -74,6 +80,8 @@ import com.untangle.feature.chat.presentation.contract.state.dumpCard
 import com.untangle.feature.chat.presentation.contract.state.resultId
 import com.untangle.feature.chat.presentation.contract.state.sessionId
 import com.untangle.feature.chat.presentation.contract.state.splitCard
+import com.untangle.feature.chat.presentation.contract.state.toCard
+import com.untangle.feature.chat.presentation.contract.state.toProposal
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
@@ -91,6 +99,7 @@ import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import java.time.Clock
 import javax.inject.Inject
 
 private const val KEY_LAST_REQUEST_ID = "chat.lastRequestId"
@@ -112,18 +121,31 @@ internal const val VOICE_LEVEL_SLOTS = 40
 
 internal const val BUNDLE_ADVANCE_DELAY_MILLIS = 300L
 
+/** 서버가 묶음의 선택지를 만료하는 시간 — 그 뒤 제출은 422다. */
+internal const val BUNDLE_EXPIRY_MILLIS = 24 * 60 * 60 * 1000L
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class ChatViewModel @Inject constructor(
+internal class ChatViewModel(
     private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
+    private val clock: Clock,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
+
+    @Inject constructor(
+        chatRepository: ChatRepository,
+        reportRepository: ReportRepository,
+        analyticsHelper: AnalyticsHelper,
+        tti: TtiTracker,
+        savedStateHandle: SavedStateHandle,
+        speechRecognizer: SpeechRecognizer,
+    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
@@ -199,9 +221,10 @@ internal class ChatViewModel @Inject constructor(
                     if (limit != windowLimit.value) return@collect
                     if (window != null) {
                         val bundleBefore = currentState.bundleProgress?.key
-                        dispatch(ChatContract.Event.ConversationLoaded(window))
+                        val expired = window.toUiState().history.activeBundle()?.isExpired() == true
+                        dispatch(ChatContract.Event.ConversationLoaded(window, bundleExpired = expired))
                         val bundle = currentState.activeBundle
-                        if (bundle != null && currentState.bundleProgress?.key != bundleBefore) {
+                        if (bundle != null && !currentState.bundleReadOnly && currentState.bundleProgress?.key != bundleBefore) {
                             analyticsHelper.logQuestionBundleShown(questionCount = bundle.questions.size)
                         }
                     } else {
@@ -246,6 +269,10 @@ internal class ChatViewModel @Inject constructor(
                 }
 
             is ChatContract.Intent.SaveDumpCard -> onSaveDumpCard(intent.cardId)
+
+            is ChatContract.Intent.DecideProposal -> onDecideProposal(intent.cardId, intent.accept)
+
+            is ChatContract.Intent.UndoProposal -> onUndoProposal(intent.cardId)
 
             is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
 
@@ -301,7 +328,19 @@ internal class ChatViewModel @Inject constructor(
         }
     }
 
+    private fun MessageUiState.Ai.isExpired(): Boolean =
+        receivedAt?.let { clock.millis() - it >= BUNDLE_EXPIRY_MILLIS } == true
+
+    /**
+     * 만료는 저장하지 않고 이 시계로 그때그때 가린다 — 기기 시계가 잘못 앞서 있었어도 되돌리면 다시 답할 수 있다.
+     * 창 방출만으로는 부족하다: VM은 Activity 스코프라 기록이 그대로면 24시간이 지나도 창이 다시 오지 않는다.
+     */
+    private fun refreshBundleExpiry() {
+        dispatch(ChatContract.Event.BundleExpiryChecked(currentState.activeBundle?.isExpired() == true))
+    }
+
     private fun onAnswerBundleQuestion(answer: BundleAnswer) {
+        if (currentState.bundleReadOnly) return
         val progress = currentState.bundleProgress ?: return
         val last = currentState.activeBundle?.questions?.lastIndex ?: return
         val index = progress.index
@@ -414,13 +453,26 @@ internal class ChatViewModel @Inject constructor(
         dispatch(ChatContract.Event.VoiceBarChanged(null))
     }
 
+    /**
+     * 읽기 전용 묶음은 닫힌 채 시작한다 — 입력바를 가리지 않고 다시 보기로만 연다. 409의 두 쓰기가 한 창으로
+     * 합쳐 오면 키가 그대로라 진행 상태가 남으므로, 읽기 전용으로 바뀐 순간에도 새로 시작한다.
+     */
+    private fun ChatContract.State.withBundleProgress(next: ChatContract.State): ChatContract.State {
+        val key = next.sessionHistory.conversationId?.let { id -> next.activeBundle?.let { id to it.id } }
+        val panel = if (next.bundleReadOnly) BundlePanel.CLOSED else BundlePanel.OPEN
+        val kept = bundleProgress?.takeIf { it.key == key && bundleReadOnly == next.bundleReadOnly }
+        return next.copy(bundleProgress = key?.let { kept ?: BundleProgressUiState(it, panel = panel) })
+    }
+
     override fun reduce(state: ChatContract.State, event: ChatContract.Event): ChatContract.State =
         when (event) {
-            is ChatContract.Event.ConversationLoaded -> {
-                val next = state.copy(sessionHistory = event.window.toUiState())
-                val key = next.activeBundle?.let { event.window.conversationId to it.id }
-                next.copy(bundleProgress = key?.let { state.bundleProgress?.takeIf { p -> p.key == key } ?: BundleProgressUiState(key) })
-            }
+            is ChatContract.Event.ConversationLoaded ->
+                state.withBundleProgress(
+                    state.copy(sessionHistory = event.window.toUiState(), bundleExpired = event.bundleExpired),
+                )
+
+            is ChatContract.Event.BundleExpiryChecked ->
+                if (state.bundleExpired == event.expired) state else state.withBundleProgress(state.copy(bundleExpired = event.expired))
 
             ChatContract.Event.ConversationCleared ->
                 ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
@@ -494,6 +546,7 @@ internal class ChatViewModel @Inject constructor(
             running?.join()
             if (windowLimit.value == null) open()
             resolveEntry()
+            refreshBundleExpiry()
         }
     }
 
@@ -580,6 +633,48 @@ internal class ChatViewModel @Inject constructor(
             onSendTurn(dumpSavedText(picked.map { it.title }))
         }
     }
+
+    private fun onDecideProposal(cardId: String, accept: Boolean) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(cardId) ?: return
+        if (card.decision != null || card.change == ProposalChange.CREATED) return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            val decided = if (accept) {
+                val application = applyProposal(sessionId, card.toProposal() ?: return@launchWrite)
+                card.copy(decision = application.decision(), deletedAt = application.deletedAt)
+            } else {
+                chatRepository.recordProposalResult(sessionId, ProposalResult.Rejected(card.proposalId))
+                card.copy(decision = ProposalDecision.REJECTED)
+            }
+            updateStored(conversationId, decided)
+        }
+    }
+
+    private fun onUndoProposal(cardId: String) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(cardId) ?: return
+        if (card.decision != ProposalDecision.APPLIED || card.change == ProposalChange.CHANGED) return
+        val taskId = (card.after ?: card.before)?.id ?: return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            if (chatRepository.undoProposal(sessionId, card.proposalId, taskId, card.change, card.deletedAt)) {
+                updateStored(conversationId, card.copy(decision = ProposalDecision.UNDONE))
+            }
+        }
+    }
+
+    private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication {
+        val application = chatRepository.applyProposal(sessionId, proposal)
+        chatRepository.recordProposalResult(sessionId, application.result)
+        application.created.forEach { analyticsHelper.logTaskCreated(it, source = null) }
+        return application
+    }
+
+    private fun ProposalApplication.decision(): ProposalDecision =
+        if (result is ProposalResult.Applied) ProposalDecision.APPLIED else ProposalDecision.FAILED
 
     private fun onSplitMore(cardId: String) {
         val state = currentState
@@ -760,6 +855,14 @@ internal class ChatViewModel @Inject constructor(
             } else {
                 chatRepository.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
             }
+            if (submission != null && outcome is ChatOutcome.Failure && outcome.bundleNotPending) {
+                // 묶음을 먼저 닫고 거절된 답을 지운다 — 다시 활성이 된 묶음이 처음부터 읽기 전용으로 착지한다.
+                chatRepository.closeBundle(
+                    conversationId,
+                    closed = state.activeBundle?.copy(bundleClosed = true)?.toStored(),
+                    rejected = MessageUiState.User(text).toStored(),
+                )
+            }
             when (outcome) {
                 is ChatOutcome.Success -> {
                     val turn = outcome.value
@@ -768,7 +871,16 @@ internal class ChatViewModel @Inject constructor(
                         val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
                         created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
                     }
-                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn)
+                    // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
+                    // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
+                    val created = (turn as? ChatTurn.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
+                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
+                    created.forEach { proposal ->
+                        val decision = applyProposal(sessionId, proposal).decision()
+                        if (decision != ProposalDecision.APPLIED) {
+                            updateStored(conversationId, proposal.toCard(turnSeq, sessionId, decision))
+                        }
+                    }
                     if (currentState.sessionHistory.conversationId == conversationId) {
                         dispatch(ChatContract.Event.TurnReceived(turn))
                     }
@@ -786,7 +898,13 @@ internal class ChatViewModel @Inject constructor(
     /** 말풍선은 묶음 답 문자열로 남고(그리는 모양), 서버에는 질문마다 답 하나를 id로 보낸다. */
     private fun onSubmitBundle() {
         val state = currentState
-        val questionSetId = state.activeBundle?.questionSetId ?: return
+        if (state.bundleReadOnly) return
+        val bundle = state.activeBundle ?: return
+        if (bundle.isExpired()) {
+            refreshBundleExpiry()
+            return
+        }
+        val questionSetId = bundle.questionSetId ?: return
         val text = state.bundleAnswerText ?: return
         onSendTurn(text, submission = BundleSubmission(questionSetId, state.bundleAnswers()))
     }
@@ -806,6 +924,7 @@ internal class ChatViewModel @Inject constructor(
         sessionId: String,
         sent: List<Task>,
         turn: ChatTurn,
+        savedProposals: Map<String, ProposalDecision>,
     ) {
         val text = when (turn) {
             is ChatTurn.Chat -> turn.message
@@ -813,29 +932,28 @@ internal class ChatViewModel @Inject constructor(
             is ChatTurn.Proposal -> turn.message
             is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
         }
-        chatRepository.appendMessage(
-            conversationId,
-            MessageUiState.Ai(
-                id = resultId(TURN_RESULT_BASE, turnSeq),
-                text = text,
-                sessionId = sessionId,
-                turnIndex = turnSeq,
-                questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
-                    QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
-                },
-                questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
-            ).toStored(),
+        val ai = MessageUiState.Ai(
+            id = resultId(TURN_RESULT_BASE, turnSeq),
+            text = text,
+            sessionId = sessionId,
+            turnIndex = turnSeq,
+            questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
+                QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
+            },
+            questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
+            receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
+            briefing = turn.briefing?.toUiState(),
         )
-        if (turn !is ChatTurn.Tasks) return
-        when (turn.outcome) {
-            TurnOutcome.DUMPED -> dumpCard(turn, turnSeq, sessionId)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
+        val cards = when (turn) {
+            is ChatTurn.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
+            is ChatTurn.Tasks -> when (turn.outcome) {
+                TurnOutcome.DUMPED -> listOfNotNull(dumpCard(turn, turnSeq, sessionId))
+                TurnOutcome.SPLIT -> listOfNotNull(splitCard(turn, turnSeq, sessionId, sent))
+                TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> emptyList()
             }
-            TurnOutcome.SPLIT -> splitCard(turn, turnSeq, sessionId, sent)?.let {
-                chatRepository.appendMessage(conversationId, it.toStored())
-            }
-            TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> Unit
+            is ChatTurn.Chat, is ChatTurn.Unknown -> emptyList()
         }
+        chatRepository.appendMessages(conversationId, (listOf(ai) + cards).map { it.toStored() })
     }
 
     private suspend fun failTurn(
@@ -853,7 +971,9 @@ internal class ChatViewModel @Inject constructor(
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 
-    private fun ChatOutcome.Failure.toUserMessage(): UiText = when (status) {
+    private fun ChatOutcome.Failure.toUserMessage(): UiText = if (bundleNotPending) {
+        uiText(R.string.chat_error_bundle_closed)
+    } else when (status) {
         null -> uiText(R.string.chat_error_offline)
         HttpResponseStatus.TooManyRequests -> uiText(
             if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
@@ -900,6 +1020,9 @@ private fun ChatContract.State.findDumpCard(id: String): MessageUiState.DumpCard
 
 private fun ChatContract.State.findSplitCard(id: String): MessageUiState.SplitCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }
+
+private fun ChatContract.State.findProposalCard(id: String): MessageUiState.ProposalCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.ProposalCard>().find { it.id == id }
 
 private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.DumpCard -> items.joinToString("\n") { "- ${it.title}" }

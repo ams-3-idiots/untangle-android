@@ -80,6 +80,16 @@ class ChatConversationDaoTest {
     }
 
     @Test
+    fun updateAndDeleteLast_rewritesTheSetAndDropsTheLastRowWithTheRejectedPayload() = runTest {
+        append("A", "m0", "m1")
+        dao.append("A", "", "answer")
+
+        dao.updateAndDeleteLast("A", "m1", "closed", "answer")
+
+        assertThat(rows("A")).containsExactly(row("A", 0, "m0"), row("A", 1, "m1", payload = "closed")).inOrder()
+    }
+
+    @Test
     fun writesAimedAtAMissingMessage_changeNothing() = runTest {
         append("A", "m0")
 
@@ -101,5 +111,21 @@ class ChatConversationDaoTest {
     private companion object {
         const val KIND_A = 1
         const val KIND_B = 2
+    }
+
+    @Test
+    fun `deleteSentProposalResults keeps a result overwritten after it was sent and drops other sessions`() = runTest {
+        val applied = ChatProposalResultEntity("p1", "s1", "accepted", "applied", "t1", null)
+        val other = ChatProposalResultEntity("p2", "s1", "rejected", null, null, null)
+        val stale = ChatProposalResultEntity("p0", "s0", "rejected", null, null, null)
+        listOf(applied, other, stale).forEach { dao.upsertProposalResult(it) }
+        assertThat(dao.proposalResults("s1")).containsExactly(applied, other)
+        val rejected = ChatProposalResultEntity("p1", "s1", "rejected", null, null, null)
+        dao.upsertProposalResult(rejected)
+
+        dao.deleteSentProposalResults("s1", listOf(applied, other))
+
+        assertThat(dao.proposalResults("s1")).containsExactly(rejected)
+        assertThat(dao.proposalResults("s0")).isEmpty()
     }
 }

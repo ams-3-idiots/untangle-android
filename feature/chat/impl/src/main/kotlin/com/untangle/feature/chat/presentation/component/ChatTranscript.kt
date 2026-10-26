@@ -62,7 +62,18 @@ internal fun ChatMessageItem(
     onEditCard: (String) -> Unit = {},
 ) {
     when (message) {
-        is MessageUiState.Ai -> AiBubble(message.text)
+        is MessageUiState.Ai -> {
+            val briefing = message.briefing
+            if (briefing == null) {
+                // 도입 문장 없이 온 질문 묶음은 패널만 그린다.
+                if (message.text.isNotBlank()) AiBubble(message.text)
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
+                    if (message.text.isNotBlank()) AiBubble(message.text)
+                    BriefingCard(briefing, Modifier.widthIn(max = AiBubbleMaxWidth))
+                }
+            }
+        }
         is MessageUiState.User -> {
             val answers = remember(message.text) { parseBundleAnswer(message.text) }
             if (answers == null) UserMessage(message.text, state.taskTitles) else BundleAnswerMessage(answers)
@@ -87,6 +98,13 @@ internal fun ChatMessageItem(
         }
         is MessageUiState.System -> SystemLine(message.text)
         is MessageUiState.SaveNotice -> SaveNoticeMessage(message, onIntent)
+        is MessageUiState.ProposalCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            ProposalCardView(
+                card = message,
+                onDecide = { accept -> onIntent(ChatContract.Intent.DecideProposal(message.id, accept)) },
+                onUndo = { onIntent(ChatContract.Intent.UndoProposal(message.id)) },
+            )
+        }
     }
 }
 
@@ -191,6 +209,7 @@ internal fun ChoicePill(
     label: String,
     onClick: () -> Unit,
     selected: Boolean = false,
+    enabled: Boolean = true,
 ) {
     val colors = UntangleTheme.colors
     val shape = UntangleTheme.shapes.pill
@@ -211,6 +230,7 @@ internal fun ChoicePill(
             .clickable(
                 interactionSource = interaction,
                 indication = null,
+                enabled = enabled,
                 role = Role.Button,
                 onClick = onClick,
             )

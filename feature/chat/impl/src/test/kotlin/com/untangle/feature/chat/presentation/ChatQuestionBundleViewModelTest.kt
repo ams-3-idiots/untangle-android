@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiTracker
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.Question
@@ -46,6 +47,9 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ChatQuestionBundleViewModelTest {
@@ -73,8 +77,11 @@ class ChatQuestionBundleViewModelTest {
         every { chatRepository.observeTaskTitles(any()) } returns flowOf(emptyMap())
         coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.observeConversation(any()) } returns window
+        coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
+        coEvery { chatRepository.closeBundle(any(), any(), any()) } just Runs
     }
 
     @After
@@ -89,9 +96,40 @@ class ChatQuestionBundleViewModelTest {
         messages = messages.mapIndexed { i, it -> StoredRow(seq = i + 1, message = it.toStored()) },
     )
 
-    private fun enteredViewModel() =
-        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer)
+    private val now = Instant.parse("2026-10-24T12:00:00Z")
+
+    private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)) =
+        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
             .also { it.onShown(null) }
+
+    /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
+    private fun reflectWrites() {
+        fun append(row: StoredMessage) {
+            window.value = window.value.copy(messages = window.value.messages + StoredRow(window.value.messages.size + 1, row))
+        }
+        coEvery { chatRepository.appendMessage(any(), any()) } answers { append(secondArg()) }
+        coEvery { chatRepository.appendMessages(any(), any()) } answers { secondArg<List<StoredMessage>>().forEach(::append) }
+        coEvery { chatRepository.updateMessage(any(), any(), any()) } answers {
+            val id = secondArg<String>()
+            window.value = window.value.copy(
+                messages = window.value.messages.map {
+                    if (it.message.messageId == id) it.copy(message = StoredMessage(id, thirdArg())) else it
+                },
+            )
+            true
+        }
+        coEvery { chatRepository.closeBundle(any(), any(), any()) } answers {
+            val closed = secondArg<StoredMessage?>()
+            val payload = thirdArg<StoredMessage>().payload
+            val messages = window.value.messages.map {
+                if (it.message.messageId == closed?.messageId) it.copy(message = closed) else it
+            }
+            window.value = window.value.copy(messages = messages - messages.last { it.message.payload == payload })
+        }
+    }
+
+    private fun storedAi(): MessageUiState.Ai =
+        window.value.messages.mapNotNull { it.toUiState() as? MessageUiState.Ai }.last()
 
     @Test
     fun `질문 묶음 턴은 도입 문장과 질문 목록을 같은 AI 행에 저장하고 선택지를 남기지 않는다`() {
@@ -105,6 +143,7 @@ class ChatQuestionBundleViewModelTest {
         )
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
+        coEvery { chatRepository.appendMessages(any(), any()) } answers { stored.addAll(secondArg()) }
 
         val viewModel = enteredViewModel().apply { handleIntent(ChatContract.Intent.SendTurn("정리해줘")) }
 
@@ -443,6 +482,116 @@ class ChatQuestionBundleViewModelTest {
         assertThat(viewModel.uiState.value.bundlePanelVisible).isFalse()
         assertThat(viewModel.uiState.value.bundleReopenVisible).isFalse()
         assertThat(viewModel.uiState.value.bundleProgress).isNull()
+    }
+
+    @Test
+    fun `질문 묶음을 받으면 받은 시각을 AI 행에 저장한다`() {
+        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatOutcome.Success(
+            ChatTurn.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question(1, "q1", emptyList())), questionSetId = "set-1"),
+        )
+        reflectWrites()
+
+        enteredViewModel().handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
+
+        assertThat(storedAi().receivedAt).isEqualTo(now.toEpochMilli())
+    }
+
+    @Test
+    fun `409 question_set_not_pending이면 묶음 답을 지우고 패널이 읽기 전용이 된다`() =
+        bundleClosedByServer(HttpResponseStatus.Conflict)
+
+    @Test
+    fun `만료 422도 묶음 답을 지우고 패널이 읽기 전용이 된다`() =
+        bundleClosedByServer(HttpResponseStatus.UnprocessableEntity)
+
+    private fun bundleClosedByServer(status: HttpResponseStatus) = runTest {
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Failure(status, bundleNotPending = true)
+        window.value = window(bundle3)
+        reflectWrites()
+        val viewModel = enteredViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+
+        assertThat(viewModel.sideEffect.first()).isInstanceOf(ChatContract.SideEffect.ShowMessage::class.java)
+        assertThat(window.value.messages.map { it.toUiState() }).containsExactly(bundle3.copy(bundleClosed = true))
+        val state = viewModel.uiState.value
+        assertThat(state.bundleReadOnly).isTrue()
+        assertThat(state.bundleReopenVisible).isTrue()
+        viewModel.panel(BundlePanel.OPEN)
+        assertThat(viewModel.uiState.value.bundlePanelVisible).isTrue()
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+        assertThat(viewModel.progress.answers).isEmpty()
+        coVerify(exactly = 1) { chatRepository.submitAnswers(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `다른 409는 묶음 답을 남기고 묶음을 닫지 않는다`() = runTest {
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.Conflict)
+        window.value = window(bundle3)
+        reflectWrites()
+        val viewModel = enteredViewModel()
+
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+
+        viewModel.sideEffect.first()
+        assertThat(window.value.messages.last().toUiState()).isInstanceOf(MessageUiState.User::class.java)
+        coVerify(exactly = 0) { chatRepository.closeBundle(any(), any(), any()) }
+    }
+
+    @Test
+    fun `받은 지 24시간이 지난 묶음은 읽기 전용으로 보이지만 닫힘을 저장하지 않고 shown이 나가지 않는다`() {
+        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli() - BUNDLE_EXPIRY_MILLIS))
+        reflectWrites()
+
+        val state = enteredViewModel().uiState.value
+
+        assertThat(storedAi().bundleClosed).isFalse()
+        assertThat(state.bundleReadOnly).isTrue()
+        assertThat(state.bundlePanelVisible).isFalse()
+        assertThat(state.bundleReopenVisible).isTrue()
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
+        verify(exactly = 0) { analytics.logEvent("question_bundle_shown", any()) }
+    }
+
+    @Test
+    fun `살아 있는 VM에서 24시간이 지나면 제출을 막고 저장 없이 읽기 전용이 되며 시계가 돌아오면 다시 답할 수 있다`() {
+        var millis = now.toEpochMilli()
+        val clock = mockk<Clock> { every { millis() } answers { millis } }
+        coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
+            ChatOutcome.Failure(HttpResponseStatus.Conflict)
+        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli()))
+        reflectWrites()
+        val viewModel = enteredViewModel(clock)
+        viewModel.answer(BundleAnswer.Skipped)
+
+        millis += BUNDLE_EXPIRY_MILLIS
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+
+        assertThat(storedAi().bundleClosed).isFalse()
+        assertThat(viewModel.uiState.value.bundleReadOnly).isTrue()
+        coVerify(exactly = 0) { chatRepository.submitAnswers(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
+
+        millis = now.toEpochMilli()
+        viewModel.onShown(null)
+        assertThat(viewModel.uiState.value.bundleReadOnly).isFalse()
+        viewModel.answer(BundleAnswer.Skipped)
+        viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
+        coVerify(exactly = 1) { chatRepository.submitAnswers(any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `24시간이 안 됐거나 받은 시각이 없는 묶음은 답할 수 있다`() {
+        reflectWrites()
+        window.value = window(bundle3.copy(receivedAt = now.toEpochMilli() - BUNDLE_EXPIRY_MILLIS + 1))
+        assertThat(enteredViewModel().uiState.value.bundleReadOnly).isFalse()
+
+        window.value = window(bundle3)
+        assertThat(enteredViewModel().uiState.value.bundlePanelVisible).isTrue()
+        coVerify(exactly = 0) { chatRepository.updateMessage(any(), any(), any()) }
     }
 
     @Test

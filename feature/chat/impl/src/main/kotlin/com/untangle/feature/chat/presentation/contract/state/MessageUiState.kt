@@ -1,11 +1,16 @@
 package com.untangle.feature.chat.presentation.contract.state
 
+import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ProposalChange
+import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
+import com.untangle.feature.chat.domain.model.TaskProposal
+import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -37,6 +42,11 @@ internal sealed interface MessageUiState {
          */
         val questions: List<QuestionUiState> = emptyList(),
         val questionSetId: String? = null,
+        /** 묶음을 받은 시각(epoch ms) — 24시간이 지나면 서버가 선택지를 만료한다. 키가 없는 옛 행은 만료를 따지지 않는다. */
+        val receivedAt: Long? = null,
+        /** 더 답할 수 없는 묶음(이미 답함·만료) — 패널이 읽기 전용이다. */
+        val bundleClosed: Boolean = false,
+        val briefing: BriefingUiState? = null,
     ) : MessageUiState
 
     @Serializable
@@ -91,6 +101,35 @@ internal sealed interface MessageUiState {
         val turnIndex: Int? = null,
     ) : MessageUiState
 
+    /**
+     * v4 제안 카드 하나 — [before]가 null이면 추가, [after]가 null이면 삭제 카드다. 추가 카드는 받는 즉시
+     * 저장되어 결정이 든 채 착지한다. [decision]이 있으면 잠긴 카드다.
+     */
+    @Serializable
+    @SerialName("proposal_card")
+    data class ProposalCard(
+        val id: String,
+        val proposalId: String,
+        /** 서버 `proposalType` wire 값. */
+        val proposalType: String,
+        val before: TaskUiState? = null,
+        val beforeSubtasks: List<SubtaskUiState> = emptyList(),
+        val after: TaskUiState? = null,
+        val afterSubtasks: List<SubtaskUiState> = emptyList(),
+        val decision: ProposalDecision? = null,
+        val sessionId: String? = null,
+        val turnIndex: Int? = null,
+        /** 삭제를 반영할 때 찍은 스탬프 — 되돌리기는 이 스탬프인 행만 되살린다. */
+        val deletedAt: String? = null,
+    ) : MessageUiState {
+        val change: ProposalChange
+            get() = when {
+                before == null -> ProposalChange.CREATED
+                after == null -> ProposalChange.DELETED
+                else -> ProposalChange.CHANGED
+            }
+    }
+
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
     @Serializable
     @SerialName("system")
@@ -106,12 +145,78 @@ internal sealed interface MessageUiState {
     ) : MessageUiState
 }
 
+/** [REJECTED]는 결정 전에 거절한 것, [UNDONE]은 반영한 뒤 되돌린 것이다 — 서버에는 둘 다 rejected로 간다. */
+@Serializable
+internal enum class ProposalDecision {
+    @SerialName("applied")
+    APPLIED,
+
+    @SerialName("failed")
+    FAILED,
+
+    @SerialName("rejected")
+    REJECTED,
+
+    @SerialName("undone")
+    UNDONE,
+}
+
+/** 표시·적용 모두 완료한 하위 작업을 뺀다 — 반영이 완료 상태를 바꾸지 않는다. */
+internal fun TaskProposal.toCard(turnSeq: Int, sessionId: String, decision: ProposalDecision?) =
+    MessageUiState.ProposalCard(
+        id = "proposal#$id",
+        proposalId = id,
+        proposalType = type.wire,
+        before = before?.toUiState(),
+        beforeSubtasks = before?.subtasks.orEmpty().filterNot { it.isCompleted }.map { it.toUiState() },
+        after = after?.toUiState(),
+        afterSubtasks = after?.subtasks.orEmpty().filterNot { it.isCompleted }.map { it.toUiState() },
+        decision = decision,
+        sessionId = sessionId,
+        turnIndex = turnSeq,
+    )
+
+/** 모르는 [MessageUiState.ProposalCard.proposalType]이면 null — 저장 행은 이 앱이 읽을 수 있던 카드만 담는다. */
+internal fun MessageUiState.ProposalCard.toProposal(): TaskProposal? {
+    val type = ProposalType.entries.find { it.wire == proposalType } ?: return null
+    return TaskProposal(
+        id = proposalId,
+        type = type,
+        change = change,
+        before = before?.toTask()?.copy(subtasks = beforeSubtasks.map { Subtask(it.id, it.title) }),
+        after = after?.toTask()?.copy(subtasks = afterSubtasks.map { Subtask(it.id, it.title) }),
+        changes = emptyMap(),
+    )
+}
+
 /** 질문 묶음의 질문 하나 — 저장 행 payload의 일부라 프로퍼티 이름이 곧 저장 계약이다. */
 @Serializable
 internal data class QuestionUiState(val id: Int, val text: String, val options: List<QuestionOptionUiState> = emptyList())
 
 @Serializable
 internal data class QuestionOptionUiState(val id: Int, val text: String)
+
+/** 표시만 한다. 개수는 서버 값이라 목록 길이와 다를 수 있다. */
+@Serializable
+internal data class BriefingUiState(
+    val date: String? = null,
+    val plans: List<TaskUiState> = emptyList(),
+    val todos: List<TaskUiState> = emptyList(),
+    val planCount: Int = 0,
+    val todoCount: Int = 0,
+)
+
+internal fun Briefing.toUiState(): BriefingUiState = BriefingUiState(
+    date = date,
+    plans = plans.filterNot { it.isCompleted }
+        .sortedWith(compareBy(nullsFirst()) { it.plannedTime.toPlannedTimeOrNull() })
+        .map { it.toUiState() },
+    // 할 일 절은 날짜 없는 할 일만 보인다 — 계획 절에 든 항목이 함께 오면 두 번 보인다.
+    todos = todos.filter { todo -> !todo.isCompleted && todo.plannedFor == null && plans.none { it.id == todo.id } }
+        .map { it.toUiState() },
+    planCount = planCount,
+    todoCount = todoCount,
+)
 
 /** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
 internal fun MessageUiState.SplitCard.toTask(): Task =
@@ -129,6 +234,7 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
         is MessageUiState.Ai -> id
         is MessageUiState.DumpCard -> id
         is MessageUiState.SplitCard -> id
+        is MessageUiState.ProposalCard -> id
         is MessageUiState.User, is MessageUiState.System, is MessageUiState.SaveNotice, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
@@ -204,6 +310,7 @@ internal val MessageUiState.sessionId: String?
         is MessageUiState.Ai -> sessionId
         is MessageUiState.DumpCard -> sessionId
         is MessageUiState.SplitCard -> sessionId
+        is MessageUiState.ProposalCard -> sessionId
         else -> null
     }
 
@@ -212,5 +319,6 @@ internal val MessageUiState.turnIndex: Int?
         is MessageUiState.Ai -> turnIndex
         is MessageUiState.DumpCard -> turnIndex
         is MessageUiState.SplitCard -> turnIndex
+        is MessageUiState.ProposalCard -> turnIndex
         else -> null
     }

@@ -85,11 +85,15 @@ internal data class QuestionOptionDto(
     val text: String? = null,
 )
 
-/** 오류 본문(RFC7807, 401/404/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가른다. */
+/**
+ * 오류 본문(RFC7807, 401/404/409/422/429/503). 429는 [title]만이 할당량 소진과 일시 혼잡을 가르고,
+ * 409는 [code]가 이미 답한 질문 묶음(`question_set_not_pending`)을 가른다.
+ */
 @Serializable
 internal data class ProblemDto(
     val type: String? = null,
     val title: String? = null,
     val status: Int? = null,
     val detail: String? = null,
+    val code: String? = null,
 )
