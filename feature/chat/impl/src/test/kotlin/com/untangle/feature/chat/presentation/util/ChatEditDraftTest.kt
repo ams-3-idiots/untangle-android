@@ -47,6 +47,16 @@ class ChatEditDraftTest {
     }
 
     @Test
+    fun `제목만 고치면 파싱할 수 없는 알림 원문이 남는다`() {
+        val origin = TaskUiState(id = "p1", title = "옛 제목", remindAt = "내일")
+
+        val applied = origin.toEditDraft(emptyList()).copy(title = "새 제목").applyTo(origin)
+
+        assertThat(applied.title).isEqualTo("새 제목")
+        assertThat(applied.remindAt).isEqualTo("내일")
+    }
+
+    @Test
     fun `파싱할 수 없는 날짜 시각 알림은 null이고 날짜가 없으면 시각도 읽지 않는다`() {
         val garbage = TaskUiState(id = "p1", title = "t", remindAt = "내일", plannedFor = "10/5", plannedTime = "14:00")
         val noDay = TaskUiState(id = "p1", title = "t", plannedTime = "14:00")

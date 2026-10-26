@@ -58,6 +58,8 @@ internal interface PlanContract {
         val expandedTaskIds: Set<String> = emptySet(),
         val completingSubtaskIds: Set<String> = emptySet(),
         val completingTaskIds: Set<String> = emptySet(),
+        val subtaskCompletionHolds: Set<String> = emptySet(),
+        val taskCompletionHolds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
@@ -312,9 +314,13 @@ internal interface PlanContract {
 
         data class SubtaskCompletionStarted(val subtaskId: String) : Event
 
+        data class SubtaskCompletionHoldEnded(val subtaskId: String) : Event
+
         data class SubtaskCompletionCancelled(val subtaskId: String) : Event
 
         data class TaskCompletionStarted(val taskId: String) : Event
+
+        data class TaskCompletionHoldEnded(val taskId: String) : Event
 
         data class TaskCompletionCancelled(val taskId: String) : Event
 

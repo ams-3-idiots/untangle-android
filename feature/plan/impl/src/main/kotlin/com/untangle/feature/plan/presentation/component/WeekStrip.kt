@@ -54,14 +54,14 @@ internal fun WeekStrip(
     userScrollEnabled: Boolean,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    todayRequests: Int = 0,
 ) {
     val weekPage = weekPageOf(state.selectedDay)
     val pagerState = rememberPagerState(initialPage = weekPage) { WEEK_PAGE_COUNT }
     val currentOnShowWeek by rememberUpdatedState(onShowWeek)
 
-    // 알림 진입·연월 누르기로 고른 날의 주가 바뀌면 페이저가 따라간다. 스와이프로 멈춘 주는 아래에서 ShowWeek로 올라가 고른 날이 이미 그 주이므로 움직이지 않는다.
-    LaunchedEffect(pagerState, weekPage) {
-        if (pagerState.currentPage != weekPage) pagerState.animateScrollToPage(weekPage)
+    LaunchedEffect(pagerState, weekPage, enabled, todayRequests) {
+        pagerState.animateScrollToPage(weekPage)
     }
     // rememberPagerState가 프로세스 데스 뒤 옛 페이지를 복원하는데 ViewModel은 오늘로 다시 시작하므로, 첫 방출은 보내지 않는다.
     // 같은 페이지라도 멈출 때마다 보낸다. 따라가던 넘김을 손가락이 끊어 옛 주로 되돌아와도 고른 날이 그 주로 맞춰진다.

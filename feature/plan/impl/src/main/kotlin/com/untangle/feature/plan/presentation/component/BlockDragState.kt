@@ -68,7 +68,7 @@ internal class BlockDragState {
     var timelineScroll: ScrollState? = null
 
     // 놓은 뒤 처음 바뀐 언제든지 줄 높이만 타임라인 스크롤로 갚는다. 쓰기가 같은 프레임에 방출까지 마칠 수 있어 대기 값으로는 놓기를 가리지 못한다.
-    // 높이가 안 바뀐 놓기(타임라인 안 옮기기·접힌 줄) 뒤에는 다음 높이 변화나 start()까지 남아, 그 변화도 갚는다. 쓰기가 실패하면 PlanRoute가 다시 켠다.
+    // 높이가 안 바뀐 놓기(접힌 줄) 뒤에는 다음 높이 변화나 start()까지 남아, 그 변화도 갚는다. 쓰기가 실패하면 PlanRoute가 다시 켠다.
     // 같은 측정 패스에서 줄이 적고 타임라인이 읽는 값이라 재구성을 일으키지 않게 상태로 두지 않는다.
     var dropResizePending: Boolean = false
     var timelineShiftPx: Int = 0

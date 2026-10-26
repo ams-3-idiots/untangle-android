@@ -709,7 +709,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 5),
                 EstimatedMinutesWrite.Set(45),
-                ReminderMove.Set(remindAt),
+                ReminderMove.Restore(remindAt),
                 DroppedAtWrite.Set("2026-10-01T00:00:00.000Z"),
             )
         }
@@ -730,7 +730,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 5),
                 EstimatedMinutesWrite.Set(45),
-                ReminderMove.Set(null),
+                ReminderMove.Restore(null),
                 DroppedAtWrite.Set(null),
             )
         }
@@ -867,7 +867,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
-            repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Set(null), ReminderMove.Set(remindAt), DroppedAtWrite.Set(null))
+            repository.placeTask("a", DAY, null, EstimatedMinutesWrite.Set(null), ReminderMove.Restore(remindAt), DroppedAtWrite.Set(null))
         }
     }
 
@@ -891,7 +891,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 0),
                 EstimatedMinutesWrite.Set(60),
-                ReminderMove.Set(null),
+                ReminderMove.Restore(null),
                 DroppedAtWrite.Set("2026-10-01T00:00:00.000Z"),
             )
         }
@@ -916,7 +916,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
         coVerify(exactly = 1) {
-            repository.placeTask("a", DAY, LocalTime.of(10, 0), EstimatedMinutesWrite.Set(null), ReminderMove.Set(null), DroppedAtWrite.Set(null))
+            repository.placeTask("a", DAY, LocalTime.of(10, 0), EstimatedMinutesWrite.Set(null), ReminderMove.Restore(null), DroppedAtWrite.Set(null))
         }
     }
 
@@ -959,7 +959,7 @@ class PlanViewModelTest {
                 DAY,
                 LocalTime.of(10, 0),
                 EstimatedMinutesWrite.Set(60),
-                ReminderMove.Set(remindAt),
+                ReminderMove.Restore(remindAt),
                 DroppedAtWrite.Set(null),
             )
         }
@@ -4352,6 +4352,181 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `하위 작업 체크 유예 중 다른 날짜에 다녀와 다시 누르면 체크를 풀고 쓰지 않는다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", subtasks = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(50)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+        assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+        assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.state.completingSubtaskIds).isEmpty()
+        assertThat(viewModel.state.subtaskCompletionHolds).isEmpty()
+        coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
+        assertThat(eventsOf("task_status_changed")).isEmpty()
+    }
+
+    @Test
+    fun `하위 작업 체크 유예 중 날짜를 왕복해도 한 번 쓰고 완료 방출에서 체크 표시를 정리한다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", subtasks = 2))
+        coEvery { repository.setSubtaskDone("a-s0", true) } answers {
+            dayFlow(DAY).value = listOf(task("a", subtasks = 2, completedSubtasks = 1))
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(50)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+        assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+        assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+        assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+        advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS)
+
+        coVerify(exactly = 1) { repository.setSubtaskDone("a-s0", true) }
+        assertThat(viewModel.state.completingSubtaskIds).isEmpty()
+        assertThat(viewModel.state.subtaskCompletionHolds).isEmpty()
+        assertThat(eventsOf("task_status_changed")).hasSize(1)
+    }
+
+    @Test
+    fun `하위 작업 체크 유예 중 다른 날짜에서 쓰기가 실패하면 돌아와 다시 체크할 수 있다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", subtasks = 2))
+        coEvery { repository.setSubtaskDone("a-s0", true) } throws IllegalStateException("disk")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+            advanceTimeBy(50)
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+            assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+            assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+            assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+
+            advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS)
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(viewModel.state.completingSubtaskIds).isEmpty()
+            assertThat(viewModel.state.subtaskCompletionHolds).isEmpty()
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+            viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+            assertThat(viewModel.state.completingSubtaskIds).containsExactly("a-s0")
+            assertThat(viewModel.state.subtaskCompletionHolds).containsExactly("a-s0")
+            advanceTimeBy(PlanViewModel.SUBTASK_COMPLETION_HOLD_MS + 1)
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(viewModel.state.completingSubtaskIds).isEmpty()
+            assertThat(viewModel.state.subtaskCompletionHolds).isEmpty()
+        }
+        coVerify(exactly = 2) { repository.setSubtaskDone("a-s0", true) }
+        assertThat(eventsOf("task_status_changed")).isEmpty()
+    }
+
+    @Test
+    fun `목록 할 일 체크 유예 중 다른 날짜에 다녀와 다시 누르면 체크를 풀고 쓰지 않는다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        advanceTimeBy(50)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+        assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+
+        assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+        assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS * 2)
+
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+        assertThat(viewModel.state.taskCompletionHolds).isEmpty()
+        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        assertThat(eventsOf("task_status_changed")).isEmpty()
+    }
+
+    @Test
+    fun `목록 할 일 체크 유예 중 날짜를 왕복해도 한 번 쓰고 완료 방출에서 체크 표시를 정리한다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone("a", DAY, true) } answers {
+            dayFlow(DAY).value = listOf(task("a", isDone = true))
+            true
+        }
+
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        advanceTimeBy(50)
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+        assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+        assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+        assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+        assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+        advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS)
+
+        coVerify(exactly = 1) { repository.setDone("a", DAY, true) }
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+        assertThat(viewModel.state.taskCompletionHolds).isEmpty()
+        assertThat(eventsOf("task_status_changed")).hasSize(1)
+    }
+
+    @Test
+    fun `목록 할 일 체크 유예 중 다른 날짜에서 쓰기가 실패하면 돌아와 다시 체크할 수 있다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a"))
+        coEvery { repository.setDone("a", DAY, true) } throws IllegalStateException("disk")
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+            advanceTimeBy(50)
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+            assertThat(viewModel.state.day).isEqualTo(DAY.plusDays(1))
+            assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+            assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+
+            advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS)
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(viewModel.state.completingTaskIds).isEmpty()
+            assertThat(viewModel.state.taskCompletionHolds).isEmpty()
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+            viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+            assertThat(viewModel.state.completingTaskIds).containsExactly("a")
+            assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
+            advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS + 1)
+
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+            assertThat(viewModel.state.completingTaskIds).isEmpty()
+            assertThat(viewModel.state.taskCompletionHolds).isEmpty()
+        }
+        coVerify(exactly = 2) { repository.setDone("a", DAY, true) }
+        assertThat(eventsOf("task_status_changed")).isEmpty()
+    }
+
+    @Test
     fun `하위 작업을 체크하면 미루는 동안 체크된 채 남고 그 뒤에 한 번 쓴다`() = runTest {
         val viewModel = viewModel(task("a", start = "10:00", subtasks = 3, completedSubtasks = 1))
 
@@ -4371,6 +4546,27 @@ class PlanViewModelTest {
         assertThat(viewModel.list.completingSubtaskIds).isEmpty()
         assertThat(card.remainingSubtasks.map { it.id }).containsExactly("a-s2")
         assertThat(card.progress).isEqualTo(SubtaskProgress(completed = 2, total = 3))
+    }
+
+    @Test
+    fun `하위 작업이 유예 중인 부모를 먼저 완료해도 부모 체크를 다시 취소할 수 있다`() = runTest {
+        viewModeFlow.value = PlanViewMode.LIST
+        val viewModel = viewModel(task("a", subtasks = 1))
+        coEvery { repository.setSubtaskDone("a-s0", true) } answers {
+            dayFlow(DAY).value = listOf(task("a", subtasks = 1, completedSubtasks = 1, isDone = true))
+        }
+        coEvery { repository.setDone("a", DAY, true) } returns false
+
+        viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
+        advanceTimeBy(400)
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        advanceTimeBy(201)
+
+        assertThat(viewModel.state.tasks.single().isDone).isTrue()
+        assertThat(viewModel.state.completingTaskIds).isEmpty()
+        assertThat(viewModel.state.taskCompletionHolds).isEmpty()
+        viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
+        coVerify(exactly = 1) { repository.setDone("a", DAY, false) }
     }
 
     @Test
@@ -4636,6 +4832,25 @@ class PlanViewModelTest {
         listSectionsFlow.value = emptySet()
 
         assertThat(viewModel.state.selectableTasks.map { it.id }).containsExactly("anytime", "planned", "done")
+    }
+
+    @Test
+    fun `상세 읽기가 끝나기 전에 선택을 시작하면 늦은 결과가 수정 시트를 열지 않는다`() = runTest {
+        val loaded = CompletableDeferred<PlanTaskDetail>()
+        coEvery { repository.getTaskDetail("a") } coAnswers { loaded.await() }
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenTask("a"))
+        coVerify(exactly = 1) { repository.getTaskDetail("a") }
+        assertThat(viewModel.state.edit).isNull()
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        loaded.complete(detail("a"))
+        advanceUntilIdle()
+
+        assertThat(viewModel.state.selectedIds).isEmpty()
+        assertThat(viewModel.state.edit).isNull()
+        assertThat(eventsOf("task_detail_viewed")).isEmpty()
+        assertThat(eventsOf("todo_edit_opened")).isEmpty()
     }
 
     @Test

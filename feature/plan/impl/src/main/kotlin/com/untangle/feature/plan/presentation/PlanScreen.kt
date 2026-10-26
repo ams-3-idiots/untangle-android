@@ -19,6 +19,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -66,6 +68,7 @@ internal fun PlanScreen(
 ) {
     val colors = UntangleTheme.colors
     val weekScrollEnabled by remember(drag) { derivedStateOf { !drag.isGesturing } }
+    var todayRequests by remember { mutableIntStateOf(0) }
     val selectedIds = state.selectedIds
     val list = remember(
         state.day,
@@ -98,7 +101,10 @@ internal fun PlanScreen(
                 PlanHeader(
                     selectedDay = state.selectedDay,
                     viewMode = state.viewMode,
-                    onYearMonthClick = { onIntent(PlanContract.Intent.SelectDay(state.today)) },
+                    onYearMonthClick = {
+                        onIntent(PlanContract.Intent.SelectDay(state.today))
+                        todayRequests++
+                    },
                     onChangeViewMode = { onIntent(PlanContract.Intent.ChangeViewMode(it, isDragging = drag.isGesturing)) },
                     onNavigateToNotice = { onIntent(PlanContract.Intent.NavigateToNotice) },
                     onNavigateToSettings = { onIntent(PlanContract.Intent.NavigateToSettings) },
@@ -112,6 +118,7 @@ internal fun PlanScreen(
                 onSelectDay = { onIntent(PlanContract.Intent.SelectDay(it)) },
                 onShowWeek = { onIntent(PlanContract.Intent.ShowWeek(it)) },
                 userScrollEnabled = weekScrollEnabled,
+                todayRequests = todayRequests,
                 enabled = selectedIds == null,
                 modifier = Modifier.padding(top = UntangleTheme.dimens.space2),
             )
