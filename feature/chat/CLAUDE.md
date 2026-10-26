@@ -15,7 +15,8 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개는 대화 화면
 - 쪼개기 카드 저장은 카드를 잠근 뒤 부모 행을 다시 읽어(`getPlacement`) `SaveNotice`를 붙이고 저장 보고 턴을 보낸다. 반영이 실패했거나 부모가 지워졌거나 active가 아니면 안내가 없다.
 - 카드 저장은 대화의 `serverSessionId`가 아니라 **카드 자신의 `sessionId`**로 한다(그 사이 만료돼도 복원된 초안이 저장된다). `SplitCard.baseline`·`baselineSubtasks`(이 턴에 **보낸** 부모와 하위 단계)가 `applySplit`의 기준선이다. `baselineSubtasks`가 null이면 지울 것이 없다.
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 뒤에 붙고, 누르는 순간 그 카드가 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다.
-- **턴 요청은 v3(`X-Ai-Chat-Version: 3`)이고 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다** — 섞으면 422라 쓰지 않는 필드는 `null` 기본값으로 본문에서 뺀다. 묶음이 온 턴은 최상위 `options`를 버리고(매퍼), AI 메시지 글은 도입 문장, 질문(id 포함)과 `questionSetId`는 `Ai`에만 둔다. 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다(하나라도 빼고 제출하면 전체가 422). 완료는 질문마다 답 하나(`choice`·`text`·`skip`)를 보내고, 말풍선은 로컬에서 만든 묶음 답 문자열로 평문 `User`에 저장한다.
+- **턴 요청은 v3(`X-Ai-Chat-Version: 3`)이고 `X-Time-Zone`에 기기 IANA 시간대를 싣는다** — 한 턴이 최대 100초라 `ChatSessionService`만 공유 클라이언트에서 파생한 read 110초·call 115초 클라이언트를 쓴다(call 타임아웃은 `callAi`가 재시도하지 않는다).
+- **턴 요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다** — 섞으면 422라 쓰지 않는 필드는 `null` 기본값으로 본문에서 뺀다. 묶음이 온 턴은 최상위 `options`를 버리고(매퍼), AI 메시지 글은 도입 문장, 질문(id 포함)과 `questionSetId`는 `Ai`에만 둔다. 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다(하나라도 빼고 제출하면 전체가 422). 완료는 질문마다 답 하나(`choice`·`text`·`skip`)를 보내고, 말풍선은 로컬에서 만든 묶음 답 문자열로 평문 `User`에 저장한다.
 - 할 일을 쓰는 write는 전부 `launchWrite`를 거친다(한 번에 하나 — 근거는 `writeInFlight` 주석).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 0부터 다시 세지 않는다.
 - 카드 초안 편집은 `core:ui` `EditSheet`를 `component/SplitCardEditSheet.kt`가 감싼다. 초안은 이 래퍼의 로컬 상태라 Room·서버에 닿지 않고 ✓만이 `Intent.EditSplitCard`로 초안을 되민다. 완료 체크·삭제 버튼·작업 시작·집중 시간·쪼개기 버튼은 넘기지 않는다(저장 전 제안이라 id·누적이 없다). 쏟아내기 카드는 수정 표면이 없다.

@@ -5,6 +5,7 @@ import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.data.remote.service.ChatSessionService
+import java.time.ZoneId
 import javax.inject.Inject
 
 internal class ChatRemoteDataSource @Inject constructor(
@@ -14,5 +15,5 @@ internal class ChatRemoteDataSource @Inject constructor(
         checkResponse(service.createSession(key))
 
     suspend fun chat(sessionId: String, body: ChatTurnRequest, key: String): ChatTurnResponse =
-        checkResponse(service.chat(sessionId, key, body))
+        checkResponse(service.chat(sessionId, key, ZoneId.systemDefault().id, body))
 }
