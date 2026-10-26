@@ -377,6 +377,15 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
         conversations.updatePayload(conversationId, messageId, payload) > 0
 
+    override suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage) {
+        // 채팅 DB의 @Transaction 메서드 하나다 — 주입된 transactions는 UntangleDatabase용이라 이 DAO를 묶지 못한다.
+        if (closed == null) {
+            conversations.deleteLast(conversationId, rejected.payload)
+        } else {
+            conversations.updateAndDeleteLast(conversationId, closed.messageId, closed.payload, rejected.payload)
+        }
+    }
+
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
         conversations.setServerSession(conversationId, serverSessionId)
     }
@@ -411,6 +420,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         tasks: List<Task>,
     ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) {
         ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
+    }.let { outcome ->
+        // 서버의 422는 같은 본문을 다시 보내도 같다 — 24시간 만료도 여기로 와서 닫힌 묶음으로 다룬다.
+        val rejected = outcome is ChatOutcome.Failure &&
+            outcome.status == HttpResponseStatus.UnprocessableEntity && outcome.oversizedTaskTitle == null
+        if (rejected) (outcome as ChatOutcome.Failure).copy(bundleNotPending = true) else outcome
     }
 
     private suspend fun turn(
@@ -458,7 +472,11 @@ internal class ChatRepositoryImpl @Inject constructor(
                 crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
-            return ChatOutcome.Failure(e.toFailureStatus(), quotaExceeded = e.isQuotaExceeded())
+            return ChatOutcome.Failure(
+                e.toFailureStatus(),
+                quotaExceeded = e.isQuotaExceeded(),
+                bundleNotPending = e.isBundleNotPending(),
+            )
         }
     }
 
@@ -469,11 +487,16 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
-    private fun Throwable.isQuotaExceeded(): Boolean {
-        if (this !is HttpResponseException || status != HttpResponseStatus.TooManyRequests) return false
-        val body = cause?.message ?: return false
-        val title = runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body).title }.getOrNull()
-        return title?.trim().equals("Quota exceeded", ignoreCase = true)
+    private fun Throwable.isQuotaExceeded(): Boolean =
+        problemOf(HttpResponseStatus.TooManyRequests)?.title?.trim().equals("Quota exceeded", ignoreCase = true)
+
+    private fun Throwable.isBundleNotPending(): Boolean =
+        problemOf(HttpResponseStatus.Conflict)?.code == "question_set_not_pending"
+
+    private fun Throwable.problemOf(status: HttpResponseStatus): ProblemDto? {
+        if (this !is HttpResponseException || this.status != status) return null
+        val body = cause?.message ?: return null
+        return runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body) }.getOrNull()
     }
 
     private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {

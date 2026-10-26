@@ -355,6 +355,46 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `submitAnswers flags only the 409 whose code says the set was already answered`() = runTest {
+        val answers = listOf(QuestionAnswer.Skip(1))
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(
+            HttpResponseStatus.Conflict,
+            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"question_set_not_pending"}""",
+        )
+        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isTrue()
+
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(
+            HttpResponseStatus.Conflict,
+            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"other"}""",
+        )
+        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isFalse()
+    }
+
+    @Test
+    fun `submitAnswers treats a server 422 as a closed set but not a plain chat 422`() = runTest {
+        coEvery { remote.chat(any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
+
+        assertThat((repo.submitAnswers("s", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList()) as ChatOutcome.Failure).bundleNotPending)
+            .isTrue()
+        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).bundleNotPending).isFalse()
+    }
+
+    @Test
+    fun `closeBundle closes the set and drops the rejected answer through one DAO transaction`() = runTest {
+        coEvery { conversations.updateAndDeleteLast(any(), any(), any(), any()) } just Runs
+        coEvery { conversations.deleteLast(any(), any()) } just Runs
+
+        repo.closeBundle("c1", closed = StoredMessage("turn#1", "closed"), rejected = StoredMessage("", "answer"))
+        repo.closeBundle("c2", closed = null, rejected = StoredMessage("", "answer"))
+
+        coVerify(exactly = 1) { conversations.updateAndDeleteLast("c1", "turn#1", "closed", "answer") }
+        coVerify(exactly = 1) { conversations.deleteLast("c2", "answer") }
+        coVerify(exactly = 0) { conversations.updatePayload(any(), any(), any()) }
+    }
+
+    @Test
     fun `chat does not send a list whose task has more subtasks than the server accepts`() = runTest {
         val subtasks = (1..16).map { Subtask(id = "s$it", title = "단계 $it") }
 

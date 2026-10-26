@@ -55,11 +55,15 @@ import com.untangle.feature.chat.presentation.contract.answerText
 import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
 import com.untangle.feature.chat.presentation.contract.state.QuestionUiState
 
-/** Figma Ask/Panel `2415:61104` — 입력바 자리에 서고, ✕로 닫으면 대화 꼬리의 다시 보기로 다시 연다. */
+/**
+ * Figma Ask/Panel `2415:61104` — 입력바 자리에 서고, ✕로 닫으면 대화 꼬리의 다시 보기로 다시 연다.
+ * [readOnly]면 질문만 넘겨 보고 답하지 못한다(Figma 프레임 없음).
+ */
 @Composable
 internal fun QuestionBundlePanel(
     questions: List<QuestionUiState>,
     progress: BundleProgressUiState,
+    readOnly: Boolean,
     onIntent: (ChatContract.Intent) -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -119,11 +123,12 @@ internal fun QuestionBundlePanel(
                             label = option.text,
                             onClick = { onIntent(ChatContract.Intent.AnswerBundleQuestion(picked)) },
                             selected = answer == picked,
+                            enabled = !readOnly,
                         )
                     }
                 }
                 // 질문이 바뀌면 그 질문에 남긴 글로 다시 시작한다.
-                key(progress.key, index) {
+                if (!readOnly) key(progress.key, index) {
                     WriteChip(
                         answer = answer,
                         onWrite = { onIntent(ChatContract.Intent.AnswerBundleQuestion(BundleAnswer.Written(it))) },
@@ -139,7 +144,14 @@ internal fun QuestionBundlePanel(
                 }
             }
         }
-        Row(
+        if (readOnly) {
+            Text(
+                text = stringResource(R.string.chat_error_bundle_closed),
+                style = UntangleTheme.typography.body3,
+                color = colors.label.neutral,
+                modifier = Modifier.padding(start = dimens.space2, end = dimens.space2, top = dimens.space3),
+            )
+        } else Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
@@ -313,6 +325,7 @@ private fun QuestionBundlePanelPreview() {
                     index = 2,
                     answers = mapOf(0 to BundleAnswer.Option(1, "이번 주말이에요"), 2 to BundleAnswer.Option(2, "2~3시간")),
                 ),
+                readOnly = false,
                 onIntent = {},
                 onDone = {},
             )
