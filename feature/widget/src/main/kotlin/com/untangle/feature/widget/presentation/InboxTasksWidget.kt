@@ -4,8 +4,8 @@ import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.widget.R
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
@@ -26,9 +26,9 @@ internal class InboxTasksWidget : TaskListWidget(WidgetKind.Inbox) {
         val links = entryPoint.todoLinks()
         return TaskListWidgetSpec(
             title = R.string.widget_inbox_title,
-            home = { links.home(Source.Widget(it, WidgetKind.Inbox)) },
-            add = { links.add(Source.Widget(it, WidgetKind.Inbox)) },
-            row = { _, count -> links.home(Source.Widget(count, WidgetKind.Inbox)) },
+            home = { links.home(Source.Widget(it, WidgetKind.Inbox.wire)) },
+            add = { links.add(Source.Widget(it, WidgetKind.Inbox.wire)) },
+            row = { _, count -> links.home(Source.Widget(count, WidgetKind.Inbox.wire)) },
         )
     }
 }
