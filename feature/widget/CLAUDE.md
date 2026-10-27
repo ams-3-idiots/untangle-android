@@ -3,17 +3,18 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈만의 제약을 적는다.
 
 ## 역할
-- 홈 화면 위젯에 **오늘 남은 상위 할 일**을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
+- 홈 화면 위젯에 할 일 목록을 그 위젯에 들어가는 만큼 그린다 — 오늘 위젯은 **오늘 남은 상위 할 일**, 보관함 위젯은 **날짜 없는 남은 상위 할 일**(샘플 제외)이다. 두 목록은 겹치지 않는다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
+- 두 위젯은 `TaskListWidget` 세션 하나를 쓰고, 읽는 행·체크 전이·머리 제목·링크(`TaskListWidgetSpec`)만 종류가 정한다. 체크가 어느 전이를 쓸지는 행의 날짜 값이 아니라 체크가 나온 위젯이 정한다.
 - 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount, kind)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
+- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint`로 얻은 `PlanLinks`(오늘 위젯)·`TodoLinks`(보관함 위젯)에 `Source.Widget(remainingCount, kind)`를 넘겨 만들고, 링크 문자열과 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`·`feature:todo`의 `TodoEntryLinksTest`가 잠근다.
 - 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수, 종류)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 위젯 종류
 - 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
 - 종류 하나를 잇는 자리는 둘이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
-- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
+- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`·`InboxTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -23,9 +24,10 @@
 - Glance가 위젯 인스턴스를 직접 만들어 생성자 주입이 성립하지 않는다 — 의존은 Hilt 진입점으로 꺼낸다.
 
 ## 읽는 행의 판정
-- `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for` = 논리적 오늘 ∧ `deleted_at IS NULL` — 넷을 모두 만족하는 행만 싣는다.
+- 오늘 위젯: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for` = 논리적 오늘 ∧ `deleted_at IS NULL` — 넷을 모두 만족하는 행만 싣는다. 샘플도 싣는다.
+- 보관함 위젯: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for IS NULL` ∧ `deleted_at IS NULL` ∧ `is_sample = 0`(`TaskDao.observeActiveUndatedParents`). 정렬은 할 일 탭 active 블록과 같고(중요도, 없으면 맨 뒤 → `sort_order`) 행에 시각을 싣지 않는다. 앱 보관함 탭과 달리 샘플을 빼므로 샘플이 남은 사용자는 두 개수가 다르다.
 - 논리적 오늘은 `core:common`의 `logicalTodayKey`가 정한다. **이 모듈은 자기 날짜 계산을 갖지 않는다.**
-- 정렬은 시작 시각(`planned_time`) 오름차순이고 시각 없는 행은 맨 뒤다. 같은 시각끼리는 홈의 active 블록과 같은 근거로 가른다.
+- 오늘 위젯의 정렬은 시작 시각(`planned_time`) 오름차순이고 시각 없는 행은 맨 뒤다. 같은 시각끼리는 홈의 active 블록과 같은 근거로 가른다.
 - **읽기에 상한을 두지 않는다** — 그 길이가 곧 헤더 숫자라, 잘라 읽으면 숫자가 상한에서 멈춘다. 몇 줄을 그릴지는 화면이 정한다.
 - 상태 wire 값을 이 모듈이 직접 적는다. `:feature:todo`의 변환과 값이 같지만 별개로 둔다 — 저장 코드를 바꾸는 리팩터가 위젯의 판정을 조용히 바꾸면 안 된다.
 
@@ -51,19 +53,19 @@
 - 체크 동작은 세션 안의 람다로 실행한다. `updateAppWidgetState` 뒤 `update()`를 호출하는 콜백은 프레임을 제때 런처로 보낼 수 없어 쓰지 않는다.
 - 관찰은 할 일을 그리는 종류(`WidgetKind.drawsTasks`)의 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다. 첫 부착(`onFirstAttached`)은 세지 않고 켠다 — `onEnabled` 시점에는 처음 붙는 수신기가 Glance의 수신기 목록에 아직 없어 개수가 0으로 읽힌다. 한 종류의 마지막 위젯이 떨어지면(`onLastDetached`) 합을 다시 세어 0일 때만 끄되, 세는 사이에 첫 부착이 있었으면 끄지 않는다(막 붙은 위젯도 0으로 읽히기 때문이다).
 - 할 일이 바뀌면 할 일을 그리는 종류를 모두 다시 그린다(어느 목록이 바뀌었는지 가리지 않는다).
-- **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 위젯 정보 XML의 주기 갱신이 받는다.
+- **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 오늘 위젯 정보 XML의 주기 갱신이 받는다. 보관함 목록은 날짜·시각으로 바뀌지 않아 주기 갱신이 없다.
 
 ## 여기 두지 않는 것
 - 행 생성 규칙(중요도 고정·배정일·정렬 슬롯 선점) → `feature:todo`. **위젯은 `tasks`에 새 행을 만들지 않는다.**
-- 어느 목록을 보여줄지 고르는 위젯 설정 화면 → 없다. 언제나 오늘이다.
+- 어느 목록을 보여줄지 고르는 위젯 설정 화면 → 없다. 목록은 위젯 종류가 정한다.
 - 하위 작업 · 마감 축(`due_date`·`due_time`) · 잠금 화면 위젯.
 - 기한이 지난 행의 시각을 다른 색으로 칠하는 것 — 위젯의 읽기 계약에 기한 상태가 없다.
 - 위젯에서 완료를 **되돌리는** 경로 → 없다. 체크한 행은 목록에서 사라져 되돌릴 대상이 위젯에 남지 않는다.
 
 ## 쓰기와 앱으로 건너가는 경로
-- 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
-- 앱을 여는 모든 경로는 `PlanLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
-- 오늘 위젯의 세 진입은 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 할 일 탭과 그 추가 시트를 여는 링크는 `core:deeplink`의 `TodoLinks`(`home`·`add`)가 만든다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
+- 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 오늘 위젯은 `transitionStatusOfPlannedParent`(배정일 = 오늘), 보관함 위젯은 `completeUndatedParent`(배정일 없음)를 쓰고, 둘 다 판정을 쓰기 문장 안에서 다시 해 낡은 화면이 날짜가 생긴 행·이미 완료한 행을 바꾸지 않는다. 하위 할 일은 건드리지 않는다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
+- 앱을 여는 모든 경로는 `PlanLinks`·`TodoLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
+- 오늘 위젯의 세 진입은 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 보관함 위젯은 `+` 만 할 일 탭 추가 시트(`TodoLinks.add`)이고 머리·빈 상태·여백·행 제목은 모두 할 일 탭(`TodoLinks.home`)이다 — 계획 탭에는 날짜 없는 할 일이 보이지 않아 그리로 가는 링크를 걸지 않는다. 오늘 위젯의 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
 - **출처는 `Source.Widget(remainingCount, kind)` 로만 밝힌다.** `kind` 는 그 위젯 종류의 `WidgetKind.wire` 이고 링크의 `widget_kind` 가 된다. `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
 - 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입은 시작 전 화면이 백스택에서 빠진 뒤 열린다.
