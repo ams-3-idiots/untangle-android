@@ -190,7 +190,7 @@ class ChatRepositoryImplTest {
         for ((response, expected) in cases) {
             coEvery { remote.chat(any(), any(), any(), any()) } returns response
 
-            val turn = repo.sendMessage("session", "request", emptyList())
+            val turn = repo.sendMessage("session", "request")
 
             assertThat(turn.responseType).isEqualTo(expected)
             if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatResponse.Unknown::class.java)
@@ -209,7 +209,7 @@ class ChatRepositoryImplTest {
             clearMocks(remote, answers = false, recordedCalls = true, verificationMarks = true)
             coEvery { remote.chat(any(), any(), any(), any()) } throws failure
 
-            val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
+            val error = runCatching { repo.sendMessage("sess-1", "다시") }.exceptionOrNull()
 
             assertThat(error).isSameInstanceAs(failure)
             coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
@@ -222,7 +222,7 @@ class ChatRepositoryImplTest {
         // 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로 분류돼 가짜
         // non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가 오염된다.
         coEvery { remote.chat(any(), any(), any(), any()) } coAnswers { awaitCancellation() }
-        val job = launch { repo.sendMessage("sess-1", "다시", emptyList()) }
+        val job = launch { repo.sendMessage("sess-1", "다시") }
         advanceUntilIdle()
         job.cancelAndJoin()
 
@@ -232,7 +232,7 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat neither creates a session nor builds the list, sending the caller's tasks verbatim`() = runTest {
+    fun `chat neither creates a session nor sends a task list`() = runTest {
         val body = slot<ChatRequestDto>()
         coEvery { remote.chat(any(), capture(body), any(), any()) } returns
             ChatResponseDto(type = "chat", message = "언제까지?")
@@ -240,25 +240,15 @@ class ChatRepositoryImplTest {
         val outcome = repo.sendMessage(
             sessionId = "sess-1",
             message = "이사 준비해야 해요",
-            tasks = listOf(
-                Task(
-                    id = "t1",
-                    title = "이사 준비",
-                    estimatedMinutes = 120,
-                    subtasks = listOf(Subtask(id = "s1", title = "박스 사기")),
-                ),
-            ),
         )
 
         assertThat(outcome).isEqualTo(ChatResponse.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
         assertThat(body.captured.questionSetId).isNull()
         assertThat(body.captured.answers).isNull()
-        assertThat(body.captured.tasks.map { it.id }).containsExactly("t1")
-        assertThat(body.captured.tasks.single().estimatedMinutes).isEqualTo(120)
-        assertThat(body.captured.tasks.single().subtasks.map { it.title }).containsExactly("박스 사기")
+        assertThat(body.captured.tasks).isEmpty()
         coVerify(exactly = 1) { remote.chat("sess-1", any(), any(), any()) }
-        // 세션 발급은 createSession 몫, 목록은 호출자가 든다 — strict mock이라 건드리면 여기서 터진다.
+        // 세션 발급은 createSession 몫이다 — strict mock이라 건드리면 여기서 터진다.
         coVerify(exactly = 0) { remote.createSession(any()) }
         coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
@@ -269,7 +259,7 @@ class ChatRepositoryImplTest {
         coEvery { taskFlusher.flushPending(any()) } returns TaskFlushResult.FLUSHED
         coEvery { remote.chat(any(), any(), any(), capture(flush)) } returns ChatResponseDto(type = "chat", message = "됐어요")
 
-        repo.sendMessage("sess-1", "브리핑해줘", emptyList())
+        repo.sendMessage("sess-1", "브리핑해줘")
 
         coVerifyOrder {
             taskFlusher.flushPending(any())
@@ -284,7 +274,7 @@ class ChatRepositoryImplTest {
         coEvery { taskFlusher.flushPending(any()) } returns TaskFlushResult.TIMEOUT
         coEvery { remote.chat(any(), any(), any(), capture(flush)) } returns ChatResponseDto(type = "chat", message = "응")
 
-        repo.submitAnswers("sess-1", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList())
+        repo.submitAnswers("sess-1", "set-1", listOf(QuestionAnswer.Skip(1)))
 
         assertThat(flush.captured).isEqualTo("timeout")
     }
@@ -298,12 +288,10 @@ class ChatRepositoryImplTest {
             "sess-1",
             "set-1",
             listOf(QuestionAnswer.Choice(1, 2), QuestionAnswer.Skip(2)),
-            emptyList(),
         )
 
         assertThat(body.captured).isEqualTo(
             ChatRequestDto(
-                tasks = emptyList(),
                 questionSetId = "set-1",
                 answers = listOf(AnswerRequestDto(1, "choice", optionId = 2), AnswerRequestDto(2, "skip")),
             ),
@@ -343,46 +331,8 @@ class ChatRepositoryImplTest {
 
     // ---- 세션 작업 목록 · 스냅샷 반영 ------------------------------------------------
 
-    @Test
-    fun `sessionTasks lifts every active task assigned to today, in home order`() = runTest {
-        val tasks = (1..8).map { taskEntity("t$it", sortOrder = it * 1024L) }
-        coEvery { dao.getTasksPlannedFor(logicalTodayKey()) } returns
-            listOf(taskEntity("t0", memo = "메모", sortOrder = 512L)) + tasks
-        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
-
-        val lifted = repo.sessionTasks()
-
-        assertThat(lifted.map { it.id })
-            .containsExactly("t0", "t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8").inOrder()
-        assertThat(lifted.first().description).isEqualTo("메모")
-        assertThat(lifted.last().description).isEmpty()
-        coVerify(exactly = 1) { dao.getTasksPlannedFor(logicalTodayKey()) }
-    }
-
-    @Test
-    fun `sessionTasks filters out a done parent, keeping only active ones in order`() = runTest {
-        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(
-            taskEntity("t1", sortOrder = 1024L),
-            taskEntity("t2", status = "done", sortOrder = 2048L),
-            taskEntity("t3", sortOrder = 3072L),
-        )
-        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
-
-        assertThat(repo.sessionTasks().map { it.id }).containsExactly("t1", "t3").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks drops a sample parent together with its subtasks and keeps the rest`() = runTest {
-        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(
-            taskEntity("t1", sortOrder = 1024L),
-            taskEntity("sample", isSample = true, sortOrder = 2048L),
-            taskEntity("t3", sortOrder = 3072L),
-        )
-        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
-
-        assertThat(repo.sessionTasks().map { it.id }).containsExactly("t1", "t3").inOrder()
-        coVerify(exactly = 0) { dao.observeSubtasks("sample") }
-    }
+    private fun dayKey(offset: Long): String =
+        logicalToday().plusDays(offset).format(DateTimeFormatter.ISO_LOCAL_DATE)
 
     @Test
     fun `getSplitTargetTitle refuses a sample task`() = runTest {
@@ -392,243 +342,6 @@ class ChatRepositoryImplTest {
         assertThat(repo.getSplitTargetTitle("sample")).isNull()
         assertThat(repo.getSplitTargetTitle("t1")).isNotNull()
     }
-
-    @Test
-    fun `sessionTasks keeps only active subtasks, in sort order`() = runTest {
-        coEvery { dao.getTasksPlannedFor(any()) } returns listOf(taskEntity("t1"))
-        coEvery { dao.observeSubtasks("t1") } returns flowOf(
-            listOf(
-                taskEntity("b", parentId = "t1", sortOrder = 2048L),
-                taskEntity("done", parentId = "t1", status = "done", sortOrder = 1L),
-                taskEntity("a", parentId = "t1", sortOrder = 1024L),
-            ),
-        )
-
-        assertThat(repo.sessionTasks().single().subtasks.map { it.id }).containsExactly("a", "b").inOrder()
-    }
-
-    // ---- 세션 목록의 일정 — 오늘 뒤에 가까운 날부터 15건까지 --------------------------------------
-
-    private fun dayKey(offset: Long): String =
-        logicalToday().plusDays(offset).format(DateTimeFormatter.ISO_LOCAL_DATE)
-
-    private fun stubToday(rows: List<TaskEntity>) {
-        coEvery { dao.getTasksPlannedFor(logicalTodayKey()) } returns rows
-        coEvery { dao.observeSubtasks(any<String>()) } returns flowOf(emptyList())
-    }
-
-    private fun stubSchedule(rows: List<TaskEntity>) {
-        coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } coAnswers {
-            val from = firstArg<String>()
-            val to = secondArg<String>()
-            rows.filter { row ->
-                val day = row.plannedFor ?: return@filter false
-                row.parentId == null && row.status == "active" && !row.isSample && row.deletedAt == null &&
-                    day in from..to
-            }
-        }
-    }
-
-    private fun todayRows(count: Int): List<TaskEntity> =
-        (1..count).map { taskEntity("t$it", sortOrder = it * 1024L) }
-
-    @Test
-    fun `sessionTasks lists today first with its date and time, then the nearest other days, future before past`() =
-        runTest {
-            val today = logicalTodayKey()
-            stubToday(
-                listOf(
-                    taskEntity("a", plannedTime = "09:00", sortOrder = 1024L),
-                    taskEntity("b", sortOrder = 2048L),
-                ),
-            )
-            stubSchedule(
-                listOf(
-                    // 오늘 행은 일정으로 다시 싣지 않는다.
-                    taskEntity("a", plannedFor = today, plannedTime = "09:00"),
-                    taskEntity("p1", plannedFor = dayKey(-1)),
-                    taskEntity("f1", plannedFor = dayKey(1), plannedTime = "10:00"),
-                    taskEntity("f1n", plannedFor = dayKey(1)),
-                    taskEntity("f1e", plannedFor = dayKey(1), plannedTime = "08:00"),
-                    taskEntity("p1t", plannedFor = dayKey(-1), plannedTime = "07:00"),
-                    taskEntity("f2", plannedFor = dayKey(2), sortOrder = 2048L),
-                    taskEntity("f2b", plannedFor = dayKey(2), sortOrder = 1024L),
-                    taskEntity("p3", plannedFor = dayKey(-3)),
-                    taskEntity("f5", plannedFor = dayKey(5)),
-                ),
-            )
-
-            val listed = repo.sessionTasks()
-
-            assertThat(listed.map { it.id }).containsExactly(
-                "a", "b", "f1e", "f1", "f1n", "p1t", "p1", "f2b", "f2", "p3", "f5",
-            ).inOrder()
-            assertThat(listed[0].plannedFor).isEqualTo(today)
-            assertThat(listed[0].plannedTime).isEqualTo("09:00")
-            assertThat(listed[1].plannedFor).isEqualTo(today)
-            assertThat(listed[1].plannedTime).isNull()
-            val scheduled = listed.single { it.id == "f1e" }
-            assertThat(scheduled.plannedFor).isEqualTo(dayKey(1))
-            assertThat(scheduled.plannedTime).isEqualTo("08:00")
-        }
-
-    @Test
-    fun `sessionTasks carries a schedule item's active subtasks in sort order`() = runTest {
-        stubToday(emptyList())
-        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
-        coEvery { dao.observeSubtasks("f1") } returns flowOf(
-            listOf(
-                taskEntity("b", parentId = "f1", sortOrder = 2048L),
-                taskEntity("done", parentId = "f1", status = "done", sortOrder = 1L),
-                taskEntity("a", parentId = "f1", sortOrder = 1024L),
-            ),
-        )
-
-        assertThat(repo.sessionTasks().single().subtasks.map { it.id }).containsExactly("a", "b").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks fills the schedule only up to 15 in total`() = runTest {
-        stubToday(todayRows(10))
-        stubSchedule((1..10).map { taskEntity("f$it", plannedFor = dayKey(it.toLong())) })
-
-        val listed = repo.sessionTasks()
-
-        assertThat(listed).hasSize(15)
-        assertThat(listed.take(10).map { it.id }).containsExactlyElementsIn((1..10).map { "t$it" }).inOrder()
-        assertThat(listed.drop(10).map { it.id }).containsExactly("f1", "f2", "f3", "f4", "f5").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks reads no schedule once today fills 15`() = runTest {
-        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
-
-        for (count in listOf(15, 16)) {
-            stubToday(todayRows(count))
-
-            assertThat(repo.sessionTasks().map { it.id })
-                .containsExactlyElementsIn((1..count).map { "t$it" }).inOrder()
-        }
-
-        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
-    }
-
-    @Test
-    fun `today's list is capped at 20 for the request but not for the split targets`() = runTest {
-        stubToday(todayRows(25))
-        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
-
-        assertThat(repo.sessionTasks().map { it.id }).containsExactlyElementsIn((1..20).map { "t$it" }).inOrder()
-        assertThat(repo.splitTargetTasks().map { it.id }).containsExactlyElementsIn((1..25).map { "t$it" }).inOrder()
-        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
-    }
-
-    @Test
-    fun `sessionTasks reads the schedule from 7 days back to 14 days ahead, both ends included`() = runTest {
-        stubToday(emptyList())
-        stubSchedule(
-            listOf(
-                taskEntity("past8", plannedFor = dayKey(-8)),
-                taskEntity("past7", plannedFor = dayKey(-7)),
-                taskEntity("future14", plannedFor = dayKey(14)),
-                taskEntity("future15", plannedFor = dayKey(15)),
-            ),
-        )
-
-        assertThat(repo.sessionTasks().map { it.id }).containsExactly("past7", "future14").inOrder()
-        coVerify(exactly = 1) { dao.getActiveParentsPlannedBetween(dayKey(-7), dayKey(14)) }
-    }
-
-    @Test
-    fun `sessionTasks lists the undated todo items after today and before other days, with no date`() = runTest {
-        stubToday(todayRows(2))
-        coEvery { dao.getActiveUndatedParents() } returns listOf(taskEntity("todo1"), taskEntity("todo2"))
-        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
-
-        val listed = repo.sessionTasks()
-
-        assertThat(listed.map { it.id }).containsExactly("t1", "t2", "todo1", "todo2", "f1").inOrder()
-        assertThat(listed.single { it.id == "todo1" }.plannedFor).isNull()
-        assertThat(listed.single { it.id == "todo1" }.plannedTime).isNull()
-    }
-
-    @Test
-    fun `sessionTasks fills todo items and then the schedule only up to 15 in total`() = runTest {
-        stubToday(todayRows(10))
-        coEvery { dao.getActiveUndatedParents() } returns (1..3).map { taskEntity("todo$it") }
-        stubSchedule((1..10).map { taskEntity("f$it", plannedFor = dayKey(it.toLong())) })
-
-        assertThat(repo.sessionTasks().drop(10).map { it.id })
-            .containsExactly("todo1", "todo2", "todo3", "f1", "f2").inOrder()
-
-        coEvery { dao.getActiveUndatedParents() } returns (1..8).map { taskEntity("todo$it") }
-
-        assertThat(repo.sessionTasks().drop(10).map { it.id })
-            .containsExactly("todo1", "todo2", "todo3", "todo4", "todo5").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks adds the split target the caps left out`() = runTest {
-        stubToday(todayRows(3))
-        coEvery { dao.getActiveUndatedParents() } returns (1..20).map { taskEntity("todo$it") }
-        coEvery { dao.getTask("todo13") } returns taskEntity("todo13")
-
-        val listed = repo.sessionTasks(targetId = "todo13")
-
-        assertThat(listed.map { it.id })
-            .containsExactlyElementsIn(listOf("t1", "t2", "t3") + (1..13).map { "todo$it" }).inOrder()
-        assertThat(listed.last().plannedFor).isNull()
-    }
-
-    @Test
-    fun `sessionTasks drops the last listed task to fit the split target under the server limit`() = runTest {
-        stubToday(todayRows(20))
-        coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
-
-        assertThat(repo.sessionTasks(targetId = "todo1").map { it.id })
-            .containsExactlyElementsIn((1..19).map { "t$it" } + "todo1").inOrder()
-    }
-
-    @Test
-    fun `sessionTasks never adds a split target that is a subtask, done or a sample`() = runTest {
-        stubToday(emptyList())
-        stubSchedule(emptyList())
-        coEvery { dao.getTask("sub") } returns taskEntity("sub", parentId = "p")
-        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
-        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
-
-        listOf("sub", "done", "sample").forEach { assertThat(repo.sessionTasks(targetId = it)).isEmpty() }
-    }
-
-    @Test
-    fun `sessionTasks adds referenced tasks of any status or date that the list left out`() = runTest {
-        stubToday(todayRows(2))
-        coEvery { dao.getActiveUndatedParents() } returns emptyList()
-        stubSchedule(emptyList())
-        coEvery { dao.getTask("done") } returns taskEntity("done", status = "done")
-        coEvery { dao.getTask("far") } returns taskEntity("far", plannedFor = dayKey(40))
-        coEvery { dao.getTask("sample") } returns taskEntity("sample", isSample = true)
-        coEvery { dao.getTask("gone") } returns null
-
-        val listed = repo.sessionTasks(referencedIds = listOf("t2", "done", "far", "sample", "gone", "done"))
-
-        assertThat(listed.map { it.id }).containsExactly("t1", "t2", "done", "far").inOrder()
-        assertThat(listed.single { it.id == "far" }.plannedFor).isEqualTo(dayKey(40))
-    }
-
-    @Test
-    fun `sessionTasks drops unreferenced listed tasks from the end to fit referenced ones under the server limit`() =
-        runTest {
-            stubToday(todayRows(20))
-            coEvery { dao.getTask("todo1") } returns taskEntity("todo1")
-            coEvery { dao.getTask("x") } returns taskEntity("x", status = "done")
-            coEvery { dao.getTask("y") } returns taskEntity("y")
-
-            val listed = repo.sessionTasks(targetId = "todo1", referencedIds = listOf("t20", "x", "y"))
-
-            assertThat(listed.map { it.id })
-                .containsExactlyElementsIn((1..16).map { "t$it" } + listOf("t20", "todo1", "x", "y")).inOrder()
-        }
 
     @Test
     fun `observeTaskTitles maps live rows to their current titles and skips the query for no ids`() = runTest {
@@ -650,48 +363,6 @@ class ChatRepositoryImplTest {
 
         assertThat(repo.observeTaskTitles(ids).first().keys).containsExactly("t900", "t1000")
     }
-
-    @Test
-    fun `splitTargetTasks lists today's tasks then the undated ones, never the schedule`() = runTest {
-        stubToday(
-            listOf(
-                taskEntity("t1", plannedTime = "09:00"),
-                taskEntity("done", status = "done"),
-                taskEntity("archived", status = "archived"),
-                taskEntity("sample", isSample = true),
-            ),
-        )
-        stubSchedule(listOf(taskEntity("f1", plannedFor = dayKey(1))))
-        coEvery { dao.getActiveUndatedParents() } returns listOf(taskEntity("todo"))
-
-        val tasks = repo.splitTargetTasks()
-
-        assertThat(tasks.map { it.id }).containsExactly("t1", "todo").inOrder()
-        assertThat(tasks.first().plannedFor).isEqualTo(logicalTodayKey())
-        assertThat(tasks.first().plannedTime).isEqualTo("09:00")
-        assertThat(tasks.last().plannedFor).isNull()
-        coVerify(exactly = 0) { dao.getActiveParentsPlannedBetween(any(), any()) }
-    }
-
-    @Test
-    fun `chat sends each task's planned date and time`() = runTest {
-        val body = slot<ChatRequestDto>()
-        coEvery { remote.chat(any(), capture(body), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
-
-        repo.sendMessage(
-            sessionId = "sess-1",
-            message = "옮겨줘",
-            tasks = listOf(
-                Task(id = "t1", title = "일정", plannedFor = "2026-10-13", plannedTime = "09:30"),
-                Task(id = "t2", title = "미정"),
-            ),
-        )
-
-        assertThat(body.captured.tasks.map { it.plannedFor }).containsExactly("2026-10-13", null).inOrder()
-        assertThat(body.captured.tasks.map { it.plannedTime }).containsExactly("09:30", null).inOrder()
-    }
-
-    // ---- 스냅샷 반영 — applyTurn · applySplit ------------------------------------------------
 
     @Test
     fun `applyTurn inserts an undated unseen task as a todo item with the session origin and the next sort order`() =
@@ -1973,7 +1644,7 @@ class ChatRepositoryImplTest {
         val request = slot<ChatRequestDto>()
         coEvery { remote.chat(any(), capture(request), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
 
-        repo.sendMessage("s1", "안녕", emptyList())
+        repo.sendMessage("s1", "안녕")
 
         assertThat(request.captured.proposalResults.map { it.proposalId to it.decision })
             .containsExactly("a" to "rejected", "b" to "rejected").inOrder()
@@ -1987,7 +1658,7 @@ class ChatRepositoryImplTest {
         coEvery { conversations.deleteSentProposalResults(any(), any()) } throws failure
         coEvery { remote.chat(any(), any(), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
 
-        assertThat(repo.sendMessage("s1", "안녕", emptyList())).isEqualTo(ChatResponse.Chat("응", emptyList()))
+        assertThat(repo.sendMessage("s1", "안녕")).isEqualTo(ChatResponse.Chat("응", emptyList()))
         verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
@@ -1996,7 +1667,7 @@ class ChatRepositoryImplTest {
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
-        runCatching { repo.submitAnswers("s1", "set-1", emptyList(), emptyList()) }
+        runCatching { repo.submitAnswers("s1", "set-1", emptyList()) }
 
         coVerify(exactly = 0) { conversations.deleteSentProposalResults(any(), any()) }
     }

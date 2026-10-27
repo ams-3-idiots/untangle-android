@@ -34,7 +34,6 @@
     <string name="chat_error_rate_limited">今はAIの利用が集中しています。少し待ってからもう一度お試しください。</string>
     <string name="chat_error_server_busy">AIが一時的に混み合っています。少し待ってからもう一度お試しください。</string>
     <string name="chat_error_bad_request">リクエストを処理できませんでした。内容を確認してください。</string>
-    <string name="chat_error_too_many_subtasks">「%1$s」のサブタスクが15件を超えているため、会話を続けられません。サブタスクを減らしてください。</string>
     <string name="chat_error_session_expired">会話セッションの有効期限が切れました。もう一度お試しください。</string>
     <string name="chat_error_unauthorized">認証が必要です。もう一度お試しください。</string>
     <string name="chat_error_bundle_closed">この質問は回答済みか、期限が切れています。続けて入力してください。</string>
@@ -50,7 +49,6 @@
     <string name="chat_report_submit_failure">送信できませんでした。少し待ってからもう一度お試しください。</string>
 
     <string name="chat_input_placeholder_dump">思いつくタスクを自由に書いてみてください</string>
-    <string name="chat_input_placeholder_split_pick">細かく分けたいタスクを直接入力しても大丈夫です</string>
     <string name="chat_input_placeholder_default">何でも気軽に書いてみてください…</string>
     <string name="chat_input_placeholder_task_chips">頼みたいことを続けて書いてみてください</string>
     <string name="chat_task_chip_deleted">削除されたタスク</string>

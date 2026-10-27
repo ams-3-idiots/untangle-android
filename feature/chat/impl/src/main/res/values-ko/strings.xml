@@ -34,7 +34,6 @@
     <string name="chat_error_rate_limited">지금은 AI 사용량이 많아요. 잠시 후 다시 시도해주세요</string>
     <string name="chat_error_server_busy">AI가 잠시 붐비고 있어요. 잠시 후 다시 시도해주세요</string>
     <string name="chat_error_bad_request">요청을 처리하지 못했어요. 내용을 확인해주세요</string>
-    <string name="chat_error_too_many_subtasks">‘%1$s’의 하위 작업이 15개를 넘어 대화할 수 없어요. 하위 작업을 줄여주세요</string>
     <string name="chat_error_session_expired">대화 세션이 만료됐어요. 다시 시도해주세요</string>
     <string name="chat_error_unauthorized">인증이 필요해요. 다시 시도해주세요</string>
     <string name="chat_error_bundle_closed">이미 답했거나 지난 질문이에요. 이어서 입력해주세요</string>
@@ -50,7 +49,6 @@
     <string name="chat_report_submit_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
 
     <string name="chat_input_placeholder_dump">해야 할 일을 아무렇게나 적어보세요</string>
-    <string name="chat_input_placeholder_split_pick">쪼개고 싶은 일을 직접 적어도 돼요</string>
     <string name="chat_input_placeholder_default">무엇이든 편하게 적어보세요…</string>
     <string name="chat_input_placeholder_task_chips">부탁할 말을 이어서 적어 보세요</string>
     <string name="chat_task_chip_deleted">지워진 할 일</string>

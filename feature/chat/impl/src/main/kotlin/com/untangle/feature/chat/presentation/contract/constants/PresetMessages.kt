@@ -13,11 +13,6 @@ private const val RETIRED_GREETING_ID = "greeting"
 internal fun MessageUiState.isRetired(): Boolean =
     this is MessageUiState.System || (this is MessageUiState.Ai && id == RETIRED_GREETING_ID)
 
-internal val SplitIntro = MessageUiState.Ai("split_intro", "시작하기 어려운 일은 무엇인가요?")
-
-internal val SampleSplitIntro =
-    MessageUiState.Ai(SplitIntro.id, "오늘 해야 하는 일 한 가지만 말씀해 주세요. 제가 쪼개드릴게요!")
-
 // 옛 대화에 남은 쏟아내기 안내 행 — 입력창 안내가 이 id로 갈린다.
 internal const val DUMP_INTRO_ID = "dump_intro"
 

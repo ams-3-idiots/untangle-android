@@ -54,22 +54,6 @@ class ChatDtoMappersTest {
     }
 
     @Test
-    fun `request carries the planned date and time`() {
-        val dto = Task(id = "t", title = "t", plannedFor = "2026-10-09", plannedTime = "15:00").toRequestDto()
-
-        assertThat(dto.plannedFor).isEqualTo("2026-10-09")
-        assertThat(dto.plannedTime).isEqualTo("15:00")
-    }
-
-    @Test
-    fun `request leaves absent planned fields null`() {
-        val dto = Task(id = "t", title = "t").toRequestDto()
-
-        assertThat(dto.plannedFor).isNull()
-        assertThat(dto.plannedTime).isNull()
-    }
-
-    @Test
     fun `updated outcome maps to UPDATED`() {
         val turn = tasksTurn(TaskDto(title = "t"), outcome = "updated")
 

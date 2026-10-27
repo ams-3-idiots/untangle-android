@@ -45,7 +45,6 @@
     <string name="chat_error_rate_limited">@string/chat_error_server_busy</string>
     <string name="chat_error_server_busy">The AI is busy right now. Please try again in a moment.</string>
     <string name="chat_error_bad_request">We couldn’t process the request. Please check the details.</string>
-    <string name="chat_error_too_many_subtasks">“%1$s” has more than 15 subtasks, so we can’t continue this chat. Please reduce the number of subtasks.</string>
     <string name="chat_error_session_expired">This chat session has expired. Please try again.</string>
     <string name="chat_error_unauthorized">Authentication is needed. Please try again.</string>
     <string name="chat_error_bundle_closed">This question was already answered or has expired. Please keep typing.</string>
@@ -69,7 +68,6 @@
       문구가 다르다(`placeholderFor`). 값이 같은 분기는 같은 키를 공유한다.
     -->
     <string name="chat_input_placeholder_dump">Write down your tasks in any order</string>
-    <string name="chat_input_placeholder_split_pick">You can also type a task to break down</string>
     <string name="chat_input_placeholder_default">Write whatever comes to mind…</string>
     <string name="chat_input_placeholder_task_chips">Add what you’d like me to do</string>
     <string name="chat_task_chip_deleted">Deleted task</string>

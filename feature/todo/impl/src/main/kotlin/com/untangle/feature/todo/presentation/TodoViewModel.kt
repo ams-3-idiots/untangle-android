@@ -273,6 +273,8 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "empty_state"))
 
             TodoContract.Intent.SplitTodo -> {
+                // 샘플은 서버에 없어 AI가 쪼갤 수 없다 — 시트도 버튼을 그리지 않는다.
+                if (currentState.edit?.origin?.isSample != false) return
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
                 // 열린 ModalBottomSheet은 자체 window라 채팅 탭으로 넘어가는 동안 그 위를 덮는다.
                 val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
@@ -280,15 +282,8 @@ internal class TodoViewModel @Inject constructor(
                 } else {
                     "detail_split"
                 }
-                val isSample = currentState.edit?.origin?.isSample == true
-                val id = commitEditAndClose()
-                id?.let {
-                    val chat = if (isSample) {
-                        TodoContract.SideEffect.NavigateToChat.SplitIntro(source = source)
-                    } else {
-                        TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source)
-                    }
-                    setSideEffect(chat)
+                commitEditAndClose()?.let {
+                    setSideEffect(TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source))
                 }
             }
 

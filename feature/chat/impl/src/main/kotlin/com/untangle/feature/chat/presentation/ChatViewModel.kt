@@ -28,16 +28,13 @@ import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
-import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
-import com.untangle.feature.chat.domain.model.TooManySubtasksException
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.model.taskTokenMessage
 import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
-import com.untangle.feature.chat.domain.usecase.SendChatUseCase
 import com.untangle.feature.chat.logChatAiFailed
 import com.untangle.feature.chat.logChatAiThumbsUp
 import com.untangle.feature.chat.logChatCardEdited
@@ -70,7 +67,6 @@ import com.untangle.feature.chat.presentation.contract.constants.PRESET_CHIP_QUE
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SAVED
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_MORE
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
-import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.constants.chipQuestionText
 import com.untangle.feature.chat.presentation.contract.constants.dumpSavedText
@@ -137,7 +133,6 @@ private val BUNDLE_CLOSING_STATUSES = setOf(HttpResponseStatus.Conflict, HttpRes
 @HiltViewModel
 internal class ChatViewModel(
     private val chatRepository: ChatRepository,
-    private val sendChat: SendChatUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
@@ -150,13 +145,12 @@ internal class ChatViewModel(
 
     @Inject constructor(
         chatRepository: ChatRepository,
-        sendChat: SendChatUseCase,
         reportRepository: ReportRepository,
         analyticsHelper: AnalyticsHelper,
         tti: TtiTracker,
         savedStateHandle: SavedStateHandle,
         speechRecognizer: SpeechRecognizer,
-    ) : this(chatRepository, sendChat, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
+    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
@@ -197,7 +191,6 @@ internal class ChatViewModel(
         pendingRequestId = fresh.id
         when (fresh) {
             is ChatRequest.SplitTask -> onEnterSplitTarget(fresh.id, fresh.taskId)
-            is ChatRequest.SplitIntro -> onEnterSplitIntro(fresh.id)
             is ChatRequest.Open -> savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
             is ChatRequest.AttachTasks -> {
                 savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
@@ -259,7 +252,6 @@ internal class ChatViewModel(
             is ChatContract.Intent.SendTurn -> onSendTurn(
                 intent.text,
                 taskIds = intent.taskIds,
-                targetId = intent.targetId,
                 preset = intent.preset,
                 arguments = intent.arguments,
             )
@@ -495,7 +487,6 @@ internal class ChatViewModel(
             ChatContract.Event.ConversationCleared ->
                 ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
 
-            is ChatContract.Event.EntryResolved -> state.copy(splitTargets = event.targets)
 
             is ChatContract.Event.TurnSent ->
                 state.copy(
@@ -552,10 +543,9 @@ internal class ChatViewModel(
         }
 
     /**
-     * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 쪼개기 후보는 매번 다시 읽는다 —
-     * 프로세스 데스 복원 직후엔 State가 비어 있고, 다른 탭에 있는 동안 할 일이 바뀌었을 수 있다.
+     * 이미 대화를 구독 중이면(VM이 살아 있는 재진입) 그대로 둔다. 묶음 만료는 매번 다시 읽는다.
      * 도는 진입은 끊지 않는다 — 끊으면 그것을 기다리던 쪼개기가 창이 서기 전에 풀린다. 회전이면 그대로 두고,
-     * 다른 탭에 다녀온 재진입이면 그것이 끝난 뒤 후보를 다시 읽는다.
+     * 다른 탭에 다녀온 재진입이면 그것이 끝난 뒤 만료를 다시 읽는다.
      */
     private fun enterChat(reentered: Boolean) {
         val running = entryRestoreJob?.takeIf { it.isActive }
@@ -563,7 +553,6 @@ internal class ChatViewModel(
         entryRestoreJob = viewModelScope.launch {
             running?.join()
             if (windowLimit.value == null) open()
-            resolveEntry()
             refreshBundleExpiry()
         }
     }
@@ -587,7 +576,6 @@ internal class ChatViewModel(
             chatRepository.startConversation(emptyList())
             // 더 불러온 창은 옛 대화의 것이다 — 새 대화는 첫 쪽부터.
             windowLimit.value = TRANSCRIPT_PAGE_SIZE
-            resolveEntry()
         }
     }
 
@@ -605,25 +593,10 @@ internal class ChatViewModel(
         viewModelScope.launch {
             entryRestoreJob?.join()
             chatRepository.getSplitTargetTitle(itemId)?.let {
-                onSendTurn(splitRequestText(it), targetId = itemId, preset = PRESET_SPLIT_REQUEST, arguments = listOf(it))
+                onSendTurn(splitRequestText(it), preset = PRESET_SPLIT_REQUEST, arguments = listOf(it))
             }
             savedStateHandle[KEY_LAST_REQUEST_ID] = requestId
         }
-    }
-
-    private fun onEnterSplitIntro(requestId: String) {
-        viewModelScope.launch {
-            entryRestoreJob?.join()
-            addSplitIntro()
-            savedStateHandle[KEY_LAST_REQUEST_ID] = requestId
-        }
-    }
-
-    private suspend fun addSplitIntro() {
-        // 다시 열어도 안내가 쌓이지 않게, 꼬리에 이미 있으면 건너뛴다.
-        if (currentState.loading || currentState.splitIntroAtTail) return
-        val conversationId = currentState.sessionHistory.conversationId ?: return
-        chatRepository.appendMessage(conversationId, SampleSplitIntro.toStored())
     }
 
     /**
@@ -728,7 +701,7 @@ internal class ChatViewModel(
         val card = state.findSplitCard(cardId) ?: return
         rewrite(card.copy(superseded = true))
         analyticsHelper.logChatSplitMoreTapped(taskId = card.parent.id)
-        onSendTurn(splitMoreText(card.parent.title), targetId = card.parent.id, preset = PRESET_SPLIT_MORE, arguments = listOf(card.parent.title))
+        onSendTurn(splitMoreText(card.parent.title), preset = PRESET_SPLIT_MORE, arguments = listOf(card.parent.title))
     }
 
     /** 카드가 진실 공급원이다 — 시트가 고친 초안을 그대로 반영한다. */
@@ -804,10 +777,6 @@ internal class ChatViewModel(
         return chatRepository.updateMessage(conversationId, stored.messageId, stored.payload)
     }
 
-    private suspend fun resolveEntry() {
-        dispatch(ChatContract.Event.EntryResolved(chatRepository.splitTargetTasks().map { it.toUiState() }))
-    }
-
     private fun launchWrite(block: suspend () -> Unit) {
         if (writeInFlight) return
         writeInFlight = true
@@ -863,7 +832,6 @@ internal class ChatViewModel(
     private fun onSendTurn(
         text: String,
         taskIds: List<String> = emptyList(),
-        targetId: String? = null,
         submission: BundleSubmission? = null,
         preset: String? = null,
         arguments: List<String> = emptyList(),
@@ -896,13 +864,11 @@ internal class ChatViewModel(
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
                 chatRepository.setServerSession(conversationId, it)
             }
-            // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
-            val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
             val turn = runCatchingCancellable {
                 if (submission == null) {
-                    sendChat.sendMessage(sessionId, message, sent)
+                    chatRepository.sendMessage(sessionId, message)
                 } else {
-                    sendChat.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
+                    chatRepository.submitAnswers(sessionId, submission.questionSetId, submission.answers)
                 }
             }.getOrElse { error ->
                 // 409·422는 같은 묶음을 다시 보내도 같다 — 24시간 만료도 422로 온다.
@@ -921,13 +887,13 @@ internal class ChatViewModel(
             }
             analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
             if (turn is ChatResponse.Tasks) {
-                val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
+                val created = chatRepository.applyTurn(sessionId, emptyList(), turn.appliedTasks())
                 created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
             }
             // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
             // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
             val created = (turn as? ChatResponse.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
-            writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
+            writeAnswer(conversationId, turnSeq, sessionId, turn, created.associate { it.id to ProposalDecision.APPLIED })
             created.forEach { proposal ->
                 val decision = applyProposal(sessionId, proposal).decision()
                 if (decision != ProposalDecision.APPLIED) {
@@ -968,7 +934,6 @@ internal class ChatViewModel(
         conversationId: String,
         turnSeq: Int,
         sessionId: String,
-        sent: List<Task>,
         turn: ChatResponse,
         savedProposals: Map<String, ProposalDecision>,
     ) {
@@ -994,7 +959,7 @@ internal class ChatViewModel(
             is ChatResponse.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
             is ChatResponse.Tasks -> when (turn.outcome) {
                 TurnOutcome.DUMPED -> listOfNotNull(dumpCard(turn, turnSeq, sessionId))
-                TurnOutcome.SPLIT -> listOfNotNull(splitCard(turn, turnSeq, sessionId, sent))
+                TurnOutcome.SPLIT -> listOfNotNull(splitCard(turn, turnSeq, sessionId))
                 TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> emptyList()
             }
             is ChatResponse.Chat, is ChatResponse.Unknown -> emptyList()
@@ -1014,13 +979,11 @@ internal class ChatViewModel(
             dispatch(ChatContract.Event.TurnFailed)
             val message = when {
                 bundleClosed -> uiText(R.string.chat_error_bundle_closed)
-                error is TooManySubtasksException -> uiText(R.string.chat_error_too_many_subtasks, error.taskTitle)
                 else -> status.toUserMessage()
             }
             setSideEffect(ChatContract.SideEffect.ShowMessage(message))
         }
-        // 보내기 전에 막은 목록은 AI 호출이 아니다.
-        if (error !is TooManySubtasksException) analyticsHelper.logChatAiFailed(status)
+        analyticsHelper.logChatAiFailed(status)
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 

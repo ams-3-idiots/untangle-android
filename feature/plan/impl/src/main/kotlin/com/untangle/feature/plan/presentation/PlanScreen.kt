@@ -245,7 +245,7 @@ internal fun PlanScreen(
                     onClear = { onIntent(PlanContract.Intent.DraftScheduleChanged(null, null, null)) },
                 ),
                 focusedSeconds = draft.focusedSeconds,
-                onSplit = { onIntent(PlanContract.Intent.SplitTask) },
+                onSplit = if (it.origin.isSample) null else ({ onIntent(PlanContract.Intent.SplitTask) }),
                 onDelete = { onIntent(PlanContract.Intent.DeleteFromEdit) },
                 onStartTimer = { onIntent(PlanContract.Intent.StartFocusTimer) },
             )

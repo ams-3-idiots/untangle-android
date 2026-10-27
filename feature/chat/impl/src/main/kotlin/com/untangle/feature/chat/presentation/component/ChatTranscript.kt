@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -190,28 +189,6 @@ private fun SystemLine(text: String) {
         textAlign = TextAlign.Center,
         modifier = Modifier.fillMaxWidth(),
     )
-}
-
-/**
- * 대화 꼬리의 액션 표면(쪼개기 후보 pill) — 방금 온 말풍선에 바싹 붙으면 무엇에
- * 답하는 것인지가 먼저 읽히지 않아 한 칸 띄운다.
- */
-@Composable
-internal fun TrailingAction(content: @Composable () -> Unit) {
-    Box(modifier = Modifier.padding(top = UntangleTheme.dimens.space2)) { content() }
-}
-
-/** 전폭 선택 pill 목록(디자인 Chip/Choice) — 쪼개기 후보·서버 선택지가 공유한다. */
-@Composable
-internal fun ChoicePillList(
-    labels: List<String>,
-    onSelect: (String) -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
-        labels.forEach { label ->
-            key(label) { ChoicePill(label = label, onClick = { onSelect(label) }) }
-        }
-    }
 }
 
 /**

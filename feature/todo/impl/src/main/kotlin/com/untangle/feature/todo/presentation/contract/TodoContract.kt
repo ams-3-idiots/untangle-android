@@ -244,8 +244,6 @@ internal interface TodoContract {
 
             data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
 
-            data class SplitIntro(override val source: String) : NavigateToChat
-
             data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
         }
 

@@ -272,7 +272,6 @@ private fun OptionsFoldToggle(collapsed: Boolean, count: Int, onClick: () -> Uni
 private fun placeholderFor(state: ChatContract.State): String = stringResource(
     when {
         state.inputChipIds.isNotEmpty() -> R.string.chat_input_placeholder_task_chips
-        state.splitPickVisible -> R.string.chat_input_placeholder_split_pick
         state.sessionHistory.history.lastOrNull { it is MessageUiState.Ai || it is MessageUiState.User }
             .let { it is MessageUiState.Ai && it.id == DUMP_INTRO_ID } ->
             R.string.chat_input_placeholder_dump

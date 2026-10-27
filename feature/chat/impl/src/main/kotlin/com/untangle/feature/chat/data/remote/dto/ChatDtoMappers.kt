@@ -57,17 +57,6 @@ internal fun ChatResponseDto.toChatResponse(): ChatResponse {
     }
 }
 
-internal fun Task.toRequestDto(): TaskRequestDto = TaskRequestDto(
-    id = id,
-    title = title,
-    description = description,
-    remindAt = remindAt,
-    estimatedMinutes = estimatedMinutes,
-    plannedFor = plannedFor,
-    plannedTime = plannedTime,
-    subtasks = subtasks.map { SubtaskRequestDto(id = it.id, title = it.title) },
-)
-
 internal fun ProposalResult.toRequestDto(): ProposalResultRequestDto = when (this) {
     is ProposalResult.Applied -> ProposalResultRequestDto(proposalId, "accepted", "applied", appliedItemId = appliedItemId)
     is ProposalResult.Failed -> ProposalResultRequestDto(proposalId, "accepted", "failed", applyErrorCode = errorCode)

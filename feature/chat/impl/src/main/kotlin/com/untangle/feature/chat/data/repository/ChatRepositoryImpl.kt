@@ -4,7 +4,6 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.tti.TtiStage
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TaskFlusher
@@ -21,7 +20,6 @@ import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
 import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
-import com.untangle.feature.chat.data.remote.dto.TaskRequestDto
 import com.untangle.feature.chat.data.remote.dto.toChatResponse
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.CreatedTask
@@ -33,12 +31,10 @@ import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
-import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TaskStatus
-import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -46,17 +42,13 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import java.io.IOException
-import java.time.LocalDate
 import java.time.OffsetDateTime
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 import javax.inject.Inject
-import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
 internal class ChatRepositoryImpl @Inject constructor(
@@ -70,7 +62,7 @@ internal class ChatRepositoryImpl @Inject constructor(
 ) : ChatRepository {
 
 
-    // 샘플은 세션 목록에 없으므로 쪼개기 요청의 대상도 될 수 없다.
+    // 샘플은 서버에 없으므로 쪼개기 요청의 대상도 될 수 없다.
     override suspend fun getSplitTargetTitle(id: String): String? =
         taskDao.getTask(id)?.takeUnless { it.isSample }?.title
 
@@ -78,29 +70,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         taskDao.getTask(id)
             ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
             ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
-
-    override suspend fun sessionTasks(targetId: String?, referencedIds: List<String>): List<Task> {
-        val today = logicalToday()
-        val dated = loadToday(today, limit = SERVER_TASK_LIMIT)
-        val undated = loadUndated(limit = SCHEDULE_FILL_LIMIT - dated.size)
-        val room = SCHEDULE_FILL_LIMIT - dated.size - undated.size
-        val listed = if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
-        val listedIds = listed.map { it.id }.toSet()
-        // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다. 토큰의 할 일이 빠지면 서버가 토큰을 글로 읽는다.
-        val target = targetId?.takeUnless { it in listedIds }?.let { taskDao.getTask(it) }
-            ?.takeIf { it.parentId == null && it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
-        val referenced = referencedIds.distinct()
-            .filter { it !in listedIds && it != target?.id }
-            .mapNotNull { taskDao.getTask(it)?.takeUnless { row -> row.isSample } }
-        val pinned = (listOfNotNull(target) + referenced).map { it.toSessionTask(plannedFor = it.plannedFor) }
-        if (pinned.isEmpty()) return listed
-        val keepIds = referencedIds.toSet()
-        val dropped = listed.filter { it.id !in keepIds }
-            .takeLast((listed.size + pinned.size - SERVER_TASK_LIMIT).coerceAtLeast(0))
-            .map { it.id }
-            .toSet()
-        return listed.filter { it.id !in dropped } + pinned
-    }
 
     override fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>> =
         if (ids.isEmpty()) {
@@ -112,61 +81,6 @@ internal class ChatRepositoryImpl @Inject constructor(
                 .map { rows -> rows.associate { it.id to it.title } }
                 .distinctUntilChanged()
         }
-
-    override suspend fun splitTargetTasks(): List<Task> =
-        loadToday(logicalToday(), limit = Int.MAX_VALUE) + loadUndated(limit = Int.MAX_VALUE)
-
-    // 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
-    private suspend fun loadToday(today: LocalDate, limit: Int): List<Task> {
-        val key = today.toString()
-        return taskDao.getTasksPlannedFor(key)
-            .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
-            .take(limit)
-            .map { it.toSessionTask(plannedFor = key) }
-    }
-
-    // 날짜 없는 행은 AI에 plannedFor null(투두리스트 항목)로 실린다.
-    private suspend fun loadUndated(limit: Int): List<Task> {
-        if (limit <= 0) return emptyList()
-        return taskDao.getActiveUndatedParents()
-            .take(limit)
-            .map { it.toSessionTask(plannedFor = null) }
-    }
-
-    // 가까운 날 먼저, 같은 거리면 미래가 먼저, 같은 날은 시각 오름차순(없으면 뒤)·정렬순이다.
-    private suspend fun loadSchedule(today: LocalDate, limit: Int): List<Task> {
-        val rows = taskDao.getActiveParentsPlannedBetween(
-            from = today.minusDays(SCHEDULE_PAST_DAYS).toString(),
-            to = today.plusDays(SCHEDULE_FUTURE_DAYS).toString(),
-        )
-        return rows
-            .mapNotNull { row ->
-                row.plannedFor.toPlannedDateOrNull()?.let { row to ChronoUnit.DAYS.between(today, it) }
-            }
-            .filter { (_, offset) -> offset != 0L }
-            .sortedWith(
-                compareBy<Pair<TaskEntity, Long>> { (_, offset) -> abs(offset) }
-                    .thenByDescending { (_, offset) -> offset }
-                    .thenBy(nullsLast<String>()) { (row, _) -> row.plannedTime }
-                    .thenBy { (row, _) -> row.sortOrder },
-            )
-            .take(limit)
-            .map { (row, _) -> row.toSessionTask(plannedFor = row.plannedFor) }
-    }
-
-    private suspend fun TaskEntity.toSessionTask(plannedFor: String?): Task = Task(
-        id = id,
-        title = title,
-        description = memo.orEmpty(),
-        remindAt = remindAt,
-        estimatedMinutes = estimatedMinutes,
-        plannedFor = plannedFor,
-        plannedTime = plannedTime,
-        subtasks = taskDao.observeSubtasks(id).first()
-            .filter { it.status == TaskStatus.ACTIVE.toCode() }
-            .sortedBy { it.sortOrder }
-            .map { Subtask(id = it.id, title = it.title) },
-    )
 
     override suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication =
         runCatchingCancellable {
@@ -537,26 +451,16 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun sendMessage(
-        sessionId: String,
-        message: String,
-        tasks: List<Task>,
-    ): ChatResponse = chat(sessionId, tasks) { ChatRequestDto(it, message = message) }
+    override suspend fun sendMessage(sessionId: String, message: String): ChatResponse =
+        chat(sessionId, ChatRequestDto(message = message))
 
     override suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
         answers: List<QuestionAnswer>,
-        tasks: List<Task>,
-    ): ChatResponse = chat(sessionId, tasks) {
-        ChatRequestDto(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
-    }
+    ): ChatResponse = chat(sessionId, ChatRequestDto(questionSetId = questionSetId, answers = answers.map { it.toRequestDto() }))
 
-    private suspend fun chat(
-        sessionId: String,
-        tasks: List<Task>,
-        body: (List<TaskRequestDto>) -> ChatRequestDto,
-    ): ChatResponse {
+    private suspend fun chat(sessionId: String, body: ChatRequestDto): ChatResponse {
         // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
         // 헤더로만 알리고 전송을 막지 않는다.
         val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
@@ -564,7 +468,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         val pending = runCatchingCancellable { conversationDao.proposalResults(sessionId) }
             .onFailure(crashReporter::recordException)
             .getOrThrow()
-        val request = body(tasks.map { it.toRequestDto() }).copy(
+        val request = body.copy(
             proposalResults = pending.map {
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
             },
@@ -599,15 +503,6 @@ internal class ChatRepositoryImpl @Inject constructor(
     private companion object {
         // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
         const val DATED_DEFAULT_ESTIMATE_MINUTES = 60
-
-        // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
-        const val SERVER_TASK_LIMIT = 20
-
-        // 일정은 목록 합계가 15건이 될 때까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
-        const val SCHEDULE_FILL_LIMIT = 15
-
-        const val SCHEDULE_PAST_DAYS = 7L
-        const val SCHEDULE_FUTURE_DAYS = 14L
 
         // 넘기면 기다리지 않고 보낸다 — 대기는 타이핑 표시 안에 들어가고, 올리기는 뒤에서 이어진다.
         val TASK_FLUSH_BUDGET = 2.seconds

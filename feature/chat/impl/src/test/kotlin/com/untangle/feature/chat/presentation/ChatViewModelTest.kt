@@ -23,7 +23,6 @@ import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.repository.ChatRepository
-import com.untangle.feature.chat.domain.usecase.SendChatUseCase
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.BriefingUiState
@@ -88,19 +87,17 @@ class ChatViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        coEvery { chatRepository.sessionTasks(any(), any()) } returns emptyList()
         every { chatRepository.observeTaskTitles(any()) } answers {
             val ids = firstArg<List<String>>()
             liveTitles.map { titles -> titles.filterKeys { it in ids } }
         }
-        coEvery { chatRepository.splitTargetTasks() } returns emptyList()
         coEvery { chatRepository.updateMessage(any(), any(), any()) } returns true
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.appendMessages(any(), any()) } just Runs
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.markDone(any()) } returns emptyList()
         coEvery { chatRepository.getPlacement(any()) } returns null
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatResponse.Chat("응", emptyList())
+        coEvery { chatRepository.sendMessage(any(), any()) } returns ChatResponse.Chat("응", emptyList())
     }
 
     @After
@@ -121,7 +118,7 @@ class ChatViewModelTest {
             messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
-        return ChatViewModel(chatRepository, SendChatUseCase(chatRepository), reportRepository, analytics, tti, savedState, mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true))
             .also { it.onShown(request) }
     }
 
@@ -132,7 +129,7 @@ class ChatViewModelTest {
         verify(exactly = times) { analytics.logEvent("chat_card_edited", any()) }
 
     private fun sentAi(turn: ChatResponse): MessageUiState.Ai {
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns turn
+        coEvery { chatRepository.sendMessage(any(), any()) } returns turn
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
         coEvery { chatRepository.appendMessages(any(), any()) } answers { stored.addAll(secondArg()) }
@@ -218,7 +215,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.applyProposal("server-1", created) } returns
             ProposalApplication(ProposalResult.Applied("pr-1", "n1"))
         coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns
+        coEvery { chatRepository.sendMessage(any(), any()) } returns
             ChatResponse.Proposal("이렇게 바꿀까요?", listOf(created, changed))
         val stored = capturedMessages()
 
@@ -243,7 +240,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.applyProposal(any(), any()) } returns
             ProposalApplication(ProposalResult.Failed("pr-1", "apply_failed"))
         coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns
+        coEvery { chatRepository.sendMessage(any(), any()) } returns
             ChatResponse.Proposal("추가할게요.", listOf(created))
         val stored = capturedMessages()
 
@@ -478,25 +475,11 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `쪼개기 후보는 오늘 할 일에서만 읽고 일정은 전송 목록에만 싣는다`() {
-        val today = Task(id = "t1", title = "청소", plannedFor = "2026-10-12")
-        val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
-        coEvery { chatRepository.splitTargetTasks() } returns listOf(today)
-        coEvery { chatRepository.sessionTasks() } returns listOf(today, scheduled)
-
-        val viewModel = enteredViewModel()
-
-        assertThat(viewModel.uiState.value.splitTargets).containsExactly(today.toUiState())
-        coVerify(exactly = 1) { chatRepository.splitTargetTasks() }
-        coVerify(exactly = 0) { chatRepository.sessionTasks() }
-    }
-
-    @Test
     fun `새로 시작 버튼은 대화에 사용자 메시지가 생겨야 보인다`() {
         val ai = StoredRow(seq = 1, message = MessageUiState.Ai("t1", "안녕하세요").toStored())
         val window = MutableStateFlow(SessionHistoryWindow(CONVERSATION_ID, null, 1, listOf(ai)))
         coEvery { chatRepository.observeConversation(any()) } returns window
-        val viewModel = ChatViewModel(chatRepository, SendChatUseCase(chatRepository), reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
             .also { it.onShown(null) }
 
         assertThat(viewModel.uiState.value.undoVisible).isFalse()
@@ -505,31 +488,6 @@ class ChatViewModelTest {
         window.value = window.value.copy(messages = listOf(ai, user))
 
         assertThat(viewModel.uiState.value.undoVisible).isTrue()
-    }
-
-    @Test
-    fun `전송은 일정까지 실린 목록을 보낸다`() {
-        val scheduled = Task(id = "t2", title = "병원", plannedFor = "2026-10-14", plannedTime = "09:30")
-        coEvery { chatRepository.sessionTasks() } returns listOf(scheduled)
-
-        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("옮겨줘"))
-
-        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "옮겨줘", listOf(scheduled)) }
-    }
-
-    @Test
-    fun `쪼개기 요청은 대상 id를 전송 목록에 넘긴다`() {
-        coEvery { chatRepository.getSplitTargetTitle("todo13") } returns "빨래"
-
-        enteredViewModel(serverSessionId = "server-1").apply {
-            handleIntent(ChatContract.Intent.SendTurn("청소 쪼개줘", targetId = "todo1"))
-            onShown(ChatRequest.SplitTask(taskId = "todo13", id = "r1", source = "detail_split"))
-            handleIntent(ChatContract.Intent.SplitMore(card.id))
-        }
-
-        coVerify(exactly = 1) { chatRepository.sessionTasks("todo1") }
-        coVerify(exactly = 1) { chatRepository.sessionTasks("todo13") }
-        coVerify(exactly = 1) { chatRepository.sessionTasks("p1") }
     }
 
     @Test
@@ -599,7 +557,7 @@ class ChatViewModelTest {
             tasks = listOf(changed, created),
             changes = mapOf("t1" to ChangeType.CHANGED, "t2" to ChangeType.CREATED),
         )
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns turn
+        coEvery { chatRepository.sendMessage(any(), any()) } returns turn
         coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
         val appended = capturedMessages()
 
@@ -611,76 +569,23 @@ class ChatViewModelTest {
     }
 
     @Test
-    fun `쪼개기 응답 카드는 보낸 부모의 하위 작업을 기준선으로 싣는다`() {
-        val sentParent = Task(
+    fun `쪼개기 응답 카드는 기준선 없이 응답의 부모를 그대로 싣는다`() {
+        val answered = Task(
             id = "p1",
             title = "청소",
-            estimatedMinutes = 30,
-            subtasks = listOf(Subtask("s1", "책상"), Subtask("s2", "바닥")),
+            plannedFor = "2026-10-22",
+            subtasks = listOf(Subtask("s1", "책상"), Subtask("n1", "창문")),
         )
-        val answered = sentParent.copy(subtasks = listOf(Subtask("s1", "책상"), Subtask("n1", "창문")))
-        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns splitTurn(answered, "n1")
+        coEvery { chatRepository.sendMessage(any(), any()) } returns splitTurn(answered, "n1")
         coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
         val appended = capturedMessages()
 
         enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개줘"))
 
         val split = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single()
-        assertThat(split.baseline).isEqualTo(sentParent.toUiState())
-        assertThat(split.baselineSubtasks)
-            .containsExactly(SubtaskUiState("s1", "책상"), SubtaskUiState("s2", "바닥")).inOrder()
+        assertThat(split.parent).isEqualTo(answered.toUiState())
+        assertThat(split.baseline).isNull()
         assertThat(split.subtasks.map { it.id }).containsExactly("s1", "n1").inOrder()
-    }
-
-    @Test
-    fun `쪼개기 응답 카드는 날짜 없이 돌아온 기존 부모에 보낸 날짜와 시각을 채운다`() {
-        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-20", plannedTime = "09:30")
-        val answered = Task(id = "p1", title = "청소", subtasks = listOf(Subtask("n1", "창문")))
-        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns splitTurn(answered, "n1")
-        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
-        val appended = capturedMessages()
-
-        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개줘"))
-
-        val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
-        assertThat(parent.plannedFor to parent.plannedTime).isEqualTo("2026-10-20" to "09:30")
-    }
-
-    @Test
-    fun `쪼개기 응답이 기존 부모의 날짜를 돌려주면 카드는 보낸 날짜가 아니라 응답 날짜를 쓴다`() {
-        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-20", plannedTime = "09:30")
-        val answered = Task(
-            id = "p1",
-            title = "청소",
-            plannedFor = "2026-10-22",
-            subtasks = listOf(Subtask("n1", "창문")),
-        )
-        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns splitTurn(answered, "n1")
-        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
-        val appended = capturedMessages()
-
-        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개줘"))
-
-        val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
-        assertThat(parent.plannedFor to parent.plannedTime).isEqualTo("2026-10-22" to null)
-    }
-
-    @Test
-    fun `일정을 지우는 쪼개기 응답 카드는 보낸 날짜를 채우지 않는다`() {
-        val sentParent = Task(id = "p1", title = "청소", plannedFor = "2026-10-15", plannedTime = "15:00")
-        val answered = Task(id = "p1", title = "청소", subtasks = listOf(Subtask("n1", "책상")), scheduleCleared = true)
-        coEvery { chatRepository.sessionTasks() } returns listOf(sentParent)
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns splitTurn(answered, "n1")
-        coEvery { chatRepository.applyTurn(any(), any(), any()) } returns emptyList()
-        val appended = capturedMessages()
-
-        enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("쪼개고 일정에서 빼줘"))
-
-        val parent = appended.decoded().filterIsInstance<MessageUiState.SplitCard>().single().parent
-        assertThat(parent.plannedFor to parent.plannedTime).isEqualTo(null to null)
     }
 
     @Test
@@ -843,7 +748,7 @@ class ChatViewModelTest {
         val viewModel = enteredViewModel()
         viewModel.onShown(null)
         viewModel.onHidden()
-        viewModel.onShown(ChatRequest.SplitIntro(id = "r1", source = "detail_split_more"))
+        viewModel.onShown(ChatRequest.Open(id = "r1", source = "detail_split_more"))
 
         verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "fab", "onboarding" to false)) }
         verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "detail_split_more", "onboarding" to false)) }
@@ -863,7 +768,7 @@ class ChatViewModelTest {
         assertThat(viewModel.uiState.value.taskChipIds).containsExactly("c")
 
         assertThat(viewModel.uiState.value.messages).isEqualTo(messages)
-        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any()) }
         verify(exactly = 1) { analytics.logEvent("chat_opened", mapOf("source" to "todo_select", "onboarding" to false)) }
     }
 
@@ -885,32 +790,9 @@ class ChatViewModelTest {
         viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("a"), id = "r1", source = "todo_select"))
 
         viewModel.onShown(null)
-        viewModel.onShown(ChatRequest.SplitIntro(id = "r2", source = "detail_split"))
+        viewModel.onShown(ChatRequest.Open(id = "r2", source = "detail_split"))
 
         assertThat(viewModel.uiState.value.taskChipIds).containsExactly("a")
-    }
-
-    @Test
-    fun `다른 탭에 다녀오면 쪼개기 후보를 다시 읽는다`() {
-        val viewModel = enteredViewModel()
-        viewModel.onHidden()
-        viewModel.onShown(null)
-
-        coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
-    }
-
-    @Test
-    fun `진입이 도는 중에 다른 탭에 다녀오면 끝난 뒤 후보를 다시 읽고 회전은 다시 읽지 않는다`() {
-        val firstRead = CompletableDeferred<List<Task>>()
-        coEvery { chatRepository.splitTargetTasks() } coAnswers { firstRead.await() }
-        val viewModel = enteredViewModel()
-
-        viewModel.onShown(null)
-        viewModel.onHidden()
-        viewModel.onShown(null)
-        firstRead.complete(emptyList())
-
-        coVerify(exactly = 2) { chatRepository.splitTargetTasks() }
     }
 
     private fun ChatViewModel.showChips(ids: List<String>) =
@@ -929,7 +811,7 @@ class ChatViewModelTest {
         viewModel.sendFromInputBar("뭐부터 할까")
 
         val message = "{{task:b}} {{task:a}} 뭐부터 할까"
-        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", message, any()) }
+        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", message) }
         assertThat(appended.decoded()).contains(MessageUiState.User(message))
         assertThat(viewModel.uiState.value.taskChipIds).isEmpty()
     }
@@ -942,25 +824,15 @@ class ChatViewModelTest {
         viewModel.sendFromInputBar("")
         viewModel.sendFromInputBar("그냥 말")
 
-        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "{{task:a}} {{task:c}}", any()) }
-        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "그냥 말", any()) }
+        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "{{task:a}} {{task:c}}") }
+        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "그냥 말") }
     }
 
     @Test
     fun `칩도 글도 없으면 보내지 않는다`() {
         enteredViewModel(serverSessionId = "server-1").sendFromInputBar("")
 
-        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
-    }
-
-    @Test
-    fun `토큰으로 가리킨 할 일을 같은 요청의 전송 목록에 싣게 넘긴다`() {
-        val viewModel = enteredViewModel(serverSessionId = "server-1")
-
-        viewModel.showChips(listOf("a", "b"))
-        viewModel.sendFromInputBar("정리해줘")
-
-        coVerify(exactly = 1) { chatRepository.sessionTasks(null, listOf("a", "b")) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any()) }
     }
 
     @Test
@@ -983,7 +855,7 @@ class ChatViewModelTest {
         assertThat(viewModel.uiState.value.inputChipIds).containsExactly("b")
         viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a", "gone", "b")))
 
-        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "{{task:b}}", any()) }
+        coVerify(exactly = 1) { chatRepository.sendMessage("server-1", "{{task:b}}") }
     }
 
     @Test
@@ -1056,7 +928,7 @@ class ChatViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.SendTurn("", taskIds = listOf("a")))
 
         assertThat(viewModel.uiState.value.inputChipIds).isEmpty()
-        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any()) }
     }
 
     private val pointer = MutableStateFlow<SessionHistoryWindow?>(null)
@@ -1069,15 +941,14 @@ class ChatViewModelTest {
     )
 
     /** 포인터가 [current]를 가리킨 채 연다 — 새 대화는 행 0개로 "c2"에 만들어진다. */
-    private fun openedOn(current: SessionHistoryWindow?, splitTargets: List<Task> = emptyList()): ChatViewModel {
+    private fun openedOn(current: SessionHistoryWindow?): ChatViewModel {
         pointer.value = current
-        coEvery { chatRepository.splitTargetTasks() } returns splitTargets
         coEvery { chatRepository.observeConversation(any()) } returns pointer
         coEvery { chatRepository.startConversation(any()) } answers {
             pointer.value = conversation("c2")
             "c2"
         }
-        return ChatViewModel(chatRepository, SendChatUseCase(chatRepository), reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
             .also { it.onShown(null) }
     }
 
@@ -1148,7 +1019,7 @@ class ChatViewModelTest {
         questions.forEach { (chip, question) ->
             openedOn(current = conversation(CONVERSATION_ID)).handleIntent(ChatContract.Intent.TapChip(chip))
 
-            coVerify(exactly = 1) { chatRepository.sendMessage("server-1", question, any()) }
+            coVerify(exactly = 1) { chatRepository.sendMessage("server-1", question) }
             verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", mapOf("onboarding" to false, "chip" to chip.wire)) }
         }
         assertThat(ChatChip.entries.map { it.wire }).containsExactly("dump", "backlog", "split")
@@ -1158,13 +1029,13 @@ class ChatViewModelTest {
     fun `답을 기다리는 동안 다시 누른 칩은 보내지 않는다`() {
         coEvery { chatRepository.createSession() } returns "server-1"
         coEvery { chatRepository.setServerSession(any(), any()) } just Runs
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } coAnswers { awaitCancellation() }
+        coEvery { chatRepository.sendMessage(any(), any()) } coAnswers { awaitCancellation() }
         val viewModel = openedOn(current = conversation(CONVERSATION_ID))
 
         viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Dump))
         viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Split))
 
-        coVerify(exactly = 1) { chatRepository.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 1) { chatRepository.sendMessage(any(), any()) }
         verify(exactly = 1) { analytics.logEvent("chat_chip_tapped", any()) }
     }
 
@@ -1174,32 +1045,18 @@ class ChatViewModelTest {
 
         viewModel.handleIntent(ChatContract.Intent.TapChip(ChatChip.Dump))
 
-        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any()) }
         verify(exactly = 0) { analytics.logEvent("chat_chip_tapped", any()) }
     }
 
     @Test
-    fun `하위 단계가 상한을 넘는 할 일은 보내지 않고 그 제목으로 안내하며 AI 실패로 세지 않는다`() = runTest {
-        val oversized = Task(id = "p1", title = "보고서 쓰기", subtasks = (1..16).map { Subtask("s$it", "단계 $it") })
-        coEvery { chatRepository.sessionTasks(any(), any()) } returns listOf(oversized)
-        val viewModel = enteredViewModel(serverSessionId = "server-1")
-
-        viewModel.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
-
-        val effect = viewModel.sideEffect.first() as ChatContract.SideEffect.ShowMessage
-        assertThat((effect.message as UiText.Res).args).containsExactly("보고서 쓰기")
-        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
-        verify(exactly = 0) { analytics.logEvent("chat_ai_failed", any()) }
-    }
-
-    @Test
     fun `AI 호출이 HTTP 오류로 실패하면 상태 값을 싣고 오프라인이면 offline을 싣는다`() = runTest {
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
+        coEvery { chatRepository.sendMessage(any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
         val viewModel = enteredViewModel(serverSessionId = "server-1")
         viewModel.handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
         viewModel.sideEffect.first()
 
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } throws IOException()
+        coEvery { chatRepository.sendMessage(any(), any()) } throws IOException()
         viewModel.handleIntent(ChatContract.Intent.SendTurn("다시"))
         viewModel.sideEffect.first()
 
@@ -1216,7 +1073,7 @@ class ChatViewModelTest {
 
     @Test
     fun `세션이 사라진 404면 서버 세션을 비운다`() = runTest {
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } throws httpError(HttpResponseStatus.NotFound)
+        coEvery { chatRepository.sendMessage(any(), any()) } throws httpError(HttpResponseStatus.NotFound)
         coEvery { chatRepository.setServerSession(any(), any()) } just Runs
         val viewModel = enteredViewModel(serverSessionId = "server-1")
 

@@ -93,8 +93,8 @@ internal sealed interface MessageUiState {
         val superseded: Boolean = false,
         val sessionId: String? = null,
         /**
-         * 이미 할 일 목록에 있던 부모면 이 턴에 **보낸** 부모 값(하위 단계는 [baselineSubtasks]), 새 부모면 null.
-         * 저장이 이것을 기준선으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다.
+         * 요청에 할 일 목록을 싣던 때의 옛 카드에만 있는, 그 턴에 **보낸** 부모 값(하위 단계는 [baselineSubtasks]).
+         * 저장이 이것을 기준선으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다. 새 카드는 null이다.
          */
         val baseline: TaskUiState? = null,
         /**
@@ -287,31 +287,22 @@ internal fun dumpCard(turn: ChatResponse.Tasks, turnSeq: Int, sessionId: String)
     )
 }
 
-/** splited 턴의 부모 카드. [sent]는 이 턴에 보낸 스냅샷이다. */
+/** splited 턴의 부모 카드. */
 internal fun splitCard(
     turn: ChatResponse.Tasks,
     turnSeq: Int,
     sessionId: String,
-    sent: List<Task>,
 ): MessageUiState.SplitCard? {
     // 스냅샷에는 이미 쪼갠 부모도 하위 단계를 단 채 오므로, 이번 턴에 생기거나 바뀐 하위 단계로 고른다.
     val parent = turn.tasks.firstOrNull { task -> task.subtasks.any { it.id in turn.changes } } ?: return null
-    val sentParent = sent.find { it.id == parent.id }
     return MessageUiState.SplitCard(
         // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
         // 잠긴 카드를 가리킨다.
         id = "split#${parent.id}#$turnSeq",
-        // 응답은 기존 부모의 날짜를 돌려주지 않는다 — 보낸 날짜·시각을 채워야 카드의 null이 "날짜 없음" 하나로 읽힌다.
-        // 일정을 지운 응답은 채우지 않아 저장이 보낸 날짜를 지운다.
-        parent = parent.toUiState().let { card ->
-            if (card.plannedFor != null || sentParent == null || parent.scheduleCleared) card
-            else card.copy(plannedFor = sentParent.plannedFor, plannedTime = sentParent.plannedTime)
-        },
+        parent = parent.toUiState(),
         subtasks = parent.subtasks.map { it.toUiState() },
         sessionId = sessionId,
         turnIndex = turnSeq,
-        baseline = sentParent?.toUiState(),
-        baselineSubtasks = sentParent?.subtasks?.map { it.toUiState() },
     )
 }
 

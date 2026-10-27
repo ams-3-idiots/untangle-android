@@ -48,14 +48,10 @@ import com.untangle.feature.chat.presentation.component.ChatGreeting
 import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
-import com.untangle.feature.chat.presentation.component.ChoicePillList
 import com.untangle.feature.chat.presentation.component.SplitCardEditSheet
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
-import com.untangle.feature.chat.presentation.component.TrailingAction
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
-import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
-import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.util.blurredEdges
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -177,17 +173,6 @@ internal fun ChatScreen(
                                 onClick = { onIntent(ChatContract.Intent.ChangeBundlePanel(BundlePanel.OPEN)) },
                                 enabled = state.voiceBar == null,
                             )
-                        }
-                    }
-                    if (state.splitPickVisible) {
-                        item(key = "split_candidates") {
-                            TrailingAction {
-                                ChoicePillList(labels = state.splitTargets.map { it.title }) { title ->
-                                    dismissKeyboard()
-                                    val targetId = state.splitTargets.firstOrNull { it.title == title }?.id
-                                    onIntent(ChatContract.Intent.SendTurn(splitRequestText(title), targetId = targetId, preset = PRESET_SPLIT_REQUEST, arguments = listOf(title)))
-                                }
-                            }
                         }
                     }
                     items(

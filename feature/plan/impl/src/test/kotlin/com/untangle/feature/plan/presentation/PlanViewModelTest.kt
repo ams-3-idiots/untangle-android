@@ -3768,17 +3768,14 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `설명용 할 일의 쪼개기는 대상 없는 쪼개기 요청으로 챗을 연다`() = kotlinx.coroutines.test.runTest {
+    fun `설명용 할 일의 쪼개기는 시트를 닫지 않고 챗도 열지 않는다`() = kotlinx.coroutines.test.runTest {
         val viewModel = editViewModel(parent.copy(isSample = true))
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
-            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s1"))
-            viewModel.handleIntent(PlanContract.Intent.DraftDeleteSubtask("s2"))
             viewModel.handleIntent(PlanContract.Intent.SplitTask)
 
-            assertThat(awaitItem()).isEqualTo(
-                PlanContract.SideEffect.NavigateToChat.SplitIntro(source = "detail_split"),
-            )
+            assertThat(viewModel.uiState.value.edit?.origin?.id).isEqualTo("p1")
+            expectNoEvents()
         }
     }
 

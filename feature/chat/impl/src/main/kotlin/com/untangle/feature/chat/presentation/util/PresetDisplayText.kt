@@ -11,11 +11,14 @@ import com.untangle.feature.chat.presentation.contract.constants.PRESET_CHIP_QUE
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SAVED
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_MORE
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_REQUEST
-import com.untangle.feature.chat.presentation.contract.constants.SampleSplitIntro
-import com.untangle.feature.chat.presentation.contract.constants.SplitIntro
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import java.util.Locale
+
+// 옛 대화에 남은 쪼개기 안내 2종의 id와 저장 문구 — 더 만들지 않지만 남은 행은 그린다.
+private const val SPLIT_INTRO_ID = "split_intro"
+private const val SPLIT_INTRO_TEXT = "시작하기 어려운 일은 무엇인가요?"
+private const val SAMPLE_SPLIT_INTRO_TEXT = "오늘 해야 하는 일 한 가지만 말씀해 주세요. 제가 쪼개드릴게요!"
 
 // 옛 대화에 남은 쏟아내기 안내 3종의 저장 문구 — 더 만들지 않지만 남은 행은 그린다.
 private val DUMP_INTRO_TEXTS = listOf(
@@ -26,8 +29,8 @@ private val DUMP_INTRO_TEXTS = listOf(
 
 // 저장·전송 본문은 보존하고, 알려진 로컬 발화만 표시할 때 해석한다.
 internal fun MessageUiState.Ai.displayText(): UiText = when {
-    id == SplitIntro.id && text == SplitIntro.text -> uiText(R.string.chat_preset_split_intro)
-    id == SampleSplitIntro.id && text == SampleSplitIntro.text -> uiText(R.string.chat_preset_sample_split_intro)
+    id == SPLIT_INTRO_ID && text == SPLIT_INTRO_TEXT -> uiText(R.string.chat_preset_split_intro)
+    id == SPLIT_INTRO_ID && text == SAMPLE_SPLIT_INTRO_TEXT -> uiText(R.string.chat_preset_sample_split_intro)
     id == DUMP_INTRO_ID && text == DUMP_INTRO_TEXTS[0] -> uiText(R.string.chat_preset_dump_intro_1)
     id == DUMP_INTRO_ID && text == DUMP_INTRO_TEXTS[1] -> uiText(R.string.chat_preset_dump_intro_2)
     id == DUMP_INTRO_ID && text == DUMP_INTRO_TEXTS[2] -> uiText(R.string.chat_preset_dump_intro_3)

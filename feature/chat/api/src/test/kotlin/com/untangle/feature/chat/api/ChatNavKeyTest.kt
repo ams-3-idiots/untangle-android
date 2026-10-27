@@ -11,7 +11,6 @@ class ChatNavKeyTest {
         listOf(
             ChatRequest.Open(id = "r", source = "empty_state"),
             ChatRequest.SplitTask(taskId = "task", id = "r", source = "detail_split_more"),
-            ChatRequest.SplitIntro(id = "r", source = "detail_split"),
             ChatRequest.AttachTasks(taskIds = listOf("b", "a"), id = "r", source = "todo_select"),
         ).forEach { request ->
             val key = ChatNavKey(request)

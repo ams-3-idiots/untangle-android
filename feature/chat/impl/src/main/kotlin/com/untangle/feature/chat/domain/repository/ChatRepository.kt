@@ -18,38 +18,18 @@ internal interface ChatRepository {
 
     suspend fun createSession(): String
 
-    /** 세션을 만들지 않고 목록도 만들지 않는다 — 발급은 [createSession], 목록은 호출자가 든다. */
-    suspend fun sendMessage(
-        sessionId: String,
-        message: String,
-        tasks: List<Task>,
-    ): ChatResponse
+    /** 세션을 만들지 않는다 — 발급은 [createSession]. 할 일 목록은 서버가 자기 DB에서 읽는다. */
+    suspend fun sendMessage(sessionId: String, message: String): ChatResponse
 
     /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [sendMessage]과 같다. */
     suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
         answers: List<QuestionAnswer>,
-        tasks: List<Task>,
     ): ChatResponse
-
-    /**
-     * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을
-     * 이어 붙이고(상한은 `ChatRepositoryImpl` 상수),
-     * 각 부모의 활성 하위 단계를 싣는다. 전송 **순간에** 뜬다: 미리 떠 두면 대기 중 사용자가 바꾼 내용을 못 싣는다.
-     * [targetId]와 [referencedIds](메시지 토큰이 가리키는 할 일, 상태·날짜 무관)가 빠졌으면 끝에 더하고, 합계가 서버 상한을
-     * 넘으면 그 밖의 항목을 뒤에서 덜어 낸다.
-     */
-    suspend fun sessionTasks(targetId: String? = null, referencedIds: List<String> = emptyList()): List<Task>
 
     /** 지워지지 않은 할 일의 id → 제목. 찾지 못한 id는 결과에 없고, 어떻게 보일지는 쓰는 쪽이 정한다. */
     fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>>
-
-    /**
-     * 쪼개기 후보: 오늘 배정된 활성 부모 할 일 뒤에 투두리스트 항목(각각 할 일 탭 순서) + 각 부모의 활성 하위 단계.
-     * 다른 날 일정은 싣지 않는다.
-     */
-    suspend fun splitTargetTasks(): List<Task>
 
     /**
      * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 이 트랜잭션에서 실제로 삽입한 행뿐이다.
