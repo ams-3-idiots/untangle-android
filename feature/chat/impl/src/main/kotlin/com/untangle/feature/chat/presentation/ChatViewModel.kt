@@ -187,13 +187,16 @@ internal class ChatViewModel(
         }
     }
 
+    // 탭을 떠나면 취소한다 — 남으면 다음 진입 때 누르지 않은 마이크를 켠다.
+    private var voiceRequestJob: Job? = null
+
     private fun requestVoice(requestId: String) {
         val entry = entryRestoreJob
-        viewModelScope.launch {
+        voiceRequestJob = viewModelScope.launch {
             entry?.join()
             // 칩 제목을 읽기 전엔 칩이 없어 보여 막는 상태를 놓친다.
             uiState.first { state -> state.taskChipIds.all { it in state.taskTitles } }
-            if (visiting) dispatch(ChatContract.Event.VoiceRequested(requestId))
+            dispatch(ChatContract.Event.VoiceRequested(requestId))
         }
     }
 
@@ -211,7 +214,7 @@ internal class ChatViewModel(
     fun onHidden() {
         if (!visiting) return
         visiting = false
-        // 받을 입력바가 없는 동안 남은 요청은 다음 진입 때 누르지 않은 마이크를 켠다.
+        voiceRequestJob?.cancel()
         dispatch(ChatContract.Event.VoiceRequested(null))
         savedStateHandle.remove<String>(KEY_OPEN_SOURCE)
         analyticsHelper.logChatClosed()

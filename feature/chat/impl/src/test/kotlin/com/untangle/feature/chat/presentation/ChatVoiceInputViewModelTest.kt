@@ -380,8 +380,8 @@ class ChatVoiceInputViewModelTest {
         viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
         viewModel.onShown(widgetListen.copy(id = "w2"))
         viewModel.onHidden()
-        titles.emit(mapOf("t1" to "보고서"))
         viewModel.onShown(null)
+        titles.emit(mapOf("t1" to "보고서"))
 
         assertThat(viewModel.uiState.value.voiceRequestId).isNull()
         coVerify(exactly = 0) { recognizer.listen(any(), any()) }
