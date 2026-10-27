@@ -23,6 +23,6 @@ internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        context.widgetEntryPoint().widgetUpdates().onLastDetached()
+        context.widgetEntryPoint().widgetUpdates().onLastDetached(WidgetKind.Today)
     }
 }

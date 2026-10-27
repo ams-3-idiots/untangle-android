@@ -122,6 +122,15 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
+    fun onLastDetached_logsLastRemovedOnceWithTheKind() = runTest {
+        updates(FakeWidgetSurface()).onLastDetached(WidgetKind.Inbox)
+        runCurrent()
+
+        verify(exactly = 1) { analytics.logEvent("widget_last_removed", any()) }
+        verify(exactly = 1) { analytics.logEvent("widget_last_removed", mapOf("widget_kind" to "inbox")) }
+    }
+
+    @Test
     fun observing_isNotDuplicated_whenStartedTwice() = runTest {
         val surface = FakeWidgetSurface(WidgetKind.Today to 1)
         val updates = updates(surface)
@@ -145,7 +154,7 @@ class TodayTasksWidgetUpdatesTest {
         updates.start()
         runCurrent()
         surface.counts.remove(WidgetKind.Today)
-        updates.onLastDetached()
+        updates.onLastDetached(WidgetKind.Today)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -162,7 +171,7 @@ class TodayTasksWidgetUpdatesTest {
         updates.start()
         runCurrent()
         surface.counts.remove(WidgetKind.Today)
-        updates.onLastDetached()
+        updates.onLastDetached(WidgetKind.Today)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -179,7 +188,7 @@ class TodayTasksWidgetUpdatesTest {
 
         updates.onFirstAttached(WidgetKind.Today)
         runCurrent()
-        updates.onLastDetached()
+        updates.onLastDetached(WidgetKind.Today)
         updates.onFirstAttached(WidgetKind.Today)
         runCurrent()
 
@@ -193,7 +202,7 @@ class TodayTasksWidgetUpdatesTest {
         updates.start()
         updates.onFirstAttached(WidgetKind.Inbox)
         updates.onDetached(WidgetKind.Inbox)
-        updates.onLastDetached()
+        updates.onLastDetached(WidgetKind.Today)
         runCurrent()
 
         verify(exactly = 1) { analytics.setUserProperty("widget_count", null) }
