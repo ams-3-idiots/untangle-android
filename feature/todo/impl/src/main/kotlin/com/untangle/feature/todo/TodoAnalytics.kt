@@ -77,7 +77,7 @@ internal fun AnalyticsHelper.logTodoEntry(request: TodoRequest) {
             params = mapOf(
                 PARAM_TARGET to TARGET_HOME,
                 PARAM_REMAINING_COUNT to source.remainingCount,
-                PARAM_WIDGET_KIND to source.kind.wire,
+                PARAM_WIDGET_KIND to source.kind,
             ),
         )
 
@@ -85,7 +85,7 @@ internal fun AnalyticsHelper.logTodoEntry(request: TodoRequest) {
             type = EVENT_WIDGET_ADD_OPENED,
             params = mapOf(
                 PARAM_REMAINING_COUNT to source.remainingCount,
-                PARAM_WIDGET_KIND to source.kind.wire,
+                PARAM_WIDGET_KIND to source.kind,
                 PARAM_ADD_TARGET to ADD_TARGET_INBOX,
             ),
         )

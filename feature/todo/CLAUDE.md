@@ -18,7 +18,7 @@
 - 피드백 시트 확인은 할 일 탭이 RESUMED일 때만 한다(`withResumed`) — 전환·예측 뒤로 가기 중에는 뒤에 깔린 할 일 탭도 컴포즈된다. 알림 권한 대화상자가 떠 있는 동안은 RESUMED가 아니므로 응답 뒤로 미뤄진다.
 
 ### 외부 진입 링크 (`TodoEntryLinks`)
-- `TodoEntryLinks`가 `TodoLinks`·`EntryLinkHandler`를 구현한다(`untangle://todo`·`untangle://todo/tasks/add`, `TodoEntryLinksTest`). `widget_kind`가 없거나 목록 밖이면 출처 없이 목적지만 연다.
+- `TodoEntryLinks`가 `TodoLinks`·`EntryLinkHandler`를 구현한다(`untangle://todo`·`untangle://todo/tasks/add`, `TodoEntryLinksTest`). `widget_kind`가 없으면 출처 없이 목적지만 열고, 있으면 값을 검사하지 않고 그대로 나른다.
 - `onExternalRequest`는 처리한 마지막 id를 `SavedStateHandle`에 남겨 거르고, `DismissSheets`로 열린 시트를 초안 저장 없이 닫은 뒤 `Add`면 추가 시트를 연다. 시트는 앱 안에서 열 때와 같고(`task_created.source=manual`) 진입 이벤트는 `logTodoEntry`가 `logPlanEntry`와 같은 이름·값으로 남긴다.
 
 ### 알림 권한 자동 요청

@@ -9,7 +9,6 @@ import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.deeplink.Source
 import com.untangle.core.deeplink.TodoLinks
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.api.TodoRequest
@@ -64,12 +63,12 @@ internal class TodoEntryLinks @Inject constructor() : TodoLinks, EntryLinkHandle
         path.toUri().buildUpon().apply {
             appendQueryParameter(SOURCE, source.value)
             source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
-            appendQueryParameter(WIDGET_KIND, source.kind.wire)
+            appendQueryParameter(WIDGET_KIND, source.kind)
         }.build()
 
-    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다. 종류가 빠졌거나 목록 밖이면 출처를 모르는 링크로 읽어 목적지만 연다.
+    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다. 종류가 빠지면 출처를 모르는 링크로 읽어 목적지만 연다.
     private fun widgetSourceOf(uri: Uri): Source.Widget? {
-        val kind = uri.getQueryParameter(WIDGET_KIND)?.let(WidgetKind::fromWire) ?: return null
+        val kind = uri.getQueryParameter(WIDGET_KIND) ?: return null
         return Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull(), kind)
             .takeIf { it.value == uri.getQueryParameter(SOURCE) }
     }

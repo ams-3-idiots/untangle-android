@@ -4,7 +4,6 @@ import android.net.Uri
 import androidx.core.net.toUri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.todo.api.TodoNavKey
 import com.untangle.feature.todo.api.TodoRequest
 import org.junit.Test
@@ -17,7 +16,7 @@ import org.robolectric.annotation.Config
 class TodoEntryLinksTest {
 
     private val links = TodoEntryLinks()
-    private val inbox = Source.Widget(remainingCount = 2, kind = WidgetKind.Inbox)
+    private val inbox = Source.Widget(remainingCount = 2, kind = "inbox")
 
     private fun requestOf(uri: Uri): TodoRequest? {
         val request = (links.match(uri) as TodoNavKey?)?.request ?: return null
@@ -33,7 +32,7 @@ class TodoEntryLinksTest {
     @Test
     fun `위젯이 만드는 할 일 탭 링크 둘은 untangle scheme 의 todo host 이고 source 가 맨 앞이다`() {
         assertThat(links.home(inbox).toString()).isEqualTo("untangle://todo?source=widget&remaining=2&widget_kind=inbox")
-        assertThat(links.add(Source.Widget(null, WidgetKind.Inbox)).toString())
+        assertThat(links.add(Source.Widget(null, "inbox")).toString())
             .isEqualTo("untangle://todo/tasks/add?source=widget&widget_kind=inbox")
     }
 
@@ -48,14 +47,19 @@ class TodoEntryLinksTest {
     }
 
     @Test
-    fun `출처가 위젯이 아니거나 위젯 종류를 모르는 링크는 출처 없이 같은 목적지를 연다`() {
+    fun `출처가 위젯이 아니거나 위젯 종류가 빠진 링크는 출처 없이 같은 목적지를 연다`() {
         listOf(
             "untangle://todo/tasks/add",
             "untangle://todo/tasks/add?source=notification&widget_kind=inbox",
             "untangle://todo/tasks/add?source=widget",
-            "untangle://todo/tasks/add?source=widget&widget_kind=unknown",
         ).forEach { assertThat(requestOf(it)).isEqualTo(TodoRequest.Add(id = "", source = null)) }
         assertThat(requestOf("untangle://todo?source=other")).isEqualTo(TodoRequest.ShowHome(id = "", source = null))
+    }
+
+    @Test
+    fun `위젯 종류는 검사하지 않고 실린 값 그대로 나른다`() {
+        assertThat(requestOf("untangle://todo/tasks/add?source=widget&widget_kind=unknown"))
+            .isEqualTo(TodoRequest.Add(id = "", source = Source.Widget(null, "unknown")))
     }
 
     @Test

@@ -8,7 +8,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.todo.RecordingAnalyticsHelper
 import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.TaskStatus
@@ -1442,7 +1441,7 @@ class TodoViewModelTest {
         assertThat(card.completing).isFalse()
     }
 
-    private val inbox = Source.Widget(remainingCount = 4, kind = WidgetKind.Inbox)
+    private val inbox = Source.Widget(remainingCount = 4, kind = "inbox")
 
     @Test
     fun `추가 요청은 추가 시트를 열고 widget_add_opened를 inbox로 한 번 남긴다`() = runTest {
