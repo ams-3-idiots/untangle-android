@@ -539,22 +539,22 @@ internal class ChatRepositoryImpl @Inject constructor(
         }
     }
 
-    override suspend fun chat(
+    override suspend fun sendMessage(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatTurn = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
+    ): ChatTurn = chat(sessionId, tasks) { ChatTurnRequest(it, message = message) }
 
     override suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatTurn = turn(sessionId, tasks) {
+    ): ChatTurn = chat(sessionId, tasks) {
         ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
     }
 
-    private suspend fun turn(
+    private suspend fun chat(
         sessionId: String,
         tasks: List<Task>,
         body: (List<TaskRequestDto>) -> ChatTurnRequest,

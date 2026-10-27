@@ -37,7 +37,7 @@ import com.untangle.feature.chat.domain.model.taskTokenMessage
 import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
-import com.untangle.feature.chat.domain.usecase.SendTurnUseCase
+import com.untangle.feature.chat.domain.usecase.SendChatUseCase
 import com.untangle.feature.chat.logChatAiFailed
 import com.untangle.feature.chat.logChatAiThumbsUp
 import com.untangle.feature.chat.logChatCardEdited
@@ -137,7 +137,7 @@ private val BUNDLE_CLOSING_STATUSES = setOf(HttpResponseStatus.Conflict, HttpRes
 @HiltViewModel
 internal class ChatViewModel(
     private val chatRepository: ChatRepository,
-    private val sendTurn: SendTurnUseCase,
+    private val sendChat: SendChatUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
@@ -150,13 +150,13 @@ internal class ChatViewModel(
 
     @Inject constructor(
         chatRepository: ChatRepository,
-        sendTurn: SendTurnUseCase,
+        sendChat: SendChatUseCase,
         reportRepository: ReportRepository,
         analyticsHelper: AnalyticsHelper,
         tti: TtiTracker,
         savedStateHandle: SavedStateHandle,
         speechRecognizer: SpeechRecognizer,
-    ) : this(chatRepository, sendTurn, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
+    ) : this(chatRepository, sendChat, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
@@ -900,9 +900,9 @@ internal class ChatViewModel(
             val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
             val turn = runCatchingCancellable {
                 if (submission == null) {
-                    sendTurn.chat(sessionId, message, sent)
+                    sendChat.sendMessage(sessionId, message, sent)
                 } else {
-                    sendTurn.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
+                    sendChat.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
                 }
             }.getOrElse { error ->
                 // 409·422는 같은 묶음을 다시 보내도 같다 — 24시간 만료도 422로 온다.

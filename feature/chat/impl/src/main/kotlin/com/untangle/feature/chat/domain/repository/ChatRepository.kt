@@ -19,13 +19,13 @@ internal interface ChatRepository {
     suspend fun createSession(): String
 
     /** 세션을 만들지 않고 목록도 만들지 않는다 — 발급은 [createSession], 목록은 호출자가 든다. */
-    suspend fun chat(
+    suspend fun sendMessage(
         sessionId: String,
         message: String,
         tasks: List<Task>,
     ): ChatTurn
 
-    /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [chat]과 같다. */
+    /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [sendMessage]과 같다. */
     suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
@@ -78,7 +78,7 @@ internal interface ChatRepository {
     // 대상이 활성 행이 아니면 `target_not_found`, 그 밖의 실패는 `apply_failed`다. 완료된 하위 작업은 그대로 남는다.
     suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication
 
-    /** 다음 채팅 요청([chat]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
+    /** 다음 채팅 요청([sendMessage]·[submitAnswers])에 실린다. 그 요청이 성공해야 지워진다. */
     suspend fun recordProposalResult(sessionId: String, result: ProposalResult)
 
     /**

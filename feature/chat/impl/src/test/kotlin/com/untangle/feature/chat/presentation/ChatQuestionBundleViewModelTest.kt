@@ -14,7 +14,7 @@ import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.repository.ChatRepository
-import com.untangle.feature.chat.domain.usecase.SendTurnUseCase
+import com.untangle.feature.chat.domain.usecase.SendChatUseCase
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.core.stt.SpeechRecognizer
 import com.untangle.feature.chat.presentation.contract.BundleAnswer
@@ -101,7 +101,7 @@ class ChatQuestionBundleViewModelTest {
     private val now = Instant.parse("2026-10-24T12:00:00Z")
 
     private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)) =
-        ChatViewModel(chatRepository, SendTurnUseCase(chatRepository), mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
+        ChatViewModel(chatRepository, SendChatUseCase(chatRepository), mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
             .also { it.onShown(null) }
 
     /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
@@ -135,7 +135,7 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `질문 묶음 턴은 도입 문장과 질문 목록을 같은 AI 행에 저장하고 선택지를 남기지 않는다`() {
-        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatTurn.Chat(
+        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatTurn.Chat(
                 "몇 가지만 물어볼게요.",
                 emptyList(),
                 listOf(Question(1, "q1", listOf(QuestionOption(7, "a"))), Question(2, "q2", emptyList())),
@@ -230,7 +230,7 @@ class ChatQuestionBundleViewModelTest {
         coVerify(exactly = 1) {
             chatRepository.submitAnswers("server-1", "set-1", listOf(QuestionAnswer.Choice(1, 1), QuestionAnswer.Skip(2)), any())
         }
-        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
         assertThat(viewModel.uiState.value.activeBundle).isNull()
     }
 
@@ -372,7 +372,7 @@ class ChatQuestionBundleViewModelTest {
         viewModel.panel(BundlePanel.CLOSED)
         viewModel.panel(BundlePanel.OPEN)
 
-        coVerify(exactly = 0) { chatRepository.chat(any(), any(), any()) }
+        coVerify(exactly = 0) { chatRepository.sendMessage(any(), any(), any()) }
         coVerify(exactly = 0) { chatRepository.submitAnswers(any(), any(), any(), any()) }
         coVerify(exactly = 0) { chatRepository.appendMessage(any(), any()) }
     }
@@ -486,7 +486,7 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `질문 묶음을 받으면 받은 시각을 AI 행에 저장한다`() {
-        coEvery { chatRepository.chat(any(), any(), any()) } returns ChatTurn.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question(1, "q1", emptyList())), questionSetId = "set-1")
+        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatTurn.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question(1, "q1", emptyList())), questionSetId = "set-1")
         reflectWrites()
 
         enteredViewModel().handleIntent(ChatContract.Intent.SendTurn("정리해줘"))

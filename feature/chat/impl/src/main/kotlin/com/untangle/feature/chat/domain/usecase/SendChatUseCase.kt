@@ -8,12 +8,12 @@ import com.untangle.feature.chat.domain.repository.ChatRepository
 import javax.inject.Inject
 
 /** 서버가 요청 전체를 422로 거절할 목록은 보내지 않는다. */
-internal class SendTurnUseCase @Inject constructor(
+internal class SendChatUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
 ) {
 
-    suspend fun chat(sessionId: String, message: String, tasks: List<Task>): ChatTurn =
-        checked(tasks) { chatRepository.chat(sessionId, message, tasks) }
+    suspend fun sendMessage(sessionId: String, message: String, tasks: List<Task>): ChatTurn =
+        checked(tasks) { chatRepository.sendMessage(sessionId, message, tasks) }
 
     suspend fun submitAnswers(
         sessionId: String,
