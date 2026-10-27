@@ -10,6 +10,7 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.deeplink.Source
+import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.data.mapper.toPlanTasks
@@ -2765,7 +2766,7 @@ class PlanViewModelTest {
 
         viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(remainingCount = 3)))
 
-        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
+        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3, "widget_kind", "today").inOrder()
     }
 
     @Test
@@ -2774,8 +2775,21 @@ class PlanViewModelTest {
 
         viewModel.onExternalRequest(PlanRequest.AddToday("a", Source.Widget(remainingCount = null)))
 
-        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null)
+        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "today")
         assertThat(eventsOf("widget_opened")).isEmpty()
+    }
+
+    @Test
+    fun `위젯 진입은 그 위젯의 종류와 그 위젯이 그리는 목록의 길이를 싣는다`() {
+        val viewModel = viewModel()
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(5, WidgetKind.CalendarDay)))
+        viewModel.onExternalRequest(PlanRequest.AddToday("b", Source.Widget(null, WidgetKind.Add)))
+
+        assertThat(single("widget_opened"))
+            .containsExactly("target", "home", "remaining_count", 5, "widget_kind", "calendar_day").inOrder()
+        // 목록이 없는 위젯은 남은 개수를 비우고, null 파라미터는 전송 단계에서 빠진다.
+        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "add")
     }
 
     @Test
@@ -2788,7 +2802,7 @@ class PlanViewModelTest {
 
         assertThat(viewModel.state.edit?.origin?.id).isEqualTo("t")
         assertThat(single("widget_opened"))
-            .containsExactly("target", "task", "task_id", "t", "is_sample", true, "remaining_count", 3)
+            .containsExactly("target", "task", "task_id", "t", "is_sample", true, "remaining_count", 3, "widget_kind", "today")
             .inOrder()
         assertThat(eventsOf("reminder_opened")).isEmpty()
     }
@@ -2923,7 +2937,7 @@ class PlanViewModelTest {
         slowRead.complete(parent)
 
         assertThat(viewModel.state.edit).isNull()
-        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3).inOrder()
+        assertThat(single("widget_opened")).containsExactly("target", "home", "remaining_count", 3, "widget_kind", "today").inOrder()
     }
 
     @Test

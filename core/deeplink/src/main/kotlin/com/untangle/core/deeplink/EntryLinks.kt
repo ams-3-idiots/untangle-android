@@ -16,7 +16,7 @@ sealed interface Source {
     val value: String
 
     @Serializable
-    data class Widget(val remainingCount: Int?) : Source {
+    data class Widget(val remainingCount: Int?, val kind: WidgetKind = WidgetKind.Today) : Source {
         override val value get() = "widget"
     }
 

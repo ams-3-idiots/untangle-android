@@ -40,6 +40,7 @@ private const val PARAM_FIELDS = "fields"
 private const val PARAM_ELAPSED_MS = "elapsed_ms"
 private const val PARAM_TARGET = "target"
 private const val PARAM_REMAINING_COUNT = "remaining_count"
+private const val PARAM_WIDGET_KIND = "widget_kind"
 private const val PARAM_RESERVATION_ID = "reservation_id"
 
 private const val STATUS_ACTIVE = "active"
@@ -89,7 +90,11 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.ShowToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
-                params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to source.remainingCount),
+                params = mapOf(
+                    PARAM_TARGET to TARGET_HOME,
+                    PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind.wire,
+                ),
             )
 
             is Source.Reminder, null -> Unit
@@ -98,7 +103,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.AddToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
-                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount),
+                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount, PARAM_WIDGET_KIND to source.kind.wire),
             )
 
             is Source.Reminder, null -> Unit
@@ -112,6 +117,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                     PARAM_TASK_ID to request.taskId,
                     PARAM_IS_SAMPLE to request.isSample,
                     PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind.wire,
                 ),
             )
 

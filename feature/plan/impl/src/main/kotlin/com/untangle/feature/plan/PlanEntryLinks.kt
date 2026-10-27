@@ -9,6 +9,7 @@ import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
+import com.untangle.core.deeplink.WidgetKind
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
@@ -83,18 +84,24 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
             appendQueryParameter(SOURCE, source.value)
             isSample?.let { appendQueryParameter(IS_SAMPLE, it.toString()) }
             when (source) {
-                is Source.Widget -> source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
+                is Source.Widget -> {
+                    source.remainingCount?.let { appendQueryParameter(REMAINING, it.toString()) }
+                    appendQueryParameter(WIDGET_KIND, source.kind.wire)
+                }
                 is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
             }
         }.build()
 
     // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다 — 그 출처가 만드는 링크에만 진입 값을 싣지 않으면 출처 집계가 틀어진다.
     private fun sourceOf(uri: Uri, link: PlanLink): Source? {
-        val widget = Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull())
+        // 종류가 빠진 링크는 이 쿼리 전에 그려진 오늘 위젯의 것이다. 목록 밖 종류는 출처를 모르는 링크로 읽는다.
+        val widgetKind = uri.getQueryParameter(WIDGET_KIND)
+            .let { if (it == null) WidgetKind.Today else WidgetKind.fromWire(it) }
+        val widget = widgetKind?.let { Source.Widget(uri.getQueryParameter(REMAINING)?.toIntOrNull(), it) }
         val reminder = Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
         val source = when {
             uri.scheme.equals(SCHEME, ignoreCase = true) ->
-                listOf(widget, reminder).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
+                listOfNotNull(widget, reminder).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
             uri.scheme.equals(LEGACY_WIDGET_SCHEME, ignoreCase = true) -> widget
             uri.scheme.equals(LEGACY_REMINDER_SCHEME, ignoreCase = true) -> reminder
             else -> null
@@ -135,5 +142,6 @@ private const val LEGACY_REMINDER_TASK = "$LEGACY_REMINDER_SCHEME://task/{taskId
 // source 와 진입 값은 빠진 링크가 있어 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.
 private const val SOURCE = "source"
 private const val REMAINING = "remaining"
+private const val WIDGET_KIND = "widget_kind"
 private const val RESERVATION_ID = "reservation_id"
 private const val IS_SAMPLE = "is_sample"
