@@ -2774,7 +2774,7 @@ class PlanViewModelTest {
 
         viewModel.onExternalRequest(PlanRequest.AddToday("a", Source.Widget(remainingCount = null)))
 
-        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "today")
+        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "today", "add_target", "today")
         assertThat(eventsOf("widget_opened")).isEmpty()
     }
 
@@ -2788,7 +2788,7 @@ class PlanViewModelTest {
         assertThat(single("widget_opened"))
             .containsExactly("target", "home", "remaining_count", 5, "widget_kind", "calendar_day").inOrder()
         // 목록이 없는 위젯은 남은 개수를 비우고, null 파라미터는 전송 단계에서 빠진다.
-        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "add")
+        assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "add", "add_target", "today")
     }
 
     @Test
