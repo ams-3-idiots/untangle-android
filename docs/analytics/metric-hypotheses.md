@@ -226,14 +226,14 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 | 질문 | 판별 → 얻는 결과 | 가설 | 목표 · 판정 | 주요지표 / 서브지표 | 주기 · 보는 곳 |
 |---|---|---|---|---|---|
 | 기능이 없는데 눌러보는 곳 | 🎥 Clarity dead click · rage click(화면 `home`) — 이벤트로는 불가 → 사용자가 기대한 기능 목록 | 완료된 할 일 카드와 카드 우측 여백에 dead tap이 몰린다 | dead click 상위 3영역을 분기마다 처리 | dead click 수(영역별) / rage click | 월 · Clarity Heatmaps |
-| 기본 추가 vs chat 추가 · 기본 추가를 쓰나 | 📱 ✅ `task_created.source`(manual/dump/split) | 수동 추가가 건수는 많고 챗 추가가 완료율은 높다 | 관찰 후 결정 | source별 생성 사용자 비율 / source별 완료율 | 주 · GA4 이벤트(`source` 측정기준 등록) |
+| 기본 추가 vs chat 추가 · 기본 추가를 쓰나 | 📱 ✅ `task_created.source`(manual/split, 채팅 제안은 생략) | 수동 추가가 건수는 많고 챗 추가가 완료율은 높다 | 관찰 후 결정 | source별 생성 사용자 비율 / source별 완료율 | 주 · GA4 이벤트(`source` 측정기준 등록) |
 | 알림 이후 wheel을 현재 시간으로 | 개선 항목. 검증: 🆕 `todo_edit_opened`→저장 elapsed와 `reminder_set`율 전후 비교 | — | reminder_set율 상승 | reminder_set율 / 편집 시트 체류 | 릴리즈 전후 |
 | 메모를 많이 쓰나 · 어떤 내용 | 📱 🆕 `task_created.memo_length` · `task_edited{fields}` → 사용률. 내용은 🖥 동기화된 메모 본문(분류만 하고 개별 열람은 하지 않는다) | 메모 사용률 10% 미만이고, 쓴다면 준비물·링크 같은 실행 정보다 | 10% 미만이면 UI 우선순위 하향 | 메모 있는 할 일 비율 / 메모 사용자 완료율 · 메모 내용 유형 분포(서버) | 월 · BigQuery + 서버 |
 | 완료 항목이 아래 보이는 것 · 많이 만든 사람 이탈 · 몇 개 만드나 | ❌ 느낌은 불가. 📱 ✅ `task_list_viewed.visible_count/active_count` 분포, 첫 3일 생성 수 버킷별 D7 | 하루 6개+ 만드는 사용자는 완료율이 낮고 D7도 낮다(과부하) | 버킷별 D7 차이 | 하루 생성 수 분포(중앙값) / 버킷별 완료율 · D7 | 월 · BigQuery |
 | 어떤 할 일을 체크하나 | 📱 ✅ `to=done`의 `is_split` · `size_at_creation` · `source` · `parent_id` 유무; 주제별 done 비율은 🖥 서버 단독(상태까지 가지므로). 행동 축과 교차할 때만 🆕 `topic` | 하위 단계(parent 있음) · 15분 이하가 먼저 체크된다 | 관찰 → 쪼개기 단위 조정 | done 비율(size 버킷별) / parent 유무 · source · 주제별 | 주 · BigQuery + 서버 |
 | 알림을 켜나 · 설정하나 · 설정하면 들어오나 | 📱 🆕 권한 결과 + ✅ `reminder_set` · `reminder_shown` · `reminder_opened` → 3단 퍼널 | 설정한 사람은 D7이 높지만 설정률 자체가 20% 미만 | 권한 60% → 설정 25% → 탭 30% | 알림 설정 사용자 비율 / 허용률 · 게시율 · 탭률 · 게시 후 30분 실행률 | 주 · BigQuery(planning-metrics) |
 | 하위작업을 쓰나 · 드래그 원하나 | 📱 수동 하위 추가는 지금 **미기록** 🆕(todo `task_created`에 `parent_id` 추가); 드래그 시도는 🎥 | 수동 하위 추가는 5% 미만이다 | 5% 미만이면 하위 추가 UI 우선순위 하향 | 수동 하위 추가 사용자 비율 / 하위 드래그 시도(Clarity) | 월 · BigQuery + Clarity |
-| 쪼개기한 하위작업을 수정·삭제하는가 | 📱 저장 전은 ✅/🆕 `chat_card_edited{field=subtask}`, 저장 후는 🆕 `task_edited{fields, is_split}`(제목 수정 · 삭제 · 추가) → AI 분해 단위가 맞는지 | 쪼갠 하위작업의 20%+가 저장 후 수정·삭제되면 분해 단위가 사용자와 어긋난 것 | 저장 후 수정·삭제율 10% 이하 | 쪼갠 할 일 중 하위작업 수정·삭제가 있는 비율 / 종류별(제목·삭제·추가) · subtask_count별 | 주 · BigQuery |
+| 쪼개기한 하위작업을 수정·삭제하는가 | 📱 저장 후 🆕 `task_edited{fields, is_split}`(제목 수정 · 삭제 · 추가) → AI 분해 단위가 맞는지 | 쪼갠 하위작업의 20%+가 저장 후 수정·삭제되면 분해 단위가 사용자와 어긋난 것 | 저장 후 수정·삭제율 10% 이하 | 쪼갠 할 일 중 하위작업 수정·삭제가 있는 비율 / 종류별(제목·삭제·추가) · subtask_count별 | 주 · BigQuery |
 
 ### 3.5 설정
 
@@ -249,10 +249,10 @@ GA4 콘솔의 "활성 사용자"는 SDK 기준(포그라운드 1초 이상 = `us
 |---|---|---|---|---|---|
 | 문구에 따라 계획율이 달라지나 | 📱 A/B: 🆕 user property `chat_variant` | 안내 문구가 짧을수록 발화율이 높다 | 변형 간 발화율 5%p+ | 챗 열기→발화율 / 저장률 | 실험 2주 · GA4 Explorations |
 | 쏟아내기 vs 쪼개기 칩 비율 · 각각의 반응 | 📱 🆕 `chat_chip_tapped{chip}` + 이후 30초 내 발화/닫기 | 쏟아내기 70 : 쪼개기 30. 쪼개기 칩 뒤 대상 선택 카드에서 이탈이 많다 | 칩→발화 60%+ | 칩별 탭 비율 / 칩별 후속 발화율 · 저장률 · 닫기율 | 주 · BigQuery |
-| 정리했을 때 몇 개 저장 · 거의 다? · 수정은 무엇을 | 📱 ✅ `chat_card_saved.offered_count/saved_count` + 🆕 `chat_card_edited{field}` | 거의 다(saved/offered 80%+) 저장하고 수정은 제목이 대부분 | saved/offered 80%+ | saved/offered 분포 / 수정 필드 분포 | 주 · BigQuery |
+| 정리했을 때 몇 개 저장 · 거의 다? · 수정은 무엇을 | ❌ `chat_card_saved`·`chat_card_edited`는 채팅 v2 카드와 함께 제거 | 거의 다(saved/offered 80%+) 저장하고 수정은 제목이 대부분 | saved/offered 80%+ | saved/offered 분포 / 수정 필드 분포 | 주 · BigQuery |
 | 쪼갰을 때 사람들이 원하는 것 | ❌ 직접은 불가. 대리: 더 쪼개기율 · 수정율 · thumbs_up · report 유형 · `subtask_count` 분포 | 3~5단계를 원하고 6단계+는 수정·삭제가 는다 | subtask_count 3~5에서 thumbs_up 최고 | subtask_count별 저장 후 완료율 / thumbs_up · edit · split_more율 | 월 · BigQuery |
 | 수정을 많이 하나 · 삭제를 원하나 | 📱 🆕 `chat_card_edited` · 쏟아내기 카드 체크 해제 = offered − saved ✅ | 삭제(체크 해제)는 10% 미만 | 관찰 | 카드당 체크 해제 비율 / 수정율 | 주 · BigQuery |
-| 더쪼개기를 많이 하나 | 📱 ✅ `chat_split_more_tapped` | 5% 미만 | 5% 미만이면 CTA 축소 | 쪼개기 카드당 더쪼개기율 / 그 뒤 저장률 | 주 · GA4 |
+| 더쪼개기를 많이 하나 | ❌ `chat_split_more_tapped`는 채팅 v2 카드와 함께 제거 | 5% 미만 | 5% 미만이면 CTA 축소 | 쪼개기 카드당 더쪼개기율 / 그 뒤 저장률 | 주 · GA4 |
 
 ### 3.7 AI QA
 
@@ -281,10 +281,9 @@ GA4 Explorations에 고정해 둘 다섯 장: 로그인→온보딩→활성화 
 | 이벤트 / 속성 | 파라미터 | 답하는 질문 | 심는 곳 |
 |---|---|---|---|
 | `chat_opened` | `source`: fab · empty_state · detail_split · detail_split_more · todo_select · plan_select · reminder | 3.1-5 · 3.2-11 · 3.3-2 | `ChatRoute`의 시트 콘텐츠 effect → `ChatViewModel.onSheetShown()` |
-| `chat_closed` | `cards_saved` | 3.1-5 · 3.6 | 채팅 탭이 맨 위에서 내려올 때 `ChatRoute`의 dispose → `ChatViewModel.onHidden()`(구성 변경 제외). 열림 동안의 발화 수는 `chat_opened` 뒤의 `chat_turn_sent`로, 머문 시간은 GA4 화면 체류 시간(`chat` 화면)으로 본다 |
+| `chat_closed` | 없음 | 3.1-5 · 3.6 | 채팅 탭이 맨 위에서 내려올 때 `ChatRoute`의 dispose → `ChatViewModel.onHidden()`(구성 변경 제외). 열림 동안의 발화 수는 `chat_opened` 뒤의 `chat_turn_sent`로, 머문 시간은 GA4 화면 체류 시간(`chat` 화면)으로 본다 |
 | `chat_chip_tapped` | `chip`: dump · backlog · split | 3.6-2 | ChatViewModel `TapChip` |
-| `chat_turn_received` | `type`: chat · question · tasks · unknown, `task_count` · `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
-| `chat_card_edited` | `card_type` · `field`: title · estimate · reminder · subtask · memo | 3.4 쪼갠 하위작업 · 3.6 수정 | `EditSplitCard` / 편집 시트 저장 |
+| `chat_turn_received` | `type`: chat · question · proposal · unknown, `turn_index` · `onboarding` | 3.2-7 | `TurnReceived`(chat · onboarding 양쪽) |
 | `onboarding_pick` | `choice`: room · mail · trip · custom, `text_length` | 3.1-2 · 3.2-6 | OnboardingViewModel |
 | `notification_permission_result` | `granted` · `source`: startup | 3.2-2 · 3.4 알림 · 3.5 | TodoViewModel(`startup`) |
 | `session_id` · `turn_index` 파라미터 추가 | `chat_ai_thumbs_up` · report 이벤트에 | §0.3 서버 조인 · 3.7 | ChatViewModel · OnboardingViewModel |
@@ -424,7 +423,7 @@ flowchart TB
 | 챗 퍼널(열기→발화→저장) | source별 생성 | 구성 | 🆕 `chat_opened`·`chat_closed` | 3.1-5 |
 | 칩 비율·칩별 후속 발화율 | 챗 퍼널 | 분해 축 | 🆕 `chat_chip_tapped` | 3.6 |
 | saved / offered · 카드 수정 필드 | 챗 퍼널 | 구성 | ✅ / 🆕 `chat_card_edited` | 3.6 |
-| 쪼개기 사용률 | NS | 분해 · 질 | ✅ `task_split_saved` | planning-metrics |
+| 쪼개기 사용률 | NS | 분해 · 질 | ❌ `task_split_saved`는 채팅 v2 카드와 함께 제거 | planning-metrics |
 | 쪼갠 vs 안 쪼갠 완료율 차 | 쪼개기 사용률 | 검증(이 단계의 존재 근거) | ✅ | 3.1-10 |
 | 계획 크기 분포 | 쪼개기 사용률 | 분해 축 | ✅ `size_at_creation`·`subtask_count` | 3.6 |
 | AI 품질(thumbs_up·더쪼개기·첫 턴 breakdown·쪼갠 하위작업 수정·삭제율) | 쪼개기 사용률 | 선행 | ✅ / 🆕 `chat_turn_received` | 3.7 |
@@ -579,7 +578,7 @@ flowchart LR
   Q3 --> M5["chat_card_edited 필드 분포 🆕"]
   C --> Q4["쪼갰을 때 무엇을 원하나 · 더쪼개기를 쓰나"]
   Q4 --> M6["subtask_count별 완료율 · thumbs_up ✅ →③"]
-  Q4 --> M7["chat_split_more_tapped율 ✅"]
+  Q4 --> M7["chat_split_more_tapped율 ❌ 제거"]
   C --> Q6["무슨 주제로 이야기하나"]
   Q6 --> M10["주제 분포 · 주제별 저장률 🖥"]
   C --> Q7["AI가 얼마나 실패·지연하나"]

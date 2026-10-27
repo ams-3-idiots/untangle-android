@@ -6,9 +6,9 @@
 
 | 질문 | 수집 경로 | 계약 |
 |---|---|---|
-| 어디서 챗을 열고 아무 행동 없이 닫는가 | 채팅 탭이 맨 위인 구간의 `ChatRoute` effect(`onShown`·`onHidden`) → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed(cards_saved)` |
+| 어디서 챗을 열고 아무 행동 없이 닫는가 | 채팅 탭이 맨 위인 구간의 `ChatRoute` effect(`onShown`·`onHidden`) → `ChatViewModel`의 열림·닫힘 처리 | `chat_opened(source,onboarding=false)` · `chat_closed` |
 | 빈 대화의 칩 셋(머릿속 할 일 정리·밀린 할 일 정리·쪼개기) 중 무엇을 고르는가 | ChatViewModel | `chat_chip_tapped(chip)` |
-| AI 응답이 맞는가 | 챗 Repository/VM | `chat_turn_received(type,task_count,turn_index,onboarding)` |
+| AI 응답이 맞는가 | 챗 Repository/VM | `chat_turn_received(type,turn_index,onboarding)` |
 | 어떤 AI 응답을 평가·신고했는가 | 응답 카드의 맥락 보존 | `chat_ai_thumbs_up` · `chat_report_submitted(session_id,turn_index,report_type)`에 해당 응답의 맥락 전달 |
 | 저장 전 카드의 무엇을 고치는가 | 챗 카드 편집 | `chat_card_edited(card_type,field)` |
 | 저장 후 계획을 어떻게 조정하는가 | 할 일 탭·계획 탭 수정 시트의 저장 성공 | `task_edited(task_id,fields,is_split,memo_length,elapsed_ms)` · `todo_edit_opened(task_id,is_split)` |
