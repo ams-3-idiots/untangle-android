@@ -4,6 +4,9 @@
     <string name="widget_description">Sieh dir die verbleibenden Aufgaben für heute auf dem Startbildschirm an und hake sie direkt ab.</string>
     <string name="widget_header_title">Heute</string>
 
+    <string name="widget_inbox_title">Archiv</string>
+    <string name="widget_inbox_description">Sieh dir Aufgaben ohne Datum auf dem Startbildschirm an und hake sie direkt ab.</string>
+
     <string name="widget_empty_title">Noch keine Aufgaben</string>
     <string name="widget_empty_title_compact">Noch keine\nAufgaben</string>
     <string name="widget_empty_message">Erzähle einfach, welche Aufgaben dir gerade einfallen</string>

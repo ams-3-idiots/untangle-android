@@ -16,6 +16,19 @@
                 android:name="android.appwidget.provider"
                 android:resource="@xml/today_tasks_widget_info" />
         </receiver>
+
+        <receiver
+            android:name="com.untangle.feature.widget.presentation.InboxTasksWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_inbox_title" >
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/inbox_tasks_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

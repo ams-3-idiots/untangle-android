@@ -37,7 +37,8 @@ internal class GlanceWidgetSurface @Inject constructor(
 
     private fun glanceWidget(kind: WidgetKind): GlanceAppWidget? = when (kind) {
         WidgetKind.Today -> TodayTasksWidget()
-        // TODO(#835~#837): 각 종류의 위젯을 만들면 여기에 잇는다.
-        WidgetKind.CalendarDay, WidgetKind.Inbox, WidgetKind.Add, WidgetKind.Voice -> null
+        WidgetKind.Inbox -> InboxTasksWidget()
+        // TODO(#835·#837): 각 종류의 위젯을 만들면 여기에 잇는다.
+        WidgetKind.CalendarDay, WidgetKind.Add, WidgetKind.Voice -> null
     }
 }
