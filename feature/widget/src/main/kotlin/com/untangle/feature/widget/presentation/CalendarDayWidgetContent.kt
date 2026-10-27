@@ -121,7 +121,7 @@ internal fun CalendarDayWidgetContent(
             Row(modifier = GlanceModifier.fillMaxWidth()) {
                 CalendarDate(day)
                 Spacer(GlanceModifier.defaultWeight())
-                WidgetAddButton(compact = true, source = source, planLinks = planLinks)
+                WidgetAddButton(compact = true, link = planLinks.add(source))
             }
             Spacer(GlanceModifier.height(WIDGET_SPACE3))
             // 목록은 바닥에 붙고, 빈 상태는 남은 자리 가운데에 선다.
@@ -135,7 +135,7 @@ internal fun CalendarDayWidgetContent(
             Column(modifier = GlanceModifier.width(48.dp).fillMaxHeight()) {
                 CalendarDate(day)
                 Spacer(GlanceModifier.defaultWeight())
-                WidgetAddButton(compact = true, source = source, planLinks = planLinks)
+                WidgetAddButton(compact = true, link = planLinks.add(source))
             }
             Spacer(GlanceModifier.width(WIDGET_SPACE3))
             Box(modifier = GlanceModifier.defaultWeight().fillMaxHeight()) { list() }

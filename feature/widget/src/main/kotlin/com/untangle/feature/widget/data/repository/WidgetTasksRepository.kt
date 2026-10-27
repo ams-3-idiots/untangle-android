@@ -161,11 +161,31 @@ internal class WidgetTasksRepository internal constructor(
             to = STATUS_DONE,
             completedAt = now,
             updatedAt = now,
-        )?.let { WidgetCompletion(sizeAtCreation = it.estimatedMinutes, isSample = it.isSample) }
+        )?.toCompletion()
+    }
+
+    /** 보관함 위젯의 목록. 샘플은 쿼리가 뺀다. */
+    fun observeInbox(): Flow<List<WidgetTask>> =
+        taskDao.observeActiveUndatedParents()
+            .retryOnError(crashReporter::recordException)
+            .map { rows -> rows.toInboxTasks() }
+
+    /** [load] 와 같은 이유로 retryOnError 를 붙이지 않는다. */
+    suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
+
+    /** 보관함 위젯의 체크는 날짜 없는 할 일 전용 전이만 쓴다 — 그사이 날짜가 생긴 행은 바뀌지 않는다. */
+    suspend fun markInboxDone(id: String): WidgetCompletion? {
+        val now = utcNowIsoMillis()
+        return taskDao.completeUndatedParent(id = id, completedAt = now, updatedAt = now)?.toCompletion()
     }
 }
 
+private fun TaskEntity.toCompletion() = WidgetCompletion(sizeAtCreation = estimatedMinutes, isSample = isSample)
+
 private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
+
+/** 날짜 없는 행에 남은 시각은 깨진 값이라 그리지 않는다 — 시작 시각은 배정일 위의 시각이다. */
+private fun List<TaskEntity>.toInboxTasks() = map { it.toWidgetTask().copy(startTime = null) }
 
 private fun TaskEntity.toWidgetTask() =
     WidgetTask(

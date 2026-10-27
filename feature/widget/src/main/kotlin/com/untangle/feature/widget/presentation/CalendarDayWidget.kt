@@ -34,7 +34,9 @@ internal class CalendarDayWidget : GlanceAppWidget() {
                 checkFrames = checkAnimation.frames,
                 planLinks = planLinks,
                 onCheckTask = { task, index ->
-                    actionScope.checkWidgetTask(entryPoint, checkAnimation, task, index, WidgetKind.CalendarDay)
+                    actionScope.checkWidgetTask(entryPoint, checkAnimation, task, index, WidgetKind.CalendarDay) {
+                        repository.markDone(it)
+                    }
                 },
             )
         }

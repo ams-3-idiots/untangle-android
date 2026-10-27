@@ -4,6 +4,9 @@
     <string name="widget_description">See today’s remaining tasks on your home screen and mark them complete.</string>
     <string name="widget_header_title">Today</string>
 
+    <string name="widget_inbox_title">Archive</string>
+    <string name="widget_inbox_description">See tasks without a date on your home screen and mark them complete.</string>
+
     <string name="widget_empty_title">No tasks yet</string>
     <string name="widget_empty_title_compact">No tasks\nyet</string>
     <string name="widget_empty_message">Feel free to share any tasks on your mind</string>

@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.widget.domain.model.WidgetCompletion
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
@@ -190,6 +191,41 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
         }
         confirmVerified(taskDao)
+    }
+
+    @Test
+    fun loadInbox_dropsAnyStartTime_andKeepsEveryRowForTheHeaderCount() = runTest {
+        every { taskDao.observeActiveUndatedParents() } returns flowOf(
+            (1..17).map { row(id = "t$it", plannedTime = "09:30") },
+        )
+
+        val tasks = repositoryAt("2026-06-02T09:00:00").loadInbox()
+
+        assertThat(tasks).hasSize(17)
+        assertThat(tasks.map { it.startTime }.distinct()).containsExactly(null)
+    }
+
+    @Test
+    fun markInboxDone_usesOnlyTheUndatedTransition_withOneTimestamp() = runTest {
+        val completedAt = slot<String>()
+        val updatedAt = slot<String>()
+        coEvery {
+            taskDao.completeUndatedParent("a", capture(completedAt), capture(updatedAt))
+        } returns row(id = "a", estimatedMinutes = 20, isSample = true)
+
+        val applied = repositoryAt("2026-06-02T09:00:00").markInboxDone("a")
+
+        assertThat(applied).isEqualTo(WidgetCompletion(sizeAtCreation = 20, isSample = true))
+        assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
+        coVerify(exactly = 1) { taskDao.completeUndatedParent("a", any(), any()) }
+        confirmVerified(taskDao)
+    }
+
+    @Test
+    fun markInboxDone_reportsNoTransition_whenTheRowGotADateOrIsDone() = runTest {
+        coEvery { taskDao.completeUndatedParent(any(), any(), any()) } returns null
+
+        assertThat(repositoryAt("2026-06-02T09:00:00").markInboxDone("a")).isNull()
     }
 
     @Test

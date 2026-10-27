@@ -11,7 +11,7 @@ import androidx.glance.appwidget.action.actionStartActivity
 /** 앱의 단일 Navigation host를 열되 feature → app 의존 없이 정규화된 이름으로 연다. */
 private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
-/** 위젯의 모든 앱 진입은 이 하나로 나간다 — [uri] 가 계획 탭의 오늘·추가·할 일 중 어디로 갈지를 정한다. */
+/** 위젯의 모든 앱 진입은 이 하나로 나간다 — [uri] 가 어느 탭의 어느 화면으로 갈지를 정한다. */
 @Composable
 internal fun openApp(uri: Uri): Action = actionStartActivity(
     Intent(Intent.ACTION_VIEW, uri).setComponent(
