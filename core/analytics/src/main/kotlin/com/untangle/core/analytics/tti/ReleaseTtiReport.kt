@@ -16,8 +16,7 @@ import javax.inject.Singleton
  *   from the duration the console builds its percentiles on.
  * - **`outcome`** = the one attribute. Every outcome is stopped, not just success; dropping
  *   the rest would hide exactly the waits that hurt.
- * - **stages** = metrics. [TtiStage.RETRY] repeats within a trace, so it increments a
- *   counter — `putMetric` would overwrite, making two retries look like one.
+ * - **stages** = metrics.
  * - [TtiSnapshot.Stage.metadata] is not lifted: its keys are consumer-owned and unbounded.
  */
 @Singleton
@@ -40,7 +39,6 @@ internal class ReleaseTtiReport @Inject constructor(
             when (stage.stage) {
                 TtiStage.SESSION_READY -> trace.putMetric(METRIC_SESSION_READY_MS, stage.atMs)
                 TtiStage.RESPONSE -> trace.putMetric(METRIC_RESPONSE_MS, stage.atMs)
-                TtiStage.RETRY -> trace.incrementMetric(METRIC_RETRY_COUNT, 1L)
             }
         }
         trace.stop()
@@ -67,7 +65,6 @@ internal class ReleaseTtiReport @Inject constructor(
         const val ATTRIBUTE_OUTCOME = "outcome"
         const val METRIC_SESSION_READY_MS = "session_ready_ms"
         const val METRIC_RESPONSE_MS = "response_ms"
-        const val METRIC_RETRY_COUNT = "retry_count"
         const val MAX_NAME_LENGTH = 100
         const val FALLBACK_NAME = "tti_unnamed"
     }

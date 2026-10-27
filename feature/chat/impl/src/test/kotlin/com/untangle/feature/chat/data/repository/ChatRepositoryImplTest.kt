@@ -92,8 +92,6 @@ class ChatRepositoryImplTest {
     fun setUp() {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
         coEvery { dao.nextSortOrder(any()) } returns 1024L
-        coEvery { dao.getActiveParentsPlannedBetween(any(), any()) } returns emptyList()
-        coEvery { dao.getActiveUndatedParents() } returns emptyList()
     }
 
     // callAi의 실패 전파·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 대조한다.
@@ -250,7 +248,6 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { remote.chat("sess-1", any(), any(), any()) }
         // 세션 발급은 createSession 몫이다 — strict mock이라 건드리면 여기서 터진다.
         coVerify(exactly = 0) { remote.createSession(any()) }
-        coVerify(exactly = 0) { dao.getTasksPlannedFor(any()) }
     }
 
     @Test
@@ -848,7 +845,6 @@ class ChatRepositoryImplTest {
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } just Runs
         coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
-        stubEmptySnapshot()
 
         // 보낸 최상위 "gone"·보낸 하위 "sub"가 응답에서 빠졌다 — 서버가 모른다는 뜻이지 삭제가 아니다.
         repo.applyTurn(
@@ -951,10 +947,6 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 0) { dao.insertIfAbsent(any()) }
         coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.softDeleteWithSubtasks(any(), any(), any()) }
-    }
-
-    private fun stubEmptySnapshot() {
-        coEvery { dao.getTasksPlannedFor(any()) } returns emptyList()
     }
 
     private fun sessionTask(

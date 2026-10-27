@@ -51,7 +51,7 @@ class TtiTrackerTest {
     fun stageMetadata_ridesAlongOnTheSnapshot() {
         tracker.start(TRACE)
         now = 100
-        tracker.stage(TtiStage.RETRY, mapOf("attempt" to "2"))
+        tracker.stage(TtiStage.RESPONSE, mapOf("attempt" to "2"))
         tracker.end(TRACE, TtiOutcome.FAILURE)
 
         val snapshot = reported.single()
