@@ -1,10 +1,11 @@
 package com.untangle.feature.todo.api
 
-import androidx.navigation3.runtime.NavKey
 import com.untangle.core.navigation.Navigator
+import com.untangle.core.navigation.request.RequestKey
 import kotlinx.serialization.Serializable
 
+/** 같은 탭은 클래스로 찾으므로 할 일 탭 entry는 contentKey를 클래스 이름으로 고정한다. */
 @Serializable
-data object TodoNavKey : NavKey
+data class TodoNavKey(override val request: TodoRequest? = null) : RequestKey
 
-fun Navigator.navigateToTodo() = navigate(TodoNavKey)
+fun Navigator.navigateToTodo() = navigate(TodoNavKey())

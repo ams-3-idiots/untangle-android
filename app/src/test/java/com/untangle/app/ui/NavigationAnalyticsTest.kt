@@ -18,7 +18,7 @@ class NavigationAnalyticsTest {
 
     @Test
     fun todoNavKey_keepsHomeScreenName() {
-        assertThat(TodoNavKey.analyticsScreenName()).isEqualTo("home")
+        assertThat(TodoNavKey().analyticsScreenName()).isEqualTo("home")
     }
 
     @Test

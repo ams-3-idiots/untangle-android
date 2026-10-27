@@ -41,6 +41,7 @@ private const val PARAM_ELAPSED_MS = "elapsed_ms"
 private const val PARAM_TARGET = "target"
 private const val PARAM_REMAINING_COUNT = "remaining_count"
 private const val PARAM_WIDGET_KIND = "widget_kind"
+private const val PARAM_ADD_TARGET = "add_target"
 private const val PARAM_RESERVATION_ID = "reservation_id"
 
 private const val STATUS_ACTIVE = "active"
@@ -49,6 +50,7 @@ private const val SOURCE_PLAN = "plan"
 private const val SOURCE_MANUAL = "manual"
 private const val TARGET_TASK = "task"
 private const val TARGET_HOME = "home"
+private const val ADD_TARGET_TODAY = "today"
 private const val VIEW_LIST = "list"
 private const val VIEW_CALENDAR = "calendar"
 
@@ -103,7 +105,11 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.AddToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
-                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount, PARAM_WIDGET_KIND to source.kind),
+                params = mapOf(
+                    PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind,
+                    PARAM_ADD_TARGET to ADD_TARGET_TODAY,
+                ),
             )
 
             is Source.Reminder, null -> Unit

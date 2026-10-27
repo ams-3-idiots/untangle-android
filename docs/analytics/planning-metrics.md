@@ -64,8 +64,8 @@
 | widget_placed | 그 종류의 첫 위젯이 생성됨(종류마다 따로 판정) | widget_kind |
 | widget_removed | 그 종류의 위젯이 삭제됨. 마지막 위젯인지 가르지 않는다 | widget_kind |
 | widget_last_removed | 그 종류의 마지막 위젯이 삭제됨(종류마다 따로 판정) | widget_kind |
-| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때 | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
-| widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind |
+| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때. 할 일 탭 링크는 할 일 탭이 열린 시트를 닫은 뒤 | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
+| widget_add_opened | 계획 탭이나 할 일 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind, add_target |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget, widget_kind |
 | task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
 | task_detail_viewed · todo_edit_opened · task_edited | 계획 탭 수정 시트를 열었을 때 · 저장이 값을 바꾼 뒤 | 할 일 탭과 같은 파라미터 + source=plan. 할 일 탭은 source가 없다 |
@@ -86,9 +86,11 @@
 - target은 위젯의 어느 자리를 눌러 들어왔는지를 뜻하며 값은 task와 home 둘이다. 행의 제목을 눌러 계획 탭의 그 할 일 수정 시트로 들어오면 task, 헤더·빈 상태·여백을 눌러 계획 탭의 오늘로만 들어오면 home이다. **task_id는 target이 task일 때만 싣는다** — 오늘로만 들어온 진입에 아무 id나 실으면 그 할 일을 열어 본 것으로 읽힌다. 두 진입을 이벤트 둘로 가르지 않는 것은 같은 질문의 분자를 이루기 때문이다.
 - remaining_count는 진입 시점에 그 위젯이 그리는 목록의 **전체 개수**(헤더 숫자)다. 목록을 그리지 않는 + 위젯·마이크 위젯의 진입에는 없다. 화면에 보이던 행 수를 실으면 위젯 크기에 따라 달라지는 값이 들어가 사용자 사이의 비교가 성립하지 않는다.
 - 위젯 경로의 task_status_changed는 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id를 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
-- 위젯 경로의 task_created는 따로 두지 않는다. 실제 생성은 앱의 추가 시트에서 일어나 기존 이벤트가 그대로 남고, 위젯 경유 여부는 widget_add_opened와의 조인으로 센다. 위젯의 +는 계획 탭 입력 시트를 열어 저장하므로 그 생성은 source=plan이다. #641 배포 전에는 위젯 +가 할 일 탭 추가 시트를 열어 그 생성이 source=manual이었으므로, source별 생성 비중은 #641 배포 시점을 경계로 위젯 + 생성분이 manual에서 plan으로 옮겨 간다. 진입과 생성을 한 이벤트로 합치면 +를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로 위젯의 +가 쓸모 있는지를 가르는 값이다.
+- 위젯 경로의 task_created는 따로 두지 않는다. 실제 생성은 앱의 추가 시트에서 일어나 기존 이벤트가 그대로 남고, 위젯 경유 여부는 widget_add_opened와의 조인으로 센다. 생성의 source는 add_target이 정한다: today(계획 탭 입력 시트)로 연 생성은 source=plan, inbox(할 일 탭 추가 시트)로 연 생성은 source=manual이다. 조인할 때는 add_target으로 먼저 나눈다. #641 배포 전에는 위젯 +가 할 일 탭 추가 시트를 열어 그 생성이 source=manual이었으므로, source별 생성 비중은 #641 배포 시점을 경계로 위젯 + 생성분이 manual에서 plan으로 옮겨 갔고, #833 배포 뒤로는 보관함 위젯의 inbox 생성분이 다시 manual에 더해진다. 진입과 생성을 한 이벤트로 합치면 +를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로 위젯의 +가 쓸모 있는지를 가르는 값이다.
+- add_target은 추가 진입이 할 일을 넣을 곳이다. 계획 탭의 오늘 추가는 today, 할 일 탭(보관함) 추가는 inbox다. 넣을 곳마다 이벤트 이름을 따로 두지 않는다. today는 시트를 연 기본값이고 사용자가 날짜 칩에서 바꾼 저장 결과가 아니다.
+- 할 일 탭을 여는 위젯 진입(보관함 위젯의 머리·여백·빈 상태·행 제목)은 계획 탭의 머리 진입과 같이 widget_opened의 target=home이고 task_id를 싣지 않는다. 어느 탭으로 들어왔는지는 widget_kind로 가른다.
 - 위젯의 행 탭은 알림과 같은 경로로 들어가도 reminder_opened를 남기지 않는다. 두 진입은 서로 다른 지표의 분자다.
-- 진입 이벤트 셋은 계획 탭이 요청을 처리해 화면을 연 뒤 요청 하나에 한 번 남기므로, 로그인 게이트에서 멈춘 채 끝난 진입·계획 탭이 찾지 못한 할 일의 진입·조회가 끝나기 전에 계획 탭을 떠나 취소된 진입은 세지 않는다. 기록 시점도 Intent를 받은 순간에서 화면을 연 순간으로 늦어져, #637 배포 시점을 경계로 진입 이벤트 수가 줄어든다. 알람 탭률(reminder_opened가 분자)과 추가 진입의 위젯 비중(widget_add_opened가 모집단)은 이 경계에서 끊어 읽는다.
+- 진입 이벤트 셋은 링크를 받은 탭(계획 탭, 할 일 탭 링크는 할 일 탭)이 요청을 처리해 화면을 연 뒤 요청 하나에 한 번 남기므로, 로그인 게이트에서 멈춘 채 끝난 진입·계획 탭이 찾지 못한 할 일의 진입·조회가 끝나기 전에 계획 탭을 떠나 취소된 진입은 세지 않는다. 기록 시점도 Intent를 받은 순간에서 화면을 연 순간으로 늦어져, #637 배포 시점을 경계로 진입 이벤트 수가 줄어든다. 알람 탭률(reminder_opened가 분자)과 추가 진입의 위젯 비중(widget_add_opened가 모집단)은 이 경계에서 끊어 읽는다.
 - 계획 탭 생성의 is_today는 고른 날이 **저장 시점**의 논리적 오늘인지이고 시트를 연 때의 오늘이 아니다. has_start_time은 시작 시각을 정해 저장했는지다. 두 키는 이 경로에만 실리며 할 일 탭·채팅 경로의 task_created에는 없다 — **키가 없는 것은 false가 아니다**. 계획 탭 생성만 보려면 source=plan으로 거르고, 생성 수는 같은 이벤트라 다른 경로와 한 컬럼에서 합산된다.
 
 ## 수집 한계와 GA 설정
