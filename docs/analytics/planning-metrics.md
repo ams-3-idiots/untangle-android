@@ -61,11 +61,11 @@
 | reminder_shown | 알림 허용 상태에서 게시 API 성공 | 기존 task_id, delay_seconds + reservation_id, scheduled_at_ms |
 | reminder_blocked | 앱 알림 또는 채널이 차단되어 게시 생략 | task_id, reservation_id, reason=notifications_disabled |
 | reminder_opened | 계획 탭이 알림 탭의 요청을 처리해 그 할 일의 수정 시트를 연 뒤, 또는 이미 열려 있을 때 | task_id, is_sample, reservation_id |
-| widget_placed | 보유 수가 0에서 1 이상이 됨 | widget_count |
-| widget_removed | 위젯이 떨어져 보유 수가 줄어듦 | widget_count |
-| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때 | target, remaining_count + target=task일 때만 task_id, is_sample |
-| widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count |
-| task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget |
+| widget_placed | 그 종류의 첫 위젯이 붙음(종류마다 따로 판정) | widget_kind |
+| widget_removed | 그 종류의 위젯이 떨어짐 | widget_kind |
+| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때 | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
+| widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind |
+| task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget, widget_kind |
 | task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
 | task_detail_viewed · todo_edit_opened · task_edited | 계획 탭 수정 시트를 열었을 때 · 저장이 값을 바꾼 뒤 | 할 일 탭과 같은 파라미터 + source=plan. 할 일 탭은 source가 없다 |
 | task_created | 계획 탭 입력 시트의 저장이 성공한 뒤 | 기존 파라미터 + source=plan, is_today, has_start_time |
@@ -78,9 +78,10 @@
 - 앱 재시작·부팅 시 시스템 예약 이벤트는 같은 식별자로 다시 올 수 있다. raw eventCount를 분모로 사용하지 않는다. 설정률은 시스템 예약 이벤트가 아니라 사용자 저장 이벤트로 계산한다.
 - 알람 브로드캐스트는 예약 시각을 extra로 보존한다. 현재 작업의 예약 시각과 다르면 게시·계측하지 않는다. 새 필드가 없는 구버전 예약도 무시하며 앱 실행/부팅 재동기화가 새 필드를 채운다.
 - reminder_shown은 사람이 보았다는 증거가 아니다. 게시 API의 성공을 뜻하며 탭은 별도 관찰값이다. 구버전 알림에는 reservation_id가 없으므로 예약별 탭률에서 제외한다.
-- widget_count는 이벤트 파라미터와 사용자 속성에 같은 이름으로 실린다. 파라미터는 그 순간의 개수이고 속성은 지금의 개수이며, 속성 값은 0 · 1 · 2+ 세 가지로 접는다.
+- widget_kind는 위젯 종류의 wire 값(today · calendar_day · inbox · add · voice)이고 두 플랫폼이 같은 문자열을 쓴다. 종류마다 이벤트 이름을 따로 두지 않는다. 종류가 없는 링크로 들어온 진입은 today다.
+- 위젯 보유 수는 세지 않는다. 사용자 속성 widget_count와 widget_placed·widget_removed의 widget_count 파라미터는 #832에서 지웠고, 업데이트 뒤 첫 실행에서 속성을 한 번 빈 값으로 설정해 마지막 값을 비운다. 놓음·치움은 이벤트가 나간 사실과 widget_kind로 센다.
 - target은 위젯의 어느 자리를 눌러 들어왔는지를 뜻하며 값은 task와 home 둘이다. 행의 제목을 눌러 계획 탭의 그 할 일 수정 시트로 들어오면 task, 헤더·빈 상태·여백을 눌러 계획 탭의 오늘로만 들어오면 home이다. **task_id는 target이 task일 때만 싣는다** — 오늘로만 들어온 진입에 아무 id나 실으면 그 할 일을 열어 본 것으로 읽힌다. 두 진입을 이벤트 둘로 가르지 않는 것은 같은 질문의 분자를 이루기 때문이다.
-- remaining_count는 진입 시점에 위젯이 들고 있던 남은 할 일의 **전체 개수**(헤더 숫자)다. 화면에 보이던 행 수를 실으면 위젯 크기에 따라 달라지는 값이 들어가 사용자 사이의 비교가 성립하지 않는다.
+- remaining_count는 진입 시점에 그 위젯이 그리는 목록의 **전체 개수**(헤더 숫자)다. 목록을 그리지 않는 + 위젯·마이크 위젯의 진입에는 없다. 화면에 보이던 행 수를 실으면 위젯 크기에 따라 달라지는 값이 들어가 사용자 사이의 비교가 성립하지 않는다.
 - 위젯 경로의 task_status_changed는 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id를 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
 - 위젯 경로의 task_created는 따로 두지 않는다. 실제 생성은 앱의 추가 시트에서 일어나 기존 이벤트가 그대로 남고, 위젯 경유 여부는 widget_add_opened와의 조인으로 센다. 위젯의 +는 계획 탭 입력 시트를 열어 저장하므로 그 생성은 source=plan이다. #641 배포 전에는 위젯 +가 할 일 탭 추가 시트를 열어 그 생성이 source=manual이었으므로, source별 생성 비중은 #641 배포 시점을 경계로 위젯 + 생성분이 manual에서 plan으로 옮겨 간다. 진입과 생성을 한 이벤트로 합치면 +를 누르고도 아무것도 적지 않고 닫은 경우가 사라지는데, 그 이탈이야말로 위젯의 +가 쓸모 있는지를 가르는 값이다.
 - 위젯의 행 탭은 알림과 같은 경로로 들어가도 reminder_opened를 남기지 않는다. 두 진입은 서로 다른 지표의 분자다.
