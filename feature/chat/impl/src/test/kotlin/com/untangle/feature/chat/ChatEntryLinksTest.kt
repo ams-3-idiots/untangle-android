@@ -3,7 +3,6 @@ package com.untangle.feature.chat
 import androidx.core.net.toUri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.chat.api.ChatRequest
 import org.junit.Test
@@ -25,7 +24,7 @@ class ChatEntryLinksTest {
 
     @Test
     fun `마이크 위젯 링크는 untangle scheme 한 형식이고 열고 듣기 요청으로 읽힌다`() {
-        val link = links.voice(Source.Widget(remainingCount = null, kind = WidgetKind.Voice)).toString()
+        val link = links.voice(Source.Widget(remainingCount = null, kind = "voice")).toString()
 
         assertThat(link).isEqualTo("untangle://chat/voice?source=widget&widget_kind=voice")
         assertThat(requestOf(link)).isEqualTo(ChatRequest.StartMic(id = "", source = "widget", widgetKind = "voice"))
@@ -50,7 +49,12 @@ class ChatEntryLinksTest {
 
         assertThat(requestOf("untangle://chat/voice")).isEqualTo(unknown)
         assertThat(requestOf("untangle://chat/voice?source=other&widget_kind=voice")).isEqualTo(unknown)
-        assertThat(requestOf("untangle://chat/voice?source=widget&widget_kind=nope")).isEqualTo(unknown)
+    }
+
+    @Test
+    fun `위젯 종류는 검사하지 않고 실린 값 그대로 나른다`() {
+        assertThat(requestOf("untangle://chat/voice?source=widget&widget_kind=nope"))
+            .isEqualTo(ChatRequest.StartMic(id = "", source = "widget", widgetKind = "nope"))
     }
 
     @Test

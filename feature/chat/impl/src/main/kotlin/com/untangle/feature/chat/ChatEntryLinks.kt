@@ -9,7 +9,6 @@ import androidx.navigation3.runtime.deeplink.UriDeepLinkMatcher
 import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.EntryLinkHandler
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.chat.api.ChatRequest
@@ -36,23 +35,21 @@ internal class ChatEntryLinks @Inject constructor() : ChatLinks, EntryLinkHandle
     override fun voice(source: Source.Widget): Uri =
         VOICE.toUri().buildUpon()
             .appendQueryParameter(SOURCE, source.value)
-            .appendQueryParameter(WIDGET_KIND, source.kind.wire)
+            .appendQueryParameter(WIDGET_KIND, source.kind)
             .build()
 
     override fun match(uri: Uri): NavKey? {
         voice.match(DeepLinkRequest(uri)) ?: return null
         val widget = widgetOf(uri)
         return ChatNavKey(
-            ChatRequest.StartMic(id = newRequestId(), source = widget?.value ?: SOURCE_LINK, widgetKind = widget?.kind?.wire),
+            ChatRequest.StartMic(id = newRequestId(), source = widget?.value ?: SOURCE_LINK, widgetKind = widget?.kind),
         )
     }
 
-    // 출처를 확인하지 못한 진입을 위젯 진입으로 세지 않는다. 종류가 빠진 위젯 링크는 이 링크를 여는 유일한 위젯의 것이다.
-    private fun widgetOf(uri: Uri): Source.Widget? {
-        val kind = uri.getQueryParameter(WIDGET_KIND).let { if (it == null) WidgetKind.Voice else WidgetKind.fromWire(it) }
-        return kind?.let { Source.Widget(remainingCount = null, kind = it) }
-            ?.takeIf { it.value == uri.getQueryParameter(SOURCE) }
-    }
+    // 출처를 확인하지 못한 진입을 위젯 진입으로 세지 않는다. 종류가 빠진 위젯 링크는 이 링크를 여는 유일한 위젯(마이크)의 것이다.
+    private fun widgetOf(uri: Uri): Source.Widget? =
+        Source.Widget(remainingCount = null, kind = uri.getQueryParameter(WIDGET_KIND) ?: VOICE_WIDGET_KIND)
+            .takeIf { it.value == uri.getQueryParameter(SOURCE) }
 }
 
 @Module
@@ -69,3 +66,4 @@ internal interface ChatEntryLinkModule {
 private const val VOICE = "untangle://chat/voice"
 private const val SOURCE = "source"
 private const val WIDGET_KIND = "widget_kind"
+private const val VOICE_WIDGET_KIND = "voice"
