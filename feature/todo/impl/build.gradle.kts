@@ -19,6 +19,7 @@ dependencies {
     implementation(projects.core.database)
 
     implementation(projects.core.datastore)
+    implementation(projects.core.deeplink)
     // 계정 수명 prefs 파일을 세션 폐기의 삭제에 등록한다.
     implementation(projects.core.cache)
 
@@ -32,4 +33,5 @@ dependencies {
     testImplementation(libs.mockk)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.turbine)
+    testImplementation(libs.robolectric)
 }
