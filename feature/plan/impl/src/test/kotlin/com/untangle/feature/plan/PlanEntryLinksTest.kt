@@ -6,7 +6,6 @@ import androidx.navigation3.runtime.deeplink.DeepLinkRequest
 import com.google.common.truth.Truth.assertThat
 import com.google.common.truth.Truth.assertWithMessage
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.api.PlanNavKey
 import org.junit.Test
@@ -82,34 +81,17 @@ class PlanEntryLinksTest {
     }
 
     @Test
-    fun `위젯 종류의 wire 값은 두 플랫폼이 함께 쓰는 문자열이다`() {
-        assertThat(WidgetKind.entries.associate { it to it.wire }).containsExactly(
-            WidgetKind.Today, "today",
-            WidgetKind.CalendarDay, "calendar_day",
-            WidgetKind.Inbox, "inbox",
-            WidgetKind.Add, "add",
-            WidgetKind.Voice, "voice",
-        ).inOrder()
-    }
-
-    @Test
     fun `위젯 링크는 그 위젯의 종류를 싣고 해석하면 같은 종류로 돌아온다`() {
-        assertThat(links.today(Source.Widget(3, WidgetKind.CalendarDay)).toString())
+        assertThat(links.today(Source.Widget(3, "calendar_day")).toString())
             .isEqualTo("untangle://plan?source=widget&remaining=3&widget_kind=calendar_day")
-        WidgetKind.entries.forEach { kind ->
-            assertWithMessage(kind.wire).that(requestOf(links.add(Source.Widget(null, kind))))
-                .isEqualTo(PlanRequest.AddToday(id = "", source = Source.Widget(null, kind)))
-        }
+        assertThat(requestOf(links.add(Source.Widget(null, "inbox"))))
+            .isEqualTo(PlanRequest.AddToday(id = "", source = Source.Widget(null, "inbox")))
     }
 
     @Test
-    fun `종류가 없는 위젯 링크는 오늘 위젯으로, 목록 밖 종류는 출처 없이 같은 목적지로 해석된다`() {
+    fun `종류가 없는 위젯 링크는 오늘 위젯으로 해석된다`() {
         assertThat(requestOf("untangle://plan?source=widget&remaining=3"))
-            .isEqualTo(PlanRequest.ShowToday(id = "", source = Source.Widget(3, WidgetKind.Today)))
-        assertThat(requestOf("untangle://plan?source=widget&remaining=3&widget_kind=lockscreen"))
-            .isEqualTo(PlanRequest.ShowToday(id = "", source = null))
-        assertThat(requestOf("untangle://plan/tasks/t1?source=widget&widget_kind="))
-            .isEqualTo(PlanRequest.OpenTask(taskId = "t1", id = "", isSample = false, source = null))
+            .isEqualTo(PlanRequest.ShowToday(id = "", source = Source.Widget(3, "today")))
     }
 
     @Test

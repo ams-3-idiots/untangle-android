@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every

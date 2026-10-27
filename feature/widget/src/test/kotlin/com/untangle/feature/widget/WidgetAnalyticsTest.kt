@@ -1,7 +1,7 @@
 package com.untangle.feature.widget
 
+import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.deeplink.WidgetKind
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test
@@ -9,6 +9,17 @@ import org.junit.Test
 class WidgetAnalyticsTest {
 
     private val analytics = mockk<AnalyticsHelper>(relaxed = true)
+
+    @Test
+    fun widgetKindWire_isTheValueBothPlatformsSend() {
+        assertThat(WidgetKind.entries.associate { it to it.wire }).containsExactly(
+            WidgetKind.Today, "today",
+            WidgetKind.CalendarDay, "calendar_day",
+            WidgetKind.Inbox, "inbox",
+            WidgetKind.Add, "add",
+            WidgetKind.Voice, "voice",
+        ).inOrder()
+    }
 
     @Test
     fun logWidgetTaskStatusChanged_carriesTheSampleFlagAndKind() {

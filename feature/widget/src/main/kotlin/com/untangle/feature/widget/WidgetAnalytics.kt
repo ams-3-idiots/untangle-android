@@ -1,7 +1,6 @@
 package com.untangle.feature.widget
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 

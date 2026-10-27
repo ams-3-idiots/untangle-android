@@ -93,7 +93,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                 params = mapOf(
                     PARAM_TARGET to TARGET_HOME,
                     PARAM_REMAINING_COUNT to source.remainingCount,
-                    PARAM_WIDGET_KIND to source.kind.wire,
+                    PARAM_WIDGET_KIND to source.kind,
                 ),
             )
 
@@ -103,7 +103,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.AddToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
-                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount, PARAM_WIDGET_KIND to source.kind.wire),
+                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount, PARAM_WIDGET_KIND to source.kind),
             )
 
             is Source.Reminder, null -> Unit
@@ -117,7 +117,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                     PARAM_TASK_ID to request.taskId,
                     PARAM_IS_SAMPLE to request.isSample,
                     PARAM_REMAINING_COUNT to source.remainingCount,
-                    PARAM_WIDGET_KIND to source.kind.wire,
+                    PARAM_WIDGET_KIND to source.kind,
                 ),
             )
 

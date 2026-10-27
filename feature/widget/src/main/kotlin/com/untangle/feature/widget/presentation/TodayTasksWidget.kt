@@ -9,7 +9,7 @@ import androidx.glance.GlanceId
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import com.untangle.core.deeplink.WidgetKind
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.logWidgetTaskStatusChanged
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import kotlinx.coroutines.async

@@ -10,7 +10,6 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.data.mapper.toPlanTasks
@@ -2783,8 +2782,8 @@ class PlanViewModelTest {
     fun `위젯 진입은 그 위젯의 종류와 그 위젯이 그리는 목록의 길이를 싣는다`() {
         val viewModel = viewModel()
 
-        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(5, WidgetKind.CalendarDay)))
-        viewModel.onExternalRequest(PlanRequest.AddToday("b", Source.Widget(null, WidgetKind.Add)))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(5, "calendar_day")))
+        viewModel.onExternalRequest(PlanRequest.AddToday("b", Source.Widget(null, "add")))
 
         assertThat(single("widget_opened"))
             .containsExactly("target", "home", "remaining_count", 5, "widget_kind", "calendar_day").inOrder()
