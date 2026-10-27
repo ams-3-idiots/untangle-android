@@ -37,8 +37,6 @@ dependencies {
     // 위젯 이벤트 넷을 이 모듈이 소유한다(`WidgetAnalytics`).
     implementation(projects.core.analytics)
 
-    // `untangle_widget` — 옛 `widget_count` 사용자 속성을 비운 사실을 남긴다.
-    implementation(projects.core.datastore)
 
     // 위젯 진입 링크(PlanLinks)와 위젯 종류 목록(WidgetKind).
     implementation(projects.core.deeplink)

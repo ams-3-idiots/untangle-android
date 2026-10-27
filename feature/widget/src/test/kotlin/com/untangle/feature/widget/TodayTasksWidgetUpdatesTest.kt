@@ -5,10 +5,8 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.deeplink.WidgetKind
-import com.untangle.feature.widget.data.local.WidgetPreferencesDataSource
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.WidgetSurface
-import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -175,40 +173,38 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun widgetCount_isClearedOnce_acrossLaunches() = runTest {
-        val preferences = preferences()
-        val surface = FakeWidgetSurface(WidgetKind.Today to 1)
+    fun onFirstAttached_duringTheCountOfAPreviousDetach_keepsObserving() = runTest {
+        // 막 붙은 위젯은 Glance 수신기 목록에 아직 없어 세면 0이다.
+        val surface = FakeWidgetSurface()
+        val updates = updates(surface)
 
-        updates(surface, preferences).start()
+        updates.onFirstAttached(WidgetKind.Today)
         runCurrent()
-        val nextLaunch = updates(surface, preferences)
-        nextLaunch.start()
-        nextLaunch.onFirstAttached(WidgetKind.Inbox)
-        nextLaunch.onDetached(WidgetKind.Inbox)
-        nextLaunch.onLastDetached()
+        updates.onLastDetached()
+        updates.onFirstAttached(WidgetKind.Today)
+        runCurrent()
+
+        assertThat(rows.subscriptionCount.value).isEqualTo(1)
+    }
+
+    @Test
+    fun start_clearsWidgetCount_andAttachingOrDetachingNeverSetsIt() = runTest {
+        val updates = updates(FakeWidgetSurface(WidgetKind.Today to 1))
+
+        updates.start()
+        updates.onFirstAttached(WidgetKind.Inbox)
+        updates.onDetached(WidgetKind.Inbox)
+        updates.onLastDetached()
         runCurrent()
 
         verify(exactly = 1) { analytics.setUserProperty("widget_count", null) }
         verify(exactly = 1) { analytics.setUserProperty(any(), any()) }
     }
 
-    /** 기기에 남는 마커 — 같은 대역을 넘기면 다음 실행이 같은 값을 읽는다. */
-    private fun preferences(): WidgetPreferencesDataSource {
-        var cleared = false
-        return mockk {
-            coEvery { isWidgetCountCleared() } answers { cleared }
-            coEvery { markWidgetCountCleared() } answers { cleared = true }
-        }
-    }
-
-    private fun TestScope.updates(
-        surface: WidgetSurface,
-        preferences: WidgetPreferencesDataSource = preferences(),
-    ) = TodayTasksWidgetUpdates(
+    private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
         tasks = WidgetTasksRepository(taskDao, Clock.systemDefaultZone(), mockk(relaxed = true)),
         surface = surface,
         analytics = analytics,
-        preferences = preferences,
         // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
         scope = backgroundScope,
     )

@@ -23,7 +23,7 @@ private const val EVENT_WIDGET_REMOVED = "widget_removed"
  */
 private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 
-/** 더는 쓰지 않는 사용자 속성 — 업데이트 전에 남은 값을 한 번 비울 때만 이름을 쓴다. */
+/** 더는 쓰지 않는 사용자 속성 — 업데이트 전에 남은 값을 비울 때만 이름을 쓴다. */
 private const val USER_PROPERTY_WIDGET_COUNT = "widget_count"
 
 private const val PARAM_TASK_ID = "task_id"

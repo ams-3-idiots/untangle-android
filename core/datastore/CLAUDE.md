@@ -20,7 +20,6 @@
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
 | `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
-| `untangle_widget` | `feature:widget` | 설치 | 옛 `widget_count` 사용자 속성을 비운 마커 | **없음** |
 
 - 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
 - 새 스토어는 팩토리로 만든다 — 팩토리를 거치지 않으면 손상 핸들러(`replaceCorruptedStore()`)가 빠져 손상된 파일이 읽기·쓰기 양쪽에서 영구히 던진다. 맨 `ReplaceFileCorruptionHandler { emptyPreferences() }`는 쓰지 않는다: 파싱 도중의 I/O 에러도 손상으로 와서 멀쩡한 파일을 비운다.
@@ -34,7 +33,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
-| 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`feature:widget`·`:sync`·`:app`이 자기 파일을 만든다 | — |
+| 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 
 ## 여기 두지 않는 것
 - 엔티티/목록 데이터 → `core:database`.

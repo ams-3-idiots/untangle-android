@@ -1,16 +1,12 @@
 package com.untangle.feature.widget
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.deeplink.WidgetKind
-import com.untangle.feature.widget.data.local.WidgetPreferencesDataSource
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.WidgetSurface
-import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -28,7 +24,6 @@ class TodayTasksWidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
     private val surface: WidgetSurface,
     private val analytics: AnalyticsHelper,
-    private val preferences: WidgetPreferencesDataSource,
     private val scope: CoroutineScope,
 ) {
 
@@ -38,17 +33,19 @@ class TodayTasksWidgetUpdates internal constructor(
         tasks: WidgetTasksRepository,
         surface: WidgetSurface,
         analytics: AnalyticsHelper,
-        preferences: WidgetPreferencesDataSource,
-    ) : this(tasks, surface, analytics, preferences, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    ) : this(tasks, surface, analytics, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
-    private val observing = AtomicReference<Job?>(null)
+    private val lock = Any()
+    private var observing: Job? = null
+    private var attachments = 0
 
     /**
      * 관찰을 켠다 — **컴포지션 루트가 부른다**. 할 일을 그리는 위젯이 하나도 없으면 켜지 않는다: 아무도
      * 보지 않는 갱신에 DB 구독을 쓰지 않는다. 루트가 정하는 것은 시작 시점뿐이고 그 판정은 여기가 한다.
      */
     fun start() {
-        scope.launch { runCatchingCancellable { clearWidgetCountOnce() } }
+        // 업데이트 전에 남은 값을 비운다 — 같은 값을 다시 설정해도 바뀌는 것이 없어 실행마다 부른다.
+        analytics.clearWidgetCount()
         scope.launch { if (taskWidgetCount() > 0) observe() }
     }
 
@@ -58,31 +55,37 @@ class TodayTasksWidgetUpdates internal constructor(
      */
     internal fun onFirstAttached(kind: WidgetKind) {
         analytics.logWidgetPlaced(kind)
-        if (kind.drawsTasks) observe()
+        if (!kind.drawsTasks) return
+        synchronized(lock) {
+            attachments++
+            observe()
+        }
     }
 
     /** 마지막 하나가 떨어질 때도 [onLastDetached] 앞에 먼저 불린다. */
     internal fun onDetached(kind: WidgetKind) = analytics.logWidgetRemoved(kind)
 
-    /** 한 종류의 마지막 위젯이 떨어졌다 — 첫 부착과 마지막 분리는 종류마다 따로 오므로 합을 다시 센다. */
+    /**
+     * 한 종류의 마지막 위젯이 떨어졌다 — 첫 부착과 마지막 분리는 종류마다 따로 오므로 합을 다시 센다.
+     * 세는 사이에 붙은 위젯은 아직 0으로 읽힐 수 있어, 그 사이 첫 부착이 있었으면 끄지 않는다.
+     */
     internal fun onLastDetached() {
-        scope.launch { if (taskWidgetCount() == 0) observing.getAndSet(null)?.cancel() }
+        val seen = synchronized(lock) { attachments }
+        scope.launch {
+            if (taskWidgetCount() > 0) return@launch
+            synchronized(lock) {
+                if (attachments != seen) return@launch
+                observing?.cancel()
+                observing = null
+            }
+        }
     }
 
     private suspend fun taskWidgetCount(): Int =
         surface.attachedCounts().filterKeys { it.drawsTasks }.values.sum()
 
-    private suspend fun clearWidgetCountOnce() {
-        if (preferences.isWidgetCountCleared()) return
-        analytics.clearWidgetCount()
-        preferences.markWidgetCountCleared()
-    }
-
     /** 두 번째 호출부터는 무시된다 — 중복 수집은 방출마다 갱신을 두 번 부른다. */
-    private fun observe() {
-        val job = scope.launch(start = CoroutineStart.LAZY) {
-            tasks.observe().collect { surface.updateAll() }
-        }
-        if (observing.compareAndSet(null, job)) job.start() else job.cancel()
+    private fun observe() = synchronized(lock) {
+        if (observing == null) observing = scope.launch { tasks.observe().collect { surface.updateAll() } }
     }
 }
