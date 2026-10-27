@@ -286,8 +286,11 @@ internal fun ChatScreen(
     // 편집 시트는 자체 window라 전사 위에 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
     // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
     editingCardId?.let { id ->
-        messages.filterIsInstance<MessageUiState.SplitCard>().find { it.id == id }?.let { card ->
-            SplitCardEditSheet(
+        val card = messages.find {
+            (it is MessageUiState.SplitCard && it.id == id) || (it is MessageUiState.ProposalCard && it.id == id)
+        }
+        when (card) {
+            is MessageUiState.SplitCard -> SplitCardEditSheet(
                 parent = card.parent,
                 subtasks = card.subtasks,
                 canDeleteExistingSubtasks = card.baseline == null || card.baselineSubtasks != null,
@@ -297,6 +300,20 @@ internal fun ChatScreen(
                 },
                 onDismiss = { editingCardId = null },
             )
+            // 수락이 카드에 없는 하위 작업을 지우므로 기존 단계도 시트에서 지울 수 있다.
+            is MessageUiState.ProposalCard -> card.after?.let { after ->
+                SplitCardEditSheet(
+                    parent = after,
+                    subtasks = card.afterSubtasks,
+                    canDeleteExistingSubtasks = true,
+                    onConfirm = { edited, subtasks ->
+                        onIntent(ChatContract.Intent.EditProposal(id, edited, subtasks))
+                        editingCardId = null
+                    },
+                    onDismiss = { editingCardId = null },
+                )
+            }
+            else -> Unit
         }
     }
 

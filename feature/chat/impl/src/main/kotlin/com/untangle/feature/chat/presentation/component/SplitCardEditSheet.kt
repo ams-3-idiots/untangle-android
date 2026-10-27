@@ -22,7 +22,7 @@ import com.untangle.feature.chat.presentation.util.updateSchedule
 import java.util.UUID
 
 /**
- * 쪼개기 결과 카드의 **저장 전 초안**을 고친다. Room·서버에 닿지 않으므로 초안은 여기 로컬이고 ✓(확정)만이
+ * 쪼개기 결과 카드와 결정 전 제안 카드의 **저장 전 초안**을 고친다. Room·서버에 닿지 않으므로 초안은 여기 로컬이고 ✓(확정)만이
  * [onConfirm]으로 되돌려 준다.
  *
  * @param canDeleteExistingSubtasks 카드의 하위 작업 삭제 메뉴를 여는지 — 새 부모 카드이거나 기준선이 실린

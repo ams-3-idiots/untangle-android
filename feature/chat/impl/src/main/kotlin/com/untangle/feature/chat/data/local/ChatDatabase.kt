@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
     exportSchema = true,
 )
 internal abstract class ChatDatabase : RoomDatabase() {
-    abstract fun conversationDao(): ChatConversationDao
+    abstract fun conversationDao(): ChatDao
 
     companion object {
         val MIGRATION_2_3 = object : Migration(2, 3) {

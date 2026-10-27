@@ -16,7 +16,7 @@
 ## 여기 두지 않는 것
 
 - 결과 래퍼·CallAdapter · 네트워크 DataSource · 공통 성공 래퍼(`data` 엔벨로프) · 공유 DTO · 에러 본문 스키마 — 전부 피처 소유.
-- 예외→도메인 에러 번역은 피처 `data/repository/`의 `runCatching` 단일 지점. `IOException`은 여기서 매핑하지 않고 그대로 전파한다.
+- 예외 → 사용자 문구·계측 값의 선택은 피처 ViewModel(규칙이 있으면 UseCase)이 한다. `IOException`은 여기서 매핑하지 않고 그대로 전파한다.
 
 ## 의존성
 

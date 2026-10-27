@@ -9,7 +9,7 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import kotlinx.coroutines.flow.Flow
 
 @Dao
-internal interface ChatConversationDao {
+internal interface ChatDao {
 
     @Query("SELECT * FROM chat_pointer WHERE kind = :kind")
     fun observePointer(kind: Int): Flow<ChatPointerEntity?>

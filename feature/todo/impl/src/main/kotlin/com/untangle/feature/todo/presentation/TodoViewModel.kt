@@ -299,7 +299,7 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
-                val sent = reportRepository.send(intent.text)
+                val sent = runCatchingCancellable { reportRepository.send(intent.text) }.isSuccess
                 if (sent) {
                     analyticsHelper.logHomeFeedbackSent(
                         textLength = intent.text.trim().take(ReportRepository.MAX_INPUT_LENGTH).length,

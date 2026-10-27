@@ -1,18 +1,14 @@
 package com.untangle.feature.notice.data.remote.dto
 
 import com.untangle.feature.notice.domain.model.Notice
-import com.untangle.feature.notice.domain.model.NoticeFailure
-import com.untangle.feature.notice.domain.model.NoticeFailureReason
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException
 import java.util.UUID
 
 internal fun NoticeResponseDto.toNotices(): List<Notice> {
-    val dtos = notices ?: throw NoticeFailure(NoticeFailureReason.INVALID_RESPONSE)
+    val dtos = checkNotNull(notices) { "notices missing" }
     val mapped = dtos.mapNotNull { it.toNotice() }
-    if (dtos.isNotEmpty() && mapped.isEmpty()) {
-        throw NoticeFailure(NoticeFailureReason.INVALID_RESPONSE)
-    }
+    check(dtos.isEmpty() || mapped.isNotEmpty()) { "no valid notice" }
     return mapped
 }
 

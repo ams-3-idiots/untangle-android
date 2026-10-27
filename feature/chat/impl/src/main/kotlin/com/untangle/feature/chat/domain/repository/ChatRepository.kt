@@ -1,10 +1,8 @@
 package com.untangle.feature.chat.domain.repository
 
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ProposalApplication
-import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
@@ -18,14 +16,14 @@ internal interface ChatRepository {
 
     suspend fun getSplitTargetTitle(id: String): String?
 
-    suspend fun createSession(): ChatOutcome<String>
+    suspend fun createSession(): String
 
     /** 세션을 만들지 않고 목록도 만들지 않는다 — 발급은 [createSession], 목록은 호출자가 든다. */
     suspend fun chat(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn>
+    ): ChatTurn
 
     /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [chat]과 같다. */
     suspend fun submitAnswers(
@@ -33,7 +31,7 @@ internal interface ChatRepository {
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn>
+    ): ChatTurn
 
     /**
      * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을
@@ -84,15 +82,15 @@ internal interface ChatRepository {
     suspend fun recordProposalResult(sessionId: String, result: ProposalResult)
 
     /**
-     * 추가 카드면 만든 항목을, 삭제 카드면 지운 항목을 하위 작업과 함께 되돌리고 결과를 거절로 덮어쓴다.
-     * 되돌리기가 실패하면 결과는 그대로 두고 false다. 변경 카드는 되돌리지 않는다.
+     * 추가 카드면 만든 항목을, 삭제 카드면 지운 항목을 하위 작업과 함께, 변경 카드면 바꾼 값을 되돌리고 결과를 거절로
+     * 덮어쓴다. [deletedAt]은 반영이 돌려준 스탬프, [completedIds]는 수락이 완료로 돌린 하위 작업이다. 되돌리기가
+     * 실패하면 결과는 그대로 두고 false다.
      */
     suspend fun undoProposal(
         sessionId: String,
-        proposalId: String,
-        taskId: String,
-        change: ProposalChange,
+        proposal: TaskProposal,
         deletedAt: String?,
+        completedIds: List<String> = emptyList(),
     ): Boolean
 
     /** 포인터가 없으면 null. 포인터가 옮겨지면 새 대화의 창을 방출한다. */

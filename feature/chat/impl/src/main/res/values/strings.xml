@@ -43,7 +43,6 @@
     -->
     <string name="chat_error_offline">You’re offline. Please check your connection.</string>
     <string name="chat_error_rate_limited">@string/chat_error_server_busy</string>
-    <string name="chat_error_quota_exceeded">You’ve reached today’s AI usage limit. Please try again tomorrow.</string>
     <string name="chat_error_server_busy">The AI is busy right now. Please try again in a moment.</string>
     <string name="chat_error_bad_request">We couldn’t process the request. Please check the details.</string>
     <string name="chat_error_too_many_subtasks">“%1$s” has more than 15 subtasks, so we can’t continue this chat. Please reduce the number of subtasks.</string>
@@ -98,17 +97,15 @@
     <string name="chat_briefing_plans">Planned · By time</string>
     <string name="chat_briefing_todos">Anytime</string>
     <string name="chat_briefing_time_undecided">Time not set</string>
-    <string name="chat_proposal_add">Add</string>
-    <string name="chat_proposal_change">Change</string>
     <string name="chat_proposal_delete">Delete</string>
     <string name="chat_proposal_accept">Accept</string>
     <string name="chat_proposal_reject">Decline</string>
     <string name="chat_proposal_undo">Undo</string>
     <string name="chat_proposal_saved">@string/chat_card_saved</string>
-    <string name="chat_proposal_changed">Changed</string>
     <string name="chat_proposal_deleted">Deleted</string>
     <string name="chat_proposal_rejected">Declined</string>
     <string name="chat_proposal_undone">Undone</string>
+    <string name="chat_proposal_reopen">View again</string>
     <string name="chat_proposal_failed">Couldn’t apply the change</string>
     <string name="chat_proposal_line_title">Title</string>
     <string name="chat_proposal_line_date">Date</string>

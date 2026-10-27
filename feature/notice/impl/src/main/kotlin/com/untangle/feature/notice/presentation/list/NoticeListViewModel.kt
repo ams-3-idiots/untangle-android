@@ -95,7 +95,7 @@ internal class NoticeListViewModel @Inject constructor(
     private fun fetchNotices() {
         dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Loading))
         viewModelScope.launch {
-            noticeRepository.fetchNotices().fold(
+            runCatchingCancellable { noticeRepository.fetchNotices() }.fold(
                 onSuccess = {
                     dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Success))
                 },

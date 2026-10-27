@@ -123,8 +123,10 @@ internal sealed interface MessageUiState {
         val decision: ProposalDecision? = null,
         val sessionId: String? = null,
         val turnIndex: Int? = null,
-        /** 삭제를 반영할 때 찍은 스탬프 — 되돌리기는 이 스탬프인 행만 되살린다. */
+        /** 반영이 지운 행에 찍은 스탬프(삭제 카드는 대상, 변경 카드는 카드가 지운 하위 작업) — 되돌리기는 이 스탬프인 행만 되살린다. */
         val deletedAt: String? = null,
+        /** 수락이 시트의 체크대로 완료로 돌린 하위 작업 — 되돌리기는 아직 완료인 이 행만 다시 연다. */
+        val completedIds: List<String> = emptyList(),
     ) : MessageUiState {
         val change: ProposalChange
             get() = when {
@@ -132,6 +134,10 @@ internal sealed interface MessageUiState {
                 after == null -> ProposalChange.DELETED
                 else -> ProposalChange.CHANGED
             }
+
+        /** 스탬프 없이 반영된 옛 변경 카드는 지운 단계를 되살리지 못해 되돌리기를 열지 않는다. */
+        val canUndo: Boolean
+            get() = decision == ProposalDecision.APPLIED && (change != ProposalChange.CHANGED || deletedAt != null)
     }
 
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */

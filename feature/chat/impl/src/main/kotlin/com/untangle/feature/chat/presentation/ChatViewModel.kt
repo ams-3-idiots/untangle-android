@@ -6,8 +6,10 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiOutcome
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.stt.VoiceFailure
 import com.untangle.core.stt.SpeechRecognizer
@@ -19,7 +21,6 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ProposalApplication
@@ -29,12 +30,14 @@ import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
+import com.untangle.feature.chat.domain.model.TooManySubtasksException
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.appliedTasks
 import com.untangle.feature.chat.domain.model.taskTokenMessage
 import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.domain.usecase.SendTurnUseCase
 import com.untangle.feature.chat.logChatAiFailed
 import com.untangle.feature.chat.logChatAiThumbsUp
 import com.untangle.feature.chat.logChatCardEdited
@@ -128,10 +131,13 @@ internal const val BUNDLE_ADVANCE_DELAY_MILLIS = 300L
 /** 서버가 묶음의 선택지를 만료하는 시간 — 그 뒤 제출은 422다. */
 internal const val BUNDLE_EXPIRY_MILLIS = 24 * 60 * 60 * 1000L
 
+private val BUNDLE_CLOSING_STATUSES = setOf(HttpResponseStatus.Conflict, HttpResponseStatus.UnprocessableEntity)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 internal class ChatViewModel(
     private val chatRepository: ChatRepository,
+    private val sendTurn: SendTurnUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
@@ -144,12 +150,13 @@ internal class ChatViewModel(
 
     @Inject constructor(
         chatRepository: ChatRepository,
+        sendTurn: SendTurnUseCase,
         reportRepository: ReportRepository,
         analyticsHelper: AnalyticsHelper,
         tti: TtiTracker,
         savedStateHandle: SavedStateHandle,
         speechRecognizer: SpeechRecognizer,
-    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
+    ) : this(chatRepository, sendTurn, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
@@ -282,6 +289,8 @@ internal class ChatViewModel(
             is ChatContract.Intent.DecideProposal -> onDecideProposal(intent.cardId, intent.accept)
 
             is ChatContract.Intent.UndoProposal -> onUndoProposal(intent.cardId)
+            is ChatContract.Intent.ReopenProposal -> onReopenProposal(intent.cardId)
+            is ChatContract.Intent.EditProposal -> onEditProposal(intent)
 
             is ChatContract.Intent.SplitMore -> onSplitMore(intent.cardId)
 
@@ -654,7 +663,15 @@ internal class ChatViewModel(
         launchWrite {
             val decided = if (accept) {
                 val application = applyProposal(sessionId, card.toProposal() ?: return@launchWrite)
-                card.copy(decision = application.decision(), deletedAt = application.deletedAt)
+                // 반영이 쓴 하위 작업은 전부 active다 — 시트에서 체크한 단계만 뒤이어 완료로 돌린다.
+                val completedIds = if (application.result is ProposalResult.Applied) {
+                    chatRepository.markDone(card.afterSubtasks.filter { it.isDone }.map { it.id })
+                } else {
+                    emptyList()
+                }
+                application.created.filter { it.parentId != null && it.id in completedIds }
+                    .forEach { analyticsHelper.logCreatedSubtaskCompleted(it) }
+                card.copy(decision = application.decision(), deletedAt = application.deletedAt, completedIds = completedIds)
             } else {
                 chatRepository.recordProposalResult(sessionId, ProposalResult.Rejected(card.proposalId))
                 card.copy(decision = ProposalDecision.REJECTED)
@@ -667,14 +684,31 @@ internal class ChatViewModel(
         val state = currentState
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findProposalCard(cardId) ?: return
-        if (card.decision != ProposalDecision.APPLIED || card.change == ProposalChange.CHANGED) return
-        val taskId = (card.after ?: card.before)?.id ?: return
+        if (!card.canUndo) return
+        val proposal = card.toProposal() ?: return
         val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
         launchWrite {
-            if (chatRepository.undoProposal(sessionId, card.proposalId, taskId, card.change, card.deletedAt)) {
+            if (chatRepository.undoProposal(sessionId, proposal, card.deletedAt, card.completedIds)) {
                 updateStored(conversationId, card.copy(decision = ProposalDecision.UNDONE))
             }
         }
+    }
+
+    /** 거절은 아무것도 바꾸지 않았으므로 결정 전으로 돌리기만 한다 — 다시 결정하면 결과를 덮어쓴다. */
+    private fun onReopenProposal(cardId: String) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(cardId) ?: return
+        if (card.decision != ProposalDecision.REJECTED) return
+        launchWrite { updateStored(conversationId, card.copy(decision = null)) }
+    }
+
+    private fun onEditProposal(intent: ChatContract.Intent.EditProposal) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findProposalCard(intent.cardId) ?: return
+        if (card.decision != null || card.change != ProposalChange.CHANGED) return
+        launchWrite { updateStored(conversationId, card.copy(after = intent.after, afterSubtasks = intent.subtasks)) }
     }
 
     private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication {
@@ -806,7 +840,9 @@ internal class ChatViewModel(
         val turnIndex = target.message.turnIndex
         dispatch(ChatContract.Event.ReportClosed)
         viewModelScope.launch {
-            val ok = reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
+            val ok = runCatchingCancellable {
+                reportRepository.submit(sessionId, sessionText, reportType, detailText.orEmpty())
+            }.isSuccess
             if (ok) {
                 dispatch(ChatContract.Event.ReportSubmitted(target.turnId))
                 analyticsHelper.logChatReportSubmitted(sessionId, turnIndex, reportType)
@@ -853,58 +889,55 @@ internal class ChatViewModel(
             tti.start(TTI_TURN)
             chatRepository.appendMessage(conversationId, MessageUiState.User(message, preset, arguments).toStored())
             chatRepository.setTurnSeq(conversationId, turnSeq)
-            val sessionId = state.sessionHistory.serverSessionId ?: when (val opened = chatRepository.createSession()) {
+            val sessionId = state.sessionHistory.serverSessionId ?: runCatchingCancellable { chatRepository.createSession() }.getOrElse {
+                failTurn(conversationId, it)
+                return@launch
+            }.also {
                 // 답보다 먼저 남긴다 — 답이 착지한 직후의 다음 전송이 창보다 앞서 세션을 또 열지 않게.
-                is ChatOutcome.Success -> opened.value.also { chatRepository.setServerSession(conversationId, it) }
-                is ChatOutcome.Failure -> {
-                    failTurn(conversationId, opened, sessionExpired = false)
-                    return@launch
-                }
+                chatRepository.setServerSession(conversationId, it)
             }
             // 스냅샷은 전송 **순간에** 뜬다 — 대기 중 사용자가 바꾼 내용을 싣기 위해서다.
             val sent = chatRepository.sessionTasks(targetId, referencedIds = referenced)
-            val outcome = if (submission == null) {
-                chatRepository.chat(sessionId, message, sent)
-            } else {
-                chatRepository.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
-            }
-            if (submission != null && outcome is ChatOutcome.Failure && outcome.bundleNotPending) {
-                // 묶음을 먼저 닫고 거절된 답을 지운다 — 다시 활성이 된 묶음이 처음부터 읽기 전용으로 착지한다.
-                chatRepository.closeBundle(
-                    conversationId,
-                    closed = state.activeBundle?.copy(bundleClosed = true)?.toStored(),
-                    rejected = MessageUiState.User(text).toStored(),
-                )
-            }
-            when (outcome) {
-                is ChatOutcome.Success -> {
-                    val turn = outcome.value
-                    analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
-                    if (turn is ChatTurn.Tasks) {
-                        val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
-                        created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
-                    }
-                    // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
-                    // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
-                    val created = (turn as? ChatTurn.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
-                    writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
-                    created.forEach { proposal ->
-                        val decision = applyProposal(sessionId, proposal).decision()
-                        if (decision != ProposalDecision.APPLIED) {
-                            updateStored(conversationId, proposal.toCard(turnSeq, sessionId, decision))
-                        }
-                    }
-                    if (currentState.sessionHistory.conversationId == conversationId) {
-                        dispatch(ChatContract.Event.TurnReceived(turn))
-                    }
-                    tti.end(TTI_TURN, TtiOutcome.SUCCESS)
+            val turn = runCatchingCancellable {
+                if (submission == null) {
+                    sendTurn.chat(sessionId, message, sent)
+                } else {
+                    sendTurn.submitAnswers(sessionId, submission.questionSetId, submission.answers, sent)
                 }
-                is ChatOutcome.Failure -> failTurn(
-                    conversationId,
-                    outcome,
-                    sessionExpired = outcome.status == HttpResponseStatus.NotFound,
-                )
+            }.getOrElse { error ->
+                // 409·422는 같은 묶음을 다시 보내도 같다 — 24시간 만료도 422로 온다.
+                val bundleClosed = submission != null &&
+                    (error as? HttpResponseException)?.status in BUNDLE_CLOSING_STATUSES
+                if (bundleClosed) {
+                    // 묶음을 먼저 닫고 거절된 답을 지운다 — 다시 활성이 된 묶음이 처음부터 읽기 전용으로 착지한다.
+                    chatRepository.closeBundle(
+                        conversationId,
+                        closed = state.activeBundle?.copy(bundleClosed = true)?.toStored(),
+                        rejected = MessageUiState.User(text).toStored(),
+                    )
+                }
+                failTurn(conversationId, error, bundleClosed)
+                return@launch
             }
+            analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
+            if (turn is ChatTurn.Tasks) {
+                val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
+                created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
+            }
+            // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
+            // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
+            val created = (turn as? ChatTurn.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
+            writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
+            created.forEach { proposal ->
+                val decision = applyProposal(sessionId, proposal).decision()
+                if (decision != ProposalDecision.APPLIED) {
+                    updateStored(conversationId, proposal.toCard(turnSeq, sessionId, decision))
+                }
+            }
+            if (currentState.sessionHistory.conversationId == conversationId) {
+                dispatch(ChatContract.Event.TurnReceived(turn))
+            }
+            tti.end(TTI_TURN, TtiOutcome.SUCCESS)
         }
     }
 
@@ -971,35 +1004,37 @@ internal class ChatViewModel(
 
     private suspend fun failTurn(
         conversationId: String,
-        failure: ChatOutcome.Failure,
-        sessionExpired: Boolean,
+        error: Throwable,
+        bundleClosed: Boolean = false,
     ) {
+        val status = (error as? HttpResponseException)?.status
         // 발화는 그 대화에 남는다 — 다음 전송이 새 서버 세션을 열어 같은 대화에 잇는다.
-        if (sessionExpired) chatRepository.setServerSession(conversationId, null)
+        if (status == HttpResponseStatus.NotFound) chatRepository.setServerSession(conversationId, null)
         if (currentState.sessionHistory.conversationId == conversationId) {
             dispatch(ChatContract.Event.TurnFailed)
-            setSideEffect(ChatContract.SideEffect.ShowMessage(failure.toUserMessage()))
+            val message = when {
+                bundleClosed -> uiText(R.string.chat_error_bundle_closed)
+                error is TooManySubtasksException -> uiText(R.string.chat_error_too_many_subtasks, error.taskTitle)
+                else -> status.toUserMessage()
+            }
+            setSideEffect(ChatContract.SideEffect.ShowMessage(message))
         }
-        analyticsHelper.logChatAiFailed(failure = failure)
+        // 보내기 전에 막은 목록은 AI 호출이 아니다.
+        if (error !is TooManySubtasksException) analyticsHelper.logChatAiFailed(status)
         tti.end(TTI_TURN, TtiOutcome.FAILURE)
     }
 
-    private fun ChatOutcome.Failure.toUserMessage(): UiText = if (bundleNotPending) {
-        uiText(R.string.chat_error_bundle_closed)
-    } else when (status) {
+    /** null은 HTTP 응답을 받지 못한 실패다. */
+    private fun HttpResponseStatus?.toUserMessage(): UiText = when (this) {
         null -> uiText(R.string.chat_error_offline)
-        HttpResponseStatus.TooManyRequests -> uiText(
-            if (quotaExceeded) R.string.chat_error_quota_exceeded else R.string.chat_error_rate_limited,
-        )
+        HttpResponseStatus.TooManyRequests -> uiText(R.string.chat_error_rate_limited)
         HttpResponseStatus.InternalServerError,
         HttpResponseStatus.NotImplemented,
         HttpResponseStatus.BadGateway,
         HttpResponseStatus.ServiceUnavailable,
         HttpResponseStatus.GatewayTimeout,
         -> uiText(R.string.chat_error_server_busy)
-        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> oversizedTaskTitle
-            ?.let { uiText(R.string.chat_error_too_many_subtasks, it) }
-            ?: uiText(R.string.chat_error_bad_request)
+        HttpResponseStatus.BadRequest, HttpResponseStatus.UnprocessableEntity -> uiText(R.string.chat_error_bad_request)
         HttpResponseStatus.NotFound -> uiText(R.string.chat_error_session_expired)
         // 묶음이 이미 제출됐거나 새 묶음에 대체됐다.
         HttpResponseStatus.Conflict -> uiText(R.string.chat_error_bundle_closed)

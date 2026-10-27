@@ -54,7 +54,7 @@ private val UserBubbleMaxWidth = 315.dp
 
 /**
  * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
- * @param onEditCard 쪼개기 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
+ * @param onEditCard 쪼개기·제안 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
  *   여닫는 상태는 화면이 든다.
  */
 @Composable
@@ -115,6 +115,8 @@ internal fun ChatMessageItem(
                 card = message,
                 onDecide = { accept -> onIntent(ChatContract.Intent.DecideProposal(message.id, accept)) },
                 onUndo = { onIntent(ChatContract.Intent.UndoProposal(message.id)) },
+                onReopen = { onIntent(ChatContract.Intent.ReopenProposal(message.id)) },
+                onEdit = { onEditCard(message.id) },
             )
         }
     }

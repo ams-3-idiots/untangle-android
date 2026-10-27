@@ -14,19 +14,17 @@ import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.local.ChatProposalResultEntity
 import com.untangle.feature.chat.data.mapper.toCode
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.ProblemDto
 import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
 import com.untangle.feature.chat.data.remote.dto.TaskRequestDto
 import com.untangle.feature.chat.data.remote.dto.toChatTurn
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
 import com.untangle.feature.chat.domain.model.ProposalApplication
@@ -54,7 +52,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.serialization.json.Json
 import java.io.IOException
 import java.time.LocalDate
 import java.time.OffsetDateTime
@@ -65,22 +62,22 @@ import kotlin.math.abs
 import kotlin.time.Duration.Companion.seconds
 
 internal class ChatRepositoryImpl @Inject constructor(
-    private val dao: TaskDao,
-    private val remote: ChatRemoteDataSource,
+    private val taskDao: TaskDao,
+    private val chatDataSource: ChatRemoteDataSource,
     private val crashReporter: CrashReporter,
     private val tti: TtiTracker,
     private val transactions: TransactionRunner,
-    private val conversations: ChatConversationDao,
+    private val conversationDao: ChatDao,
     private val taskFlusher: TaskFlusher,
 ) : ChatRepository {
 
 
     // 샘플은 세션 목록에 없으므로 쪼개기 요청의 대상도 될 수 없다.
     override suspend fun getSplitTargetTitle(id: String): String? =
-        dao.getTask(id)?.takeUnless { it.isSample }?.title
+        taskDao.getTask(id)?.takeUnless { it.isSample }?.title
 
     override suspend fun getPlacement(id: String): TaskPlacement? =
-        dao.getTask(id)
+        taskDao.getTask(id)
             ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
             ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
 
@@ -92,11 +89,11 @@ internal class ChatRepositoryImpl @Inject constructor(
         val listed = if (room > 0) dated + undated + loadSchedule(today, room) else dated + undated
         val listedIds = listed.map { it.id }.toSet()
         // 쪼갤 대상이 빠지면 AI는 제목만 받고 그 할 일을 모른다. 토큰의 할 일이 빠지면 서버가 토큰을 글로 읽는다.
-        val target = targetId?.takeUnless { it in listedIds }?.let { dao.getTask(it) }
+        val target = targetId?.takeUnless { it in listedIds }?.let { taskDao.getTask(it) }
             ?.takeIf { it.parentId == null && it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
         val referenced = referencedIds.distinct()
             .filter { it !in listedIds && it != target?.id }
-            .mapNotNull { dao.getTask(it)?.takeUnless { row -> row.isSample } }
+            .mapNotNull { taskDao.getTask(it)?.takeUnless { row -> row.isSample } }
         val pinned = (listOfNotNull(target) + referenced).map { it.toSessionTask(plannedFor = it.plannedFor) }
         if (pinned.isEmpty()) return listed
         val keepIds = referencedIds.toSet()
@@ -112,7 +109,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             flowOf(emptyMap())
         } else {
             // 말풍선 토큰이 쌓이면 id가 SQLite 바인딩 변수 상한(API 30 이하 999개)을 넘을 수 있어 나눠 관찰한다.
-            combine(ids.chunked(TITLE_QUERY_CHUNK).map(dao::observeTasksAmong)) { chunks -> chunks.flatMap { it } }
+            combine(ids.chunked(TITLE_QUERY_CHUNK).map(taskDao::observeTasksAmong)) { chunks -> chunks.flatMap { it } }
                 .retryOnError(crashReporter::recordException)
                 .map { rows -> rows.associate { it.id to it.title } }
                 .distinctUntilChanged()
@@ -124,7 +121,7 @@ internal class ChatRepositoryImpl @Inject constructor(
     // 샘플은 AI가 사용자 일로 보고 고치거나 쪼갤 수 있어 뺀다.
     private suspend fun loadToday(today: LocalDate, limit: Int): List<Task> {
         val key = today.toString()
-        return dao.getTasksPlannedFor(key)
+        return taskDao.getTasksPlannedFor(key)
             .filter { it.status == TaskStatus.ACTIVE.toCode() && !it.isSample }
             .take(limit)
             .map { it.toSessionTask(plannedFor = key) }
@@ -133,14 +130,14 @@ internal class ChatRepositoryImpl @Inject constructor(
     // 날짜 없는 행은 AI에 plannedFor null(투두리스트 항목)로 실린다.
     private suspend fun loadUndated(limit: Int): List<Task> {
         if (limit <= 0) return emptyList()
-        return dao.getActiveUndatedParents()
+        return taskDao.getActiveUndatedParents()
             .take(limit)
             .map { it.toSessionTask(plannedFor = null) }
     }
 
     // 가까운 날 먼저, 같은 거리면 미래가 먼저, 같은 날은 시각 오름차순(없으면 뒤)·정렬순이다.
     private suspend fun loadSchedule(today: LocalDate, limit: Int): List<Task> {
-        val rows = dao.getActiveParentsPlannedBetween(
+        val rows = taskDao.getActiveParentsPlannedBetween(
             from = today.minusDays(SCHEDULE_PAST_DAYS).toString(),
             to = today.plusDays(SCHEDULE_FUTURE_DAYS).toString(),
         )
@@ -167,7 +164,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         estimatedMinutes = estimatedMinutes,
         plannedFor = plannedFor,
         plannedTime = plannedTime,
-        subtasks = dao.observeSubtasks(id).first()
+        subtasks = taskDao.observeSubtasks(id).first()
             .filter { it.status == TaskStatus.ACTIVE.toCode() }
             .sortedBy { it.sortOrder }
             .map { Subtask(id = it.id, title = it.title) },
@@ -191,21 +188,18 @@ internal class ChatRepositoryImpl @Inject constructor(
                     }
                     ProposalChange.CHANGED -> {
                         val target = checkNotNull(before)
-                        val card = checkNotNull(after)
-                        // 제안을 받은 뒤 사용자가 고친 단계는 카드에서 빠져도 지우지 않는다 — 기준선에서 뺀다.
-                        val kept = card.subtasks.mapTo(HashSet()) { it.id }
-                        val untouched = target.copy(
-                            subtasks = target.subtasks.filter { it.id in kept || dao.getTask(it.id)?.title == it.title },
-                        )
+                        // 되돌리기는 이 스탬프로 카드가 지운 하위 작업만 되살린다.
+                        val now = utcNowIsoMillis()
                         ProposalApplication(
                             ProposalResult.Applied(id, target.id),
-                            split(sessionId, untouched, card, baselineHasSchedule = true),
+                            changeTo(sessionId, target, checkNotNull(after), now),
+                            deletedAt = now,
                         )
                     }
                     ProposalChange.DELETED -> {
                         val target = checkNotNull(before)
                         val now = utcNowIsoMillis()
-                        dao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
+                        taskDao.softDeleteWithSubtasks(target.id, deletedAt = now, updatedAt = now)
                         ProposalApplication(ProposalResult.Applied(id, target.id), deletedAt = now)
                     }
                 }
@@ -217,7 +211,7 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun recordProposalResult(sessionId: String, result: ProposalResult) {
         val wire = result.toRequestDto()
-        conversations.upsertProposalResult(
+        conversationDao.upsertProposalResult(
             ChatProposalResultEntity(
                 wire.proposalId, sessionId, wire.decision, wire.applyStatus, wire.appliedItemId, wire.applyErrorCode,
             ),
@@ -226,21 +220,62 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun undoProposal(
         sessionId: String,
-        proposalId: String,
-        taskId: String,
-        change: ProposalChange,
+        proposal: TaskProposal,
         deletedAt: String?,
+        completedIds: List<String>,
     ): Boolean =
         runCatchingCancellable {
             val now = utcNowIsoMillis()
-            when (change) {
-                ProposalChange.CREATED -> dao.softDeleteWithSubtasks(taskId, deletedAt = now, updatedAt = now)
-                // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저·나중에 따로 지운 행은 지운 채 남는다.
-                ProposalChange.DELETED -> dao.restoreSoftDeleted(taskId, deletedAt = checkNotNull(deletedAt), updatedAt = now)
-                ProposalChange.CHANGED -> error("changed proposals are not undoable")
+            transactions.run {
+                when (proposal.change) {
+                    ProposalChange.CREATED ->
+                        taskDao.softDeleteWithSubtasks(checkNotNull(proposal.after).id, deletedAt = now, updatedAt = now)
+                    // 그 삭제가 찍은 시각의 행만 되살린다 — 먼저·나중에 따로 지운 행은 지운 채 남는다.
+                    ProposalChange.DELETED ->
+                        taskDao.restoreSoftDeleted(checkNotNull(proposal.before).id, checkNotNull(deletedAt), updatedAt = now)
+                    // 반영한 값을 기준선으로 원래 값을 다시 반영한다 — 반영 뒤 사용자가 고친 축은 그대로 둔다.
+                    ProposalChange.CHANGED -> {
+                        val original = checkNotNull(proposal.before).withoutCompletedSubtasks()
+                        check(getPlacement(original.id) != null) { "undo target is not active" }
+                        deletedAt?.let { taskDao.restoreSoftDeleted(original.id, it, updatedAt = now) }
+                        // 반영은 완료 행을 건너뛰므로 수락이 완료로 돌린 단계를 먼저 연다 — 그 뒤 사용자가 다시 연 단계는 그대로다.
+                        completedIds.filter { taskDao.getTask(it)?.status == TaskStatus.DONE.toCode() }
+                            .forEach { taskDao.setStatus(it, TaskStatus.ACTIVE.toCode(), completedAt = null, updatedAt = now) }
+                        val applied = checkNotNull(proposal.after).withoutCompletedSubtasks().asApplied(original)
+                        // 원래 값의 소요 시간 없음은 그대로 되돌린다 — 60분 기본값은 사용자가 확정한 카드의 몫이다.
+                        changeTo(sessionId, applied, original, now, defaultsEstimate = false)
+                    }
+                }
             }
-            recordProposalResult(sessionId, ProposalResult.Rejected(proposalId))
+            recordProposalResult(sessionId, ProposalResult.Rejected(proposal.id))
         }.onFailure { crashReporter.recordException(it) }.isSuccess
+
+    /** [target]에서 [card]로 바꾼다. 제안을 받은 뒤 사용자가 고친 단계는 카드에서 빠져도 지우지 않는다 — 기준선에서 뺀다. */
+    private suspend fun changeTo(
+        sessionId: String,
+        target: Task,
+        card: Task,
+        now: String,
+        defaultsEstimate: Boolean = true,
+    ): List<CreatedTask> {
+        val kept = card.subtasks.mapTo(HashSet()) { it.id }
+        val untouched = target.copy(
+            subtasks = target.subtasks.filter { it.id in kept || taskDao.getTask(it.id)?.title == it.title },
+        )
+        return split(sessionId, untouched, card, baselineHasSchedule = true, now = now, defaultsEstimate = defaultsEstimate)
+    }
+
+    /**
+     * 반영이 실제로 남긴 값 — 날짜가 있고 소요 시간이 없는 카드는 60분으로 저장했고, 카드에서 빠진 [original]의 단계는
+     * 지웠거나(스탬프로 되살린다) 사용자가 고쳐 남겼다. 기준선에 원래 값으로 넣어야 고친 단계를 덮지 않는다.
+     */
+    private fun Task.asApplied(original: Task): Task {
+        val ids = subtasks.mapTo(HashSet()) { it.id }
+        return copy(
+            estimatedMinutes = estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { plannedFor != null },
+            subtasks = subtasks + original.subtasks.filterNot { it.id in ids },
+        )
+    }
 
     override suspend fun applyTurn(
         sessionId: String,
@@ -255,12 +290,22 @@ internal class ChatRepositoryImpl @Inject constructor(
         split(sessionId, baseline, card, baselineHasSchedule = false)
 
     // 제안의 기준선은 서버가 일정까지 채워 보낸 값이라 날짜 없음도 "날짜 없던 행"으로 읽는다.
-    private suspend fun split(sessionId: String, baseline: Task?, card: Task, baselineHasSchedule: Boolean): List<CreatedTask> {
+    private suspend fun split(
+        sessionId: String,
+        baseline: Task?,
+        card: Task,
+        baselineHasSchedule: Boolean,
+        now: String = utcNowIsoMillis(),
+        defaultsEstimate: Boolean = true,
+    ): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule = baselineHasSchedule)
+        return apply(
+            sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule, now, defaultsEstimate,
+        )
     }
 
+    // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
     private suspend fun apply(
         sessionId: String,
         sent: List<Task>,
@@ -268,9 +313,9 @@ internal class ChatRepositoryImpl @Inject constructor(
         removedSubtaskIds: List<String>,
         isCardSave: Boolean,
         baselineHasSchedule: Boolean = false,
+        now: String = utcNowIsoMillis(),
+        defaultsEstimate: Boolean = true,
     ): List<CreatedTask> = transactions.run {
-        // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
-        val now = utcNowIsoMillis()
         val today = logicalTodayKey()
         val createdTasks = mutableListOf<CreatedTask>()
         val sentById = sent.associateBy { it.id }
@@ -290,10 +335,10 @@ internal class ChatRepositoryImpl @Inject constructor(
             plan: Task?,
             sentPlan: Task?,
         ): Boolean {
-            val existing = dao.getTask(id)
+            val existing = taskDao.getTask(id)
             val cardDate = plan?.plannedFor
             val cardTime = plan?.plannedTime.takeIf { cardDate != null }
-            val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null }
+            val planMinutes = plan?.estimatedMinutes ?: DATED_DEFAULT_ESTIMATE_MINUTES.takeIf { cardDate != null && defaultsEstimate }
             when {
                 // 대기 중 사용자가 지운 항목 — 서버는 아직 모른다. 되살리지 않는다.
                 existing == null && sentTitle != null -> return false
@@ -310,13 +355,13 @@ internal class ChatRepositoryImpl @Inject constructor(
                         status = TaskStatus.ACTIVE.toCode(),
                         parentId = parentId,
                         // 삽입마다 다시 읽어야 같은 트랜잭션의 형제끼리 값이 겹치지 않는다.
-                        sortOrder = dao.nextSortOrder(parentId),
+                        sortOrder = taskDao.nextSortOrder(parentId),
                         // 새 항목만 출처를 남긴다 — 기존 행의 source_session_id는 첫 출처가 정본이다.
                         sourceSessionId = sessionId,
                         createdAt = now,
                         updatedAt = now,
                     )
-                    if (dao.insertIfAbsent(entity) == -1L) return false
+                    if (taskDao.insertIfAbsent(entity) == -1L) return false
                     createdTasks += CreatedTask(
                         id = entity.id,
                         parentId = entity.parentId,
@@ -370,12 +415,12 @@ internal class ChatRepositoryImpl @Inject constructor(
                     if (mergedTitle != existing.title || mergedMemo != existing.memo ||
                         mergedMinutes != existing.estimatedMinutes || mergedRemind != existing.remindAt
                     ) {
-                        dao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
+                        taskDao.updateSnapshot(id, mergedTitle, mergedMemo, mergedMinutes, mergedRemind, now)
                     }
                     if (writesSchedule && !movedWhileWaiting &&
                         (cardDate != existing.plannedFor || cardTime != existing.plannedTime)
                     ) {
-                        dao.setPlannedDateTime(id, cardDate, cardTime, now)
+                        taskDao.setPlannedDateTime(id, cardDate, cardTime, now)
                     }
                 }
             }
@@ -411,14 +456,14 @@ internal class ChatRepositoryImpl @Inject constructor(
             }
         }
 
-        if (removedSubtaskIds.isNotEmpty()) dao.softDeleteActiveSubtasks(removedSubtaskIds, now, now)
+        if (removedSubtaskIds.isNotEmpty()) taskDao.softDeleteActiveSubtasks(removedSubtaskIds, now, now)
 
         createdTasks
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeConversation(limit: Int): Flow<SessionHistoryWindow?> {
-        val pointer = conversations.observePointer(CHAT_POINTER_KIND)
+        val pointer = conversationDao.observePointer(CHAT_POINTER_KIND)
         // 메시지 쿼리는 대화가 바뀔 때만 다시 구독한다 — turn_seq·server_session_id 갱신은 포인터 쿼리만 다시 돈다.
         return pointer.map { it?.conversationId }.distinctUntilChanged().flatMapLatest { conversationId ->
             if (conversationId == null) {
@@ -426,7 +471,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             } else {
                 combine(
                     pointer.filterNotNull().filter { it.conversationId == conversationId },
-                    conversations.observeNewest(conversationId, limit),
+                    conversationDao.observeNewest(conversationId, limit),
                 ) { current, newestFirst -> current.toWindow(newestFirst) }
             }
         }.distinctUntilChanged()
@@ -434,7 +479,7 @@ internal class ChatRepositoryImpl @Inject constructor(
 
     override suspend fun startConversation(seed: List<StoredMessage>): String {
         val conversationId = UUID.randomUUID().toString()
-        conversations.start(
+        conversationDao.start(
             pointer = ChatPointerEntity(
                 kind = CHAT_POINTER_KIND,
                 conversationId = conversationId,
@@ -454,41 +499,41 @@ internal class ChatRepositoryImpl @Inject constructor(
     }
 
     override suspend fun appendMessage(conversationId: String, message: StoredMessage) {
-        conversations.append(conversationId, message.messageId, message.payload)
+        conversationDao.append(conversationId, message.messageId, message.payload)
     }
 
     override suspend fun appendMessages(conversationId: String, messages: List<StoredMessage>) {
-        conversations.appendMessageGroup(conversationId, messages)
+        conversationDao.appendMessageGroup(conversationId, messages)
     }
 
     override suspend fun updateMessage(conversationId: String, messageId: String, payload: String): Boolean =
-        conversations.updatePayload(conversationId, messageId, payload) > 0
+        conversationDao.updatePayload(conversationId, messageId, payload) > 0
 
     override suspend fun closeBundle(conversationId: String, closed: StoredMessage?, rejected: StoredMessage) {
         // 채팅 DB의 @Transaction 메서드 하나다 — 주입된 transactions는 UntangleDatabase용이라 이 DAO를 묶지 못한다.
         if (closed == null) {
-            conversations.deleteLast(conversationId, rejected.payload)
+            conversationDao.deleteLast(conversationId, rejected.payload)
         } else {
-            conversations.updateAndDeleteLast(conversationId, closed.messageId, closed.payload, rejected.payload)
+            conversationDao.updateAndDeleteLast(conversationId, closed.messageId, closed.payload, rejected.payload)
         }
     }
 
     override suspend fun setServerSession(conversationId: String, serverSessionId: String?) {
-        conversations.setServerSession(conversationId, serverSessionId)
+        conversationDao.setServerSession(conversationId, serverSessionId)
     }
 
     override suspend fun setTurnSeq(conversationId: String, turnSeq: Int) {
-        conversations.setTurnSeq(conversationId, turnSeq)
+        conversationDao.setTurnSeq(conversationId, turnSeq)
     }
 
     override suspend fun markDone(ids: List<String>): List<String> = transactions.run {
         val now = utcNowIsoMillis()
         ids.distinct().filter { id ->
-            val task = dao.getTask(id)
+            val task = taskDao.getTask(id)
             if (task == null || task.status != TaskStatus.ACTIVE.toCode()) {
                 false
             } else {
-                dao.setStatus(id = id, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
+                taskDao.setStatus(id = id, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
                 true
             }
         }
@@ -498,64 +543,54 @@ internal class ChatRepositoryImpl @Inject constructor(
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
+    ): ChatTurn = turn(sessionId, tasks) { ChatTurnRequest(it, message = message) }
 
     override suspend fun submitAnswers(
         sessionId: String,
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatOutcome<ChatTurn> = turn(sessionId, tasks) {
+    ): ChatTurn = turn(sessionId, tasks) {
         ChatTurnRequest(it, questionSetId = questionSetId, answers = answers.map { answer -> answer.toRequestDto() })
-    }.let { outcome ->
-        // 서버의 422는 같은 본문을 다시 보내도 같다 — 24시간 만료도 여기로 와서 닫힌 묶음으로 다룬다.
-        val rejected = outcome is ChatOutcome.Failure &&
-            outcome.status == HttpResponseStatus.UnprocessableEntity && outcome.oversizedTaskTitle == null
-        if (rejected) (outcome as ChatOutcome.Failure).copy(bundleNotPending = true) else outcome
     }
 
     private suspend fun turn(
         sessionId: String,
         tasks: List<Task>,
         body: (List<TaskRequestDto>) -> ChatTurnRequest,
-    ): ChatOutcome<ChatTurn> {
-        tasks.firstOrNull { it.subtasks.size > SERVER_SUBTASK_LIMIT }?.let {
-            return ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = it.title)
-        }
+    ): ChatTurn {
         // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
         // 헤더로만 알리고 전송을 막지 않는다. 재시도는 같은 결과를 다시 싣는다.
         val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
-        val pending = conversations.proposalResults(sessionId)
+        // 기기 DB 실패는 호출자에게 오프라인과 같은 문구로 보이므로 여기서 보고한다.
+        val pending = runCatchingCancellable { conversationDao.proposalResults(sessionId) }
+            .onFailure(crashReporter::recordException)
+            .getOrThrow()
         val request = body(tasks.map { it.toRequestDto() }).copy(
             proposalResults = pending.map {
                 ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
             },
         )
-        val outcome = callAi { key -> remote.chat(sessionId, request, key, flush).toChatTurn() }.markResponse()
-        // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다.
-        if (outcome is ChatOutcome.Success) conversations.deleteSentProposalResults(sessionId, pending)
-        return outcome
+        // AI 응답 도착 단계는 [callAi] 밖에서 찍는다 — [createSession]도 [callAi]를 탄다.
+        val turn = callAi { key -> chatDataSource.chat(sessionId, request, key, flush).toChatTurn() }
+        tti.stage(TtiStage.RESPONSE)
+        // 보낸 것만 지운다 — 대기 중에 결정한 카드는 다음 요청에 실린다. 서버가 이미 답했으므로 지우기에
+        // 실패해도 답을 버리지 않는다(남은 결과는 다음 요청에 다시 실린다).
+        runCatchingCancellable { conversationDao.deleteSentProposalResults(sessionId, pending) }
+            .onFailure(crashReporter::recordException)
+        return turn
     }
 
-    /**
-     * AI 응답 도착 지점 — [callAi] 안이 아니라 **각 플로우에서** 찍는다: [createSession]도 [callAi]를
-     * 타므로 안에 두면 세션 생성 응답까지 이 단계로 잡힌다.
-     */
-    private fun <T> ChatOutcome<T>.markResponse(): ChatOutcome<T> =
-        also { if (it is ChatOutcome.Success) tti.stage(TtiStage.RESPONSE) }
+    override suspend fun createSession(): String =
+        callAi { key -> chatDataSource.createSession(key).sessionId ?: error("missing sessionId") }
 
-    override suspend fun createSession(): ChatOutcome<String> =
-        callAi { key -> remote.createSession(key).sessionId ?: error("missing sessionId") }
-
-    // 유일한 예외→도메인 에러 번역 지점. 취소만은 잡지 않는다([runCatchingCancellable]): 접으면 화면을
-    // 떠난 사실이 잔여 버킷으로 분류돼 가짜 non-fatal 리포트와 FAILURE trace로 남는다.
-    private suspend fun <T> callAi(block: suspend (String) -> T): ChatOutcome<T> {
+    /** 같은 멱등 키로 다시 보내고, 남은 실패는 그대로 던진다. 취소는 재시도·보고 없이 전파된다. */
+    private suspend fun <T> callAi(block: suspend (String) -> T): T {
         val key = UUID.randomUUID().toString()
         var attempt = 0
         while (true) {
-            val r = runCatchingCancellable { block(key) }
-            if (r.isSuccess) return ChatOutcome.Success(r.getOrThrow())
-            val e = r.exceptionOrNull()!!
+            val result = runCatchingCancellable { block(key) }
+            val e = result.exceptionOrNull() ?: return result.getOrThrow()
             if (isRetriable(e) && attempt < MAX_RETRIES) {
                 attempt++
                 tti.stage(TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
@@ -570,11 +605,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                 crashReporter.log("callAi residual failure")
                 crashReporter.recordException(e)
             }
-            return ChatOutcome.Failure(
-                e.toFailureStatus(),
-                quotaExceeded = e.isQuotaExceeded(),
-                bundleNotPending = e.isBundleNotPending(),
-            )
+            throw e
         }
     }
 
@@ -584,33 +615,12 @@ internal class ChatRepositoryImpl @Inject constructor(
         else -> false
     }
 
-    /** 파싱 실패·본문 없음은 false — 할당량 소진이라 단정할 근거가 없으면 "잠시 몰림"으로 다룬다. */
-    private fun Throwable.isQuotaExceeded(): Boolean =
-        problemOf(HttpResponseStatus.TooManyRequests)?.title?.trim().equals("Quota exceeded", ignoreCase = true)
-
-    private fun Throwable.isBundleNotPending(): Boolean =
-        problemOf(HttpResponseStatus.Conflict)?.code == "question_set_not_pending"
-
-    private fun Throwable.problemOf(status: HttpResponseStatus): ProblemDto? {
-        if (this !is HttpResponseException || this.status != status) return null
-        val body = cause?.message ?: return null
-        return runCatching { PROBLEM_JSON.decodeFromString(ProblemDto.serializer(), body) }.getOrNull()
-    }
-
-    private fun Throwable.toFailureStatus(): HttpResponseStatus? = when (this) {
-        is HttpResponseException -> status
-        else -> null
-    }
-
     private companion object {
         // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
         const val DATED_DEFAULT_ESTIMATE_MINUTES = 60
 
         // 서버가 받는 요청 목록 상한이다 — 넘기면 요청 전체가 거절된다.
         const val SERVER_TASK_LIMIT = 20
-
-        // 서버가 받는 할 일 하나의 하위 단계 상한이다 — 하나라도 넘기면 요청 전체가 422다. `chat_error_too_many_subtasks`의 숫자와 같다.
-        const val SERVER_SUBTASK_LIMIT = 15
 
         // 일정은 목록 합계가 15건이 될 때까지만 채워 새 후보 5건 이상의 자리를 남긴다("목록 + 새 후보 ≤ 20").
         const val SCHEDULE_FILL_LIMIT = 15
@@ -626,9 +636,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         val TASK_FLUSH_BUDGET = 2.seconds
     }
 }
-
-/** 에러 본문 파싱은 피처 소유 — core:network의 `Json`은 성공 응답 계약이라 여기서 건드리지 않는다. */
-private val PROBLEM_JSON = Json { ignoreUnknownKeys = true }
 
 private const val TARGET_NOT_FOUND = "target_not_found"
 private const val APPLY_FAILED = "apply_failed"

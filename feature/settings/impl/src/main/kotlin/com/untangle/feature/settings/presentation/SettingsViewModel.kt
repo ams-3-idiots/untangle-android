@@ -3,6 +3,7 @@ package com.untangle.feature.settings.presentation
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.ReportType
@@ -43,7 +44,7 @@ internal class SettingsViewModel @Inject constructor(
                 // 로케일에 따라 달라지는 표시용 문구라 payload로 싣지 않는다.
                 val content = intent.detailText.orEmpty()
                 viewModelScope.launch {
-                    val success = reportRepository.submit(reportType, content)
+                    val success = runCatchingCancellable { reportRepository.submit(reportType, content) }.isSuccess
                     if (success) {
                         analytics.logEvent(
                             "feedback_sent",
@@ -76,7 +77,7 @@ internal class SettingsViewModel @Inject constructor(
                 if (currentState.isDeletingAccount) return
                 dispatch(SettingsContract.Event.AccountDeletionStarted)
                 viewModelScope.launch {
-                    if (!accountRepository.deleteAccount()) {
+                    if (runCatchingCancellable { accountRepository.deleteAccount() }.isFailure) {
                         dispatch(SettingsContract.Event.AccountDeletionFailed)
                         setSideEffect(
                             SettingsContract.SideEffect.ShowMessage(

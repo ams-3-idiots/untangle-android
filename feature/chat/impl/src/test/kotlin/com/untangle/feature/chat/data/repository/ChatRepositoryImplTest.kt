@@ -21,8 +21,9 @@ import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatDatabase
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
@@ -31,7 +32,6 @@ import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
 import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -83,7 +83,7 @@ class ChatRepositoryImplTest {
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
     private val transactions: TransactionRunner = mockk()
-    private val conversations: ChatConversationDao = mockk(relaxed = true)
+    private val conversations: ChatDao = mockk(relaxed = true)
     private val taskFlusher: TaskFlusher = mockk { coEvery { flushPending(any()) } returns TaskFlushResult.NONE }
     private val repo =
         ChatRepositoryImpl(dao, remote, crashReporter, tti, transactions, conversations, taskFlusher)
@@ -191,7 +191,7 @@ class ChatRepositoryImplTest {
         for ((response, expected) in cases) {
             coEvery { remote.chat(any(), any(), any(), any()) } returns response
 
-            val turn = (repo.chat("session", "request", emptyList()) as ChatOutcome.Success).value
+            val turn = repo.chat("session", "request", emptyList())
 
             assertThat(turn.responseType).isEqualTo(expected)
             if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
@@ -204,20 +204,17 @@ class ChatRepositoryImplTest {
             SocketTimeoutException("read timed out") andThen
             ChatTurnResponse(type = "chat", message = "됐어요")
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
+        assertThat(repo.chat("sess-1", "다시", emptyList())).isEqualTo(ChatTurn.Chat("됐어요", emptyList()))
         coVerify(exactly = 2) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
-    fun `callAi gives up after MAX_RETRIES on a persistent 503 and classifies the status`() = runTest {
+    fun `callAi gives up after MAX_RETRIES on a persistent 503 and throws the last error`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Failure::class.java)
-        assertThat((outcome as ChatOutcome.Failure).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
         // 1 initial attempt + MAX_RETRIES(2) = 3 total calls.
         coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
     }
@@ -227,13 +224,11 @@ class ChatRepositoryImplTest {
         // 화면을 떠나면 viewModelScope가 취소된다. 그 취소를 실패로 접으면 잔여 버킷으로 분류돼 가짜
         // non-fatal 리포트가 나가고(TTI도 FAILURE로 닫힌다) 백그라운드 전환마다 지표가 오염된다.
         coEvery { remote.chat(any(), any(), any(), any()) } coAnswers { awaitCancellation() }
-        var outcome: ChatOutcome<*>? = null
-
-        val job = launch { outcome = repo.chat("sess-1", "다시", emptyList()) }
+        val job = launch { repo.chat("sess-1", "다시", emptyList()) }
         advanceUntilIdle()
         job.cancelAndJoin()
 
-        assertThat(outcome).isNull() // 실패로 접히지 않고 호출부로 전파됐다
+        assertThat(job.isCancelled).isTrue()
         verify(exactly = 0) { crashReporter.recordException(any()) }
         verify(exactly = 0) { crashReporter.log(any()) }
     }
@@ -242,7 +237,7 @@ class ChatRepositoryImplTest {
     fun `callAi stages every retry with its attempt number`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
 
-        repo.chat("sess-1", "다시", emptyList())
+        runCatching { repo.chat("sess-1", "다시", emptyList()) }
 
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
         verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
@@ -268,8 +263,7 @@ class ChatRepositoryImplTest {
             ),
         )
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
-        assertThat((outcome as ChatOutcome.Success).value).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
+        assertThat(outcome).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
         assertThat(body.captured.questionSetId).isNull()
         assertThat(body.captured.answers).isNull()
@@ -289,9 +283,8 @@ class ChatRepositoryImplTest {
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
             ChatTurnResponse(type = "chat", message = "됐어요")
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        repo.chat("sess-1", "다시", emptyList())
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         // 재시도는 서버 dedup을 타야 한다 — 키가 갈리면 같은 턴이 두 번 처리된다.
         assertThat(keys).hasSize(2)
         assertThat(keys.toSet()).hasSize(1)
@@ -335,14 +328,13 @@ class ChatRepositoryImplTest {
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
             ChatTurnResponse(type = "chat", message = "고마워요")
 
-        val outcome = repo.submitAnswers(
+        repo.submitAnswers(
             "sess-1",
             "set-1",
             listOf(QuestionAnswer.Choice(1, 2), QuestionAnswer.Skip(2)),
             emptyList(),
         )
 
-        assertThat(outcome).isInstanceOf(ChatOutcome.Success::class.java)
         assertThat(bodies.last()).isEqualTo(
             ChatTurnRequest(
                 tasks = emptyList(),
@@ -354,69 +346,13 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat maps a transient 429 to a rate-limited failure, not a spent quota`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.TooManyRequests,
-            body = """{"type":"about:blank","title":"Too many requests","status":429}""",
-        )
-
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.TooManyRequests, quotaExceeded = false),
-        )
-        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `chat flags the one 429 whose body says the quota is spent`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.TooManyRequests,
-            body = """{"type":"about:blank","title":"Quota exceeded","status":429,"detail":"daily limit"}""",
-        )
-
-        val outcome = repo.chat("sess-1", "다시", emptyList())
-
-        assertThat((outcome as ChatOutcome.Failure).quotaExceeded).isTrue()
-        assertThat(outcome.status).isEqualTo(HttpResponseStatus.TooManyRequests)
-    }
-
-    @Test
-    fun `chat treats an unparseable or absent 429 body as a transient rate limit`() = runTest {
-        // 단정할 근거가 없으면 "잠시 몰림" — 틀린 쪽으로 기울어도 사용자는 다시 시도할 수 있다.
-        coEvery { remote.chat(any(), any(), any(), any()) } throws
-            httpError(HttpResponseStatus.TooManyRequests, body = "<html>429</html>")
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).quotaExceeded).isFalse()
-
+    fun `chat throws a 429 without retrying`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).quotaExceeded).isFalse()
-    }
 
-    @Test
-    fun `submitAnswers flags only the 409 whose code says the set was already answered`() = runTest {
-        val answers = listOf(QuestionAnswer.Skip(1))
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.Conflict,
-            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"question_set_not_pending"}""",
-        )
-        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isTrue()
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(
-            HttpResponseStatus.Conflict,
-            body = """{"type":"about:blank","title":"Conflict","status":409,"code":"other"}""",
-        )
-        assertThat((repo.submitAnswers("s", "set-1", answers, emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isFalse()
-    }
-
-    @Test
-    fun `submitAnswers treats a server 422 as a closed set but not a plain chat 422`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
-
-        assertThat((repo.submitAnswers("s", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList()) as ChatOutcome.Failure).bundleNotPending)
-            .isTrue()
-        assertThat((repo.chat("s", "m", emptyList()) as ChatOutcome.Failure).bundleNotPending).isFalse()
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.TooManyRequests)
+        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
@@ -433,41 +369,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat does not send a list whose task has more subtasks than the server accepts`() = runTest {
-        val subtasks = (1..16).map { Subtask(id = "s$it", title = "단계 $it") }
-
-        val outcome = repo.chat(
-            "sess-1",
-            "다시",
-            listOf(Task(id = "t1", title = "보고서 쓰기", subtasks = subtasks)),
-        )
-
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, oversizedTaskTitle = "보고서 쓰기"),
-        )
-        coVerify(exactly = 0) { remote.chat(any(), any(), any(), any()) }
-    }
-
-    @Test
     fun `chat fails a 422 immediately without retrying`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat(outcome).isEqualTo(
-            ChatOutcome.Failure(HttpResponseStatus.UnprocessableEntity, quotaExceeded = false),
-        )
+        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.UnprocessableEntity)
         coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
-    fun `chat maps a persistent socket timeout to a null status`() = runTest {
+    fun `chat throws a persistent socket timeout after the retries`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws SocketTimeoutException()
 
-        val outcome = repo.chat("sess-1", "다시", emptyList())
+        val error = runCatching { repo.chat("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        assertThat(outcome.quotaExceeded).isFalse()
+        assertThat(error).isInstanceOf(SocketTimeoutException::class.java)
         coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
     }
 
@@ -475,20 +392,18 @@ class ChatRepositoryImplTest {
     fun `createSession hands the caller the issued session id`() = runTest {
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = "sess-42")
 
-        val outcome = repo.createSession()
-
-        assertThat((outcome as ChatOutcome.Success).value).isEqualTo("sess-42")
+        assertThat(repo.createSession()).isEqualTo("sess-42")
     }
 
     @Test
-    fun `createSession fails with a null status when the response carries no session id`() = runTest {
-        // HTTP는 성공했으므로 status로 실을 코드가 없다 — 잔여 실패다.
+    fun `createSession reports and throws a response that carries no session id`() = runTest {
+        // HTTP는 성공했으므로 잔여 실패다.
         coEvery { remote.createSession(any()) } returns CreateSessionResponse(sessionId = null)
 
-        val outcome = repo.createSession()
+        val error = runCatching { repo.createSession() }.exceptionOrNull()
 
-        assertThat((outcome as ChatOutcome.Failure).status).isNull()
-        assertThat(outcome.quotaExceeded).isFalse()
+        assertThat(error).isInstanceOf(IllegalStateException::class.java)
+        verify(exactly = 1) { crashReporter.recordException(error!!) }
     }
 
     // ---- 세션 작업 목록 · 스냅샷 반영 ------------------------------------------------
@@ -1889,7 +1804,8 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isTrue()
+        assertThat(repo.undoProposal("s1", proposal(ProposalChange.CREATED, null, Task(id = "n1", title = "새 할 일")), null))
+            .isTrue()
 
         coVerify(exactly = 1) { dao.softDeleteWithSubtasks("n1", any(), any()) }
         assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
@@ -1899,7 +1815,8 @@ class ChatRepositoryImplTest {
     fun `undoProposal keeps the applied result when the delete fails`() = runTest {
         coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } throws IllegalStateException("db")
 
-        assertThat(repo.undoProposal("s1", "pr-1", "n1", ProposalChange.CREATED, null)).isFalse()
+        assertThat(repo.undoProposal("s1", proposal(ProposalChange.CREATED, null, Task(id = "n1", title = "새 할 일")), null))
+            .isFalse()
 
         coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
@@ -1910,10 +1827,163 @@ class ChatRepositoryImplTest {
         val stored = slot<ChatProposalResultEntity>()
         coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
 
-        assertThat(repo.undoProposal("s1", "pr-3", "t1", ProposalChange.DELETED, "2026-10-24T09:00:00.000Z")).isTrue()
+        val deleted = proposal(ProposalChange.DELETED, Task(id = "t1", title = "지운 것"), null)
+
+        assertThat(repo.undoProposal("s1", deleted, "2026-10-24T09:00:00.000Z")).isTrue()
 
         coVerify(exactly = 1) { dao.restoreSoftDeleted("t1", "2026-10-24T09:00:00.000Z", any()) }
-        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-3", "s1", "rejected", null, null, null))
+        assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
+    }
+
+    @Test
+    fun `applyProposal stamps a changed card with the time it removed subtasks`() = runTest {
+        coEvery { dao.getTask(any()) } coAnswers { taskEntity(firstArg(), parentId = "p".takeIf { firstArg<String>() != "p" }) }
+        coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+        val before = Task(id = "p", title = "task-p", subtasks = listOf(Subtask("gone", "task-gone")))
+
+        val applied = repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, before.copy(subtasks = emptyList())))
+
+        val stamp = slot<String>()
+        coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("gone"), capture(stamp), any()) }
+        assertThat(applied.deletedAt).isEqualTo(stamp.captured)
+    }
+
+    @Test
+    fun `undoProposal puts a changed card's original values and subtasks back and overwrites the result as rejected`() =
+        runTest {
+            // 반영 뒤의 행 — s1은 고친 제목, s3은 카드가 더한 단계, s2는 카드가 지웠다가 되살린 단계다.
+            val rows = mutableMapOf(
+                "p" to taskEntity("p", title = "새 제목"),
+                "s1" to taskEntity("s1", title = "새 단계", parentId = "p"),
+                "s2" to taskEntity("s2", title = "지운 단계", parentId = "p"),
+                "s3" to taskEntity("s3", title = "더한 단계", parentId = "p"),
+            )
+            coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+            coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+            coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+            coEvery { dao.softDeleteActiveSubtasks(any(), any(), any()) } just Runs
+            val stored = slot<ChatProposalResultEntity>()
+            coEvery { conversations.upsertProposalResult(capture(stored)) } just Runs
+            val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계"), Subtask("s2", "지운 단계")))
+            val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("s1", "새 단계"), Subtask("s3", "더한 단계")))
+
+            val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+            assertThat(undone).isTrue()
+            coVerify(exactly = 1) { dao.restoreSoftDeleted("p", "2026-10-24T09:00:00.000Z", any()) }
+            coVerify(exactly = 1) { dao.updateSnapshot("p", "옛 제목", any(), any(), any(), any()) }
+            coVerify(exactly = 1) { dao.updateSnapshot("s1", "옛 단계", any(), any(), any(), any()) }
+            coVerify(exactly = 1) { dao.softDeleteActiveSubtasks(listOf("s3"), any(), any()) }
+            assertThat(stored.captured).isEqualTo(ChatProposalResultEntity("pr-1", "s1", "rejected", null, null, null))
+        }
+
+    @Test
+    fun `undoProposal keeps values the user changed after a changed card was applied`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", title = "내가 고친 제목")
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+
+        val undone = repo.undoProposal(
+            "s1",
+            proposal(ProposalChange.CHANGED, Task(id = "p", title = "옛 제목"), Task(id = "p", title = "새 제목")),
+            null,
+        )
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal keeps a step the user renamed before accepting even though the card left it out`() = runTest {
+        // 수락 전에 고친 s1은 반영이 지우지 않고 남겼다 — 되돌리기가 원래 제목으로 덮으면 안 된다.
+        val rows = mapOf(
+            "p" to taskEntity("p", title = "새 제목"),
+            "s1" to taskEntity("s1", title = "내가 고친 단계", parentId = "p"),
+        )
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계")))
+        val after = Task(id = "p", title = "새 제목")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", "옛 제목", any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateSnapshot("s1", any(), any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal reopens the steps the accept completed and leaves the ones the user already reopened`() = runTest {
+        val rows = mutableMapOf(
+            "p" to taskEntity("p", title = "새 제목"),
+            "s1" to taskEntity("s1", title = "새 단계", parentId = "p", status = "done"),
+            "s2" to taskEntity("s2", title = "옛 단계2", parentId = "p"),
+        )
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
+        coEvery { dao.setStatus(any(), any(), any(), any()) } coAnswers {
+            rows[firstArg()] = checkNotNull(rows[firstArg()]).copy(status = secondArg())
+        }
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "옛 제목", subtasks = listOf(Subtask("s1", "옛 단계"), Subtask("s2", "옛 단계2")))
+        val after = Task(id = "p", title = "새 제목", subtasks = listOf(Subtask("s1", "새 단계"), Subtask("s2", "옛 단계2")))
+
+        val undone = repo.undoProposal(
+            "s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z", listOf("s1", "s2"),
+        )
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.setStatus("s1", "active", null, any()) }
+        coVerify(exactly = 0) { dao.setStatus("s2", any(), any(), any()) }
+        // 다시 연 단계라야 반영이 원래 제목을 되돌린다.
+        coVerify(exactly = 1) { dao.updateSnapshot("s1", "옛 단계", any(), any(), any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal puts back the original estimate over the 60-minute default the card saved`() = runTest {
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask("p") } returns taskEntity("p", estimatedMinutes = 60, plannedFor = "2026-10-26")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "task-p", estimatedMinutes = 30, plannedFor = "2026-10-26")
+        val after = Task(id = "p", title = "task-p", plannedFor = "2026-10-26")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", any(), any(), 30, any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal clears the 60-minute default when the original had no estimate`() = runTest {
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
+        coEvery { dao.getTask("p") } returns taskEntity("p", estimatedMinutes = 60, plannedFor = "2026-10-26")
+        coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
+        coEvery { conversations.upsertProposalResult(any()) } just Runs
+        val before = Task(id = "p", title = "task-p", plannedFor = "2026-10-26")
+        val after = Task(id = "p", title = "새 제목", plannedFor = "2026-10-26")
+
+        val undone = repo.undoProposal("s1", proposal(ProposalChange.CHANGED, before, after), "2026-10-24T09:00:00.000Z")
+
+        assertThat(undone).isTrue()
+        coVerify(exactly = 1) { dao.updateSnapshot("p", any(), any(), null, any(), any()) }
+    }
+
+    @Test
+    fun `undoProposal fails and keeps the applied result when the changed target is gone or inactive`() = runTest {
+        coEvery { dao.getTask("p") } returns taskEntity("p", status = "done")
+
+        val undone = repo.undoProposal(
+            "s1",
+            proposal(ProposalChange.CHANGED, Task(id = "p", title = "옛 제목"), Task(id = "p", title = "새 제목")),
+            null,
+        )
+
+        assertThat(undone).isFalse()
+        coVerify(exactly = 0) { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { conversations.upsertProposalResult(any()) }
     }
 
     @Test
@@ -1976,11 +2046,22 @@ class ChatRepositoryImplTest {
     }
 
     @Test
+    fun `chat keeps the answered turn and reports when clearing sent proposal results fails`() = runTest {
+        val failure = IllegalStateException("disk")
+        coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
+        coEvery { conversations.deleteSentProposalResults(any(), any()) } throws failure
+        coEvery { remote.chat(any(), any(), any(), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+
+        assertThat(repo.chat("s1", "안녕", emptyList())).isEqualTo(ChatTurn.Chat("응", emptyList()))
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
     fun `submitAnswers keeps stored proposal results when the request fails`() = runTest {
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
 
-        repo.submitAnswers("s1", "set-1", emptyList(), emptyList())
+        runCatching { repo.submitAnswers("s1", "set-1", emptyList(), emptyList()) }
 
         coVerify(exactly = 0) { conversations.deleteSentProposalResults(any(), any()) }
     }
@@ -2003,12 +2084,12 @@ class ChatRepositoryImplConversationTest {
         ).allowMainThreadQueries().build()
         // 대화 저장은 이 다섯에 닿지 않는다 — strict mock이라 닿으면 스텁 없는 호출에서 터진다.
         repo = ChatRepositoryImpl(
-            dao = mockk(),
-            remote = mockk(),
+            taskDao = mockk(),
+            chatDataSource = mockk(),
             crashReporter = mockk(),
             tti = mockk(),
             transactions = mockk(),
-            conversations = db.conversationDao(),
+            conversationDao = db.conversationDao(),
             taskFlusher = TaskFlusher { TaskFlushResult.NONE },
         )
     }
@@ -2063,8 +2144,8 @@ class ChatRepositoryImplConversationTest {
         repo.setTurnSeq(conversation, 8)
 
         val rehydrated = ChatRepositoryImpl(
-            dao = mockk(), remote = mockk(), crashReporter = mockk(), tti = mockk(),
-            transactions = mockk(), conversations = db.conversationDao(), taskFlusher = mockk(),
+            taskDao = mockk(), chatDataSource = mockk(), crashReporter = mockk(), tti = mockk(),
+            transactions = mockk(), conversationDao = db.conversationDao(), taskFlusher = mockk(),
         ).observeConversation(50).first()!!
         val restored = rehydrated.messages.mapNotNull { it.toUiState() }
 

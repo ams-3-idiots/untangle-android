@@ -1,9 +1,9 @@
 package com.untangle.feature.chat
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.core.stt.VoiceFailure
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.ChatTurn
@@ -25,12 +25,13 @@ internal enum class CardType(val wire: String) {
     Split(SOURCE_SPLIT),
 }
 
-internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = logEvent(
+/** [status] null은 HTTP 응답을 받지 못한 실패다. */
+internal fun AnalyticsHelper.logChatAiFailed(status: HttpResponseStatus?) = logEvent(
     type = EVENT_CHAT_AI_FAILED,
     params = mapOf(
         PARAM_ONBOARDING to false,
-        PARAM_STATUS to if (failure.quotaExceeded) STATUS_QUOTA_EXCEEDED else failure.status?.msg ?: STATUS_OFFLINE,
-        PARAM_HTTP_CODE to failure.status.httpCodeOrNull(),
+        PARAM_STATUS to (status?.msg ?: STATUS_OFFLINE),
+        PARAM_HTTP_CODE to status.httpCodeOrNull(),
     ),
 )
 
@@ -139,7 +140,6 @@ private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 
 private const val STATUS_OFFLINE = "offline"
-private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
 
 private const val SOURCE_DUMP = "dump"
 private const val SOURCE_SPLIT = "split"

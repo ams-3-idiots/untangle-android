@@ -16,10 +16,10 @@ import org.robolectric.annotation.Config
 // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — @Config 없이 부팅하면 실패한다.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class ChatConversationDaoTest {
+class ChatDaoTest {
 
     private lateinit var db: ChatDatabase
-    private lateinit var dao: ChatConversationDao
+    private lateinit var dao: ChatDao
 
     @Before
     fun setUp() {

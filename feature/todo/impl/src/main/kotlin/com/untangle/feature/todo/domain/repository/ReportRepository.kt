@@ -10,8 +10,8 @@ internal interface ReportRepository {
     /** 띄우기 직전 호출. 이미 한 번 띄운 적이 있으면(=두 번째) 이번이 마지막이므로 종결도 함께 박는다. */
     suspend fun markAsked()
 
-    /** 성공 시 종결 마커까지 박는다. */
-    suspend fun send(text: String): Boolean
+    /** 성공 시 종결 마커까지 박는다. 실패는 그대로 던진다. */
+    suspend fun send(text: String)
 
     companion object {
         /** 설정 진입의 `기타` 신고와 같은 엔드포인트를 쓰므로 본문 앞에 경로 표식을 붙인다. */
