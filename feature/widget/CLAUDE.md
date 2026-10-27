@@ -71,8 +71,8 @@
 ## 계측
 - 이 모듈 이벤트의 이름·파라미터 키·wire 값은 `WidgetAnalytics` **한 곳**에 둔다. 호출부에 문자열을 직접 적으면 한쪽만 바뀌어도 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
 - `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다. 하위 작업 값을 비워 보내는 이유는 `WidgetAnalytics` KDoc에 있다.
-- 다섯 이벤트(`widget_placed`·`widget_removed`·`widget_opened`·`widget_add_opened`·위젯 체크의 `task_status_changed`)는 `widget_kind`(`WidgetKind.wire`)로 종류를 가른다. 종류마다 이벤트 이름을 따로 두지 않는다.
-- `widget_placed`·`widget_removed`는 개수를 세지 않고 종류마다 수신기의 `onEnabled`·`onDeleted` 신호로 보낸다. 보유 수는 사용자 속성으로도 이벤트 파라미터로도 싣지 않는다. 옛 `widget_count` 속성은 `start()`가 실행마다 빈 값으로 설정한다(같은 값이라 바뀌는 것이 없고, 비운 사실을 저장할 자리를 두지 않는다).
+- 여섯 이벤트(`widget_placed`·`widget_removed`·`widget_last_removed`·`widget_opened`·`widget_add_opened`·위젯 체크의 `task_status_changed`)는 `widget_kind`(`WidgetKind.wire`)로 종류를 가른다. 종류마다 이벤트 이름을 따로 두지 않는다.
+- `widget_placed`·`widget_removed`·`widget_last_removed`는 개수를 세지 않고 종류마다 수신기의 `onEnabled`·`onDeleted`·`onDisabled` 신호로 보낸다. `widget_removed`는 마지막 위젯인지 가르지 않으므로, 분석은 `widget_placed`와 `widget_last_removed`를 짝지어 종류별 보유 여부를 복원한다. 보유 수는 사용자 속성으로도 이벤트 파라미터로도 싣지 않는다. 옛 `widget_count` 속성은 `start()`가 실행마다 빈 값으로 설정한다(같은 값이라 바뀌는 것이 없고, 비운 사실을 저장할 자리를 두지 않는다).
 - 진입 이벤트(`widget_opened`·`widget_add_opened`)는 이 모듈이 아니라 링크를 받은 목적지(`feature:plan`·`feature:todo`)가 기록한다. 이 모듈은 값만 링크에 실어 보내고 목적지가 링크를 요청으로 옮긴다. 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다).
 - 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다.
 - **위젯 갱신과 노출은 계측하지 않는다.** 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.
