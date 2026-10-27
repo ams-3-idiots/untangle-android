@@ -6,7 +6,9 @@ import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.TodoLinks
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.GlanceWidgetSurface
+import com.untangle.feature.widget.presentation.SystemCalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import dagger.Binds
 import dagger.Module
@@ -38,4 +40,7 @@ internal abstract class WidgetModule {
 
     @Binds
     abstract fun bindWidgetSurface(surface: GlanceWidgetSurface): WidgetSurface
+
+    @Binds
+    abstract fun bindCalendarDayRefreshAlarm(alarm: SystemCalendarDayRefreshAlarm): CalendarDayRefreshAlarm
 }

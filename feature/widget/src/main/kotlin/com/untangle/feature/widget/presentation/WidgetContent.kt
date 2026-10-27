@@ -4,6 +4,7 @@ import com.untangle.core.common.time.appLocale
 import com.untangle.core.common.time.formatClock
 import java.text.NumberFormat
 import android.content.Context
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -35,7 +36,7 @@ import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalTime
 
-private val WIDGET_CORNER_RADIUS = 25.dp
+internal val WIDGET_CORNER_RADIUS = 25.dp
 
 @Composable
 internal fun TaskListWidgetContent(
@@ -80,14 +81,14 @@ internal fun TaskListWidgetContent(
 
 /** `+` 는 기본 상태와 빈 상태 모두에 둔다 — 할 일이 없을 때야말로 추가 진입이 필요하다. */
 @Composable
-private fun WidgetAddButton(compact: Boolean, remainingCount: Int, spec: TaskListWidgetSpec) {
+internal fun WidgetAddButton(compact: Boolean, link: Uri) {
     val diameter = if (compact) 28.dp else 32.dp
     Box(
         modifier = GlanceModifier
             .size(diameter)
             .background(WidgetColors.accent)
             .cornerRadius(diameter / 2)
-            .clickable(openApp(spec.add(remainingCount))),
+            .clickable(openApp(link)),
         contentAlignment = Alignment.Center,
     ) {
         Image(
@@ -101,7 +102,7 @@ private fun WidgetAddButton(compact: Boolean, remainingCount: Int, spec: TaskLis
 
 /** 체크와 제목 동작 영역을 분리하고, 접근성 라벨에는 대상 제목을 포함한다. */
 @Composable
-private fun WidgetCheckbox(task: WidgetTask, size: Dp, checkFrame: Int?, onClick: () -> Unit) {
+internal fun WidgetCheckbox(task: WidgetTask, size: Dp, checkFrame: Int?, onClick: () -> Unit) {
     if (checkFrame != null) {
         Box(
             modifier = GlanceModifier
@@ -134,7 +135,7 @@ private fun WidgetCheckbox(task: WidgetTask, size: Dp, checkFrame: Int?, onClick
  * 계약은 남은 행만 싣는다.
  */
 @Composable
-private fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHeight: Dp) {
+internal fun WidgetEmptyList(layout: WidgetLayout, metrics: WidgetMetrics, listHeight: Dp) {
     val context = LocalContext.current
     val compact = layout == WidgetLayout.Compact
     val content = metrics.emptyListContent(listHeight)
@@ -202,7 +203,7 @@ private fun WidgetHeader(layout: WidgetLayout, remainingCount: Int, spec: TaskLi
             )
         }
         Spacer(GlanceModifier.defaultWeight())
-        WidgetAddButton(compact = compact, remainingCount = remainingCount, spec = spec)
+        WidgetAddButton(compact = compact, link = spec.add(remainingCount))
     }
 }
 

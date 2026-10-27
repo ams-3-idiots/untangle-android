@@ -19,7 +19,7 @@
 
 ### 외부 진입 링크 (`TodoEntryLinks`)
 - `TodoEntryLinks`가 `TodoLinks`·`EntryLinkHandler`를 구현한다(`untangle://todo`·`untangle://todo/tasks/add`, `TodoEntryLinksTest`). `widget_kind`가 없으면 출처 없이 목적지만 열고, 있으면 값을 검사하지 않고 그대로 나른다.
-- `onExternalRequest`는 처리한 마지막 id를 `SavedStateHandle`에 남겨 거르고, `DismissSheets`로 열린 시트를 초안 저장 없이 닫은 뒤 `Add`면 추가 시트를 연다. 시트는 앱 안에서 열 때와 같고(`task_created.source=manual`) 진입 이벤트는 `logTodoEntry`가 `logPlanEntry`와 같은 이름·값으로 남긴다.
+- `onExternalRequest`는 처리한 마지막 id를 `SavedStateHandle`에 남겨 거르고, `DismissSheets`로 열린 시트를 초안 저장 없이 닫은 뒤 `Add`면 추가 시트를 연다. 추가 시트가 이미 열려 있었으면 같은 프레임에 닫고 열어 그 초안이 그대로 남는다. 시트는 앱 안에서 열 때와 같고(`task_created.source=manual`) 진입 이벤트는 `logTodoEntry`가 `logPlanEntry`와 같은 이름·값으로 남긴다.
 
 ### 알림 권한 자동 요청
 - `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 거부 상태면 한 번 요청한다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.

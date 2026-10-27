@@ -11,6 +11,10 @@
     <string name="widget_empty_title_compact">No tasks\nyet</string>
     <string name="widget_empty_message">Feel free to share any tasks on your mind</string>
 
+    <string name="widget_calendar_day_name">Today’s schedule</string>
+    <string name="widget_calendar_day_description">See today’s remaining tasks in start-time order and mark them complete.</string>
+    <string name="widget_calendar_day_anytime">Anytime</string>
+
     <string name="widget_cd_add">Add task</string>
     <string name="widget_cd_check">Mark %1$s complete</string>
     <string name="widget_cd_checked">%1$s completed</string>

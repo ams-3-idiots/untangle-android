@@ -14,8 +14,6 @@ internal interface TodoContract {
     data class State(
         val home: TodoHomeUiState = TodoHomeUiState.Loading,
         val isAddSheetVisible: Boolean = false,
-        // 열 때마다 바꿔 입력 시트의 rememberSaveable 키를 가른다 — 열린 시트를 다시 열면 앞 초안을 버리고, 프로세스 데스 전 초안이 되살아나지 않는다.
-        val addSheetKey: Long = System.nanoTime(),
         val isMenuVisible: Boolean = false,
         val isDoneHidden: Boolean = false,
         val edit: EditSheetUiState? = null,

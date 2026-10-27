@@ -11,6 +11,9 @@
     <string name="widget_empty_title_compact">Aún no hay\ntareas</string>
     <string name="widget_empty_message">Cuéntanos las tareas que tengas en mente</string>
 
+    <string name="widget_calendar_day_name">Agenda de hoy</string>
+    <string name="widget_calendar_day_description">Consulta las tareas que te quedan hoy por hora de inicio y complétalas al momento.</string>
+    <string name="widget_calendar_day_anytime">Sin hora</string>
 
     <string name="widget_cd_add">Agregar tarea</string>
     <string name="widget_cd_check">Marcar %1$s como completada</string>

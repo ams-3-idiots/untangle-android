@@ -11,6 +11,9 @@
     <string name="widget_empty_title_compact">まだタスクは\nありません</string>
     <string name="widget_empty_message">思いついたタスクを気軽に話してみてください</string>
 
+    <string name="widget_calendar_day_name">今日の予定</string>
+    <string name="widget_calendar_day_description">今日の残りのタスクを開始時刻の順に表示し、その場で完了できます。</string>
+    <string name="widget_calendar_day_anytime">いつでも</string>
 
     <string name="widget_cd_add">タスクを追加</string>
     <string name="widget_cd_check">%1$sを完了にする</string>
