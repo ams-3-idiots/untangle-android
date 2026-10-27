@@ -63,7 +63,7 @@
 | reminder_opened | 계획 탭이 알림 탭의 요청을 처리해 그 할 일의 수정 시트를 연 뒤, 또는 이미 열려 있을 때 | task_id, is_sample, reservation_id |
 | widget_placed | 그 종류의 첫 위젯이 붙음(종류마다 따로 판정) | widget_kind |
 | widget_removed | 그 종류의 위젯이 떨어짐 | widget_kind |
-| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때 | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
+| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때. 마이크 위젯은 탱글이 화면이 듣기 요청을 처리할 때(`target=chat`, 듣기를 막아 버린 요청 포함, `remaining_count` 없음) | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
 | widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget, widget_kind |
 | task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
