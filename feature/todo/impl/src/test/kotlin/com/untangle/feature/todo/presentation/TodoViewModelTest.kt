@@ -1486,7 +1486,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `열린 수정 시트는 새 요청이 저장 없이 닫고 열린 추가 시트는 새 초안으로 다시 연다`() = runTest {
+    fun `열린 수정 시트는 새 요청이 저장 없이 닫는다`() = runTest {
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
         vm.handleIntent(TodoContract.Intent.DraftTitleChanged("바뀐 제목"))
@@ -1495,13 +1495,6 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.edit).isNull()
         coVerify(exactly = 0) { todoRepository.updateDetails(any(), any(), any(), any()) }
-
-        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
-        val openedKey = vm.uiState.value.addSheetKey
-        vm.onExternalRequest(TodoRequest.Add(id = "r2"))
-
-        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
-        assertThat(vm.uiState.value.addSheetKey).isNotEqualTo(openedKey)
     }
 
     @Test

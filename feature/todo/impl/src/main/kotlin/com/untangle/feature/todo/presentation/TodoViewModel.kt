@@ -88,7 +88,7 @@ internal class TodoViewModel @Inject constructor(
             .launchIn(viewModelScope)
     }
 
-    // 키는 처리 뒤에도 백스택에 남아 복원마다 같은 요청이 다시 들어온다. 열린 시트의 초안은 저장하지 않고 버린다.
+    // 키는 처리 뒤에도 백스택에 남아 복원마다 같은 요청이 다시 들어온다. 열린 수정 시트의 초안은 저장하지 않고 버리고, 열린 추가 시트는 초안째 그대로 둔다(같은 프레임에 닫고 열어 컴포지션에서 빠지지 않는다).
     fun onExternalRequest(request: TodoRequest) {
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         handleIntent(TodoContract.Intent.DismissSheets)
@@ -767,7 +767,6 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.AddSheetOpened -> state.copy(
                 isAddSheetVisible = true,
-                addSheetKey = state.addSheetKey + 1,
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,

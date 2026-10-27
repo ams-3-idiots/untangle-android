@@ -142,14 +142,12 @@ internal fun TodoScreen(
     }
 
     if (state.isAddSheetVisible) {
-        key(state.addSheetKey) {
-            AddTodoSheet(
-                onSubmit = { title, minutes, memo ->
-                    onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo))
-                },
-                onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
-            )
-        }
+        AddTodoSheet(
+            onSubmit = { title, minutes, memo ->
+                onIntent(TodoContract.Intent.SubmitNewTodo(title, minutes, memo))
+            },
+            onDismiss = { onIntent(TodoContract.Intent.CloseAddSheet) },
+        )
     }
 
     state.feedbackStage?.let { stage ->
