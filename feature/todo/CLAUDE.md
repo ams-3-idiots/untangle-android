@@ -11,11 +11,15 @@
 ### 진입점 — public은 홈 한 쌍뿐, 그 외 전부 `internal`
 | 심볼 | 형상 |
 | --- | --- |
-| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey`를 둔다 |
+| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey(request: TodoRequest?)`를 둔다 |
 
 - `todoEntry`의 contentKey는 `clazzContentKey`로 고정한다.
 - `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫는다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
 - 피드백 시트 확인은 할 일 탭이 RESUMED일 때만 한다(`withResumed`) — 전환·예측 뒤로 가기 중에는 뒤에 깔린 할 일 탭도 컴포즈된다. 알림 권한 대화상자가 떠 있는 동안은 RESUMED가 아니므로 응답 뒤로 미뤄진다.
+
+### 외부 진입 링크 (`TodoEntryLinks`)
+- `TodoEntryLinks`가 `TodoLinks`·`EntryLinkHandler`를 구현한다(`untangle://todo`·`untangle://todo/tasks/add`, `TodoEntryLinksTest`). `widget_kind`가 없거나 목록 밖이면 출처 없이 목적지만 연다.
+- `onExternalRequest`는 처리한 마지막 id를 `SavedStateHandle`에 남겨 거르고, `DismissSheets`로 열린 시트를 초안 저장 없이 닫은 뒤 `Add`면 추가 시트를 연다. 시트는 앱 안에서 열 때와 같고(`task_created.source=manual`) 진입 이벤트는 `logTodoEntry`가 `logPlanEntry`와 같은 이름·값으로 남긴다.
 
 ### 알림 권한 자동 요청
 - `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 거부 상태면 한 번 요청한다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
@@ -33,7 +37,7 @@
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
-- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김, 계정 수명이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
+- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김, 계정 수명이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:deeplink`(외부 진입 링크) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
 - 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정
