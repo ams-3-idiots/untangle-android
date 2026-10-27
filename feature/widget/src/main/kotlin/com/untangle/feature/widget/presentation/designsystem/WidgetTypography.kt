@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.designsystem
 
 import androidx.compose.ui.unit.sp
 import androidx.glance.text.FontWeight

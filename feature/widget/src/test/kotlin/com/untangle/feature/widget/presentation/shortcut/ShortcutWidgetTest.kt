@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.shortcut
 
 import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks

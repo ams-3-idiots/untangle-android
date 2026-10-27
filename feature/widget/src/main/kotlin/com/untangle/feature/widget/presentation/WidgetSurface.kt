@@ -8,6 +8,11 @@ import com.untangle.feature.widget.WidgetKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.untangle.feature.widget.presentation.calendarday.CalendarDayWidget
+import com.untangle.feature.widget.presentation.inbox.InboxTasksWidget
+import com.untangle.feature.widget.presentation.shortcut.AddShortcutWidget
+import com.untangle.feature.widget.presentation.shortcut.VoiceShortcutWidget
+import com.untangle.feature.widget.presentation.today.TodayTasksWidget
 
 /** 플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다. */
 internal interface WidgetSurface {

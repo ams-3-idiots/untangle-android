@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.shortcut
 
 import android.content.Context
 import android.net.Uri
@@ -28,6 +28,8 @@ import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
+import com.untangle.feature.widget.presentation.designsystem.WidgetColors
+import com.untangle.feature.widget.presentation.openApp
 
 internal sealed class ShortcutWidget(
     val kind: WidgetKind,

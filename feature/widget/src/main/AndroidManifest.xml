@@ -22,7 +22,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.InboxTasksWidgetReceiver"
+            android:name="com.untangle.feature.widget.presentation.inbox.InboxTasksWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_inbox_title" >
             <intent-filter>
@@ -35,7 +35,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.CalendarDayWidgetReceiver"
+            android:name="com.untangle.feature.widget.presentation.calendarday.CalendarDayWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_calendar_day_name" >
             <intent-filter>
@@ -48,7 +48,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.CalendarDayRefreshReceiver"
+            android:name="com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshReceiver"
             android:exported="false" >
             <intent-filter>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />
@@ -57,7 +57,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.AddShortcutWidgetReceiver"
+            android:name="com.untangle.feature.widget.presentation.shortcut.AddShortcutWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_shortcut_name" >
             <intent-filter>
@@ -70,7 +70,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.VoiceShortcutWidgetReceiver"
+            android:name="com.untangle.feature.widget.presentation.shortcut.VoiceShortcutWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_shortcut_name" >
             <intent-filter>
