@@ -15,8 +15,9 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 - 카드 날짜 줄(`CardDateLine`)은 그릴 때 `plannedFor`·`plannedTime` 응답 값에서 만든다(표기 글자를 저장하지 않는다). 쪼개기 카드의 null은 "날짜 없음" 하나다 — 응답이 기존 부모의 날짜를 돌려주지 않아 `splitCard()`가 보낸 값을 채운다(`scheduleCleared`는 제외).
 - 카드 저장은 **카드 자신의 `sessionId`**로 한다(대화가 그 사이 만료돼도 저장된다). `SplitCard.baseline`·`baselineSubtasks`(이 턴에 보낸 값)가 `applySplit`의 기준선이고, `baselineSubtasks` null은 지울 것이 없다는 뜻이다. 저장 뒤 부모 행을 다시 읽어(`getPlacement`) active일 때만 `SaveNotice`를 붙이고 보고 턴을 보낸다.
 - **[더 쪼개기]는 카드를 교체하지 않는다** — 답은 새 카드로 붙고 누른 카드는 `superseded`로 잠긴다. AI 응답 중이면 전송이 무시되므로 잠그지도 않는다.
-- **턴 요청 직전에 미전송 할 일을 올린다**(`turn`의 `TaskFlusher`, 예산 2초). 결과는 `X-Task-Flush` 헤더로만 알리고 전송을 막지 않으며, 재시도는 처음 결과를 다시 싣는다.
-- **턴 요청은 v3(`X-Ai-Chat-Version: 3`) + `X-Time-Zone`(기기 IANA)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓰고, call 타임아웃은 `callAi`가 재시도하지 않는다.
+- **턴 요청 직전에 미전송 할 일을 올린다**(`ChatRepositoryImpl.chat`의 `TaskFlusher`, 예산 2초). 결과는 `X-Task-Flush` 헤더로만 알리고 전송을 막지 않는다.
+- **턴 요청은 v3(`X-Ai-Chat-Version: 3`) + `X-Time-Zone`(기기 IANA)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓴다.
+- **AI 요청은 앱이 재시도하지 않는다** — 503·타임아웃도 첫 실패를 그대로 던진다. 일시적인 AI 실패의 재시도는 서버 몫이다.
 - **요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다**(섞으면 422) — 안 쓰는 필드는 `null` 기본값으로 본문에서 빠진다. 묶음 턴은 최상위 `options`를 버리고, 도입 문장이 비어도 묶음으로 받아 말풍선 없이 패널만 그린다. 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다. 완료는 질문마다 답 하나를 보낸다.
 - 카드 저장·결정·되돌리기·편집은 `launchWrite`(한 번에 하나, 근거는 `writeInFlight` 주석)를 거친다. 응답의 자동 반영(`applyTurn`·추가 카드 저장)은 `onSendTurn` 안에서 한다 — 추가 카드는 AI 행·카드 행(`APPLIED`)을 먼저 쓰고 반영하며, 반영이 실패하면 카드를 `FAILED`로 고친다(두 DB라 순서가 고아 할 일을 막는다).
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `dump#{n}` · `split#{parentId}#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
@@ -66,7 +67,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
 ## 여기 두는 것
 - **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `domain/usecase/`는 `SendChatUseCase` 하나다 — 하위 단계가 15개를 넘는 할 일이 있으면 보내지 않고 `TooManySubtasksException`을 던진다(서버가 요청 전체를 422로 거절한다).
   - `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
-- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(재시도·잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
+- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 보낸 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). `applyTurn`은 지우지 않고 응답에 없는 항목에 손대지 않는다. 반영 경로는 `updateSnapshot` 하나이고(날짜·시각은 `setPlannedDateTime`), 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
 - `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 

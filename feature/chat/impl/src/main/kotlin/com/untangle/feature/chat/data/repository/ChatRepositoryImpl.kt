@@ -13,7 +13,6 @@ import com.untangle.core.database.retryOnError
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.network.error.HttpResponseException
-import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
@@ -42,7 +41,6 @@ import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -560,7 +558,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         body: (List<TaskRequestDto>) -> ChatRequestDto,
     ): ChatResponse {
         // 서버가 할 일을 읽기 전에 기기 변경을 먼저 올린다 — 안 올리면 AI가 지운 할 일을 다룬다. 결과는
-        // 헤더로만 알리고 전송을 막지 않는다. 재시도는 같은 결과를 다시 싣는다.
+        // 헤더로만 알리고 전송을 막지 않는다.
         val flush = taskFlusher.flushPending(TASK_FLUSH_BUDGET).wire
         // 기기 DB 실패는 호출자에게 오프라인과 같은 문구로 보이므로 여기서 보고한다.
         val pending = runCatchingCancellable { conversationDao.proposalResults(sessionId) }
@@ -584,19 +582,9 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun createSession(): String =
         callAi { key -> chatDataSource.createSession(key).sessionId ?: error("missing sessionId") }
 
-    /** 같은 멱등 키로 다시 보내고, 남은 실패는 그대로 던진다. 취소는 재시도·보고 없이 전파된다. */
-    private suspend fun <T> callAi(block: suspend (String) -> T): T {
-        val key = UUID.randomUUID().toString()
-        var attempt = 0
-        while (true) {
-            val result = runCatchingCancellable { block(key) }
-            val e = result.exceptionOrNull() ?: return result.getOrThrow()
-            if (isRetriable(e) && attempt < MAX_RETRIES) {
-                attempt++
-                tti.stage(TtiStage.RETRY, mapOf("attempt" to attempt.toString()))
-                delay(RETRY_DELAY_MILLIS * attempt)
-                continue
-            }
+    /** 재시도하지 않는다 — 일시적인 AI 실패의 재시도는 서버 몫이다. 취소는 보고 없이 전파된다. */
+    private suspend fun <T> callAi(block: suspend (String) -> T): T =
+        runCatchingCancellable { block(UUID.randomUUID().toString()) }.getOrElse { e ->
             // 잔여 버킷만 non-fatal로 보고한다(역직렬화·null body·missing sessionId 등) — 오프라인
             // IOException과 구조화된 서버 에러는 예상된 실패라 보고하면 Crashlytics를 채운다.
             if (e !is IOException && e !is HttpResponseException) {
@@ -607,13 +595,6 @@ internal class ChatRepositoryImpl @Inject constructor(
             }
             throw e
         }
-    }
-
-    private fun isRetriable(e: Throwable): Boolean = when (e) {
-        is HttpResponseException -> e.status == HttpResponseStatus.ServiceUnavailable
-        is java.net.SocketTimeoutException -> true
-        else -> false
-    }
 
     private companion object {
         // feature:plan `blockMinutes`의 기본값(DEFAULT_BLOCK_MINUTES)과 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다.
@@ -627,10 +608,6 @@ internal class ChatRepositoryImpl @Inject constructor(
 
         const val SCHEDULE_PAST_DAYS = 7L
         const val SCHEDULE_FUTURE_DAYS = 14L
-
-        const val MAX_RETRIES = 2
-
-        const val RETRY_DELAY_MILLIS = 600L
 
         // 넘기면 기다리지 않고 보낸다 — 대기는 타이핑 표시 안에 들어가고, 올리기는 뒤에서 이어진다.
         val TASK_FLUSH_BUDGET = 2.seconds

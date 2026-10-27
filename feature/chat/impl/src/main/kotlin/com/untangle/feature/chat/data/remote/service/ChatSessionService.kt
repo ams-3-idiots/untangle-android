@@ -12,7 +12,7 @@ import retrofit2.http.Path
 
 /**
  * 경로는 앞슬래시 없는 상대 경로 — baseUrl이 이미 `.../api/v1/`로 끝나 앞슬래시는 경로 중복이 된다.
- * `Idempotency-Key` = 논리 요청당 새 UUID, 재시도에는 재사용(서버 dedup).
+ * `Idempotency-Key` = 논리 요청당 새 UUID.
  */
 internal interface ChatSessionService {
 

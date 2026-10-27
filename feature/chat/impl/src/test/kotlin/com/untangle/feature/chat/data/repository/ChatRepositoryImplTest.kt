@@ -21,7 +21,6 @@ import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.core.network.error.HttpResponseException
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatDatabase
@@ -52,6 +51,7 @@ import com.untangle.feature.chat.presentation.contract.state.toUiState
 import com.untangle.feature.chat.httpError
 import com.untangle.feature.chat.taskEntity
 import io.mockk.Runs
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.coVerifyOrder
@@ -96,8 +96,7 @@ class ChatRepositoryImplTest {
         coEvery { dao.getActiveUndatedParents() } returns emptyList()
     }
 
-    // callAi의 재시도·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 계속 대조한다
-    // (dump/suggest/startDecompose 등 옛 엔드포인트 전용 시나리오만 제거).
+    // callAi의 실패 전파·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 대조한다.
 
     @Test
     fun `markDone returns only confirmed active transitions and skips missing or inactive rows`() = runTest {
@@ -199,24 +198,23 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `callAi retries a socket timeout and succeeds`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws
-            SocketTimeoutException("read timed out") andThen
-            ChatResponseDto(type = "chat", message = "됐어요")
+    fun `callAi throws every failure from the first attempt without retrying`() = runTest {
+        val failures = listOf(
+            httpError(HttpResponseStatus.ServiceUnavailable),
+            httpError(HttpResponseStatus.TooManyRequests),
+            httpError(HttpResponseStatus.UnprocessableEntity),
+            SocketTimeoutException(),
+        )
+        for (failure in failures) {
+            clearMocks(remote, answers = false, recordedCalls = true, verificationMarks = true)
+            coEvery { remote.chat(any(), any(), any(), any()) } throws failure
 
-        assertThat(repo.sendMessage("sess-1", "다시", emptyList())).isEqualTo(ChatResponse.Chat("됐어요", emptyList()))
-        coVerify(exactly = 2) { remote.chat(any(), any(), any(), any()) }
-    }
+            val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
 
-    @Test
-    fun `callAi gives up after MAX_RETRIES on a persistent 503 and throws the last error`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
-
-        val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
-
-        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.ServiceUnavailable)
-        // 1 initial attempt + MAX_RETRIES(2) = 3 total calls.
-        coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
+            assertThat(error).isSameInstanceAs(failure)
+            coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
+        }
+        verify(exactly = 0) { tti.stage(TtiStage.RESPONSE, any()) }
     }
 
     @Test
@@ -231,17 +229,6 @@ class ChatRepositoryImplTest {
         assertThat(job.isCancelled).isTrue()
         verify(exactly = 0) { crashReporter.recordException(any()) }
         verify(exactly = 0) { crashReporter.log(any()) }
-    }
-
-    @Test
-    fun `callAi stages every retry with its attempt number`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.ServiceUnavailable)
-
-        runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }
-
-        verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "1")) }
-        verify(exactly = 1) { tti.stage(TtiStage.RETRY, mapOf("attempt" to "2")) }
-        verify(exactly = 0) { tti.stage(TtiStage.RESPONSE, any()) }
     }
 
     @Test
@@ -277,26 +264,10 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `chat retries a 503 with the same Idempotency-Key`() = runTest {
-        val keys = mutableListOf<String>()
-        coEvery { remote.chat(any(), any(), capture(keys), any()) } throws
-            httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatResponseDto(type = "chat", message = "됐어요")
-
-        repo.sendMessage("sess-1", "다시", emptyList())
-
-        // 재시도는 서버 dedup을 타야 한다 — 키가 갈리면 같은 턴이 두 번 처리된다.
-        assertThat(keys).hasSize(2)
-        assertThat(keys.toSet()).hasSize(1)
-    }
-
-    @Test
-    fun `chat flushes pending tasks first and every attempt carries that result`() = runTest {
-        val flushes = mutableListOf<String>()
+    fun `chat flushes pending tasks first and carries that result`() = runTest {
+        val flush = slot<String>()
         coEvery { taskFlusher.flushPending(any()) } returns TaskFlushResult.FLUSHED
-        coEvery { remote.chat(any(), any(), any(), capture(flushes)) } throws
-            httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatResponseDto(type = "chat", message = "됐어요")
+        coEvery { remote.chat(any(), any(), any(), capture(flush)) } returns ChatResponseDto(type = "chat", message = "됐어요")
 
         repo.sendMessage("sess-1", "브리핑해줘", emptyList())
 
@@ -304,9 +275,7 @@ class ChatRepositoryImplTest {
             taskFlusher.flushPending(any())
             remote.chat(any(), any(), any(), any())
         }
-        // 재시도마다 다시 올리지 않는다 — 같은 턴은 처음 결과를 다시 싣는다.
-        coVerify(exactly = 1) { taskFlusher.flushPending(any()) }
-        assertThat(flushes).containsExactly("flushed", "flushed")
+        assertThat(flush.captured).isEqualTo("flushed")
     }
 
     @Test
@@ -321,12 +290,9 @@ class ChatRepositoryImplTest {
     }
 
     @Test
-    fun `submitAnswers sends the set id and answers without a message and retries with the same key`() = runTest {
-        val bodies = mutableListOf<ChatRequestDto>()
-        val keys = mutableListOf<String>()
-        coEvery { remote.chat(any(), capture(bodies), capture(keys), any()) } throws
-            httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatResponseDto(type = "chat", message = "고마워요")
+    fun `submitAnswers sends the set id and answers without a message`() = runTest {
+        val body = slot<ChatRequestDto>()
+        coEvery { remote.chat(any(), capture(body), any(), any()) } returns ChatResponseDto(type = "chat", message = "고마워요")
 
         repo.submitAnswers(
             "sess-1",
@@ -335,24 +301,13 @@ class ChatRepositoryImplTest {
             emptyList(),
         )
 
-        assertThat(bodies.last()).isEqualTo(
+        assertThat(body.captured).isEqualTo(
             ChatRequestDto(
                 tasks = emptyList(),
                 questionSetId = "set-1",
                 answers = listOf(AnswerRequestDto(1, "choice", optionId = 2), AnswerRequestDto(2, "skip")),
             ),
         )
-        assertThat(keys.toSet()).hasSize(1)
-    }
-
-    @Test
-    fun `chat throws a 429 without retrying`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.TooManyRequests)
-
-        val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
-
-        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.TooManyRequests)
-        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
@@ -366,26 +321,6 @@ class ChatRepositoryImplTest {
         coVerify(exactly = 1) { conversations.updateAndDeleteLast("c1", "turn#1", "closed", "answer") }
         coVerify(exactly = 1) { conversations.deleteLast("c2", "answer") }
         coVerify(exactly = 0) { conversations.updatePayload(any(), any(), any()) }
-    }
-
-    @Test
-    fun `chat fails a 422 immediately without retrying`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws httpError(HttpResponseStatus.UnprocessableEntity)
-
-        val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
-
-        assertThat((error as HttpResponseException).status).isEqualTo(HttpResponseStatus.UnprocessableEntity)
-        coVerify(exactly = 1) { remote.chat(any(), any(), any(), any()) }
-    }
-
-    @Test
-    fun `chat throws a persistent socket timeout after the retries`() = runTest {
-        coEvery { remote.chat(any(), any(), any(), any()) } throws SocketTimeoutException()
-
-        val error = runCatching { repo.sendMessage("sess-1", "다시", emptyList()) }.exceptionOrNull()
-
-        assertThat(error).isInstanceOf(SocketTimeoutException::class.java)
-        coVerify(exactly = 3) { remote.chat(any(), any(), any(), any()) }
     }
 
     @Test
