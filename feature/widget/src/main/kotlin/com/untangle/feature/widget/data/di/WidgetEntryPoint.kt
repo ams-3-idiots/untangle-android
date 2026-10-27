@@ -3,7 +3,6 @@ package com.untangle.feature.widget.data.di
 import android.content.Context
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.PlanLinks
-import com.untangle.feature.widget.WidgetPresence
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.GlanceWidgetSurface
@@ -24,7 +23,6 @@ import dagger.hilt.components.SingletonComponent
 internal interface WidgetEntryPoint {
     fun widgetTasks(): WidgetTasksRepository
     fun widgetUpdates(): TodayTasksWidgetUpdates
-    fun widgetPresence(): WidgetPresence
     fun analytics(): AnalyticsHelper
     fun planLinks(): PlanLinks
 }

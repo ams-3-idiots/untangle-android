@@ -1,6 +1,7 @@
 package com.untangle.feature.widget
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 
@@ -22,11 +23,8 @@ private const val EVENT_WIDGET_REMOVED = "widget_removed"
  */
 private const val EVENT_TASK_STATUS_CHANGED = "task_status_changed"
 
-/**
- * 이벤트 파라미터와 사용자 속성에 **같은 이름**으로 실린다 — 파라미터는 그 순간의 개수이고
- * 속성은 지금의 개수다.
- */
-internal const val WIDGET_COUNT = "widget_count"
+/** 더는 쓰지 않는 사용자 속성 — 업데이트 전에 남은 값을 한 번 비울 때만 이름을 쓴다. */
+private const val USER_PROPERTY_WIDGET_COUNT = "widget_count"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
@@ -38,24 +36,18 @@ private const val PARAM_SIZE_AT_CREATION = "size_at_creation"
 private const val PARAM_IS_SPLIT = "is_split"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 private const val PARAM_COMPLETED_SUBTASKS = "completed_subtasks"
+private const val PARAM_WIDGET_KIND = "widget_kind"
 
 private const val SOURCE_WIDGET = "widget"
 
-/** 고유값이 많은 값을 맞춤 측정기준으로 올리지 않는다는 기존 방침을 따라 세 값으로 접는다. */
-internal fun widgetCountBucket(count: Int): String = when {
-    count <= 0 -> "0"
-    count == 1 -> "1"
-    else -> "2+"
-}
+/** 비우지 않으면 분석 도구에 마지막 값이 남아 지금 보유 수처럼 읽힌다. */
+internal fun AnalyticsHelper.clearWidgetCount() = setUserProperty(USER_PROPERTY_WIDGET_COUNT, null)
 
-internal fun AnalyticsHelper.setWidgetCount(count: Int) =
-    setUserProperty(WIDGET_COUNT, widgetCountBucket(count))
+internal fun AnalyticsHelper.logWidgetPlaced(kind: WidgetKind) =
+    logEvent(EVENT_WIDGET_PLACED, mapOf(PARAM_WIDGET_KIND to kind.wire))
 
-internal fun AnalyticsHelper.logWidgetPlaced(count: Int) =
-    logEvent(EVENT_WIDGET_PLACED, mapOf(WIDGET_COUNT to count))
-
-internal fun AnalyticsHelper.logWidgetRemoved(count: Int) =
-    logEvent(EVENT_WIDGET_REMOVED, mapOf(WIDGET_COUNT to count))
+internal fun AnalyticsHelper.logWidgetRemoved(kind: WidgetKind) =
+    logEvent(EVENT_WIDGET_REMOVED, mapOf(PARAM_WIDGET_KIND to kind.wire))
 
 /**
  * 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id 를 **비워서** 보낸다 — 위젯은 하위 작업을
@@ -66,6 +58,7 @@ internal fun AnalyticsHelper.logWidgetTaskStatusChanged(
     taskId: String,
     sizeAtCreation: Int?,
     isSample: Boolean,
+    kind: WidgetKind,
 ) = logEvent(
     EVENT_TASK_STATUS_CHANGED,
     mapOf(
@@ -79,5 +72,6 @@ internal fun AnalyticsHelper.logWidgetTaskStatusChanged(
         PARAM_SUBTASK_COUNT to null,
         PARAM_COMPLETED_SUBTASKS to null,
         PARAM_SOURCE to SOURCE_WIDGET,
+        PARAM_WIDGET_KIND to kind.wire,
     ),
 )
