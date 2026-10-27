@@ -22,6 +22,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
@@ -364,6 +365,26 @@ class ChatVoiceInputViewModelTest {
         viewModel.takeVoice(granted = false)
 
         assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `받기 전에 탭을 떠나면 요청을 버려 돌아와도 듣지 않는다`() = runTest {
+        val viewModel = viewModel()
+        viewModel.onShown(widgetListen)
+        viewModel.onHidden()
+        viewModel.onShown(null)
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+
+        val titles = MutableSharedFlow<Map<String, String>>()
+        every { chatRepository.observeTaskTitles(any()) } returns titles
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
+        viewModel.onShown(widgetListen.copy(id = "w2"))
+        viewModel.onHidden()
+        titles.emit(mapOf("t1" to "보고서"))
+        viewModel.onShown(null)
+
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+        coVerify(exactly = 0) { recognizer.listen(any(), any()) }
     }
 
     @Test
