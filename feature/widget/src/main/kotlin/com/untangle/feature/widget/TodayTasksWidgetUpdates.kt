@@ -1,7 +1,9 @@
 package com.untangle.feature.widget
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -15,6 +17,9 @@ import kotlinx.coroutines.launch
  * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다
  * 먼저 결과를 보여 주기 위한 예외다. 논리적 하루 경계는 위젯 정보 XML의 주기 갱신이 받는다.
  *
+ * 캘린더 하루 위젯은 쓰기가 없어도 끝 시각이 지나면 목록이 바뀐다 — 그 시각에 [CalendarDayRefreshAlarm]
+ * 을 건다. 할 일이 바뀔 때·알람이 울릴 때·그 위젯이 붙고 떨어질 때 다시 정하고, 그 위젯이 없으면 걸지 않는다.
+ *
  * 위젯 생성·삭제 이벤트는 개수를 세어 누적하지 않고 종류마다 수신기의 첫 부착·분리 신호로 보낸다 — 플랫폼은
  * "인스턴스 하나가 새로 추가됨"을 알리는 콜백을 주지 않고, 갱신 콜백은 추가·복원·주기 갱신에 모두 불린다.
  */
@@ -23,6 +28,7 @@ class TodayTasksWidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
     private val surface: WidgetSurface,
     private val analytics: AnalyticsHelper,
+    private val calendarDayRefresh: CalendarDayRefreshAlarm,
     private val scope: CoroutineScope,
 ) {
 
@@ -32,7 +38,8 @@ class TodayTasksWidgetUpdates internal constructor(
         tasks: WidgetTasksRepository,
         surface: WidgetSurface,
         analytics: AnalyticsHelper,
-    ) : this(tasks, surface, analytics, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        calendarDayRefresh: CalendarDayRefreshAlarm,
+    ) : this(tasks, surface, analytics, calendarDayRefresh, CoroutineScope(SupervisorJob() + Dispatchers.Default))
 
     private val lock = Any()
     private var observing: Job? = null
@@ -80,11 +87,35 @@ class TodayTasksWidgetUpdates internal constructor(
         }
     }
 
+    /** 캘린더 하루 위젯이 붙거나 떨어지거나 시스템이 갱신을 요청했다. */
+    internal fun onCalendarDayWidgetsChanged(): Job = scope.launch { rescheduleCalendarDay() }
+
+    /** 끝 시각 알람이 울렸다 — 할 일 쓰기가 없어 Room 관찰은 방출하지 않는다. */
+    internal fun onCalendarDayRefresh(): Job = scope.launch {
+        runCatchingCancellable { surface.updateAll() }
+        rescheduleCalendarDay()
+    }
+
+    /** 읽기가 실패해도 관찰을 끝내지 않는다 — 다음 할 일 쓰기나 주기 갱신이 다시 정한다. */
+    private suspend fun rescheduleCalendarDay() {
+        runCatchingCancellable {
+            val next = if (calendarDayRefresh.isWidgetPlaced()) tasks.nextCalendarDayChangeMillis() else null
+            if (next != null) calendarDayRefresh.schedule(next) else calendarDayRefresh.cancel()
+        }
+    }
+
     private suspend fun taskWidgetCount(): Int =
         surface.attachedCounts().filterKeys { it.drawsTasks }.values.sum()
 
     /** 두 번째 호출부터는 무시된다 — 중복 수집은 방출마다 갱신을 두 번 부른다. */
     private fun observe() = synchronized(lock) {
-        if (observing == null) observing = scope.launch { tasks.observe().collect { surface.updateAll() } }
+        if (observing == null) {
+            observing = scope.launch {
+                tasks.observe().collect {
+                    surface.updateAll()
+                    rescheduleCalendarDay()
+                }
+            }
+        }
     }
 }
