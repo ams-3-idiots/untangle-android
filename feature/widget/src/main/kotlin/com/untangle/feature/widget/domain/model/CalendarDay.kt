@@ -6,21 +6,14 @@ import java.time.LocalDateTime
 /** 머리 날짜와 목록이 같은 날을 가리키게 한 값으로 싣는다. */
 internal data class CalendarDayTasks(val day: LocalDate, val tasks: List<WidgetTask>)
 
-/** `feature:plan` 의 `DEFAULT_BLOCK_MINUTES` 와 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다. */
-internal const val DEFAULT_BLOCK_MINUTES = 60
-
-/**
- * `feature:plan` 의 `blockMinutes` 와 같은 계산이다 — 두 화면이 같은 할 일의 끝을 다르게 보지 않는다.
- * 0분은 높이가 없는 블록이라 상위 값과 하위 합의 0은 모두 "없음"으로 보고 다음 후보로 넘긴다.
- */
-internal fun blockMinutes(estimatedMinutes: Int?, subtaskMinutesSum: Int): Int =
-    estimatedMinutes?.takeIf { it > 0 }
-        ?: subtaskMinutesSum.takeIf { it > 0 }
-        ?: DEFAULT_BLOCK_MINUTES
+/** 소요시간이 없으면(0 포함) 60분으로 본다. 하위 할 일의 소요시간은 보지 않는다. */
+private const val DEFAULT_DURATION_MINUTES = 60L
 
 /** 시작 시각이 없으면 끝도 없다 — 그 행은 하루 내내 남는다. 벽시계 시각으로 비교한다. */
-internal fun WidgetTask.endOn(day: LocalDate): LocalDateTime? =
-    startTime?.let { day.atTime(it).plusMinutes(blockMinutes.toLong()) }
+internal fun WidgetTask.endOn(day: LocalDate): LocalDateTime? {
+    val minutes = estimatedMinutes?.takeIf { it > 0 }?.toLong() ?: DEFAULT_DURATION_MINUTES
+    return startTime?.let { day.atTime(it).plusMinutes(minutes) }
+}
 
 /** 오늘 위젯의 읽기에서 샘플과 끝 시각이 지난 행을 뺀다. 순서는 읽기 그대로다. */
 internal fun List<WidgetTask>.calendarDayRows(day: LocalDate, now: LocalDateTime): List<WidgetTask> =

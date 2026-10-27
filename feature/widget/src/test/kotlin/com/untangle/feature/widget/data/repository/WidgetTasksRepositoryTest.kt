@@ -13,15 +13,19 @@ import io.mockk.slot
 import io.mockk.verify
 import java.io.IOException
 import java.time.Clock
+import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.TimeZone
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -191,7 +195,7 @@ class WidgetTasksRepositoryTest {
     @Test
     fun loadCalendarDay_at1230_keepsOnlyRowsNotYetEnded_withAnytimeLast_andNoSample() = runTest {
         // 내일·날짜 없는 할 일은 DAO 의 배정일 조건이 뺀다(`TaskDaoActiveParentsTest`). 순서도 DAO 의 것이다.
-        every { taskDao.observeActiveParentsWithSubtasks("2026-06-02") } returns flowOf(
+        every { taskDao.observeActiveParents("2026-06-02") } returns flowOf(
             listOf(
                 row(id = "t1100", plannedTime = "11:00", estimatedMinutes = 30),
                 row(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60),
@@ -208,14 +212,12 @@ class WidgetTasksRepositoryTest {
     }
 
     @Test
-    fun loadCalendarDay_dropsEachRowAtItsBlockEnd_likeThePlanTimeline() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+    fun loadCalendarDay_dropsEachRowAtItsStartPlusEstimate_orSixtyMinutesWithoutOne() = runTest {
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(
-                row(id = "estimated", plannedTime = "12:00", estimatedMinutes = 60),
-                row(id = "subtasks", plannedTime = "12:30", estimatedMinutes = 0),
-                row(id = "default", plannedTime = "12:30"),
-                row(id = "c1", parentId = "subtasks", estimatedMinutes = 15),
-                row(id = "c2", parentId = "subtasks", estimatedMinutes = 5),
+                row(id = "estimated", plannedTime = "12:00", estimatedMinutes = 20),
+                row(id = "zero", plannedTime = "12:30", estimatedMinutes = 0),
+                row(id = "none", plannedTime = "12:40"),
             ),
         )
 
@@ -224,16 +226,16 @@ class WidgetTasksRepositoryTest {
             return repository.loadCalendarDay().tasks.map { it.id }
         }
 
-        // 소요시간 60분 → 13:00, 소요시간 0 이고 하위 합 20분 → 12:50, 둘 다 없으면 60분 → 13:30.
-        assertThat(idsAt("12:49:59")).containsExactly("estimated", "subtasks", "default").inOrder()
-        assertThat(idsAt("12:50:00")).containsExactly("estimated", "default").inOrder()
-        assertThat(idsAt("13:00:00")).containsExactly("default")
-        assertThat(idsAt("13:30:00")).isEmpty()
+        // 소요시간 20분 → 12:20, 0분과 없음은 60분 → 13:30·13:40. 하위 할 일의 소요시간은 보지 않는다.
+        assertThat(idsAt("12:19:59")).containsExactly("estimated", "zero", "none").inOrder()
+        assertThat(idsAt("12:20:00")).containsExactly("zero", "none").inOrder()
+        assertThat(idsAt("13:30:00")).containsExactly("none")
+        assertThat(idsAt("13:40:00")).isEmpty()
     }
 
     @Test
     fun nextCalendarDayChangeMillis_isTheEarliestBlockEnd() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(
                 row(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60),
                 row(id = "t1230", plannedTime = "12:30", estimatedMinutes = 20),
@@ -248,7 +250,7 @@ class WidgetTasksRepositoryTest {
 
     @Test
     fun nextCalendarDayChangeMillis_isMidnight_whenNoTimedRowRemains() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(row(id = "ended", plannedTime = "08:00"), row(id = "anytime")),
         )
 
@@ -259,7 +261,7 @@ class WidgetTasksRepositoryTest {
 
     @Test
     fun observeCalendarDay_reemitsAtTheBlockEnd_withoutAWrite() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(row(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60), row(id = "anytime")),
         )
         val start = Instant.parse("2026-06-02T12:30:00Z")
@@ -275,8 +277,8 @@ class WidgetTasksRepositoryTest {
 
     @Test
     fun observeCalendarDay_switchesTheDayAndItsRows_atMidnight() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks("2026-06-02") } returns flowOf(listOf(row(id = "today")))
-        every { taskDao.observeActiveParentsWithSubtasks("2026-06-03") } returns flowOf(listOf(row(id = "tomorrow")))
+        every { taskDao.observeActiveParents("2026-06-02") } returns flowOf(listOf(row(id = "today")))
+        every { taskDao.observeActiveParents("2026-06-03") } returns flowOf(listOf(row(id = "tomorrow")))
         val start = Instant.parse("2026-06-02T23:30:00Z")
         // 자정에 열려 있던 세션도 어제의 날짜와 언제든지 행을 들고 있지 않아야 한다.
         val repository = WidgetTasksRepository(taskDao, virtualClock(start), crashReporter)
@@ -290,7 +292,7 @@ class WidgetTasksRepositoryTest {
 
     @Test
     fun nextCalendarDayChangeMillis_isInTheFuture_inTheRepeatedHourWhenDaylightSavingEnds() = runTest {
-        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
             listOf(row(id = "t0230", plannedTime = "02:30", estimatedMinutes = 20)),
         )
         // 베를린 2026-10-25 의 두 번째 02:30(+01:00). 앞쪽 오프셋의 02:50 은 00:50Z 로 이미 지났다.
@@ -302,6 +304,46 @@ class WidgetTasksRepositoryTest {
 
         assertThat(repository.nextCalendarDayChangeMillis())
             .isEqualTo(Instant.parse("2026-10-25T01:50:00Z").toEpochMilli())
+    }
+
+    @Test
+    fun observeCalendarDay_recalculatesWithTheWallClock_whenAskedAfterTheDeviceSlept() = runTest {
+        every { taskDao.observeActiveParents(any()) } returns flowOf(
+            listOf(row(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60), row(id = "anytime")),
+        )
+        // 기기가 잠든 동안 벽시계만 간다 — `delay` 의 가상 시간은 그대로다.
+        var slept = Duration.ZERO
+        val clock = object : Clock() {
+            override fun getZone(): ZoneId = ZoneId.of("UTC")
+            override fun withZone(zone: ZoneId?): Clock = this
+            override fun instant(): Instant = Instant.parse("2026-06-02T12:30:00Z").plus(slept)
+        }
+        val repository = WidgetTasksRepository(taskDao, clock, crashReporter)
+        val emissions = mutableListOf<List<String>>()
+        backgroundScope.launch {
+            repository.observeCalendarDay().collect { emission -> emissions += emission.tasks.map { it.id } }
+        }
+        runCurrent()
+
+        slept = Duration.ofMinutes(40)
+        repository.recalculateCalendarDay()
+        runCurrent()
+
+        assertThat(emissions).containsExactly(listOf("t1200", "anytime"), listOf("anytime")).inOrder()
+        assertThat(testScheduler.currentTime).isEqualTo(0)
+    }
+
+    @Test
+    fun deviceClock_followsTheDeviceTimeZone_afterItChanges() {
+        val original = TimeZone.getDefault()
+        try {
+            TimeZone.setDefault(TimeZone.getTimeZone("Asia/Seoul"))
+            assertThat(DeviceClock.zone).isEqualTo(ZoneId.of("Asia/Seoul"))
+            TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+            assertThat(DeviceClock.zone).isEqualTo(ZoneId.of("America/New_York"))
+        } finally {
+            TimeZone.setDefault(original)
+        }
     }
 
     private fun TestScope.virtualClock(start: Instant) = object : Clock() {
@@ -322,7 +364,6 @@ class WidgetTasksRepositoryTest {
         remindAt: String? = null,
         estimatedMinutes: Int? = null,
         isSample: Boolean = false,
-        parentId: String? = null,
     ) = TaskEntity(
         id = id,
         title = "task-$id",
@@ -334,6 +375,5 @@ class WidgetTasksRepositoryTest {
         remindAt = remindAt,
         estimatedMinutes = estimatedMinutes,
         isSample = isSample,
-        parentId = parentId,
     )
 }

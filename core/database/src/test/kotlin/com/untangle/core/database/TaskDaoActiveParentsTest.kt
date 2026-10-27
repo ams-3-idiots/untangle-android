@@ -118,31 +118,6 @@ class TaskDaoActiveParentsTest {
         assertThat(dao.observeActiveParents(DAY).first()).isEmpty()
     }
 
-    @Test
-    fun observeActiveParentsWithSubtasks_keepsTheParentOrder_andAppendsLiveChildrenOfThoseParents() = runTest {
-        seed(
-            task(id = "none", importance = 1),
-            task(id = "t1500", plannedTime = "15:00"),
-            task(id = "t0900", plannedTime = "09:00"),
-            task(id = "done", status = "done", plannedTime = "08:00"),
-            task(id = "tomorrow", plannedFor = DAY_NEXT, plannedTime = "08:00"),
-            // 자식은 날짜·상태와 관계없이 부모를 따라 실린다. 지운 자식과 다른 날 부모의 자식은 빠진다.
-            task(id = "c-active", parentId = "t0900", plannedFor = null),
-            task(id = "c-done", parentId = "t0900", status = "done", plannedFor = null),
-            task(id = "c-deleted", parentId = "t0900", deletedAt = T1),
-            task(id = "c-of-done", parentId = "done"),
-            task(id = "c-of-tomorrow", parentId = "tomorrow"),
-        )
-
-        val rows = dao.observeActiveParentsWithSubtasks(DAY).first()
-
-        // 부모 순서가 오늘 위젯의 읽기와 갈리면 두 위젯이 같은 할 일을 다른 순서로 보인다.
-        assertThat(rows.filter { it.parentId == null }.map { it.id })
-            .isEqualTo(dao.observeActiveParents(DAY).first().map { it.id })
-        assertThat(rows.takeLast(2).map { it.id }).containsExactly("c-active", "c-done")
-        assertThat(rows).hasSize(5)
-    }
-
     private suspend fun seed(vararg tasks: TaskEntity) = tasks.forEach { dao.upsert(it) }
 
     private fun task(

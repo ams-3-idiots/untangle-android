@@ -15,7 +15,6 @@ import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -24,8 +23,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayTasksWidgetUpdatesTest {
 
-    // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다.
-    private val rows = MutableSharedFlow<List<TaskEntity>>(extraBufferCapacity = 8)
+    // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다. 끝 시각을 재는 한 번 읽기가
+    // 마지막 값을 받도록 하나를 다시 준다.
+    private val rows = MutableSharedFlow<List<TaskEntity>>(replay = 1, extraBufferCapacity = 8)
     private val taskDao = mockk<TaskDao> {
         every { observeActiveParents(any()) } returns rows
     }
@@ -34,11 +34,11 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun taskChange_reschedulesTheCalendarDayRefresh_atTheEarliestBlockEnd() = runTest {
-        calendarDayWidgetPlaced(rows = listOf(entity(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60)))
+        calendarDayWidgetPlaced(rows = emptyList())
 
         updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
         runCurrent()
-        rows.emit(emptyList())
+        rows.emit(listOf(entity(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60)))
         runCurrent()
 
         verify(exactly = 1) { calendarDayRefresh.schedule(Instant.parse("2026-06-02T13:00:00Z").toEpochMilli()) }
@@ -55,7 +55,8 @@ class TodayTasksWidgetUpdatesTest {
 
         verify(exactly = 0) { calendarDayRefresh.schedule(any()) }
         verify(exactly = 1) { calendarDayRefresh.cancel() }
-        verify(exactly = 0) { taskDao.observeActiveParentsWithSubtasks(any()) }
+        // 관찰의 구독 하나뿐이다 — 끝 시각을 재는 읽기를 하지 않는다.
+        verify(exactly = 1) { taskDao.observeActiveParents(any()) }
     }
 
     @Test
@@ -265,7 +266,7 @@ class TodayTasksWidgetUpdatesTest {
 
     private fun calendarDayWidgetPlaced(rows: List<TaskEntity>) {
         every { calendarDayRefresh.isWidgetPlaced() } returns true
-        every { taskDao.observeActiveParentsWithSubtasks("2026-06-02") } returns flowOf(rows)
+        this.rows.tryEmit(rows)
     }
 
     private fun entity(id: String, plannedTime: String?, estimatedMinutes: Int?) = TaskEntity(

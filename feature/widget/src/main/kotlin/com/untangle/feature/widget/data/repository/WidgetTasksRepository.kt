@@ -12,7 +12,6 @@ import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.domain.model.blockMinutes
 import com.untangle.feature.widget.domain.model.calendarDayRows
 import com.untangle.feature.widget.domain.model.nextCalendarDayChange
 import java.time.Clock
@@ -21,18 +20,27 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
 
-/** 위젯이 `tasks` 를 읽는 유일한 자리. 위젯은 이 표에 새 행을 만들지 않는다. */
+/**
+ * 위젯이 `tasks` 를 읽는 유일한 자리. 위젯은 이 표에 새 행을 만들지 않는다.
+ * 싱글턴이다 — 알람 수신기가 부르는 [recalculateCalendarDay] 가 열린 Glance 세션의 흐름에 닿아야 한다.
+ */
+@Singleton
 internal class WidgetTasksRepository internal constructor(
     private val taskDao: TaskDao,
     private val clock: Clock,
@@ -42,7 +50,12 @@ internal class WidgetTasksRepository internal constructor(
     // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
     @Inject
     internal constructor(taskDao: TaskDao, crashReporter: CrashReporter) :
-        this(taskDao, Clock.systemDefaultZone(), crashReporter)
+        this(taskDao, DeviceClock, crashReporter)
+
+    private val recalculations = MutableSharedFlow<Unit>(
+        extraBufferCapacity = 1,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
+    )
 
     /**
      * `tasks` 가 바뀔 때마다 방출한다. 날짜 키는 구독 시점에 고정되지만 Room 의 무효화는 테이블
@@ -70,13 +83,26 @@ internal class WidgetTasksRepository internal constructor(
     /**
      * 캘린더 하루 위젯의 날짜와 목록. 할 일이 바뀔 때와, 쓰기가 없어도 [nextCalendarDayChange] 시각마다 다시
      * 방출한다 — 열려 있는 Glance 세션은 갱신 요청을 받아도 시계를 다시 읽지 않는다. 자정에는 날짜를 바꿔
-     * 다시 구독한다.
+     * 다시 구독하고, [recalculateCalendarDay] 마다 처음부터 다시 잰다.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeCalendarDay(): Flow<CalendarDayTasks> = days().flatMapLatest { day ->
-        taskDao.observeActiveParentsWithSubtasks(day.toString())
+    fun observeCalendarDay(): Flow<CalendarDayTasks> = recalculations.onStart { emit(Unit) }
+        .flatMapLatest { days() }
+        .flatMapLatest(::calendarDayOf)
+
+    /**
+     * 열린 흐름을 지금 시각으로 다시 잰다. `delay` 는 기기가 잠든 시간을 세지 않아, 깨어난 뒤에도 남은 시간을
+     * 더 기다린다 — 잠들어도 제때 오는 알람·시간대 변경 수신이 부른다.
+     */
+    fun recalculateCalendarDay() {
+        recalculations.tryEmit(Unit)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun calendarDayOf(day: LocalDate): Flow<CalendarDayTasks> =
+        taskDao.observeActiveParents(day.toString())
             .retryOnError(crashReporter::recordException)
-            .map { rows -> rows.toCalendarDayTasks() }
+            .map { rows -> rows.toWidgetTasks() }
             .transformLatest { tasks ->
                 while (true) {
                     val now = LocalDateTime.now(clock)
@@ -86,7 +112,6 @@ internal class WidgetTasksRepository internal constructor(
                     delayUntil(next)
                 }
             }
-    }
 
     /** [load] 와 같은 첫 프레임용 한 번 읽기. */
     suspend fun loadCalendarDay(): CalendarDayTasks {
@@ -123,7 +148,7 @@ internal class WidgetTasksRepository internal constructor(
     }
 
     private suspend fun readCalendarDay(day: LocalDate): List<WidgetTask> =
-        taskDao.observeActiveParentsWithSubtasks(day.toString()).first().toCalendarDayTasks()
+        taskDao.observeActiveParents(day.toString()).first().toWidgetTasks()
 
     /** 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. */
     suspend fun markDone(id: String): WidgetCompletion? {
@@ -142,21 +167,20 @@ internal class WidgetTasksRepository internal constructor(
 
 private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
 
-private fun TaskEntity.toWidgetTask(subtaskMinutesSum: Int = 0) =
+private fun TaskEntity.toWidgetTask() =
     WidgetTask(
         id = id,
         title = title,
         startTime = plannedTime?.toLocalTimeOrNull(),
         isSample = isSample,
-        blockMinutes = blockMinutes(estimatedMinutes, subtaskMinutesSum),
+        estimatedMinutes = estimatedMinutes,
     )
 
-/** 부모가 앞, 자식이 뒤인 한 스트림을 부모 행으로 접는다. 하위 할 일은 위젯에 실리지 않는다. */
-private fun List<TaskEntity>.toCalendarDayTasks(): List<WidgetTask> {
-    val minutesByParent = filter { it.parentId != null }
-        .groupBy { it.parentId }
-        .mapValues { (_, subtasks) -> subtasks.sumOf { it.estimatedMinutes ?: 0 } }
-    return filter { it.parentId == null }.map { it.toWidgetTask(minutesByParent[it.id] ?: 0) }
+/** 시간대를 읽을 때마다 기기 설정을 따른다 — `Clock.systemDefaultZone()` 은 만든 시점의 시간대에 고정된다. */
+internal object DeviceClock : Clock() {
+    override fun getZone(): ZoneId = ZoneId.systemDefault()
+    override fun withZone(zone: ZoneId): Clock = system(zone)
+    override fun instant(): Instant = Instant.now()
 }
 
 /** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */

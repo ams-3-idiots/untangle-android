@@ -65,12 +65,20 @@ internal class SystemCalendarDayRefreshAlarm @Inject constructor(
         Build.VERSION.SDK_INT < Build.VERSION_CODES.S || alarmManager.canScheduleExactAlarms()
 }
 
-/** 가장 이른 끝 시각(또는 자정)에 울린다. 다시 그리고 다음 시각을 건다. */
+/**
+ * 가장 이른 끝 시각(또는 자정)의 알람과 시간대 변경에 다시 그리고 다음 시각을 건다. 정확 알람 권한이 바뀌면
+ * 남은 알람을 그 권한으로 다시 건다.
+ */
 internal class CalendarDayRefreshReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
-        context.widgetEntryPoint().widgetUpdates().onCalendarDayRefresh()
-            .invokeOnCompletion { pending.finish() }
+        val updates = context.widgetEntryPoint().widgetUpdates()
+        val job = if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
+            updates.onCalendarDayWidgetsChanged()
+        } else {
+            updates.onCalendarDayRefresh()
+        }
+        job.invokeOnCompletion { pending.finish() }
     }
 }

@@ -87,11 +87,12 @@ class TodayTasksWidgetUpdates internal constructor(
         }
     }
 
-    /** 캘린더 하루 위젯이 붙거나 떨어지거나 시스템이 갱신을 요청했다. */
+    /** 캘린더 하루 위젯이 붙거나 떨어지거나 시스템이 갱신을 요청했거나 정확 알람 권한이 바뀌었다. */
     internal fun onCalendarDayWidgetsChanged(): Job = scope.launch { rescheduleCalendarDay() }
 
-    /** 끝 시각 알람이 울렸다 — 할 일 쓰기가 없어 Room 관찰은 방출하지 않는다. */
+    /** 끝 시각 알람이 울렸거나 시간대가 바뀌었다 — 할 일 쓰기가 없어 Room 관찰은 방출하지 않는다. */
     internal fun onCalendarDayRefresh(): Job = scope.launch {
+        tasks.recalculateCalendarDay()
         runCatchingCancellable { surface.updateAll() }
         rescheduleCalendarDay()
     }
