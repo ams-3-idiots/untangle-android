@@ -59,7 +59,7 @@ internal fun UntangleApp(
 ) {
     if (authState == AuthState.Loading) return
     val isSessionMissing = authState == AuthState.Unauthenticated
-    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey)
+    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey())
     val navigator = appState.navigator
     val isProductScreen = !navigator.state.isPreStart
     val shouldExitRestoredLogin = !isStartupComplete && !isSessionMissing && !isProductScreen
