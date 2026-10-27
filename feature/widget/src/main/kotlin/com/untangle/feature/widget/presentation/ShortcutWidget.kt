@@ -15,7 +15,6 @@ import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.appWidgetBackground
-import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
 import androidx.glance.layout.Alignment
@@ -46,8 +45,10 @@ internal sealed class ShortcutWidget(
                 modifier = GlanceModifier
                     .fillMaxSize()
                     .appWidgetBackground()
-                    .background(WidgetColors.surface)
-                    .cornerRadius(SHORTCUT_CORNER_RADIUS)
+                    .background(
+                        ImageProvider(R.drawable.widget_shortcut_background),
+                        colorFilter = ColorFilter.tint(WidgetColors.surface),
+                    )
                     .clickable(openApp(link)),
                 contentAlignment = Alignment.Center,
             ) {
@@ -93,6 +94,3 @@ internal sealed class ShortcutWidgetReceiver(override val glanceAppWidget: Short
 internal class AddShortcutWidgetReceiver : ShortcutWidgetReceiver(AddShortcutWidget())
 
 internal class VoiceShortcutWidgetReceiver : ShortcutWidgetReceiver(VoiceShortcutWidget())
-
-// 1×1 시안의 모서리다. 2행 목록 위젯의 Rounding 25(`WIDGET_CORNER_RADIUS`)와 다르다.
-private val SHORTCUT_CORNER_RADIUS = 28.dp
