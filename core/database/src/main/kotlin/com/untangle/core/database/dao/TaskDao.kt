@@ -118,6 +118,26 @@ interface TaskDao {
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
 
+    /**
+     * [observeActiveParents] 의 행을 같은 순서로 앞에 두고, 그 행들의 지워지지 않은 하위 할 일을 뒤에
+     * 붙인다(자식에는 status 필터가 없다 — 계획 탭 블록 길이가 [observePlanDay] 의 자식으로 잰다).
+     * 부모와 자식을 따로 관찰해 합치면 한 쓰기의 중간 상태가 방출된다. 바깥 부모 조건과 서브쿼리의
+     * 부모 조건은 [observeActiveParents] 와 항상 같아야 한다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE deleted_at IS NULL
+          AND ((parent_id IS NULL AND status = 'active' AND planned_for = :day)
+            OR parent_id IN (SELECT id FROM tasks
+                             WHERE parent_id IS NULL AND status = 'active'
+                               AND planned_for = :day AND deleted_at IS NULL))
+        ORDER BY parent_id IS NOT NULL, planned_time IS NULL, planned_time,
+          CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    fun observeActiveParentsWithSubtasks(day: String): Flow<List<TaskEntity>>
+
     @Upsert
     suspend fun upsert(task: TaskEntity)
 
