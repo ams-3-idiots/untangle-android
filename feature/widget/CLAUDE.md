@@ -11,7 +11,7 @@
 - 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수, 종류)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
 
 ## 위젯 종류
-- 세고 다시 그리고 계측하는 범위는 `core:deeplink`의 `WidgetKind` 목록 하나가 정한다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
+- 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
 - 종류 하나를 잇는 자리는 둘이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
 - 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
 
@@ -64,7 +64,7 @@
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
 - 앱을 여는 모든 경로는 `PlanLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
 - 세 진입은 모두 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
-- **출처는 `Source.Widget(remainingCount, kind)` 로만 밝힌다.** `kind` 는 그 위젯의 종류이고 링크의 `widget_kind` 가 된다. `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
+- **출처는 `Source.Widget(remainingCount, kind)` 로만 밝힌다.** `kind` 는 그 위젯 종류의 `WidgetKind.wire` 이고 링크의 `widget_kind` 가 된다. `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
 - 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입은 시작 전 화면이 백스택에서 빠진 뒤 열린다.
 
