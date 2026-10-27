@@ -11,7 +11,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import com.untangle.core.deeplink.WidgetKind
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 
 internal class CalendarDayWidget : GlanceAppWidget() {

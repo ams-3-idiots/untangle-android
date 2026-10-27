@@ -26,8 +26,8 @@ import androidx.glance.text.Text
 import com.untangle.core.common.time.appLocale
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.widget.R
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalDate
 import java.time.LocalTime
@@ -90,7 +90,7 @@ internal fun CalendarDayWidgetContent(
     val fontScale = LocalContext.current.resources.configuration.fontScale
     val metrics = CalendarDayMetrics(fontScale)
     val listHeight = metrics.listHeight(layout, size.height)
-    val source = Source.Widget(tasks.size, WidgetKind.CalendarDay)
+    val source = Source.Widget(tasks.size, WidgetKind.CalendarDay.wire)
     val visible = tasks.take(metrics.fittingRowCount(listHeight, tasks.size))
 
     val list = @Composable {
