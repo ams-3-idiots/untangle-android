@@ -118,6 +118,20 @@ interface TaskDao {
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
 
+    /**
+     * 날짜 없는 **남은 상위 할 일**에서 샘플을 뺀 전부(보관함 위젯). [observeHome] 의 active 블록과
+     * 같은 순서이고, [observeActiveParents] 와 같은 이유로 상한을 두지 않는다.
+     */
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE parent_id IS NULL AND status = 'active'
+          AND planned_for IS NULL AND deleted_at IS NULL AND is_sample = 0
+        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        """,
+    )
+    fun observeActiveUndatedParents(): Flow<List<TaskEntity>>
+
     @Upsert
     suspend fun upsert(task: TaskEntity)
 
@@ -236,6 +250,34 @@ interface TaskDao {
     ): TaskEntity? {
         val before = getPlannedParentForTransition(id = id, day = day, status = from) ?: return null
         val changed = setStatusOfPlannedParent(id, day, from, to, completedAt, updatedAt)
+        return before.takeIf { changed == 1 }
+    }
+
+    /** [setStatusOfPlannedParent] 와 같이 판정을 UPDATE 안에서 다시 한다. 하위 할 일은 건드리지 않는다. */
+    @Query(
+        """
+        UPDATE tasks
+        SET status = 'done', completed_at = :completedAt, updated_at = :updatedAt
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = 'active' AND planned_for IS NULL
+        """,
+    )
+    suspend fun setUndatedParentDone(id: String, completedAt: String, updatedAt: String): Int
+
+    @Query(
+        """
+        SELECT * FROM tasks
+        WHERE id = :id AND parent_id IS NULL AND deleted_at IS NULL
+          AND status = 'active' AND planned_for IS NULL
+        """,
+    )
+    suspend fun getUndatedParentForCompletion(id: String): TaskEntity?
+
+    /** 날짜 없는 active 상위 할 일만 done 으로 바꾸고, 바뀌었을 때만 직전 행을 돌려준다. */
+    @Transaction
+    suspend fun completeUndatedParent(id: String, completedAt: String, updatedAt: String): TaskEntity? {
+        val before = getUndatedParentForCompletion(id) ?: return null
+        val changed = setUndatedParentDone(id, completedAt, updatedAt)
         return before.takeIf { changed == 1 }
     }
 
