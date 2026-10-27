@@ -64,7 +64,7 @@
 | widget_placed | 그 종류의 첫 위젯이 생성됨(종류마다 따로 판정) | widget_kind |
 | widget_removed | 그 종류의 위젯이 삭제됨. 마지막 위젯인지 가르지 않는다 | widget_kind |
 | widget_last_removed | 그 종류의 마지막 위젯이 삭제됨(종류마다 따로 판정) | widget_kind |
-| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때. 할 일 탭 링크는 할 일 탭이 열린 시트를 닫은 뒤 | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
+| widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때. 할 일 탭 링크는 할 일 탭이 열린 시트를 닫은 뒤. 마이크 위젯은 탱글이 화면이 듣기 요청을 처리할 때(`target=chat`, 듣기를 막아 버린 요청 포함, `remaining_count` 없음) | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
 | widget_add_opened | 계획 탭이나 할 일 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind, add_target |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget, widget_kind |
 | task_status_changed | 계획 탭 블록 체크나 수정 시트 저장이 부모·하위 완료를 바꾼 뒤 | 기존 파라미터 + source=plan. size_at_creation은 `estimated_minutes` 원본이고 화면용 블록 길이가 아니다 |
@@ -79,7 +79,7 @@
 - 앱 재시작·부팅 시 시스템 예약 이벤트는 같은 식별자로 다시 올 수 있다. raw eventCount를 분모로 사용하지 않는다. 설정률은 시스템 예약 이벤트가 아니라 사용자 저장 이벤트로 계산한다.
 - 알람 브로드캐스트는 예약 시각을 extra로 보존한다. 현재 작업의 예약 시각과 다르면 게시·계측하지 않는다. 새 필드가 없는 구버전 예약도 무시하며 앱 실행/부팅 재동기화가 새 필드를 채운다.
 - reminder_shown은 사람이 보았다는 증거가 아니다. 게시 API의 성공을 뜻하며 탭은 별도 관찰값이다. 구버전 알림에는 reservation_id가 없으므로 예약별 탭률에서 제외한다.
-- widget_kind는 위젯 종류의 wire 값(today · calendar_day · inbox · add · voice)이고 두 플랫폼이 같은 문자열을 쓴다. 종류마다 이벤트 이름을 따로 두지 않는다. 종류가 없는 링크로 들어온 진입은 today다. 진입 이벤트는 링크에 실린 값을 검사하지 않고 그대로 싣는다.
+- widget_kind는 위젯 종류의 wire 값(today · calendar_day · inbox · add · voice)이고 두 플랫폼이 같은 문자열을 쓴다. 종류마다 이벤트 이름을 따로 두지 않는다. 종류가 없는 링크로 들어온 진입은 계획 탭 링크면 today, 탱글이 화면 링크면 voice다. 진입 이벤트는 링크에 실린 값을 검사하지 않고 그대로 싣는다.
 - 종류별 보유 여부는 widget_placed(그 종류의 첫 위젯 생성)와 widget_last_removed(그 종류의 마지막 위젯 삭제)를 짝지어 복원한다. 어느 시점에 그 종류의 가장 최근 이벤트가 widget_placed면 보유이고, widget_last_removed이거나 둘 다 없으면 미보유다. 사용자는 종류 가운데 하나라도 보유하면 보유로 센다. widget_removed는 마지막 위젯인지 가르지 않으므로 보유 판정에 쓰지 않고 삭제 횟수만 센다.
 - 업데이트 전부터 위젯을 둔 사용자에게는 기준 이벤트가 없다. 그 사용자는 그 종류의 위젯을 새로 생성하기 전까지 미보유로 읽히므로 보유율이 실제보다 낮게 나온다. 정착률·이탈률은 배포 뒤 widget_placed가 나간 코호트만 세므로 영향이 없다. 기준값을 따로 보내는 장치는 없다.
 - 위젯 보유 수는 세지 않는다. 사용자 속성 widget_count와 widget_placed·widget_removed의 widget_count 파라미터는 #832에서 지웠고, 앱이 시작할 때마다 속성을 빈 값으로 설정해 업데이트 전의 마지막 값을 비운다.

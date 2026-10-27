@@ -28,4 +28,12 @@ sealed interface ChatRequest : NavRequest {
         override val id: String,
         override val source: String,
     ) : ChatRequest
+
+    /** 열자마자 듣기를 시작한다. [widgetKind]는 위젯이 보낸 진입일 때만 있고, 링크에 실린 값 그대로다. */
+    @Serializable
+    data class StartMic(
+        override val id: String,
+        override val source: String,
+        val widgetKind: String?,
+    ) : ChatRequest
 }

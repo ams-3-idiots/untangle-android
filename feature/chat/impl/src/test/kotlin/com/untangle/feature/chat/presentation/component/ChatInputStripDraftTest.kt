@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.performTextInput
+import com.google.common.truth.Truth.assertThat
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
@@ -21,7 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** 묶음 패널이 입력바를 컴포지션에서 빼도, 패널을 닫고 돌아오면 쓰던 글이 남는지 잠근다. */
+/** 쓰던 글은 이 스트립만 든다 — 묶음 패널을 지나도 남는지, 듣기 요청에 그 유무를 싣는지 잠근다. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ChatInputStripDraftTest {
@@ -36,7 +37,7 @@ class ChatInputStripDraftTest {
     @Test
     fun `패널이 떴다가 닫혀 입력바로 돌아와도 쓰던 글이 남는다`() {
         compose.setContent {
-            UntangleTheme { ChatInputStrip(state = state, onIntent = {}, onMicClick = {}) }
+            UntangleTheme { ChatInputStrip(state = state, onIntent = {}, onMicClick = {}, onVoiceRequest = { _, _ -> }) }
         }
         compose.onNode(hasSetTextAction()).performTextInput("쓰던 글")
 
@@ -49,5 +50,22 @@ class ChatInputStripDraftTest {
         compose.waitForIdle()
 
         compose.onNode(hasSetTextAction()).assertTextContains("쓰던 글")
+    }
+
+    @Test
+    fun `듣기 요청마다 그때 쓰던 글이 있는지를 한 번 돌려준다`() {
+        val taken = mutableListOf<Pair<String, Boolean>>()
+        compose.setContent {
+            UntangleTheme {
+                ChatInputStrip(state = state, onIntent = {}, onMicClick = {}, onVoiceRequest = { id, empty -> taken += id to empty })
+            }
+        }
+        state = ChatContract.State(voiceRequestId = "r1")
+        compose.waitForIdle()
+        compose.onNode(hasSetTextAction()).performTextInput("쓰던 글")
+        state = state.copy(voiceRequestId = "r2")
+        compose.waitForIdle()
+
+        assertThat(taken).containsExactly("r1" to true, "r2" to false).inOrder()
     }
 }

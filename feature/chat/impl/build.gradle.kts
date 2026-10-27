@@ -32,6 +32,7 @@ dependencies {
     implementation(projects.core.cache)
 
     implementation(projects.core.stt)
+    implementation(projects.core.deeplink)
     implementation(libs.androidx.activity.compose)
 
     testImplementation(libs.junit)
