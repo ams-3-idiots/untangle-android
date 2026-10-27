@@ -55,6 +55,32 @@
                 <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name="com.untangle.feature.widget.presentation.AddShortcutWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_shortcut_name" >
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/add_shortcut_widget_info" />
+        </receiver>
+
+        <receiver
+            android:name="com.untangle.feature.widget.presentation.VoiceShortcutWidgetReceiver"
+            android:exported="false"
+            android:label="@string/widget_shortcut_name" >
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/voice_shortcut_widget_info" />
+        </receiver>
     </application>
 
 </manifest>

@@ -2,6 +2,9 @@
 <resources>
     <string name="widget_name">Heutige Aufgaben</string>
     <string name="widget_description">Sieh dir die verbleibenden Aufgaben für heute auf dem Startbildschirm an und hake sie direkt ab.</string>
+    <string name="widget_shortcut_name">Verknüpfung</string>
+    <string name="widget_add_description">Mit einem Tippen eine Aufgabe für heute hinzufügen.</string>
+    <string name="widget_voice_description">Mit einem Tippen direkt mit Tangle sprechen.</string>
     <string name="widget_header_title">Heute</string>
 
     <string name="widget_inbox_title">Archiv</string>
@@ -16,6 +19,7 @@
     <string name="widget_calendar_day_anytime">Jederzeit</string>
 
     <string name="widget_cd_add">Aufgabe hinzufügen</string>
+    <string name="widget_cd_voice">Mit Tangle sprechen</string>
     <string name="widget_cd_check">%1$s als erledigt markieren</string>
     <string name="widget_cd_checked">%1$s erledigt</string>
 </resources>

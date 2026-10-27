@@ -27,19 +27,19 @@ internal class GlanceWidgetSurface @Inject constructor(
     override suspend fun attachedCounts(): Map<WidgetKind, Int> {
         val manager = GlanceAppWidgetManager(context)
         return WidgetKind.entries.associateWith { kind ->
-            glanceWidget(kind)?.let { manager.getGlanceIds(it.javaClass).size } ?: 0
+            manager.getGlanceIds(glanceWidget(kind).javaClass).size
         }
     }
 
     override suspend fun updateAll() {
-        WidgetKind.entries.filter { it.drawsTasks }.forEach { glanceWidget(it)?.updateAll(context) }
+        WidgetKind.entries.filter { it.drawsTasks }.forEach { glanceWidget(it).updateAll(context) }
     }
 
-    private fun glanceWidget(kind: WidgetKind): GlanceAppWidget? = when (kind) {
+    private fun glanceWidget(kind: WidgetKind): GlanceAppWidget = when (kind) {
         WidgetKind.Today -> TodayTasksWidget()
         WidgetKind.Inbox -> InboxTasksWidget()
         WidgetKind.CalendarDay -> CalendarDayWidget()
-        // TODO(#837): 각 종류의 위젯을 만들면 여기에 잇는다.
-        WidgetKind.Add, WidgetKind.Voice -> null
+        WidgetKind.Add -> AddShortcutWidget()
+        WidgetKind.Voice -> VoiceShortcutWidget()
     }
 }

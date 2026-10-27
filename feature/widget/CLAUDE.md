@@ -6,16 +6,17 @@
 - 홈 화면 위젯에 할 일 목록을 그 위젯에 들어가는 만큼 그린다 — 오늘 위젯은 **오늘 남은 상위 할 일**, 보관함 위젯은 **날짜 없는 남은 상위 할 일**(샘플 제외)이다. 두 목록은 겹치지 않는다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다.
 - 오늘·보관함 위젯은 `TaskListWidget` 세션 하나를 쓰고, 읽는 행·체크 전이·머리 제목·링크(`TaskListWidgetSpec`)만 종류가 정한다. 체크가 어느 전이를 쓸지는 행의 날짜 값이 아니라 체크가 나온 위젯이 정한다.
 - 캘린더 하루 위젯은 같은 행 가운데 **끝 시각이 지나지 않은 것**만 시작 시각 순서로 그린다. 끝 시각이 지나는 것만으로 목록이 바뀌므로 갱신 계기가 하나 더 있다(`## 갱신`).
+- 할 일을 읽지 않는 1×1 바로가기 위젯(`ShortcutWidget`: + 와 마이크)도 둔다. 아이콘 하나가 진입 하나를 보낸다(아래 `## 바로가기 위젯`).
 - 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint`로 얻은 `PlanLinks`(오늘 위젯)·`TodoLinks`(보관함 위젯)에 `Source.Widget(remainingCount, kind)`를 넘겨 만들고, 링크 문자열과 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`·`feature:todo`의 `TodoEntryLinksTest`가 잠근다.
+- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint`로 얻은 목적지의 링크 인터페이스(`PlanLinks`·`TodoLinks`·`ChatLinks`)에 `Source.Widget(remainingCount, kind)`를 넘겨 만들고, 링크 문자열과 목적지 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`·`feature:todo`의 `TodoEntryLinksTest`·`feature:chat`의 `ChatEntryLinksTest`가 잠근다.
 - 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수, 종류)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 샘플 여부를 알게 한다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다.
 
 ## 위젯 종류
 - 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
 - 종류 하나를 잇는 자리는 둘이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
-- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`·`InboxTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
+- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`·`InboxTasksWidgetReceiver`·`AddShortcutWidgetReceiver`·`VoiceShortcutWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -32,6 +33,12 @@
 - **읽기에 상한을 두지 않는다** — 그 길이가 곧 헤더 숫자라, 잘라 읽으면 숫자가 상한에서 멈춘다. 몇 줄을 그릴지는 화면이 정한다.
 - 캘린더 하루 위젯은 같은 읽기에서 샘플 행과 끝 시각이 지난 행을 뺀다. 끝 시각은 시작 시각 + 소요시간(없거나 0이면 60분)이고 하위 할 일은 보지 않는다. 시간대는 읽을 때마다 기기 설정을 따른다(`DeviceClock`).
 - 상태 wire 값을 이 모듈이 직접 적는다. `:feature:todo`의 변환과 값이 같지만 별개로 둔다 — 저장 코드를 바꾸는 리팩터가 위젯의 판정을 조용히 바꾸면 안 된다.
+
+## 바로가기 위젯
+- 1×1 한 칸에 고정하고 리사이즈를 열지 않는다. 위젯 전체가 누르는 자리 하나이고 아이콘 하나만 그린다(글자 없음). 접근성 라벨이 그 위젯의 이름이라 아이콘 모양이 아니라 동작을 말한다.
+- 선택 목록 이름은 둘 다 `widget_shortcut_name`이고 설명 문구로 갈린다. 종류를 더하려면 `ShortcutWidget` 하위 클래스·수신기·위젯 정보 XML을 새로 둔다 — 한 종류 안에서 아이콘을 바꾸는 설정을 두지 않는다.
+- + 는 오늘 위젯의 + 와 같은 `PlanLinks.add`, 마이크는 `ChatLinks.voice`다. 남은 개수·날짜를 싣지 않는다 — 0은 목록 위젯의 "모두 끝남"으로 읽히고, 오늘은 앱이 요청을 처리하는 순간에 다시 읽는다.
+- 할 일을 그리지 않는 종류(`drawsTasks = false`)라 갱신 관찰을 켜지 않고 주기 갱신도 두지 않는다.
 
 ## 배치와 줄 수
 - 배치는 **둘뿐**이고 가로 폭 하나가 그중 하나를 고른다. 세 번째 배치를 만들지 않는다.
@@ -70,7 +77,7 @@
 
 ## 쓰기와 앱으로 건너가는 경로
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 오늘 위젯은 `transitionStatusOfPlannedParent`(배정일 = 오늘), 보관함 위젯은 `completeUndatedParent`(배정일 없음)를 쓰고, 둘 다 판정을 쓰기 문장 안에서 다시 해 낡은 화면이 날짜가 생긴 행·이미 완료한 행을 바꾸지 않는다. 하위 할 일은 건드리지 않는다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
-- 앱을 여는 모든 경로는 `PlanLinks`·`TodoLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
+- 앱을 여는 모든 경로는 목적지의 링크 인터페이스가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
 - 오늘 위젯의 세 진입은 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 캘린더 하루 위젯은 행 제목도 오늘을 연다(체크박스 밖은 모두 오늘). 보관함 위젯은 `+` 만 할 일 탭 추가 시트(`TodoLinks.add`)이고 머리·빈 상태·여백·행 제목은 모두 할 일 탭(`TodoLinks.home`)이다 — 계획 탭에는 날짜 없는 할 일이 보이지 않아 그리로 가는 링크를 걸지 않는다. 계획 탭으로 가는 진입은 `PlanLinks`, 할 일 탭(`TodoLinks.home`)과 그 추가 시트(`TodoLinks.add`)로 가는 진입은 `TodoLinks`로 링크를 만든다. 오늘 위젯의 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
 - **출처는 `Source.Widget(remainingCount, kind)` 로만 밝힌다.** `kind` 는 그 위젯 종류의 `WidgetKind.wire` 이고 링크의 `widget_kind` 가 된다. `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.

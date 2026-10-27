@@ -86,6 +86,11 @@ class PlanEntryLinksTest {
             .isEqualTo("untangle://plan?source=widget&remaining=3&widget_kind=calendar_day")
         assertThat(requestOf(links.add(Source.Widget(null, "inbox"))))
             .isEqualTo(PlanRequest.AddToday(id = "", source = Source.Widget(null, "inbox")))
+        // + 위젯은 오늘 위젯의 + 와 같은 진입이고 종류로만 갈린다. 날짜와 남은 개수는 싣지 않는다.
+        assertThat(links.add(Source.Widget(null, "add")).toString())
+            .isEqualTo("untangle://plan/tasks/add?source=widget&widget_kind=add")
+        assertThat(links.add(Source.Widget(2)).toString())
+            .isEqualTo("untangle://plan/tasks/add?source=widget&remaining=2&widget_kind=today")
     }
 
     @Test
