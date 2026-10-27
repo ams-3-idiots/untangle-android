@@ -62,7 +62,7 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
 
         assertThat(transitioned?.estimatedMinutes).isEqualTo(30)
         assertThat(duplicate).isNull()
-        val row = dao.getTask("p")!!
+        val row = checkNotNull(dao.getTask("p"))
         assertThat(row.status).isEqualTo("done")
         assertThat(row.completedAt).isEqualTo(T1)
         assertThat(row.updatedAt).isEqualTo(T1)
@@ -99,7 +99,7 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
 
         assertThat(dao.completeUndatedParent("parent", completedAt = T1, updatedAt = T1)).isNotNull()
 
-        assertThat(dao.getTask("parent")!!.status).isEqualTo("done")
-        assertThat(dao.getTask("child")!!.status).isEqualTo("active")
+        assertThat(checkNotNull(dao.getTask("parent")).status).isEqualTo("done")
+        assertThat(checkNotNull(dao.getTask("child")).status).isEqualTo("active")
     }
 }
