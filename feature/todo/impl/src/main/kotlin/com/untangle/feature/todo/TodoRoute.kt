@@ -25,6 +25,7 @@ import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.api.ChatRequest
+import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
@@ -43,6 +44,7 @@ fun TodoRoute(
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
+    request: TodoRequest?,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
     val viewModel: TodoViewModel = hiltViewModel()
@@ -82,6 +84,8 @@ fun TodoRoute(
             }
         }
     }
+
+    LaunchedEffect(request?.id) { request?.let(viewModel::onExternalRequest) }
 
     // 진입마다 여기서 보낸다 — ViewModel은 백스택 엔트리와 함께 살아남아 init으로는 재진입을 못 본다.
     LaunchedEffect(Unit) {

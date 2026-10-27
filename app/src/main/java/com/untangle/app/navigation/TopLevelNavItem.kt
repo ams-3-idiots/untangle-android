@@ -20,7 +20,7 @@ internal data class TopLevelNavItem(
 )
 
 internal val TOP_LEVEL_NAV_ITEMS: Map<NavKey, TopLevelNavItem> = mapOf(
-    TodoNavKey to TopLevelNavItem(icon = { ImageVector.vectorResource(R.drawable.ic_tab_todo) }, labelTextId = R.string.app_bottom_bar_label_todo),
+    TodoNavKey() to TopLevelNavItem(icon = { ImageVector.vectorResource(R.drawable.ic_tab_todo) }, labelTextId = R.string.app_bottom_bar_label_todo),
     PlanNavKey() to TopLevelNavItem(icon = { UntangleIcons.Calendar }, labelTextId = R.string.app_bottom_bar_label_plan),
     ChatNavKey() to TopLevelNavItem(
         icon = { UntangleIcons.TangleFace },

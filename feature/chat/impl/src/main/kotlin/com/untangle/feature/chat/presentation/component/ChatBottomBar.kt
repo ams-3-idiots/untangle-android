@@ -16,6 +16,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import com.untangle.core.ui.component.appLocale
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -53,6 +54,7 @@ internal fun ChatInputStrip(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
+    onVoiceRequest: (requestId: String, draftEmpty: Boolean) -> Unit,
 ) {
     val modifier = Modifier
         .fillMaxWidth()
@@ -63,6 +65,7 @@ internal fun ChatInputStrip(
         )
     // 녹음 바·묶음 패널로 입력바가 컴포지션에서 빠져도 쓰던 글이 남도록 이 스트립이 든다.
     var field by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    state.voiceRequestId?.let { id -> LaunchedEffect(id) { onVoiceRequest(id, field.text.isEmpty()) } }
     val voiceBar = state.voiceBar
     if (voiceBar != null) {
         VoiceBar(

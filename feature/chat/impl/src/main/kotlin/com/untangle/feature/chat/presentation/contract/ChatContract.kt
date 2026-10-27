@@ -36,6 +36,7 @@ internal interface ChatContract {
         val bundleProgress: BundleProgressUiState? = null,
         /** 활성 묶음을 받은 지 24시간이 지났다고 VM이 이 시계로 읽은 값 — 저장하지 않아 시계가 되돌아오면 풀린다. */
         val bundleExpired: Boolean = false,
+        val voiceRequestId: String? = null,
     ) : BaseContract.State {
 
         val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
@@ -123,6 +124,8 @@ internal interface ChatContract {
 
         data class MicPermissionResult(val granted: Boolean) : Intent
 
+        data class TakeVoiceRequest(val requestId: String, val draftEmpty: Boolean, val permissionGranted: Boolean) : Intent
+
         /** 녹음 바의 보내기 — 듣기를 끝내고 인식한 글을 입력창을 거치지 않고 보낸다. */
         data object SendVoice : Intent
 
@@ -172,6 +175,8 @@ internal interface ChatContract {
         data object RestartConfirmed : Event
 
         data class VoiceBarChanged(val bar: VoiceBarUiState?) : Event
+
+        data class VoiceRequested(val requestId: String?) : Event
 
         data class TaskChipsReplaced(val ids: List<String>) : Event
         data class BundleProgressChanged(val progress: BundleProgressUiState) : Event

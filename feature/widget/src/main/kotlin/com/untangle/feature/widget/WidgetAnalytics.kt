@@ -15,6 +15,7 @@ import com.untangle.feature.widget.domain.model.STATUS_DONE
 
 private const val EVENT_WIDGET_PLACED = "widget_placed"
 private const val EVENT_WIDGET_REMOVED = "widget_removed"
+private const val EVENT_WIDGET_LAST_REMOVED = "widget_last_removed"
 
 /**
  * `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면
@@ -47,6 +48,10 @@ internal fun AnalyticsHelper.logWidgetPlaced(kind: WidgetKind) =
 
 internal fun AnalyticsHelper.logWidgetRemoved(kind: WidgetKind) =
     logEvent(EVENT_WIDGET_REMOVED, mapOf(PARAM_WIDGET_KIND to kind.wire))
+
+/** [logWidgetPlaced]와 짝을 이뤄 종류별 보유 여부를 복원하게 한다 — `widget_removed`는 마지막 위젯인지 가르지 않는다. */
+internal fun AnalyticsHelper.logWidgetLastRemoved(kind: WidgetKind) =
+    logEvent(EVENT_WIDGET_LAST_REMOVED, mapOf(PARAM_WIDGET_KIND to kind.wire))
 
 /**
  * 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id 를 **비워서** 보낸다 — 위젯은 하위 작업을

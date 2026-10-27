@@ -64,7 +64,7 @@ internal class CalendarDayWidgetReceiver : GlanceAppWidgetReceiver() {
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
         val updates = context.widgetEntryPoint().widgetUpdates()
-        updates.onLastDetached()
+        updates.onLastDetached(WidgetKind.CalendarDay)
         updates.onCalendarDayWidgetsChanged()
     }
 }

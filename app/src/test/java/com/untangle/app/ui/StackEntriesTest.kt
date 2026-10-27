@@ -88,7 +88,7 @@ class StackEntriesTest {
         }
         try {
             move {
-                navigator.replaceAll(TodoNavKey)
+                navigator.replaceAll(TodoNavKey())
                 activity.bottomPadding = 80.dp
             }
             compose.onNodeWithTag("todo").performClick()
@@ -104,7 +104,7 @@ class StackEntriesTest {
                 activity.bottomPadding = 80.dp
             }
             compose.onNodeWithTag("plan").assertTextEquals("plan:1")
-            move { navigator.navigate(TodoNavKey) }
+            move { navigator.navigate(TodoNavKey()) }
             compose.onNodeWithTag("todo").assertTextEquals("todo:1")
             move {
                 navigator.navigate(SettingsNavKey)
@@ -150,7 +150,7 @@ class StackEntriesTest {
         override fun onCreate(savedInstanceState: Bundle?) {
             super.onCreate(savedInstanceState)
             setContent {
-                navigator = rememberUntangleAppState(TodoNavKey).navigator
+                navigator = rememberUntangleAppState(TodoNavKey()).navigator
                 val provider = entryProvider {
                     entry<LoginNavKey> { ProbeScreen("login") }
                     entry<TodoNavKey> { ProbeScreen("todo") }
