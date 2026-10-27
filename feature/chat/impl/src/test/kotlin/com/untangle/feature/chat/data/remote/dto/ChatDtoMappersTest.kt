@@ -11,7 +11,7 @@ import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.TurnOutcome
+import com.untangle.feature.chat.domain.model.TaskProposal
 import kotlinx.serialization.json.Json
 import org.junit.Test
 
@@ -19,7 +19,7 @@ class ChatDtoMappersTest {
 
     @Test
     fun `planned date and time are kept as received`() {
-        val task = tasksTurn(TaskDto(title = "t", plannedFor = "2026-10-09", plannedTime = "15:00")).tasks.single()
+        val task = createdTask(TaskDto(title = "t", plannedFor = "2026-10-09", plannedTime = "15:00"))
 
         assertThat(task.plannedFor).isEqualTo("2026-10-09")
         assertThat(task.plannedTime).isEqualTo("15:00")
@@ -27,7 +27,7 @@ class ChatDtoMappersTest {
 
     @Test
     fun `missing planned fields stay null`() {
-        val task = tasksTurn(TaskDto(title = "t")).tasks.single()
+        val task = createdTask(TaskDto(title = "t"))
 
         assertThat(task.plannedFor).isNull()
         assertThat(task.plannedTime).isNull()
@@ -36,7 +36,7 @@ class ChatDtoMappersTest {
     @Test
     fun `malformed planned date becomes null`() {
         listOf("2026-10-9", "2026-02-30", "10/09/2026", "").forEach { bad ->
-            val task = tasksTurn(TaskDto(title = "t", plannedFor = bad, plannedTime = "15:00")).tasks.single()
+            val task = createdTask(TaskDto(title = "t", plannedFor = bad, plannedTime = "15:00"))
 
             assertThat(task.plannedFor).isNull()
             assertThat(task.plannedTime).isEqualTo("15:00")
@@ -46,7 +46,7 @@ class ChatDtoMappersTest {
     @Test
     fun `malformed planned time becomes null`() {
         listOf("24:00", "9:30", "15:00:00", "25:61", "").forEach { bad ->
-            val task = tasksTurn(TaskDto(title = "t", plannedFor = "2026-10-09", plannedTime = bad)).tasks.single()
+            val task = createdTask(TaskDto(title = "t", plannedFor = "2026-10-09", plannedTime = bad))
 
             assertThat(task.plannedFor).isEqualTo("2026-10-09")
             assertThat(task.plannedTime).isNull()
@@ -54,16 +54,9 @@ class ChatDtoMappersTest {
     }
 
     @Test
-    fun `updated outcome maps to UPDATED`() {
-        val turn = tasksTurn(TaskDto(title = "t"), outcome = "updated")
-
-        assertThat(turn.outcome).isEqualTo(TurnOutcome.UPDATED)
-    }
-
-    @Test
     fun `changed and the legacy edited both record CHANGED`() {
         listOf("changed", "Changed", "edited", "Edited").forEach { wire ->
-            val turn = tasksTurn(TaskDto(id = "a", title = "t", changeType = wire))
+            val turn = createdProposal(TaskDto(id = "a", title = "t", changeType = wire))
 
             assertThat(turn.changes).containsExactly("a", ChangeType.CHANGED)
         }
@@ -71,7 +64,7 @@ class ChatDtoMappersTest {
 
     @Test
     fun `unchanged is not recorded in changes`() {
-        val turn = tasksTurn(TaskDto(id = "a", title = "t", changeType = "unchanged"))
+        val turn = createdProposal(TaskDto(id = "a", title = "t", changeType = "unchanged"))
 
         assertThat(turn.changes).isEmpty()
     }
@@ -293,9 +286,15 @@ class ChatDtoMappersTest {
         questions = questions,
     ).toChatResponse() as ChatResponse.Chat
 
-    private fun tasksTurn(task: TaskDto, outcome: String = "dumped"): ChatResponse.Tasks =
-        ChatResponseDto(type = "tasks", outcome = outcome, message = "m", tasks = listOf(task)).toChatResponse()
-            as ChatResponse.Tasks
+    private fun createdTask(task: TaskDto): Task = checkNotNull(createdProposal(task).after)
+
+    private fun createdProposal(task: TaskDto): TaskProposal = (
+        ChatResponseDto(
+            type = "proposal",
+            message = "m",
+            proposals = listOf(ProposalDto(proposalId = "p", proposalType = "create_todo", changeType = "created", after = task)),
+        ).toChatResponse() as ChatResponse.Proposal
+        ).proposals.single()
 }
 
 // core:network가 응답에 쓰는 설정과 같다.

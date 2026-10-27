@@ -32,7 +32,6 @@ import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TaskStatus
 import com.untangle.feature.chat.domain.repository.ChatRepository
@@ -66,10 +65,8 @@ internal class ChatRepositoryImpl @Inject constructor(
     override suspend fun getSplitTargetTitle(id: String): String? =
         taskDao.getTask(id)?.takeUnless { it.isSample }?.title
 
-    override suspend fun getPlacement(id: String): TaskPlacement? =
-        taskDao.getTask(id)
-            ?.takeIf { it.status == TaskStatus.ACTIVE.toCode() }
-            ?.let { TaskPlacement(it.plannedFor, it.plannedTime, it.estimatedMinutes) }
+    private suspend fun isActive(id: String): Boolean =
+        taskDao.getTask(id)?.status == TaskStatus.ACTIVE.toCode()
 
     override fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>> =
         if (ids.isEmpty()) {
@@ -89,8 +86,8 @@ internal class ChatRepositoryImpl @Inject constructor(
             val after = proposal.after?.withoutCompletedSubtasks()
             // 확인과 반영이 한 트랜잭션이어야 한다 — 그 사이 대상이 완료·삭제되면 건너뛴 반영이 Applied로 남는다.
             transactions.run {
-                // applySplit은 없는 대상을 조용히 건너뛰므로 먼저 가른다.
-                if (before != null && getPlacement(before.id) == null) {
+                // 반영은 없는 대상을 조용히 건너뛰므로 먼저 가른다.
+                if (before != null && !isActive(before.id)) {
                     return@run ProposalApplication(ProposalResult.Failed(id, TARGET_NOT_FOUND))
                 }
                 when (proposal.change) {
@@ -148,7 +145,7 @@ internal class ChatRepositoryImpl @Inject constructor(
                     // 반영한 값을 기준선으로 원래 값을 다시 반영한다 — 반영 뒤 사용자가 고친 축은 그대로 둔다.
                     ProposalChange.CHANGED -> {
                         val original = checkNotNull(proposal.before).withoutCompletedSubtasks()
-                        check(getPlacement(original.id) != null) { "undo target is not active" }
+                        check(isActive(original.id)) { "undo target is not active" }
                         deletedAt?.let { taskDao.restoreSoftDeleted(original.id, it, updatedAt = now) }
                         // 반영은 완료 행을 건너뛰므로 수락이 완료로 돌린 단계를 먼저 연다 — 그 뒤 사용자가 다시 연 단계는 그대로다.
                         completedIds.filter { taskDao.getTask(it)?.status == TaskStatus.DONE.toCode() }
@@ -174,7 +171,7 @@ internal class ChatRepositoryImpl @Inject constructor(
         val untouched = target.copy(
             subtasks = target.subtasks.filter { it.id in kept || taskDao.getTask(it.id)?.title == it.title },
         )
-        return split(sessionId, untouched, card, baselineHasSchedule = true, now = now, defaultsEstimate = defaultsEstimate)
+        return split(sessionId, untouched, card, now = now, defaultsEstimate = defaultsEstimate)
     }
 
     /**
@@ -189,32 +186,19 @@ internal class ChatRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun applyTurn(
-        sessionId: String,
-        sent: List<Task>,
-        received: List<Task>,
-    ): List<CreatedTask> = apply(sessionId, sent, received, emptyList(), isCardSave = false)
+    private suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask> =
+        apply(sessionId, emptyList(), items, emptyList())
 
-    override suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask> =
-        apply(sessionId, emptyList(), items, emptyList(), isCardSave = true)
-
-    override suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask> =
-        split(sessionId, baseline, card, baselineHasSchedule = false)
-
-    // 제안의 기준선은 서버가 일정까지 채워 보낸 값이라 날짜 없음도 "날짜 없던 행"으로 읽는다.
     private suspend fun split(
         sessionId: String,
         baseline: Task?,
         card: Task,
-        baselineHasSchedule: Boolean,
         now: String = utcNowIsoMillis(),
         defaultsEstimate: Boolean = true,
     ): List<CreatedTask> {
         val kept = card.subtasks.mapTo(HashSet()) { it.id }
         val removed = baseline?.subtasks.orEmpty().map { it.id }.filterNot { it in kept }
-        return apply(
-            sessionId, listOfNotNull(baseline), listOf(card), removed, isCardSave = true, baselineHasSchedule, now, defaultsEstimate,
-        )
+        return apply(sessionId, listOfNotNull(baseline), listOf(card), removed, now, defaultsEstimate)
     }
 
     // 두 시각 모두 턴당 1회 — 항목마다 계산하면 자정을 걸친 반영에서 형제가 다른 날로 갈린다.
@@ -223,8 +207,6 @@ internal class ChatRepositoryImpl @Inject constructor(
         sent: List<Task>,
         received: List<Task>,
         removedSubtaskIds: List<String>,
-        isCardSave: Boolean,
-        baselineHasSchedule: Boolean = false,
         now: String = utcNowIsoMillis(),
         defaultsEstimate: Boolean = true,
     ): List<CreatedTask> = transactions.run {
@@ -298,19 +280,15 @@ internal class ChatRepositoryImpl @Inject constructor(
                         plan == null -> existing.estimatedMinutes
                         sentPlan != null && existing.estimatedMinutes != sentPlan.estimatedMinutes ->
                             existing.estimatedMinutes
-                        // 자동 반영은 AI가 요청 값을 돌려준 그대로 쓴다 — 60분 기본값은 사용자가 확정한 카드 저장의 몫이다.
-                        isCardSave -> planMinutes
-                        else -> plan.estimatedMinutes
+                        else -> planMinutes
                     }
-                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 카드 저장의 날짜 없는 기준선은 일정 필드가
-                    // 없던 옛 쪼개기 카드일 수 있어 옮겨졌는지 가릴 근거가 없으므로 카드 값을 쓴다(제안 기준선은 제외).
+                    // 보낸 행의 날짜·시각이 그사이 바뀌었으면 사용자 값이 이긴다. 제안의 기준선은 서버가 일정까지 채워
+                    // 보내므로 날짜 없음도 이 판정에 든다.
                     val movedWhileWaiting = sentPlan != null &&
-                        (sentPlan.plannedFor != null || !isCardSave || baselineHasSchedule) &&
                         (existing.plannedFor != sentPlan.plannedFor || existing.plannedTime != sentPlan.plannedTime)
-                    // 자동 반영의 null은 응답이 기존 날짜를 돌려주지 않은 것이라 지움은 [Task.scheduleCleared]로만 온다.
-                    // 카드 저장은 보낸 날짜를 뺐을 때 지운다.
+                    // 날짜를 지우는 것은 [Task.scheduleCleared]이거나, 카드가 보낸 행의 날짜를 뺀 경우다.
                     val clearsDate = plan != null && cardDate == null &&
-                        (plan.scheduleCleared || isCardSave && sentPlan?.plannedFor != null)
+                        (plan.scheduleCleared || sentPlan?.plannedFor != null)
                     val writesSchedule = cardDate != null || clearsDate
                     val mergedRemindAt = when {
                         plan == null -> existing.remindAt

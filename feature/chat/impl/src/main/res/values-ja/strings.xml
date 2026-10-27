@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">UntangleはAIです。間違えることがあります</string>
 
     <string name="chat_action_edit">編集</string>
-    <string name="chat_cta_save_count">%1$d件を保存</string>
-    <string name="chat_cta_split_more">さらに細かく分ける</string>
-    <string name="chat_split_card_save">この内容で保存</string>
     <string name="chat_greeting_title">こんにちは！</string>
     <string name="chat_greeting_body">今日やることは何ですか？</string>
     <string name="chat_chip_label">✨ タングルはこんなことができます</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">後回しにしたことを話せば計画し直します</string>
     <string name="chat_chip_split">タスクを細かく分ける</string>
     <string name="chat_chip_split_desc">手につかないことをすぐできるステップに分けます</string>
-    <string name="chat_dump_card_save_empty">保存するタスクを選んでください</string>
     <string name="chat_card_saved">保存しました</string>
     <string name="chat_card_edit_date_none">なし</string>
-    <string name="chat_card_date_none">日付なし</string>
-    <string name="chat_save_notice_placed">%1$sに追加しました。</string>
-    <string name="chat_save_notice_todo">日付の指定がなかったので、\nタスクタブに追加しました。</string>
-    <string name="chat_save_notice_open_plan">プランタブで見る ›</string>
-    <string name="chat_save_notice_open_todo">タスクタブで見る ›</string>
     <string name="chat_restart_dialog_title">新しい会話を始めますか？</string>
     <string name="chat_restart_dialog_body">これまでの会話は消去され、\n新しいセッションが始まります。</string>
     <string name="chat_restart_dialog_confirm">やり直す</string>

@@ -13,21 +13,18 @@ import com.untangle.feature.chat.domain.model.QuestionOption
 import com.untangle.feature.chat.domain.model.Subtask
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
-import com.untangle.feature.chat.domain.model.TurnOutcome
 import com.untangle.feature.chat.domain.model.toPlannedDateOrNull
 import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import java.util.UUID
 
 /**
  * 턴 종류는 [ChatResponseDto.type]만 본다 — 다른 필드 유무로 추론하면 서버가 새 종류를 추가할 때
- * 엉뚱한 화면이 그려진다. `tasks`가 `null`인 `tasks` 턴은 [ChatResponse.Unknown]이다: 목록을 바꾸겠다면서
- * 목록이 없는 응답은 그릴 것이 없다(빈 배열은 "반영할 항목 없음"이라 그대로 통과한다).
+ * 엉뚱한 화면이 그려진다.
  */
 internal fun ChatResponseDto.toChatResponse(): ChatResponse {
     val responseType = when (type) {
         "chat" -> ChatResponseType.CHAT
         "question" -> ChatResponseType.QUESTION
-        "tasks" -> ChatResponseType.TASKS
         "proposal" -> ChatResponseType.PROPOSAL
         else -> ChatResponseType.UNKNOWN
     }
@@ -45,13 +42,6 @@ internal fun ChatResponseDto.toChatResponse(): ChatResponse {
         "chat" ->
             if (bundle == null) ChatResponse.Chat(text, options.orEmpty(), briefing = briefing)
             else ChatResponse.Chat(text, emptyList(), bundle.second, bundle.first, briefing)
-        "tasks" -> {
-            val dtos = tasks ?: return ChatResponse.Unknown(text, responseType, briefing)
-            val changes = mutableMapOf<String, ChangeType>()
-            val mapped = dtos.mapNotNull { it.toTask(changes) }
-            if (dtos.isNotEmpty() && mapped.isEmpty()) return ChatResponse.Unknown(text, responseType, briefing)
-            ChatResponse.Tasks(outcome.toTurnOutcome(), text, options.orEmpty(), mapped, changes, briefing)
-        }
         "proposal" -> ChatResponse.Proposal(text, proposals.orEmpty().mapNotNull { it.toProposal() }, briefing)
         else -> ChatResponse.Unknown(text, responseType, briefing)
     }
@@ -154,14 +144,6 @@ private fun TaskDto.toTask(changes: MutableMap<String, ChangeType>): Task? {
 private fun SubtaskDto.toSubtask(changes: MutableMap<String, ChangeType>): Subtask? {
     val subtaskTitle = title?.takeIf { it.isNotBlank() } ?: return null
     return Subtask(id = changes.recordChange(id, changeType), title = subtaskTitle, isCompleted = isCompleted == true)
-}
-
-/** 모르는 값은 실패가 아니다 — 결과 목록은 그대로 쓰고 분류만 포기한다. */
-private fun String?.toTurnOutcome(): TurnOutcome = when (this) {
-    "dumped" -> TurnOutcome.DUMPED
-    "splited", "split" -> TurnOutcome.SPLIT
-    "updated" -> TurnOutcome.UPDATED
-    else -> TurnOutcome.UNKNOWN
 }
 
 /**

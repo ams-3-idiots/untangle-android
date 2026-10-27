@@ -22,16 +22,14 @@ internal const val UNKNOWN_TURN_TEXT = "이 답변을 표시하려면 앱을 업
 // 사용자 말풍선으로 남고 그대로 서버로 가는 문구 — 화면이 아니라 여기서 만든다(전송값 = 표시값).
 // 표시 언어로 바꿀 때 쓰는 키도 히스토리에 저장되므로, 값을 바꾸면 옛 행이 원문으로 돌아간다.
 
-internal const val PRESET_SAVED = "saved"
 internal const val PRESET_SPLIT_REQUEST = "split_request"
-internal const val PRESET_SPLIT_MORE = "split_more"
 internal const val PRESET_CHIP_QUESTION = "chip_question"
 
-internal fun dumpSavedText(titles: List<String>): String = "${titles.joinToString(", ")} 저장했어"
+// 옛 대화에 남은 저장·더 쪼개기 발화의 키 — 더 보내지 않지만 남은 행은 그린다.
+internal const val PRESET_SAVED = "saved"
+internal const val PRESET_SPLIT_MORE = "split_more"
 
 internal fun splitRequestText(title: String): String = "$title 쪼개줘"
-
-internal fun splitMoreText(title: String): String = "$title 더 쪼개줘"
 
 internal fun chipQuestionText(chip: ChatChip): String = when (chip) {
     ChatChip.Dump -> "머릿속 할 일 정리하기가 무엇을 하는 건가요?"

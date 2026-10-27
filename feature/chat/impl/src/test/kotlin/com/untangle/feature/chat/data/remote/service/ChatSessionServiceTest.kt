@@ -46,15 +46,17 @@ class ChatSessionServiceTest {
             MockResponse().setBody(
                 """
                 {
-                  "type": "tasks",
-                  "outcome": "dumped",
+                  "type": "proposal",
                   "message": "할 일을 정리했어요.",
-                  "tasks": [{
-                    "id": "task-1",
-                    "title": "멘토링 준비하기",
+                  "proposals": [{
+                    "proposalId": "p-1",
+                    "proposalType": "create_todo",
                     "changeType": "created",
-                    "plannedFor": "2026-10-09",
-                    "plannedTime": "09:00"
+                    "after": {
+                      "title": "멘토링 준비하기",
+                      "plannedFor": "2026-10-09",
+                      "plannedTime": "09:00"
+                    }
                   }]
                 }
                 """.trimIndent(),
@@ -78,7 +80,7 @@ class ChatSessionServiceTest {
         assertThat(request.getHeader("X-Time-Zone")).isEqualTo("Asia/Seoul")
         assertThat(request.getHeader("X-Task-Flush")).isEqualTo("flushed")
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("turn-key")
-        val task = requireNotNull(response.body()?.tasks).single()
+        val task = requireNotNull(response.body()?.proposals?.single()?.after)
         assertThat(task.plannedFor).isEqualTo("2026-10-09")
         assertThat(task.plannedTime).isEqualTo("09:00")
     }

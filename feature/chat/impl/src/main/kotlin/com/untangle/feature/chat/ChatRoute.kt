@@ -32,8 +32,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatRoute(
     request: ChatRequest?,
-    onNavigateToPlanDay: (date: String) -> Unit,
-    onNavigateToTodo: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -69,8 +67,6 @@ fun ChatRoute(
                     showSnackbar { onShowSnackbar(effect.message.resolve(context), null) }
                 is ChatContract.SideEffect.ShowMessage ->
                     showSnackbar { onShowSnackbar(effect.message.resolve(context), null) }
-                is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
-                ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
                 ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 ChatContract.SideEffect.ShowMicPermissionSnackbar -> showSnackbar {
                     val openSettings = onShowSnackbar(

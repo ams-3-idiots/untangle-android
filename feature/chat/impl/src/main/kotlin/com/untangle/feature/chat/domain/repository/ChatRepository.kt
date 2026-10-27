@@ -1,14 +1,11 @@
 package com.untangle.feature.chat.domain.repository
 
-import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
-import com.untangle.feature.chat.domain.model.Task
-import com.untangle.feature.chat.domain.model.TaskPlacement
 import com.untangle.feature.chat.domain.model.TaskProposal
 import kotlinx.coroutines.flow.Flow
 
@@ -30,30 +27,6 @@ internal interface ChatRepository {
 
     /** 지워지지 않은 할 일의 id → 제목. 찾지 못한 id는 결과에 없고, 어떻게 보일지는 쓰는 쪽이 정한다. */
     fun observeTaskTitles(ids: List<String>): Flow<Map<String, String>>
-
-    /**
-     * type=tasks 턴의 스냅샷을 로컬에 반영한다(한 트랜잭션). 반환은 이 트랜잭션에서 실제로 삽입한 행뿐이다.
-     *
-     * [sent]는 이 턴에 서버로 보낸 목록 — 대기 중 사용자가 손댄 것을 가려내는 기준선이다.
-     * 아무것도 지우지 않는다 — 응답에 없는 항목은 손대지 않는다.
-     */
-    suspend fun applyTurn(
-        sessionId: String,
-        sent: List<Task>,
-        received: List<Task>,
-    ): List<CreatedTask>
-
-    /**
-     * 쪼개기 카드 저장 — [applyTurn]과 같은 반영에 더해 [baseline]의 하위 작업 중 [card]에 없는 것을 지운다.
-     * 삭제는 카드 저장에만 둔다: 자동 반영까지 지우면 subtasks를 빠뜨린 응답이 하위 작업을 날린다.
-     */
-    suspend fun applySplit(sessionId: String, baseline: Task?, card: Task): List<CreatedTask>
-
-    /** 쏟아내기 카드 저장 — 고른 [items]를 [applySplit]과 같은 카드 저장 규칙으로 반영하고 아무것도 지우지 않는다. */
-    suspend fun applyDump(sessionId: String, items: List<Task>): List<CreatedTask>
-
-    /** 지워졌거나 active가 아니면 null — 반영이 건너뛴 부모(대기 중 완료·보관)는 놓인 자리가 없다. */
-    suspend fun getPlacement(id: String): TaskPlacement?
 
     // 대상이 활성 행이 아니면 `target_not_found`, 그 밖의 실패는 `apply_failed`다. 완료된 하위 작업은 그대로 남는다.
     suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication
@@ -103,6 +76,6 @@ internal interface ChatRepository {
 
     suspend fun setTurnSeq(conversationId: String, turnSeq: Int)
 
-    /** 이미 완료로 체크된 채 저장된 항목 — [applyTurn]·[applySplit]이 쓰는 새 행은 전부 `active`다. */
+    /** 이미 완료로 체크된 채 저장된 항목 — [applyProposal]이 쓰는 새 행은 전부 `active`다. */
     suspend fun markDone(ids: List<String>): List<String>
 }

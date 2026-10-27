@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">Untangle ist eine KI und kann Fehler machen</string>
 
     <string name="chat_action_edit">Bearbeiten</string>
-    <string name="chat_cta_save_count">Auswahl speichern (%1$d)</string>
-    <string name="chat_cta_split_more">Weiter aufteilen</string>
-    <string name="chat_split_card_save">So speichern</string>
     <string name="chat_greeting_title">Hallo!</string>
     <string name="chat_greeting_body">Was steht heute an?</string>
     <string name="chat_chip_label">✨ Das kann Untangle für dich tun</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">Sag mir, was liegen geblieben ist, ich plane es neu</string>
     <string name="chat_chip_split">Aufgabe aufteilen</string>
     <string name="chat_chip_split_desc">Zerlegt Überwältigendes in Schritte, die du sofort angehen kannst</string>
-    <string name="chat_dump_card_save_empty">Wähle Aufgaben zum Speichern aus</string>
     <string name="chat_card_saved">Gespeichert</string>
     <string name="chat_card_edit_date_none">Ohne Datum</string>
-    <string name="chat_card_date_none">Ohne Datum</string>
-    <string name="chat_save_notice_placed">Eingeplant: %1$s.</string>
-    <string name="chat_save_notice_todo">Kein Datum angegeben.\nUnter „Aufgaben“ gespeichert.</string>
-    <string name="chat_save_notice_open_plan">Im Plan ansehen ›</string>
-    <string name="chat_save_notice_open_todo">Unter „Aufgaben“ ansehen ›</string>
     <string name="chat_restart_dialog_title">Ein neues Gespräch beginnen?</string>
     <string name="chat_restart_dialog_body">Dieses Gespräch wird gelöscht\nund eine neue Sitzung beginnt.</string>
     <string name="chat_restart_dialog_confirm">Neu beginnen</string>

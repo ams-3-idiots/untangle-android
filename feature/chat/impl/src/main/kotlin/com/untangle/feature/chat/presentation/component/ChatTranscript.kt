@@ -22,7 +22,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.booleanResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -44,22 +43,18 @@ import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.util.bundleAnswerDisplay
 import com.untangle.feature.chat.presentation.util.displayText
-import com.untangle.feature.chat.presentation.util.plannedDateLine
-import java.time.LocalDate
 
 // 탱글 쪽(말풍선·결과 카드)과 사용자 쪽 상한은 하나로 합치지 않는다.
 private val AiBubbleMaxWidth = 315.dp
 private val UserBubbleMaxWidth = 315.dp
 
 /**
- * @param turnId 카드가 속한 턴의 결과 버블 id. non-null이면 카드 아래 👍/신고 행이 붙는다.
- * @param onEditCard 쪼개기·제안 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
+ * @param onEditCard 제안 카드 연필 — 「할 일 수정」 시트를 여는 카드 id. 시트가 자체 window라
  *   여닫는 상태는 화면이 든다.
  */
 @Composable
 internal fun ChatMessageItem(
     message: MessageUiState,
-    turnId: String?,
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onEditCard: (String) -> Unit = {},
@@ -90,25 +85,7 @@ internal fun ChatMessageItem(
             }
         }
         MessageUiState.Typing -> TypingIndicator()
-        is MessageUiState.DumpCard -> CardTurn(turnId, message, state, onIntent) {
-            DumpCardView(
-                card = message,
-                onToggle = { taskId ->
-                    onIntent(ChatContract.Intent.ToggleDumpItem(message.id, taskId))
-                },
-                onSave = { onIntent(ChatContract.Intent.SaveDumpCard(message.id)) },
-            )
-        }
-        is MessageUiState.SplitCard -> CardTurn(turnId, message, state, onIntent) {
-            SplitCardView(
-                card = message,
-                onEdit = { onEditCard(message.id) },
-                onSave = { onIntent(ChatContract.Intent.SaveSplitCard(message.id)) },
-                onSplitMore = { onIntent(ChatContract.Intent.SplitMore(message.id)) },
-            )
-        }
         is MessageUiState.System -> SystemLine(message.text)
-        is MessageUiState.SaveNotice -> SaveNoticeMessage(message, onIntent)
         is MessageUiState.ProposalCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
             ProposalCardView(
                 card = message,
@@ -118,64 +95,6 @@ internal fun ChatMessageItem(
                 onEdit = { onEditCard(message.id) },
             )
         }
-    }
-}
-
-@Composable
-private fun SaveNoticeMessage(notice: MessageUiState.SaveNotice, onIntent: (ChatContract.Intent) -> Unit) {
-    val context = LocalContext.current
-    val today = remember { LocalDate.now() }
-    val placed = context.plannedDateLine(notice.plannedFor, notice.plannedTime, notice.estimatedMinutes, today)
-    Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
-        AiBubble(
-            if (placed == null) {
-                stringResource(R.string.chat_save_notice_todo)
-            } else {
-                stringResource(R.string.chat_save_notice_placed, placed.toList().filterNotNull().joinToString(" "))
-            },
-        )
-        LinkChip(
-            label = stringResource(
-                if (placed == null) R.string.chat_save_notice_open_todo else R.string.chat_save_notice_open_plan,
-            ),
-            onClick = { onIntent(ChatContract.Intent.OpenPlacement(notice.plannedFor.takeIf { placed != null })) },
-        )
-    }
-}
-
-/** Figma `Chip/Link` — 테두리 violet/200에는 슬롯이 없어 [ChoicePill]처럼 primary.light로 그린다. */
-@Composable
-private fun LinkChip(label: String, onClick: () -> Unit) {
-    val colors = UntangleTheme.colors
-    val shape = UntangleTheme.shapes.pill
-    Text(
-        text = label,
-        style = UntangleTheme.typography.body3,
-        color = colors.label.strong,
-        modifier = Modifier
-            .pressScaleClickable(onClick = onClick, role = Role.Button)
-            .clip(shape)
-            .background(colors.background.basic)
-            .border(UntangleTheme.dimens.hairline, colors.primary.light, shape)
-            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
-    )
-}
-
-/**
- * 카드 + 그 턴의 👍/신고 — 카드는 tasks 턴의 답이라 피드백이 붙는 유일한 자리다(결정 11).
- * 카드는 AI 말풍선과 같은 왼쪽 선·같은 최대 폭으로 선다(정본 T1·T4 — 한 턴의 답이라 버블에 딸린다).
- */
-@Composable
-private fun CardTurn(
-    turnId: String?,
-    message: MessageUiState,
-    state: ChatContract.State,
-    onIntent: (ChatContract.Intent) -> Unit,
-    card: @Composable () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2)) {
-        Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) { card() }
-        if (turnId != null) FeedbackRow(id = turnId, target = message, state = state, onIntent = onIntent)
     }
 }
 

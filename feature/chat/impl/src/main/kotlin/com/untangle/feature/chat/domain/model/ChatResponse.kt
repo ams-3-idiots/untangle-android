@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.domain.model
 
 internal enum class ChatResponseType(val wire: String) {
-    CHAT("chat"), QUESTION("question"), TASKS("tasks"), PROPOSAL("proposal"), UNKNOWN("unknown"),
+    CHAT("chat"), QUESTION("question"), PROPOSAL("proposal"), UNKNOWN("unknown"),
 }
 
 internal sealed interface ChatResponse {
@@ -22,19 +22,6 @@ internal sealed interface ChatResponse {
         override val briefing: Briefing? = null,
     ) : ChatResponse {
         override val responseType: ChatResponseType = ChatResponseType.CHAT
-    }
-
-    /** [tasks]는 이 턴이 반영할 항목들(순서 = 실행 순서) — 여기 없는 항목은 손대지 않는다. */
-    data class Tasks(
-        val outcome: TurnOutcome,
-        val message: String,
-        val options: List<String>,
-        val tasks: List<Task>,
-        /** 항목·하위 단계 id → 이 턴이 만든/고친 것. 없는 id는 unchanged. 화면 변경 표시 전용이라 Room에 저장하지 않는다. */
-        val changes: Map<String, ChangeType>,
-        override val briefing: Briefing? = null,
-    ) : ChatResponse {
-        override val responseType: ChatResponseType = ChatResponseType.TASKS
     }
 
     /** 기기에 아무것도 반영하지 않는다 — 카드마다 사용자가 수락할 때만 반영한다. 읽을 수 있는 카드가 없으면 [proposals]가 빈다. */
@@ -122,20 +109,7 @@ internal sealed interface QuestionAnswer {
     data class Skip(override val questionId: Int) : QuestionAnswer
 }
 
-internal enum class TurnOutcome { DUMPED, SPLIT, UPDATED, UNKNOWN }
-
-/**
- * 이 턴이 **기기에 반영할** 항목. AI가 새로 제안한 것은 사용자가 카드에서 저장하기 전까지 기기에
- * 없다 — dumped·updated는 고친 것(CHANGED)만 조용히 반영하고(updated는 카드가 없다), splited는
- * 부모·하위 단계가 전부 카드의 초안이라 아무것도 반영하지 않는다. 나머지 outcome은 받은 그대로 반영한다.
- */
-internal fun ChatResponse.Tasks.appliedTasks(): List<Task> = when (outcome) {
-    TurnOutcome.DUMPED, TurnOutcome.UPDATED -> tasks.filter { changes[it.id] == ChangeType.CHANGED }
-    TurnOutcome.SPLIT -> emptyList()
-    TurnOutcome.UNKNOWN -> tasks
-}
-
-/** "바뀌지 않음"은 [ChatResponse.Tasks.changes]에 키가 없는 것으로 표현한다. */
+/** "바뀌지 않음"은 [TaskProposal.changes]에 키가 없는 것으로 표현한다. */
 internal enum class ChangeType { CREATED, CHANGED }
 
 internal data class Task(

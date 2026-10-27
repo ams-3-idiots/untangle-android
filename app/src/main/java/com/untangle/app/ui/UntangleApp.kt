@@ -120,7 +120,7 @@ private fun UntangleAppContent(appState: UntangleAppState) {
         timerEntry(navigator)
         noticeEntry(navigator)
         planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })
-        chatEntry(navigator, onShowSnackbar)
+        chatEntry(onShowSnackbar)
     }
 
     Scaffold(

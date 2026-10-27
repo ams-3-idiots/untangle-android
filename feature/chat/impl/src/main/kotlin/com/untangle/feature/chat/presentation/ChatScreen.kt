@@ -48,7 +48,7 @@ import com.untangle.feature.chat.presentation.component.ChatGreeting
 import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
-import com.untangle.feature.chat.presentation.component.SplitCardEditSheet
+import com.untangle.feature.chat.presentation.component.ProposalEditSheet
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -198,12 +198,6 @@ internal fun ChatScreen(
                         ) {
                             ChatMessageItem(
                                 message = message,
-                                // 카드는 tasks 턴의 답 — 피드백은 바로 앞 결과 버블의 턴 스코프 id에 붙는다.
-                                turnId = if (message is MessageUiState.DumpCard || message is MessageUiState.SplitCard) {
-                                    (messages.subList(0, index).lastOrNull { it is MessageUiState.Ai } as? MessageUiState.Ai)?.id
-                                } else {
-                                    null
-                                },
                                 state = state,
                                 onIntent = onIntent,
                                 onEditCard = { editingCardId = it },
@@ -268,37 +262,20 @@ internal fun ChatScreen(
         }
     }
 
-    // 편집 시트는 자체 window라 전사 위에 뜬다. 대상은 아직 기기에 없는 카드 초안이므로
+    // 편집 시트는 자체 window라 전사 위에 뜬다. 대상은 결정 전 제안 카드이므로
     // 확정값은 Room이 아니라 인텐트로 그 카드에 되돌아간다.
     editingCardId?.let { id ->
-        val card = messages.find {
-            (it is MessageUiState.SplitCard && it.id == id) || (it is MessageUiState.ProposalCard && it.id == id)
-        }
-        when (card) {
-            is MessageUiState.SplitCard -> SplitCardEditSheet(
-                parent = card.parent,
-                subtasks = card.subtasks,
-                canDeleteExistingSubtasks = card.baseline == null || card.baselineSubtasks != null,
-                onConfirm = { parent, subtasks ->
-                    onIntent(ChatContract.Intent.EditSplitCard(id, parent, subtasks))
+        val card = messages.filterIsInstance<MessageUiState.ProposalCard>().find { it.id == id }
+        card?.after?.let { after ->
+            ProposalEditSheet(
+                parent = after,
+                subtasks = card.afterSubtasks,
+                onConfirm = { edited, subtasks ->
+                    onIntent(ChatContract.Intent.EditProposal(id, edited, subtasks))
                     editingCardId = null
                 },
                 onDismiss = { editingCardId = null },
             )
-            // 수락이 카드에 없는 하위 작업을 지우므로 기존 단계도 시트에서 지울 수 있다.
-            is MessageUiState.ProposalCard -> card.after?.let { after ->
-                SplitCardEditSheet(
-                    parent = after,
-                    subtasks = card.afterSubtasks,
-                    canDeleteExistingSubtasks = true,
-                    onConfirm = { edited, subtasks ->
-                        onIntent(ChatContract.Intent.EditProposal(id, edited, subtasks))
-                        editingCardId = null
-                    },
-                    onDismiss = { editingCardId = null },
-                )
-            }
-            else -> Unit
         }
     }
 
@@ -342,7 +319,7 @@ private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.hist
  */
 private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
     is MessageUiState.Ai -> previous !is MessageUiState.Ai
-    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System, is MessageUiState.SaveNotice -> true
+    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> true
     else -> false
 }
 

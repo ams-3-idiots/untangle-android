@@ -198,7 +198,7 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `사용자 메시지가 아닌 기록 항목은 활성 판정에 영향을 주지 않는다`() {
-        window.value = window(bundle, MessageUiState.System("되돌렸어요"), MessageUiState.SaveNotice(plannedFor = null))
+        window.value = window(bundle, MessageUiState.System("되돌렸어요"))
 
         assertThat(enteredViewModel().uiState.value.activeBundle).isEqualTo(bundle)
     }

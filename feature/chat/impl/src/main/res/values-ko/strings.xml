@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">Untangle은 AI이며 실수할 수 있습니다</string>
 
     <string name="chat_action_edit">수정</string>
-    <string name="chat_cta_save_count">%1$d가지 저장하기</string>
-    <string name="chat_cta_split_more">더 쪼개기</string>
-    <string name="chat_split_card_save">이대로 저장하기</string>
     <string name="chat_greeting_title">안녕하세요!</string>
     <string name="chat_greeting_body">오늘 해야하는 일은 무엇인가요?</string>
     <string name="chat_chip_label">✨ 탱글이는 이런 일을 할 수 있어요</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">미뤄 둔 일을 말하면 다시 계획해 드려요</string>
     <string name="chat_chip_split">할 일 쪼개주기</string>
     <string name="chat_chip_split_desc">막막한 일을 바로 할 수 있는 단계로 나눠요</string>
-    <string name="chat_dump_card_save_empty">저장할 할 일을 선택해주세요</string>
     <string name="chat_card_saved">저장 완료</string>
     <string name="chat_card_edit_date_none">없음</string>
-    <string name="chat_card_date_none">날짜 없음</string>
-    <string name="chat_save_notice_placed">%1$s에 넣었어요.</string>
-    <string name="chat_save_notice_todo">날짜를 말하지 않아서\n할 일 탭에 넣었어요.</string>
-    <string name="chat_save_notice_open_plan">계획 탭에서 보기 ›</string>
-    <string name="chat_save_notice_open_todo">할 일 탭에서 보기 ›</string>
     <string name="chat_restart_dialog_title">대화를 처음부터 다시 시작할까요?</string>
     <string name="chat_restart_dialog_body">지금까지의 대화 내역이 사라지고\n새 세션이 시작돼요.</string>
     <string name="chat_restart_dialog_confirm">다시 시작</string>

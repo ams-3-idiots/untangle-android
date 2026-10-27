@@ -1,14 +1,11 @@
 package com.untangle.feature.chat.presentation.contract.state
 
 import com.untangle.feature.chat.domain.model.Briefing
-import com.untangle.feature.chat.domain.model.ChangeType
-import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Subtask
-import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.toPlannedTimeOrNull
 import kotlinx.serialization.SerialName
@@ -62,50 +59,6 @@ internal sealed interface MessageUiState {
     data object Typing : MessageUiState
 
     /**
-     * dumped 턴이 **새로 만든** 항목 카드 — 여기 있는 동안은 기기에 없다(체크한 것만 [saved]로 넘어간다).
-     * 저장 뒤에도 전사에 남아 무엇을 담았는지 되짚을 수 있다.
-     */
-    @Serializable
-    @SerialName("dump_card")
-    data class DumpCard(
-        val id: String,
-        val items: List<TaskUiState>,
-        val checked: Set<String>,
-        val saved: Boolean = false,
-        /** 카드를 만든 턴의 서버 세션 — 저장의 출처다. 그 세션이 만료된 뒤에도 초안은 이 값으로 저장된다. */
-        val sessionId: String? = null,
-        val turnIndex: Int? = null,
-    ) : MessageUiState
-
-    /**
-     * splited 턴의 부모 카드 — 여기 있는 동안은 기기에 없다(「할 일 수정」 시트가 [parent]·[subtasks]를
-     * 고치고 [저장하기]가 반영한다). [saved]·[superseded]로 잠긴 카드는 남아 무엇을 저장했는지·무엇을
-     * 다시 쪼갰는지 되짚을 수 있다.
-     */
-    @Serializable
-    @SerialName("split_card")
-    data class SplitCard(
-        val id: String,
-        val parent: TaskUiState,
-        val subtasks: List<SubtaskUiState>,
-        val saved: Boolean = false,
-        /** [더 쪼개기]를 누른 카드 — 새 카드가 뒤에 붙고 이 카드는 저장·수정·[더 쪼개기]가 막힌다. */
-        val superseded: Boolean = false,
-        val sessionId: String? = null,
-        /**
-         * 요청에 할 일 목록을 싣던 때의 옛 카드에만 있는, 그 턴에 **보낸** 부모 값(하위 단계는 [baselineSubtasks]).
-         * 저장이 이것을 기준선으로 넘겨야 초안 뒤 할 일 화면에서 고친 값이 이긴다. 새 카드는 null이다.
-         */
-        val baseline: TaskUiState? = null,
-        /**
-         * 보낸 부모의 하위 단계 — 저장이 이 중 카드에서 빠진 것을 지운다. null은 이 키가 없던 옛 카드 또는
-         * 새 부모, 빈 목록은 보낸 부모에 하위 단계가 없었음.
-         */
-        val baselineSubtasks: List<SubtaskUiState>? = null,
-        val turnIndex: Int? = null,
-    ) : MessageUiState
-
-    /**
      * v4 제안 카드 하나 — [before]가 null이면 추가, [after]가 null이면 삭제 카드다. 추가 카드는 받는 즉시
      * 저장되어 결정이 든 채 착지한다. [decision]이 있으면 잠긴 카드다.
      */
@@ -144,15 +97,6 @@ internal sealed interface MessageUiState {
     @Serializable
     @SerialName("system")
     data class System(val text: String) : MessageUiState
-
-    /** 쪼개기 카드를 저장한 뒤 부모가 놓인 자리 — 문구는 그릴 때 만든다. [plannedFor]가 null이면 할 일 탭이다. */
-    @Serializable
-    @SerialName("save_notice")
-    data class SaveNotice(
-        val plannedFor: String?,
-        val plannedTime: String? = null,
-        val estimatedMinutes: Int? = null,
-    ) : MessageUiState
 }
 
 /** [REJECTED]는 결정 전에 거절한 것, [UNDONE]은 반영한 뒤 되돌린 것이다 — 서버에는 둘 다 rejected로 간다. */
@@ -228,24 +172,15 @@ internal fun Briefing.toUiState(): BriefingUiState = BriefingUiState(
     todoCount = todoCount,
 )
 
-/** 저장이 반영할 부모 한 그루 — 카드가 진실 공급원이다(서버 스냅샷을 다시 읽지 않는다). */
-internal fun MessageUiState.SplitCard.toTask(): Task =
-    parent.toTask().copy(subtasks = subtasks.map { Subtask(id = it.id, title = it.title) })
-
-internal fun MessageUiState.SplitCard.baselineTask(): Task? =
-    baseline?.toTask()?.copy(subtasks = baselineSubtasks.orEmpty().map { Subtask(id = it.id, title = it.title) })
-
 /** 저장 행 payload 형식 — 다른 앱 버전이 쓴 행도 읽도록 모르는 키는 버린다(없는 필드는 기본값). */
 private val TRANSCRIPT_JSON = Json { ignoreUnknownKeys = true }
 
-/** 사용자 발화·시스템 라인·저장 안내는 고치거나 지울 일이 없어 id가 비어 있다. */
+/** 사용자 발화·시스템 라인은 고치거나 지울 일이 없어 id가 비어 있다. */
 internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
     messageId = when (this) {
         is MessageUiState.Ai -> id
-        is MessageUiState.DumpCard -> id
-        is MessageUiState.SplitCard -> id
         is MessageUiState.ProposalCard -> id
-        is MessageUiState.User, is MessageUiState.System, is MessageUiState.SaveNotice, MessageUiState.Typing -> ""
+        is MessageUiState.User, is MessageUiState.System, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
 )
@@ -270,47 +205,9 @@ internal const val TURN_RESULT_BASE = "turn"
  */
 internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
 
-/**
- * dumped 턴이 띄우는 카드 — **CREATED만**(CHANGED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
- * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
- */
-internal fun dumpCard(turn: ChatResponse.Tasks, turnSeq: Int, sessionId: String): MessageUiState.DumpCard? {
-    val created = turn.tasks.filter { turn.changes[it.id] == ChangeType.CREATED }
-    if (created.isEmpty()) return null
-    return MessageUiState.DumpCard(
-        // 턴 스코프 — 한 턴이 한 장을 낸다.
-        id = "dump#$turnSeq",
-        items = created.map { it.toUiState() },
-        checked = created.map { it.id }.toSet(),
-        sessionId = sessionId,
-        turnIndex = turnSeq,
-    )
-}
-
-/** splited 턴의 부모 카드. */
-internal fun splitCard(
-    turn: ChatResponse.Tasks,
-    turnSeq: Int,
-    sessionId: String,
-): MessageUiState.SplitCard? {
-    // 스냅샷에는 이미 쪼갠 부모도 하위 단계를 단 채 오므로, 이번 턴에 생기거나 바뀐 하위 단계로 고른다.
-    val parent = turn.tasks.firstOrNull { task -> task.subtasks.any { it.id in turn.changes } } ?: return null
-    return MessageUiState.SplitCard(
-        // 부모 + 턴 스코프 — 저장된 카드와 같은 부모의 다음 카드가 키를 공유하면 저장·편집 인텐트가
-        // 잠긴 카드를 가리킨다.
-        id = "split#${parent.id}#$turnSeq",
-        parent = parent.toUiState(),
-        subtasks = parent.subtasks.map { it.toUiState() },
-        sessionId = sessionId,
-        turnIndex = turnSeq,
-    )
-}
-
 internal val MessageUiState.sessionId: String?
     get() = when (this) {
         is MessageUiState.Ai -> sessionId
-        is MessageUiState.DumpCard -> sessionId
-        is MessageUiState.SplitCard -> sessionId
         is MessageUiState.ProposalCard -> sessionId
         else -> null
     }
@@ -318,8 +215,6 @@ internal val MessageUiState.sessionId: String?
 internal val MessageUiState.turnIndex: Int?
     get() = when (this) {
         is MessageUiState.Ai -> turnIndex
-        is MessageUiState.DumpCard -> turnIndex
-        is MessageUiState.SplitCard -> turnIndex
         is MessageUiState.ProposalCard -> turnIndex
         else -> null
     }

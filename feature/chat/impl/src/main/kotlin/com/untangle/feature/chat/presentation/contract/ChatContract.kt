@@ -97,21 +97,6 @@ internal interface ChatContract {
         // 빈 대화의 네모 칩 — 칩마다 정해진 질문을 첫 턴으로 보낸다.
         data class TapChip(val chip: ChatChip) : Intent
 
-        data class ToggleDumpItem(val cardId: String, val taskId: String) : Intent
-
-        data class SaveDumpCard(val cardId: String) : Intent
-
-        data class SplitMore(val cardId: String) : Intent
-
-        /** 「할 일 수정」 시트가 확정한 값 — 저장 전 카드의 초안만 바꾼다(할 일 목록·서버에는 쓰지 않는다). */
-        data class EditSplitCard(
-            val cardId: String,
-            val parent: TaskUiState,
-            val subtasks: List<SubtaskUiState>,
-        ) : Intent
-
-        data class SaveSplitCard(val cardId: String) : Intent
-
         data class DecideProposal(val cardId: String, val accept: Boolean) : Intent
 
         data class UndoProposal(val cardId: String) : Intent
@@ -124,9 +109,6 @@ internal interface ChatContract {
             val after: TaskUiState,
             val subtasks: List<SubtaskUiState>,
         ) : Intent
-
-        /** 저장 안내 칩 — [plannedFor]가 null이면 할 일 탭, 있으면 그 날짜의 계획 탭이다. */
-        data class OpenPlacement(val plannedFor: String?) : Intent
 
         data object LoadMore : Intent
 
@@ -195,16 +177,11 @@ internal interface ChatContract {
         data class BundleProgressChanged(val progress: BundleProgressUiState) : Event
     }
 
-    /** 스낵바 효과는 시트를 유지한다(저장 = 대화 지속). [NavigateToPlanDay]·[NavigateToTodo]만 시트를 닫고 그 탭으로 간다. */
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data class ReportDone(val message: UiText) : SideEffect
 
         data class ShowMessage(val message: UiText) : SideEffect
-
-        data class NavigateToPlanDay(val date: String) : SideEffect
-
-        data object NavigateToTodo : SideEffect
 
         data object RequestMicPermission : SideEffect
 

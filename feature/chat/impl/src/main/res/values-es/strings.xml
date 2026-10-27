@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">Untangle es una IA y puede cometer errores</string>
 
     <string name="chat_action_edit">Editar</string>
-    <string name="chat_cta_save_count">Guardar selección (%1$d)</string>
-    <string name="chat_cta_split_more">Dividir más</string>
-    <string name="chat_split_card_save">Guardar así</string>
     <string name="chat_greeting_title">¡Hola!</string>
     <string name="chat_greeting_body">¿Qué tienes que hacer hoy?</string>
     <string name="chat_chip_label">✨ Esto es lo que Tangle puede hacer</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">Cuéntame lo que has pospuesto y lo vuelvo a planificar</string>
     <string name="chat_chip_split">Dividir una tarea</string>
     <string name="chat_chip_split_desc">Divide lo abrumador en pasos que puedes empezar ya</string>
-    <string name="chat_dump_card_save_empty">Selecciona las tareas que quieras guardar</string>
     <string name="chat_card_saved">Guardado</string>
     <string name="chat_card_edit_date_none">Sin fecha</string>
-    <string name="chat_card_date_none">Sin fecha</string>
-    <string name="chat_save_notice_placed">Se agregó a %1$s.</string>
-    <string name="chat_save_notice_todo">Como no indicaste una fecha,\nlo agregué a Tareas.</string>
-    <string name="chat_save_notice_open_plan">Ver en Plan ›</string>
-    <string name="chat_save_notice_open_todo">Ver en Tareas ›</string>
     <string name="chat_restart_dialog_title">¿Empezar una conversación nueva?</string>
     <string name="chat_restart_dialog_body">Se borrará esta conversación\ny se iniciará una sesión nueva.</string>
     <string name="chat_restart_dialog_confirm">Reiniciar</string>
