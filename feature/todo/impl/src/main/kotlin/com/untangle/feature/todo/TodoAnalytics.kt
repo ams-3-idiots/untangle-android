@@ -1,6 +1,7 @@
 package com.untangle.feature.todo
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 
@@ -17,6 +18,8 @@ private const val EVENT_TASK_EDITED = "task_edited"
 private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
 private const val EVENT_FEEDBACK_SENT = "feedback_sent"
 private const val EVENT_NOTIFICATION_PERMISSION_RESULT = "notification_permission_result"
+private const val EVENT_WIDGET_OPENED = "widget_opened"
+private const val EVENT_WIDGET_ADD_OPENED = "widget_add_opened"
 private const val PROP_NOTIFICATION_PERMISSION = "notif_permission"
 private const val PARAM_GRANTED = "granted"
 
@@ -38,8 +41,14 @@ private const val PARAM_COMPLETED_SUBTASKS = "completed_subtasks"
 private const val PARAM_VISIBLE_COUNT = "visible_count"
 private const val PARAM_ACTIVE_COUNT = "active_count"
 private const val PARAM_SUBTASK_VISIBLE_COUNT = "subtask_visible_count"
+private const val PARAM_TARGET = "target"
+private const val PARAM_REMAINING_COUNT = "remaining_count"
+private const val PARAM_WIDGET_KIND = "widget_kind"
+private const val PARAM_ADD_TARGET = "add_target"
 
 private const val SOURCE_MANUAL = "manual"
+private const val TARGET_HOME = "home"
+private const val ADD_TARGET_INBOX = "inbox"
 private const val SOURCE_STARTUP = "startup"
 private const val PERMISSION_GRANTED = "granted"
 private const val PERMISSION_DENIED = "denied"
@@ -58,6 +67,30 @@ internal fun AnalyticsHelper.updateNotificationPermissionProperty(granted: Boole
         null -> PERMISSION_NOT_APPLICABLE
     },
 )
+
+// 계획 탭의 `logPlanEntry`와 같은 이름·파라미터·값을 쓴다 — 다르면 두 탭의 위젯 진입을 한 표로 모아 볼 수 없다.
+internal fun AnalyticsHelper.logTodoEntry(request: TodoRequest) {
+    val source = request.source ?: return
+    when (request) {
+        is TodoRequest.ShowHome -> logEvent(
+            type = EVENT_WIDGET_OPENED,
+            params = mapOf(
+                PARAM_TARGET to TARGET_HOME,
+                PARAM_REMAINING_COUNT to source.remainingCount,
+                PARAM_WIDGET_KIND to source.kind.wire,
+            ),
+        )
+
+        is TodoRequest.Add -> logEvent(
+            type = EVENT_WIDGET_ADD_OPENED,
+            params = mapOf(
+                PARAM_REMAINING_COUNT to source.remainingCount,
+                PARAM_WIDGET_KIND to source.kind.wire,
+                PARAM_ADD_TARGET to ADD_TARGET_INBOX,
+            ),
+        )
+    }
+}
 
 /**
  * 온보딩 챗이 없어 언제나 false다. 상수라도 싣는 이유는 First value·Engaged의

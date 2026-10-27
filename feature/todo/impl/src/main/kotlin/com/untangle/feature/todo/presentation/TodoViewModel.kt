@@ -1,5 +1,6 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
@@ -8,6 +9,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
@@ -25,6 +27,7 @@ import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.logTodoEditOpened
+import com.untangle.feature.todo.logTodoEntry
 import com.untangle.feature.todo.logNotificationPermissionResult
 import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
@@ -50,6 +53,8 @@ import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
+private const val KEY_LAST_REQUEST_ID = "todo.lastRequestId"
+
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
     private val addTodoUseCase: AddTodoUseCase,
@@ -60,6 +65,7 @@ internal class TodoViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
@@ -80,6 +86,18 @@ internal class TodoViewModel @Inject constructor(
             .map(TodoContract.Event::DoneHiddenLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
+    }
+
+    // 키는 처리 뒤에도 백스택에 남아 복원마다 같은 요청이 다시 들어온다. 열린 시트의 초안은 저장하지 않고 버린다.
+    fun onExternalRequest(request: TodoRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        handleIntent(TodoContract.Intent.DismissSheets)
+        when (request) {
+            is TodoRequest.ShowHome -> Unit
+            is TodoRequest.Add -> handleIntent(TodoContract.Intent.OpenAddSheet)
+        }
+        savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
+        analyticsHelper.logTodoEntry(request)
     }
 
     override fun handleIntent(intent: TodoContract.Intent) {
@@ -749,6 +767,7 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.AddSheetOpened -> state.copy(
                 isAddSheetVisible = true,
+                addSheetKey = state.addSheetKey + 1,
                 isMenuVisible = false,
                 edit = null,
                 feedbackStage = null,

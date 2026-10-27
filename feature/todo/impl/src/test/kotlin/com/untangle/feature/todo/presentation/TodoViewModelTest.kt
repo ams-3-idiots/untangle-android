@@ -1,12 +1,16 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import app.cash.turbine.ReceiveTurbine
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.deeplink.Source
+import com.untangle.core.deeplink.WidgetKind
 import com.untangle.feature.todo.RecordingAnalyticsHelper
+import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.ReportRepository
@@ -94,6 +98,7 @@ class TodoViewModelTest {
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
         reportRepository: ReportRepository = mockk(relaxed = true),
         analyticsHelper: AnalyticsHelper = analytics,
+        savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): TodoViewModel {
         every { todoRepository.observeHomeTasks() } returns home
         every { todoRepository.observeDoneHidden() } returns doneHidden
@@ -106,6 +111,7 @@ class TodoViewModelTest {
             reportRepository = reportRepository,
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
+            savedStateHandle = savedStateHandle,
         )
     }
 
@@ -1434,5 +1440,79 @@ class TodoViewModelTest {
         assertThat(card.progress).isEqualTo(SubtaskProgress(done = 1, total = 2))
         assertThat(card.pendingSubtasks).containsExactly(SubtaskUiState(id = "s2", title = "Step", completing = true))
         assertThat(card.completing).isFalse()
+    }
+
+    private val inbox = Source.Widget(remainingCount = 4, kind = WidgetKind.Inbox)
+
+    @Test
+    fun `추가 요청은 추가 시트를 열고 widget_add_opened를 inbox로 한 번 남긴다`() = runTest {
+        coEvery { addTodo(any(), any(), any()) } returns "new-id"
+        val vm = viewModel()
+
+        vm.onExternalRequest(TodoRequest.Add(id = "r1", source = inbox))
+        vm.onExternalRequest(TodoRequest.Add(id = "r1", source = inbox))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.single("widget_add_opened"))
+            .containsExactly("remaining_count", 4, "widget_kind", "inbox", "add_target", "inbox").inOrder()
+
+        vm.handleIntent(TodoContract.Intent.SubmitNewTodo(title = "우유", estimatedMinutes = null, memo = null))
+        assertThat(analytics.single("task_created")["source"]).isEqualTo("manual")
+    }
+
+    @Test
+    fun `탭 열기 요청은 시트를 열지 않고 widget_opened를 home으로 남긴다`() = runTest {
+        val vm = viewModel()
+
+        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1", source = inbox))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(vm.uiState.value.edit).isNull()
+        assertThat(analytics.single("widget_opened"))
+            .containsExactly("target", "home", "remaining_count", 4, "widget_kind", "inbox").inOrder()
+        assertThat(analytics.ofType("widget_add_opened")).isEmpty()
+    }
+
+    @Test
+    fun `복원된 ViewModel은 이미 처리한 요청 id를 다시 처리하지 않는다`() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        viewModel(savedStateHandle = savedStateHandle).onExternalRequest(TodoRequest.Add(id = "r1", source = inbox))
+
+        val restored = viewModel(savedStateHandle = savedStateHandle)
+        restored.onExternalRequest(TodoRequest.Add(id = "r1", source = inbox))
+
+        assertThat(restored.uiState.value.isAddSheetVisible).isFalse()
+        assertThat(analytics.ofType("widget_add_opened")).hasSize(1)
+    }
+
+    @Test
+    fun `열린 수정 시트는 새 요청이 저장 없이 닫고 열린 추가 시트는 새 초안으로 다시 연다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
+        vm.handleIntent(TodoContract.Intent.DraftTitleChanged("바뀐 제목"))
+
+        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1"))
+
+        assertThat(vm.uiState.value.edit).isNull()
+        coVerify(exactly = 0) { todoRepository.updateDetails(any(), any(), any(), any()) }
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        val openedKey = vm.uiState.value.addSheetKey
+        vm.onExternalRequest(TodoRequest.Add(id = "r2"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+        assertThat(vm.uiState.value.addSheetKey).isNotEqualTo(openedKey)
+    }
+
+    @Test
+    fun `출처 없는 요청은 같은 화면을 열되 진입 이벤트를 남기지 않는다`() = runTest {
+        val vm = viewModel()
+
+        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1"))
+        vm.onExternalRequest(TodoRequest.Add(id = "r2"))
+
+        assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
+        assertThat(analytics.ofType("widget_opened") + analytics.ofType("widget_add_opened")).isEmpty()
     }
 }
