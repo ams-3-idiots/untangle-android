@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">Untangle es una IA y puede cometer errores</string>
 
     <string name="chat_action_edit">Editar</string>
-    <string name="chat_cta_save_count">Guardar selección (%1$d)</string>
-    <string name="chat_cta_split_more">Dividir más</string>
-    <string name="chat_split_card_save">Guardar así</string>
     <string name="chat_greeting_title">¡Hola!</string>
     <string name="chat_greeting_body">¿Qué tienes que hacer hoy?</string>
     <string name="chat_chip_label">✨ Esto es lo que Tangle puede hacer</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">Cuéntame lo que has pospuesto y lo vuelvo a planificar</string>
     <string name="chat_chip_split">Dividir una tarea</string>
     <string name="chat_chip_split_desc">Divide lo abrumador en pasos que puedes empezar ya</string>
-    <string name="chat_dump_card_save_empty">Selecciona las tareas que quieras guardar</string>
     <string name="chat_card_saved">Guardado</string>
     <string name="chat_card_edit_date_none">Sin fecha</string>
-    <string name="chat_card_date_none">Sin fecha</string>
-    <string name="chat_save_notice_placed">Se agregó a %1$s.</string>
-    <string name="chat_save_notice_todo">Como no indicaste una fecha,\nlo agregué a Tareas.</string>
-    <string name="chat_save_notice_open_plan">Ver en Plan ›</string>
-    <string name="chat_save_notice_open_todo">Ver en Tareas ›</string>
     <string name="chat_restart_dialog_title">¿Empezar una conversación nueva?</string>
     <string name="chat_restart_dialog_body">Se borrará esta conversación\ny se iniciará una sesión nueva.</string>
     <string name="chat_restart_dialog_confirm">Reiniciar</string>
@@ -34,7 +25,6 @@
     <string name="chat_error_rate_limited">Hay mucha demanda de IA. Inténtalo de nuevo en un momento.</string>
     <string name="chat_error_server_busy">El servicio de IA está ocupado. Inténtalo de nuevo en un momento.</string>
     <string name="chat_error_bad_request">No se pudo procesar la solicitud. Revisa el contenido.</string>
-    <string name="chat_error_too_many_subtasks">“%1$s” tiene más de 15 subtareas y no se puede continuar el chat. Reduce la cantidad de subtareas.</string>
     <string name="chat_error_session_expired">La sesión de chat expiró. Inténtalo de nuevo.</string>
     <string name="chat_error_unauthorized">Se necesita autenticación. Inténtalo de nuevo.</string>
     <string name="chat_error_bundle_closed">Esta pregunta ya se respondió o caducó. Sigue escribiendo.</string>
@@ -50,7 +40,6 @@
     <string name="chat_report_submit_failure">No se pudo enviar el reporte. Inténtalo de nuevo en un momento.</string>
 
     <string name="chat_input_placeholder_dump">Anota tus tareas en cualquier orden</string>
-    <string name="chat_input_placeholder_split_pick">También puedes escribir una tarea para dividirla</string>
     <string name="chat_input_placeholder_default">Escribe lo que quieras…</string>
     <string name="chat_input_placeholder_task_chips">Escribe qué quieres que haga</string>
     <string name="chat_task_chip_deleted">Tarea eliminada</string>

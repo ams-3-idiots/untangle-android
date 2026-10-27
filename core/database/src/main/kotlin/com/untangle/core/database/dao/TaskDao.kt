@@ -118,43 +118,6 @@ interface TaskDao {
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
 
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND planned_for = :day
-          AND status != 'archived' AND deleted_at IS NULL
-        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
-        """,
-    )
-    suspend fun getTasksPlannedFor(day: String): List<TaskEntity>
-
-    /**
-     * [from]·[to](`YYYY-MM-DD`, 양끝 포함)에 배정된 active 상위 할 일. 샘플은 사용자 일이 아니라 뺀다.
-     * 순서는 소비자가 정한다.
-     */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active' AND is_sample = 0
-          AND planned_for BETWEEN :from AND :to AND deleted_at IS NULL
-        """,
-    )
-    suspend fun getActiveParentsPlannedBetween(from: String, to: String): List<TaskEntity>
-
-    /**
-     * 날짜 없는(할 일 탭) active 상위 할 일. 샘플은 사용자 일이 아니라 뺀다.
-     * 순서는 [observeHome]의 active 블록과 같다.
-     */
-    @Query(
-        """
-        SELECT * FROM tasks
-        WHERE parent_id IS NULL AND status = 'active' AND is_sample = 0
-          AND planned_for IS NULL AND deleted_at IS NULL
-        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
-        """,
-    )
-    suspend fun getActiveUndatedParents(): List<TaskEntity>
-
     @Upsert
     suspend fun upsert(task: TaskEntity)
 

@@ -174,6 +174,5 @@ private fun String.endsWithBatchim(): Boolean {
 
 private fun PlanContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
     is PlanContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
-    is PlanContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
     is PlanContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }

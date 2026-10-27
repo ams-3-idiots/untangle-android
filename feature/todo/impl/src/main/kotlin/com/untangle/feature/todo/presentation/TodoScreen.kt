@@ -203,7 +203,7 @@ internal fun TodoScreen(
                     onClear = { onIntent(TodoContract.Intent.DraftScheduleChanged(null, null, null)) },
                 ),
                 focusedSeconds = draft.focusedSeconds,
-                onSplit = { onIntent(TodoContract.Intent.SplitTodo) },
+                onSplit = if (edit.origin.isSample) null else ({ onIntent(TodoContract.Intent.SplitTodo) }),
                 onDelete = { onIntent(TodoContract.Intent.DeleteFromEdit) },
                 onStartTimer = { onIntent(TodoContract.Intent.StartFocusTimer) },
             )

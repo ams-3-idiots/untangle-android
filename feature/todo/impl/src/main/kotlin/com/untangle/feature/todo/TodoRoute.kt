@@ -175,6 +175,5 @@ private fun TodoContract.UndoMessage.resolve(context: Context): String = when (t
 private fun TodoContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
     is TodoContract.SideEffect.NavigateToChat.Open -> ChatRequest.Open(id, source)
     is TodoContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
-    is TodoContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
     is TodoContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }

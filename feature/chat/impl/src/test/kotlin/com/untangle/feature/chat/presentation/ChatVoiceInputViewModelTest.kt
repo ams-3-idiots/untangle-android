@@ -8,7 +8,6 @@ import com.untangle.core.stt.SpeechRecognizer
 import com.untangle.core.stt.VoiceResult
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.repository.ChatRepository
-import com.untangle.feature.chat.domain.usecase.SendTurnUseCase
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.toStored
@@ -69,8 +68,7 @@ class ChatVoiceInputViewModelTest {
 
     private fun viewModel() = ChatViewModel(
         chatRepository,
-        SendTurnUseCase(chatRepository),
-        mockk(relaxed = true),
+                mockk(relaxed = true),
         analytics,
         mockk(relaxed = true),
         SavedStateHandle(),

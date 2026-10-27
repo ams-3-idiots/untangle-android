@@ -1,32 +1,19 @@
 package com.untangle.feature.chat.data.remote.dto
 
+import kotlinx.serialization.EncodeDefault
+import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.Serializable
-
-@Serializable
-internal data class SubtaskRequestDto(
-    val id: String,
-    val title: String,
-)
-
-@Serializable
-internal data class TaskRequestDto(
-    val id: String,
-    val title: String,
-    val description: String = "",
-    val remindAt: String? = null,
-    val estimatedMinutes: Int? = null,
-    val plannedFor: String? = null,
-    val plannedTime: String? = null,
-    val subtasks: List<SubtaskRequestDto> = emptyList(),
-)
+import kotlinx.serialization.json.JsonObject
 
 /**
  * 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다 — 섞으면 422.
  * 쓰지 않는 필드는 기본값(`null`·빈 목록)이라 본문에서 빠진다(network Json에 encodeDefaults가 없다).
  */
+@OptIn(ExperimentalSerializationApi::class)
 @Serializable
-internal data class ChatTurnRequest(
-    val tasks: List<TaskRequestDto>,
+internal data class ChatRequestDto(
+    // 서버가 필수로 받는 빈 목록이다 — 할 일은 서버가 자기 DB에서 읽는다.
+    @EncodeDefault val tasks: List<JsonObject> = emptyList(),
     val message: String? = null,
     val questionSetId: String? = null,
     val answers: List<AnswerRequestDto>? = null,

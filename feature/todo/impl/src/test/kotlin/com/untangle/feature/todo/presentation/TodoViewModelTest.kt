@@ -526,16 +526,13 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `설명용 할 일의 쪼개기는 대상 없는 쪼개기 요청으로 챗을 연다`() = runTest {
+    fun `설명용 할 일의 쪼개기는 시트를 닫지 않고 챗도 열지 않는다`() = runTest {
         val vm = viewModel(home = flowOf(listOf(parent.copy(isSample = true))))
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s1"))
-            vm.handleIntent(TodoContract.Intent.DraftDeleteSubtask("s2"))
             vm.handleIntent(TodoContract.Intent.SplitTodo)
-            assertThat(awaitItem()).isEqualTo(
-                TodoContract.SideEffect.NavigateToChat.SplitIntro(source = "detail_split"),
-            )
+            assertThat(vm.uiState.value.edit?.origin?.id).isEqualTo("p1")
+            expectNoEvents()
         }
     }
 

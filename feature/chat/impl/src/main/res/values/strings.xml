@@ -3,11 +3,6 @@
     <string name="chat_ai_disclosure">Untangle is an AI assistant and can make mistakes</string>
 
     <string name="chat_action_edit">Edit</string>
-    <!-- 고른 개수가 실린 dumped 카드 저장 라벨. 0개면 `chat_dump_card_save_empty`로 폴백한다. -->
-    <string name="chat_cta_save_count">Save selected (%1$d)</string>
-    <string name="chat_cta_split_more">Break down further</string>
-    <!-- 쪼개기 카드 저장 CTA. 저장 뒤 라벨은 두 카드가 공유하는 `chat_card_saved`. -->
-    <string name="chat_split_card_save">Save as is</string>
     <!-- 빈 대화의 가운데 인사 두 줄 -->
     <string name="chat_greeting_title">Hi!</string>
     <string name="chat_greeting_body">What do you need to do today?</string>
@@ -19,15 +14,8 @@
     <string name="chat_chip_backlog_desc">Tell me what you’ve put off and I’ll replan it</string>
     <string name="chat_chip_split">Break down a task</string>
     <string name="chat_chip_split_desc">Turn a daunting task into steps you can start now</string>
-    <!-- dumped 카드 CTA — 개수가 실린 라벨은 `chat_cta_save_count`를 함께 쓴다. -->
-    <string name="chat_dump_card_save_empty">Select tasks to save</string>
     <string name="chat_card_saved">Saved</string>
     <string name="chat_card_edit_date_none">None</string>
-    <string name="chat_card_date_none">No date</string>
-    <string name="chat_save_notice_placed">Added to %1$s.</string>
-    <string name="chat_save_notice_todo">No date was mentioned,\nso I added it to Tasks.</string>
-    <string name="chat_save_notice_open_plan">View in Plan ›</string>
-    <string name="chat_save_notice_open_todo">View in Tasks ›</string>
     <!-- 되돌리기 확인 다이얼로그. 취소는 designsystem 기본 라벨(`ds_dialog_dismiss`). -->
     <string name="chat_restart_dialog_title">Start a new conversation?</string>
     <string name="chat_restart_dialog_body">This conversation will be cleared\nand a new session will start.</string>
@@ -45,7 +33,6 @@
     <string name="chat_error_rate_limited">@string/chat_error_server_busy</string>
     <string name="chat_error_server_busy">The AI is busy right now. Please try again in a moment.</string>
     <string name="chat_error_bad_request">We couldn’t process the request. Please check the details.</string>
-    <string name="chat_error_too_many_subtasks">“%1$s” has more than 15 subtasks, so we can’t continue this chat. Please reduce the number of subtasks.</string>
     <string name="chat_error_session_expired">This chat session has expired. Please try again.</string>
     <string name="chat_error_unauthorized">Authentication is needed. Please try again.</string>
     <string name="chat_error_bundle_closed">This question was already answered or has expired. Please keep typing.</string>
@@ -69,7 +56,6 @@
       문구가 다르다(`placeholderFor`). 값이 같은 분기는 같은 키를 공유한다.
     -->
     <string name="chat_input_placeholder_dump">Write down your tasks in any order</string>
-    <string name="chat_input_placeholder_split_pick">You can also type a task to break down</string>
     <string name="chat_input_placeholder_default">Write whatever comes to mind…</string>
     <string name="chat_input_placeholder_task_chips">Add what you’d like me to do</string>
     <string name="chat_task_chip_deleted">Deleted task</string>

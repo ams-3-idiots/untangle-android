@@ -228,15 +228,13 @@ internal class PlanViewModel @Inject constructor(
 
             PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
 
-            PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
-                // 챗 진입 source는 todo의 상세와 같은 값이다.
-                val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
-                val chat = if (edit.origin.isSample) {
-                    PlanContract.SideEffect.NavigateToChat.SplitIntro(source = source)
-                } else {
-                    PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = edit.origin.id, source = source)
+            // 샘플은 서버에 없어 AI가 쪼갤 수 없다 — 시트도 버튼을 그리지 않는다.
+            PlanContract.Intent.SplitTask -> if (currentState.edit?.origin?.isSample == false) {
+                commitEditAndClose { edit ->
+                    // 챗 진입 source는 todo의 상세와 같은 값이다.
+                    val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
+                    setSideEffect(PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = edit.origin.id, source = source))
                 }
-                setSideEffect(chat)
             }
 
             PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
