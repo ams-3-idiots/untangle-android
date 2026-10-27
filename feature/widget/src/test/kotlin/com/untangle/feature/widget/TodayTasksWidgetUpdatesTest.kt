@@ -5,11 +5,14 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.test.TestScope
@@ -20,12 +23,64 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayTasksWidgetUpdatesTest {
 
-    // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다.
-    private val rows = MutableSharedFlow<List<TaskEntity>>(extraBufferCapacity = 8)
+    // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다. 끝 시각을 재는 한 번 읽기가
+    // 마지막 값을 받도록 하나를 다시 준다.
+    private val rows = MutableSharedFlow<List<TaskEntity>>(replay = 1, extraBufferCapacity = 8)
     private val taskDao = mockk<TaskDao> {
         every { observeActiveParents(any()) } returns rows
     }
     private val analytics = mockk<AnalyticsHelper>(relaxed = true)
+    private val calendarDayRefresh = mockk<CalendarDayRefreshAlarm>(relaxed = true)
+
+    @Test
+    fun taskChange_reschedulesTheCalendarDayRefresh_atTheEarliestBlockEnd() = runTest {
+        calendarDayWidgetPlaced(rows = emptyList())
+
+        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
+        runCurrent()
+        rows.emit(listOf(entity(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60)))
+        runCurrent()
+
+        verify(exactly = 1) { calendarDayRefresh.schedule(Instant.parse("2026-06-02T13:00:00Z").toEpochMilli()) }
+    }
+
+    @Test
+    fun taskChange_cancelsTheCalendarDayRefresh_whenNoCalendarDayWidgetIsPlaced() = runTest {
+        every { calendarDayRefresh.isWidgetPlaced() } returns false
+
+        updates(FakeWidgetSurface(WidgetKind.Today to 1)).start()
+        runCurrent()
+        rows.emit(emptyList())
+        runCurrent()
+
+        verify(exactly = 0) { calendarDayRefresh.schedule(any()) }
+        verify(exactly = 1) { calendarDayRefresh.cancel() }
+        // 관찰의 구독 하나뿐이다 — 끝 시각을 재는 읽기를 하지 않는다.
+        verify(exactly = 1) { taskDao.observeActiveParents(any()) }
+    }
+
+    @Test
+    fun calendarDayRefresh_redrawsWithoutAWrite_andSchedulesTheNextEnd() = runTest {
+        calendarDayWidgetPlaced(rows = emptyList())
+        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
+
+        updates(surface).onCalendarDayRefresh()
+        runCurrent()
+
+        assertThat(surface.updates).isEqualTo(1)
+        // 끝 시각이 있는 행이 남지 않으면 다음 자정에 건다 — 그때 다음 날의 할 일로 다시 그린다.
+        verify(exactly = 1) { calendarDayRefresh.schedule(Instant.parse("2026-06-03T00:00:00Z").toEpochMilli()) }
+    }
+
+    @Test
+    fun calendarDayWidgetsChanged_cancels_afterTheLastCalendarDayWidgetIsRemoved() = runTest {
+        every { calendarDayRefresh.isWidgetPlaced() } returns false
+
+        updates(FakeWidgetSurface()).onCalendarDayWidgetsChanged()
+        runCurrent()
+
+        verify(exactly = 1) { calendarDayRefresh.cancel() }
+    }
 
     @Test
     fun start_doesNotObserve_whenNoWidgetIsAttached() = runTest {
@@ -210,12 +265,33 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
-        tasks = WidgetTasksRepository(taskDao, Clock.systemDefaultZone(), mockk(relaxed = true)),
+        tasks = WidgetTasksRepository(taskDao, CLOCK, mockk(relaxed = true)),
         surface = surface,
         analytics = analytics,
+        calendarDayRefresh = calendarDayRefresh,
         // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
         scope = backgroundScope,
     )
+
+    private fun calendarDayWidgetPlaced(rows: List<TaskEntity>) {
+        every { calendarDayRefresh.isWidgetPlaced() } returns true
+        this.rows.tryEmit(rows)
+    }
+
+    private fun entity(id: String, plannedTime: String?, estimatedMinutes: Int?) = TaskEntity(
+        id = id,
+        title = "task-$id",
+        plannedFor = "2026-06-02",
+        sortOrder = 1024,
+        createdAt = "2026-06-02T00:00:00.000Z",
+        updatedAt = "2026-06-02T00:00:00.000Z",
+        plannedTime = plannedTime,
+        estimatedMinutes = estimatedMinutes,
+    )
+
+    private companion object {
+        val CLOCK: Clock = Clock.fixed(Instant.parse("2026-06-02T12:30:00Z"), ZoneId.of("UTC"))
+    }
 
     private class FakeWidgetSurface(vararg attached: Pair<WidgetKind, Int>) : WidgetSurface {
         val counts = mutableMapOf(*attached)

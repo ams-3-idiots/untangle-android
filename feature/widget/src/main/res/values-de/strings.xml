@@ -8,6 +8,9 @@
     <string name="widget_empty_title_compact">Noch keine\nAufgaben</string>
     <string name="widget_empty_message">Erzähle einfach, welche Aufgaben dir gerade einfallen</string>
 
+    <string name="widget_calendar_day_name">Heutiger Zeitplan</string>
+    <string name="widget_calendar_day_description">Sieh die verbleibenden Aufgaben von heute nach Startzeit sortiert und hake sie direkt ab.</string>
+    <string name="widget_calendar_day_anytime">Jederzeit</string>
 
     <string name="widget_cd_add">Aufgabe hinzufügen</string>
     <string name="widget_cd_check">%1$s als erledigt markieren</string>

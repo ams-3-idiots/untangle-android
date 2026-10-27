@@ -27,5 +27,9 @@ internal object WidgetColors {
     val secondary = ColorProvider(colors.label.neutral)
     val checkbox = ColorProvider(colors.label.assistive)
     val divider = ColorProvider(colors.line.light)
+
+    val calendarLabel = ColorProvider(colors.label.secondary)
+    val calendarBlock = ColorProvider(colors.background.darkgray)
+    val calendarBlockMarker = ColorProvider(colors.label.alternative)
 }
 
