@@ -135,7 +135,7 @@ class ShapeTokenHygieneTest {
             "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/WidgetContent.kt"
         const val WIDGET_SOURCE_ROOT = "feature/widget/src/main"
         val widgetCornerRadiusDeclaration =
-            Regex("""(?m)^private val WIDGET_CORNER_RADIUS = 25\.dp$""")
+            Regex("""(?m)^internal val WIDGET_CORNER_RADIUS = 25\.dp$""")
         val widgetCornerRadiusUsage = Regex("""\.cornerRadius\(WIDGET_CORNER_RADIUS\)""")
         val widgetNumericCornerRadius = Regex("""\.cornerRadius\(\s*\d+(?:\.\d+)?\.dp\s*\)""")
     }

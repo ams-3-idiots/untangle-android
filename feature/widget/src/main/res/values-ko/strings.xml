@@ -7,10 +7,16 @@
     <string name="widget_voice_description">한 번 눌러 탱글이에게 바로 말합니다.</string>
     <string name="widget_header_title">오늘</string>
 
+    <string name="widget_inbox_title">보관함</string>
+    <string name="widget_inbox_description">날짜를 정하지 않은 할 일을 홈 화면에서 보고 바로 완료합니다.</string>
+
     <string name="widget_empty_title">아직 할 일이 없어요</string>
     <string name="widget_empty_title_compact">아직 할 일이\n없어요</string>
     <string name="widget_empty_message">머릿속에 떠오르는 할 일들을 편하게 이야기해보세요</string>
 
+    <string name="widget_calendar_day_name">오늘 하루 일정</string>
+    <string name="widget_calendar_day_description">오늘 남은 할 일을 시작 시각 순서로 보고 바로 완료합니다.</string>
+    <string name="widget_calendar_day_anytime">언제든지</string>
 
     <string name="widget_cd_add">할 일 추가</string>
     <string name="widget_cd_voice">탱글이에게 말하기</string>

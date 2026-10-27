@@ -26,7 +26,7 @@
 
 ## 여기 두지 않는 것
 - `POST_NOTIFICATIONS` 선언 → `app`, 자동 요청 UI → `feature:todo`. 토글을 **켜고 끄는 화면** → `feature:settings`(여기서는 값을 읽기만 한다).
-- **`SCHEDULE_EXACT_ALARM`은 선언도 요청도 하지 않는다**(사용자 결정) — 그래서 Android 12 이상에서 `canScheduleExactAlarms()`는 늘 거짓이고 이 모듈은 **비정확 경로로 동작한다**(지연을 전제로 만든다). Android 11 이하만 정확 알람이 걸린다.
+- **`SCHEDULE_EXACT_ALARM`의 선언은 `feature:widget` 매니페스트가 하고(캘린더 하루 위젯), 요청 화면은 어디에도 없다**(사용자 결정). 합쳐진 매니페스트에 선언이 있어 Android 12·13은 기본 허용으로 정확 알람이 걸리고, Android 14 이상 새 설치는 기본 거부라 `canScheduleExactAlarms()`가 거짓이다 — 이 모듈은 **비정확 경로에서도 동작해야 한다**(지연을 전제로 만든다).
 - 할 일의 저장·수정 → `feature:todo`. 이 모듈은 `tasks`를 **읽기만** 한다.
 - 도메인 모델·화면 → 없다.
 

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 크기 값은 today_tasks_widget_info 와 같고 근거도 그 파일에 있다. 날짜 없는 목록은 시각이나
+     하루 경계로 바뀌지 않아 주기 갱신을 두지 않는다(0). -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_inbox_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:maxResizeWidth="408dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="150dp"
+    android:resizeMode="horizontal"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

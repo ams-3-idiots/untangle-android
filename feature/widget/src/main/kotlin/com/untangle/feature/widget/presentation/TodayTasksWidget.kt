@@ -1,70 +1,29 @@
 package com.untangle.feature.widget.presentation
 
-import android.content.Context
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.glance.GlanceId
-import androidx.glance.appwidget.GlanceAppWidget
-import androidx.glance.appwidget.SizeMode
-import androidx.glance.appwidget.provideContent
+import com.untangle.core.deeplink.Source
+import com.untangle.feature.widget.R
 import com.untangle.feature.widget.WidgetKind
-import com.untangle.feature.widget.logWidgetTaskStatusChanged
-import com.untangle.feature.widget.data.di.widgetEntryPoint
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.untangle.feature.widget.data.di.WidgetEntryPoint
+import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 
-internal class TodayTasksWidget : GlanceAppWidget() {
+/** 머리·빈 상태·여백은 계획 탭의 오늘, `+` 는 오늘 추가 시트, 행 제목은 그 할 일을 연다. */
+internal class TodayTasksWidget : TaskListWidget(WidgetKind.Today) {
 
-    /** 가로 리사이즈 중 실제 폭을 받아 2×2와 4×2 배치를 고른다. */
-    override val sizeMode: SizeMode = SizeMode.Exact
+    override fun WidgetTasksRepository.observeRows() = observe()
 
-    override suspend fun provideGlance(context: Context, id: GlanceId) {
-        val entryPoint = context.widgetEntryPoint()
-        val repository = entryPoint.widgetTasks()
-        val planLinks = entryPoint.planLinks()
-        // 세션이 사는 동안 이 함수는 다시 불리지 않는다 — 바깥에서 한 번 읽어 두면 그 값이 세션
-        // 수명 내내 얼어붙어 갱신이 화면에 닿지 않는다. 그래서 컴포지션이 직접 관찰하고, 첫
-        // 프레임만 여기서 읽어 빈 상태가 깜빡이지 않게 한다.
-        val initial = repository.load()
-        provideContent {
-            val tasks by repository.observe().collectAsState(initial)
-            val checkAnimation = remember { WidgetCheckAnimationState() }
-            val actionScope = rememberCoroutineScope()
-            TodayTasksWidgetContent(
-                tasks = checkAnimation.mergeWith(tasks),
-                checkFrames = checkAnimation.frames,
-                planLinks = planLinks,
-                onCheckTask = { task, index ->
-                    if (checkAnimation.begin(task, index)) {
-                        actionScope.launch {
-                            // 저장은 탭과 동시에 시작한다. 200ms는 Room 쓰기 대기가 아니라
-                            // RemoteViews에 체크 글리프의 크기 프레임을 보내는 시간이다.
-                            val write = async { runCatching { repository.markDone(task.id) } }
-                            try {
-                                repeat(CHECK_ANIMATION_FRAME_COUNT - 1) {
-                                    delay(CHECK_ANIMATION_FRAME_MILLIS)
-                                    checkAnimation.advance(task.id)
-                                }
-                                delay(CHECK_ANIMATION_FRAME_MILLIS)
-                                val transitioned = write.await().getOrThrow()
-                                if (transitioned != null) {
-                                    entryPoint.analytics().logWidgetTaskStatusChanged(
-                                        task.id,
-                                        transitioned.sizeAtCreation,
-                                        transitioned.isSample,
-                                        WidgetKind.Today,
-                                    )
-                                }
-                            } finally {
-                                checkAnimation.finish(task.id)
-                            }
-                        }
-                    }
-                },
-            )
-        }
+    override suspend fun WidgetTasksRepository.loadRows() = load()
+
+    override suspend fun WidgetTasksRepository.complete(id: String) = markDone(id)
+
+    override fun spec(entryPoint: WidgetEntryPoint): TaskListWidgetSpec {
+        val links = entryPoint.planLinks()
+        return TaskListWidgetSpec(
+            title = R.string.widget_header_title,
+            home = { links.today(Source.Widget(it, WidgetKind.Today.wire)) },
+            add = { links.add(Source.Widget(it, WidgetKind.Today.wire)) },
+            row = { task, count ->
+                links.task(task.id, isSample = task.isSample, source = Source.Widget(count, WidgetKind.Today.wire))
+            },
+        )
     }
 }

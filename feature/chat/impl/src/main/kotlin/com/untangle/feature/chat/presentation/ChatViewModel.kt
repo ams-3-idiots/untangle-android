@@ -192,6 +192,7 @@ internal class ChatViewModel(
 
     private fun requestVoice(requestId: String) {
         val entry = entryRestoreJob
+        voiceRequestJob?.cancel()
         voiceRequestJob = viewModelScope.launch {
             entry?.join()
             // 칩 제목을 읽기 전엔 칩이 없어 보여 막는 상태를 놓친다.

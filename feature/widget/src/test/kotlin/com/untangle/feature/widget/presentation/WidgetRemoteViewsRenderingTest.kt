@@ -18,10 +18,8 @@ import androidx.glance.appwidget.composeForPreview
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.deeplink.PlanLinks
+import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
-import io.mockk.every
-import io.mockk.mockk
 import java.io.File
 import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
@@ -67,11 +65,12 @@ class WidgetRemoteViewsRenderingTest {
                 startTime = if (index <= timedCount) LocalTime.of(14, 0) else null,
             )
         }
-        val planLinks = mockk<PlanLinks> {
-            every { today(any()) } returns Uri.EMPTY
-            every { add(any()) } returns Uri.EMPTY
-            every { task(any(), any(), any()) } returns Uri.EMPTY
-        }
+        val spec = TaskListWidgetSpec(
+            title = R.string.widget_header_title,
+            home = { Uri.EMPTY },
+            add = { Uri.EMPTY },
+            row = { _, _ -> Uri.EMPTY },
+        )
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {
             override val previewSizeMode = SizeMode.Responsive(setOf(size))
@@ -80,7 +79,7 @@ class WidgetRemoteViewsRenderingTest {
 
             override suspend fun providePreview(context: Context, widgetCategory: Int) {
                 provideContent {
-                    TodayTasksWidgetContent(tasks, emptyMap(), planLinks) { _, _ -> }
+                    TaskListWidgetContent(tasks, emptyMap(), spec) { _, _ -> }
                 }
             }
         }
