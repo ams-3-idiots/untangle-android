@@ -44,8 +44,8 @@ android {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 18 // release 17 + 1
-        versionName = "2.2.8" // iOS 마케팅 버전과 정렬
+        versionCode = 19 // release 18 + 1
+        versionName = "2.2.9" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
