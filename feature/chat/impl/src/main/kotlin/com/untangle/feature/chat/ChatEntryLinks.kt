@@ -43,7 +43,7 @@ internal class ChatEntryLinks @Inject constructor() : ChatLinks, EntryLinkHandle
         voice.match(DeepLinkRequest(uri)) ?: return null
         val widget = widgetOf(uri)
         return ChatNavKey(
-            ChatRequest.Listen(id = newRequestId(), source = widget?.value ?: SOURCE_LINK, widgetKind = widget?.kind?.wire),
+            ChatRequest.StartMic(id = newRequestId(), source = widget?.value ?: SOURCE_LINK, widgetKind = widget?.kind?.wire),
         )
     }
 

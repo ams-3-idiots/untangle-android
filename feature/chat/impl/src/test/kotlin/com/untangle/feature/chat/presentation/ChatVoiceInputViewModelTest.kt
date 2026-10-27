@@ -80,7 +80,7 @@ class ChatVoiceInputViewModelTest {
         recognizer,
     ).also { it.onShown(null) }
 
-    private val widgetListen = ChatRequest.Listen(id = "w1", source = "widget", widgetKind = "voice")
+    private val widgetStartMic = ChatRequest.StartMic(id = "w1", source = "widget", widgetKind = "voice")
 
     private fun ChatViewModel.takeVoice(draftEmpty: Boolean = true, granted: Boolean = true) {
         val id = uiState.value.voiceRequestId
@@ -250,7 +250,7 @@ class ChatVoiceInputViewModelTest {
     fun `위젯 듣기 요청은 마이크를 누르지 않아도 듣기를 시작하고 진입과 듣기 시작을 남긴다`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice()
 
         assertThat(viewModel.uiState.value.voiceBar).isNotNull()
@@ -263,11 +263,11 @@ class ChatVoiceInputViewModelTest {
     fun `같은 요청 id는 다시 들어와도 듣기를 한 번만 시작하고 진입도 한 번만 남긴다`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice()
-        viewModel.handleIntent(ChatContract.Intent.TakeVoiceRequest(widgetListen.id, draftEmpty = true, permissionGranted = true))
+        viewModel.handleIntent(ChatContract.Intent.TakeVoiceRequest(widgetStartMic.id, draftEmpty = true, permissionGranted = true))
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
 
         assertThat(viewModel.uiState.value.voiceRequestId).isNull()
         coVerify(exactly = 1) { recognizer.listen(any(), any()) }
@@ -278,11 +278,11 @@ class ChatVoiceInputViewModelTest {
     fun `처리한 요청은 프로세스가 복원돼도 듣기를 다시 시작하지 않는다`() = runTest {
         val saved = SavedStateHandle()
         viewModel(saved).apply {
-            onShown(widgetListen)
+            onShown(widgetStartMic)
             takeVoice()
         }
 
-        val restored = viewModel(saved).apply { onShown(widgetListen) }
+        val restored = viewModel(saved).apply { onShown(widgetStartMic) }
 
         assertThat(restored.uiState.value.voiceRequestId).isNull()
         coVerify(exactly = 1) { recognizer.listen(any(), any()) }
@@ -293,14 +293,14 @@ class ChatVoiceInputViewModelTest {
     fun `권한이 없으면 열자마자 권한을 묻고 허용하면 녹음 바가 뜨며 거부 상태면 설정 안내를 낸다`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(granted = false)
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = true))
         assertThat(viewModel.uiState.value.voiceBar).isNotNull()
 
         viewModel.handleIntent(ChatContract.Intent.CancelVoice)
-        viewModel.onShown(widgetListen.copy(id = "w2"))
+        viewModel.onShown(widgetStartMic.copy(id = "w2"))
         viewModel.takeVoice(granted = false)
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = false))
         assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
@@ -312,7 +312,7 @@ class ChatVoiceInputViewModelTest {
     fun `이미 듣는 중이면 지금 듣기를 두고 요청을 버린다`() = runTest {
         val viewModel = listeningViewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(granted = false)
 
         assertThat(cancelled).isFalse()
@@ -327,7 +327,7 @@ class ChatVoiceInputViewModelTest {
         viewModel.handleIntent(ChatContract.Intent.SendTurn("안녕"))
         assertThat(viewModel.uiState.value.loading).isTrue()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(granted = false)
 
         assertThat(viewModel.uiState.value.voiceRequestId).isNull()
@@ -338,7 +338,7 @@ class ChatVoiceInputViewModelTest {
     fun `쓰던 글이 있으면 듣지 않는다`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(draftEmpty = false, granted = false)
 
         assertDroppedWithoutPermission(viewModel)
@@ -350,7 +350,7 @@ class ChatVoiceInputViewModelTest {
         val viewModel = viewModel()
         viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(granted = false)
 
         assertDroppedWithoutPermission(viewModel)
@@ -361,7 +361,7 @@ class ChatVoiceInputViewModelTest {
         every { recognizer.isAvailable } returns false
         val viewModel = viewModel()
 
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.takeVoice(granted = false)
 
         assertDroppedWithoutPermission(viewModel)
@@ -370,7 +370,7 @@ class ChatVoiceInputViewModelTest {
     @Test
     fun `받기 전에 탭을 떠나면 요청을 버려 돌아와도 듣지 않는다`() = runTest {
         val viewModel = viewModel()
-        viewModel.onShown(widgetListen)
+        viewModel.onShown(widgetStartMic)
         viewModel.onHidden()
         viewModel.onShown(null)
         assertThat(viewModel.uiState.value.voiceRequestId).isNull()
@@ -378,7 +378,7 @@ class ChatVoiceInputViewModelTest {
         val titles = MutableSharedFlow<Map<String, String>>()
         every { chatRepository.observeTaskTitles(any()) } returns titles
         viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
-        viewModel.onShown(widgetListen.copy(id = "w2"))
+        viewModel.onShown(widgetStartMic.copy(id = "w2"))
         viewModel.onHidden()
         viewModel.onShown(null)
         titles.emit(mapOf("t1" to "보고서"))
@@ -391,7 +391,7 @@ class ChatVoiceInputViewModelTest {
     fun `출처를 모르는 링크는 듣기를 시작하되 위젯 진입을 남기지 않는다`() = runTest {
         val viewModel = viewModel()
 
-        viewModel.onShown(ChatRequest.Listen(id = "l1", source = "link", widgetKind = null))
+        viewModel.onShown(ChatRequest.StartMic(id = "l1", source = "link", widgetKind = null))
         viewModel.takeVoice()
 
         assertThat(viewModel.uiState.value.voiceBar).isNotNull()

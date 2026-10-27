@@ -17,8 +17,8 @@ class ChatEntryLinksTest {
 
     private val links = ChatEntryLinks()
 
-    private fun requestOf(link: String): ChatRequest.Listen? {
-        val request = (links.match(link.toUri()) as ChatNavKey?)?.request as ChatRequest.Listen? ?: return null
+    private fun requestOf(link: String): ChatRequest.StartMic? {
+        val request = (links.match(link.toUri()) as ChatNavKey?)?.request as ChatRequest.StartMic? ?: return null
         assertThat(request.id).isNotEmpty()
         return request.copy(id = "")
     }
@@ -28,7 +28,7 @@ class ChatEntryLinksTest {
         val link = links.voice(Source.Widget(remainingCount = null, kind = WidgetKind.Voice)).toString()
 
         assertThat(link).isEqualTo("untangle://chat/voice?source=widget&widget_kind=voice")
-        assertThat(requestOf(link)).isEqualTo(ChatRequest.Listen(id = "", source = "widget", widgetKind = "voice"))
+        assertThat(requestOf(link)).isEqualTo(ChatRequest.StartMic(id = "", source = "widget", widgetKind = "voice"))
     }
 
     @Test
@@ -41,12 +41,12 @@ class ChatEntryLinksTest {
     @Test
     fun `종류가 빠진 위젯 링크는 마이크 위젯 진입이다`() {
         assertThat(requestOf("untangle://chat/voice?source=widget"))
-            .isEqualTo(ChatRequest.Listen(id = "", source = "widget", widgetKind = "voice"))
+            .isEqualTo(ChatRequest.StartMic(id = "", source = "widget", widgetKind = "voice"))
     }
 
     @Test
     fun `source가 없거나 모르는 값이면 듣기는 요청하되 위젯 진입으로 세지 않는다`() {
-        val unknown = ChatRequest.Listen(id = "", source = "link", widgetKind = null)
+        val unknown = ChatRequest.StartMic(id = "", source = "link", widgetKind = null)
 
         assertThat(requestOf("untangle://chat/voice")).isEqualTo(unknown)
         assertThat(requestOf("untangle://chat/voice?source=other&widget_kind=voice")).isEqualTo(unknown)

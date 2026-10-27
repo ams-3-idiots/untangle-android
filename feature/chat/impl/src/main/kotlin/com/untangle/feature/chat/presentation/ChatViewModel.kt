@@ -179,7 +179,7 @@ internal class ChatViewModel(
                 dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
             }
             // 처리 기록을 먼저 남긴다 — 복원 뒤 다시 처리하면 사용자가 말하지 않은 순간에 마이크가 켜진다.
-            is ChatRequest.Listen -> {
+            is ChatRequest.StartMic -> {
                 savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
                 fresh.widgetKind?.let(analyticsHelper::logWidgetOpened)
                 requestVoice(fresh.id)

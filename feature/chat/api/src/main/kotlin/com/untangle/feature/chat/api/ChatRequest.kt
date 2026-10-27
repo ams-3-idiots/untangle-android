@@ -31,7 +31,7 @@ sealed interface ChatRequest : NavRequest {
 
     /** 열자마자 듣기를 시작한다. [widgetKind]는 위젯이 보낸 진입일 때만 있다(`WidgetKind.wire`). */
     @Serializable
-    data class Listen(
+    data class StartMic(
         override val id: String,
         override val source: String,
         val widgetKind: String?,
