@@ -1,6 +1,6 @@
 package com.untangle.feature.chat.domain.usecase
 
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TooManySubtasksException
@@ -12,7 +12,7 @@ internal class SendChatUseCase @Inject constructor(
     private val chatRepository: ChatRepository,
 ) {
 
-    suspend fun sendMessage(sessionId: String, message: String, tasks: List<Task>): ChatTurn =
+    suspend fun sendMessage(sessionId: String, message: String, tasks: List<Task>): ChatResponse =
         checked(tasks) { chatRepository.sendMessage(sessionId, message, tasks) }
 
     suspend fun submitAnswers(
@@ -20,9 +20,9 @@ internal class SendChatUseCase @Inject constructor(
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatTurn = checked(tasks) { chatRepository.submitAnswers(sessionId, questionSetId, answers, tasks) }
+    ): ChatResponse = checked(tasks) { chatRepository.submitAnswers(sessionId, questionSetId, answers, tasks) }
 
-    private inline fun checked(tasks: List<Task>, send: () -> ChatTurn): ChatTurn {
+    private inline fun checked(tasks: List<Task>, send: () -> ChatResponse): ChatResponse {
         tasks.firstOrNull { it.subtasks.size > SUBTASK_LIMIT }?.let { throw TooManySubtasksException(it.title) }
         return send()
     }

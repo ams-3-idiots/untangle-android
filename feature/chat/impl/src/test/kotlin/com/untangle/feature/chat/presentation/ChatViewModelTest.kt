@@ -9,7 +9,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
@@ -100,7 +100,7 @@ class ChatViewModelTest {
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.markDone(any()) } returns emptyList()
         coEvery { chatRepository.getPlacement(any()) } returns null
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatTurn.Chat("응", emptyList())
+        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatResponse.Chat("응", emptyList())
     }
 
     @After
@@ -131,7 +131,7 @@ class ChatViewModelTest {
     private fun verifyCardEditedLogged(times: Int) =
         verify(exactly = times) { analytics.logEvent("chat_card_edited", any()) }
 
-    private fun sentAi(turn: ChatTurn): MessageUiState.Ai {
+    private fun sentAi(turn: ChatResponse): MessageUiState.Ai {
         coEvery { chatRepository.sendMessage(any(), any(), any()) } returns turn
         val stored = mutableListOf<StoredMessage>()
         coEvery { chatRepository.appendMessage(any(), capture(stored)) } just Runs
@@ -160,7 +160,7 @@ class ChatViewModelTest {
             todoCount = 2,
         )
 
-        val ai = sentAi(ChatTurn.Proposal("오늘 계획이에요.", emptyList(), briefing))
+        val ai = sentAi(ChatResponse.Proposal("오늘 계획이에요.", emptyList(), briefing))
 
         assertThat(ai.briefing).isEqualTo(
             BriefingUiState(
@@ -181,7 +181,7 @@ class ChatViewModelTest {
 
     @Test
     fun `브리핑이 null인 턴은 AI 행에 브리핑이 없다`() {
-        assertThat(sentAi(ChatTurn.Chat("응", emptyList())).briefing).isNull()
+        assertThat(sentAi(ChatResponse.Chat("응", emptyList())).briefing).isNull()
     }
 
     private val changeCard = MessageUiState.ProposalCard(
@@ -219,7 +219,7 @@ class ChatViewModelTest {
             ProposalApplication(ProposalResult.Applied("pr-1", "n1"))
         coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
         coEvery { chatRepository.sendMessage(any(), any(), any()) } returns
-            ChatTurn.Proposal("이렇게 바꿀까요?", listOf(created, changed))
+            ChatResponse.Proposal("이렇게 바꿀까요?", listOf(created, changed))
         val stored = capturedMessages()
 
         enteredViewModel(serverSessionId = "server-1").handleIntent(ChatContract.Intent.SendTurn("정리해줘"))
@@ -244,7 +244,7 @@ class ChatViewModelTest {
             ProposalApplication(ProposalResult.Failed("pr-1", "apply_failed"))
         coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
         coEvery { chatRepository.sendMessage(any(), any(), any()) } returns
-            ChatTurn.Proposal("추가할게요.", listOf(created))
+            ChatResponse.Proposal("추가할게요.", listOf(created))
         val stored = capturedMessages()
 
         enteredViewModel(serverSessionId = "server-1").apply {
@@ -572,7 +572,7 @@ class ChatViewModelTest {
 
     private fun List<StoredMessage>.decoded(): List<MessageUiState> = mapNotNull { StoredRow(0, it).toUiState() }
 
-    private fun splitTurn(parent: Task, createdSubtaskId: String) = ChatTurn.Tasks(
+    private fun splitTurn(parent: Task, createdSubtaskId: String) = ChatResponse.Tasks(
         outcome = TurnOutcome.SPLIT,
         message = "쪼갰어",
         options = emptyList(),
@@ -592,7 +592,7 @@ class ChatViewModelTest {
     fun `updated 턴은 changed 할 일만 바로 반영하고 카드를 붙이지 않는다`() {
         val changed = Task(id = "t1", title = "청소")
         val created = Task(id = "t2", title = "빨래")
-        val turn = ChatTurn.Tasks(
+        val turn = ChatResponse.Tasks(
             outcome = TurnOutcome.UPDATED,
             message = "고쳤어",
             options = emptyList(),

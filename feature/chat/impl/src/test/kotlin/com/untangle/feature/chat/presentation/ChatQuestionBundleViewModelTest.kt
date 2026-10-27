@@ -6,7 +6,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.analytics.tti.TtiTracker
 import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.chat.httpError
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.Question
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.QuestionOption
@@ -135,7 +135,7 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `질문 묶음 턴은 도입 문장과 질문 목록을 같은 AI 행에 저장하고 선택지를 남기지 않는다`() {
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatTurn.Chat(
+        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatResponse.Chat(
                 "몇 가지만 물어볼게요.",
                 emptyList(),
                 listOf(Question(1, "q1", listOf(QuestionOption(7, "a"))), Question(2, "q2", emptyList())),
@@ -217,7 +217,7 @@ class ChatQuestionBundleViewModelTest {
     @Test
     fun `완료하면 묶음 답 문자열이 사용자 메시지로 저장되고 서버에는 id로 제출되며 활성 묶음이 없어진다`() {
         coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
-            ChatTurn.Chat("고마워요", emptyList())
+            ChatResponse.Chat("고마워요", emptyList())
         val answer = "이사 날짜는 정해졌어요?\n→ 다음 달 초예요\n\n논문 마감은 언제예요?\n→ 건너뜀"
         window.value = window(bundle)
         val viewModel = enteredViewModel()
@@ -412,7 +412,7 @@ class ChatQuestionBundleViewModelTest {
     @Test
     fun `선택지 건너뛰기 직접 작성으로 답하고 완료하면 질문마다 답 하나가 나가고 sent의 수가 질문 수와 맞는다`() {
         coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
-            ChatTurn.Chat("좋아요", emptyList())
+            ChatResponse.Chat("좋아요", emptyList())
         window.value = window(bundle3)
         val viewModel = enteredViewModel()
         viewModel.answer(BundleAnswer.Option(1, "보고서 마무리"))
@@ -456,7 +456,7 @@ class ChatQuestionBundleViewModelTest {
             "오늘 가장 먼저 할 일이 있어요?\n→ 건너뜀\n\n언제 시작하고 싶어요?\n→ 건너뜀\n\n얼마나 걸릴 것 같아요?\n→ 건너뜀",
         )
         coEvery { chatRepository.submitAnswers(any(), any(), any(), any()) } returns
-            ChatTurn.Chat("좋아요", emptyList())
+            ChatResponse.Chat("좋아요", emptyList())
         viewModel.handleIntent(ChatContract.Intent.SubmitBundle)
         coVerify(exactly = 1) {
             chatRepository.submitAnswers(
@@ -486,7 +486,7 @@ class ChatQuestionBundleViewModelTest {
 
     @Test
     fun `질문 묶음을 받으면 받은 시각을 AI 행에 저장한다`() {
-        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatTurn.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question(1, "q1", emptyList())), questionSetId = "set-1")
+        coEvery { chatRepository.sendMessage(any(), any(), any()) } returns ChatResponse.Chat("몇 가지만 물어볼게요.", emptyList(), listOf(Question(1, "q1", emptyList())), questionSetId = "set-1")
         reflectWrites()
 
         enteredViewModel().handleIntent(ChatContract.Intent.SendTurn("정리해줘"))

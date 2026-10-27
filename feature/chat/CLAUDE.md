@@ -68,7 +68,7 @@ AI와 주고받으며 할 일을 만들고(쏟아내기) 쪼개고, v4 제안 �
   - `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(재시도·잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
   - `applyTurn`·`applySplit`은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **`sent`(`applySplit`은 baseline)가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 보낸 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). `applyTurn`은 지우지 않고 응답에 없는 항목에 손대지 않는다. 반영 경로는 `updateSnapshot` 하나이고(날짜·시각은 `setPlannedDateTime`), 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
-- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatTurn.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
+- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 CREATED로 변경 맵에 넣는다(카드가 그 맵으로 새 항목을 고른다). 제안 카드는 카드마다 변경 맵을 따로 두고, 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
 ## 여기 두지 않는 것
 - 탭을 바꿀지·쌓을지의 판정 — `Navigator`.

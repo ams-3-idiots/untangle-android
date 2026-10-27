@@ -40,7 +40,7 @@ internal data class TaskDto(
  * [tasks]는 변경 후 **전체 스냅샷**(배열 순서 = 실행 순서)이라 `null`(목록 없음)과 빈 배열(전부 삭제)이 다르다.
  */
 @Serializable
-internal data class ChatTurnResponse(
+internal data class ChatResponseDto(
     val type: String? = null,
     val outcome: String? = null,
     val message: String? = null,
@@ -71,7 +71,7 @@ internal data class BriefingDto(
     val todoCount: Int? = null,
 )
 
-/** 질문 묶음의 질문 하나(v3). [questionSetId][ChatTurnResponse.questionSetId]와 함께만 온다. */
+/** 질문 묶음의 질문 하나(v3). [questionSetId][ChatResponseDto.questionSetId]와 함께만 온다. */
 @Serializable
 internal data class QuestionDto(
     val id: Int? = null,

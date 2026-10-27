@@ -2,7 +2,7 @@ package com.untangle.feature.chat.presentation.contract.state
 
 import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -274,7 +274,7 @@ internal fun resultId(base: String, turnSeq: Int): String = "$base#$turnSeq"
  * dumped 턴이 띄우는 카드 — **CREATED만**(CHANGED는 조용히 기기에 반영된다). 만든 것이 없으면 카드도
  * 없다. 전부 체크된 채 뜨고 사용자는 빼는 쪽으로 고른다.
  */
-internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): MessageUiState.DumpCard? {
+internal fun dumpCard(turn: ChatResponse.Tasks, turnSeq: Int, sessionId: String): MessageUiState.DumpCard? {
     val created = turn.tasks.filter { turn.changes[it.id] == ChangeType.CREATED }
     if (created.isEmpty()) return null
     return MessageUiState.DumpCard(
@@ -289,7 +289,7 @@ internal fun dumpCard(turn: ChatTurn.Tasks, turnSeq: Int, sessionId: String): Me
 
 /** splited 턴의 부모 카드. [sent]는 이 턴에 보낸 스냅샷이다. */
 internal fun splitCard(
-    turn: ChatTurn.Tasks,
+    turn: ChatResponse.Tasks,
     turnSeq: Int,
     sessionId: String,
     sent: List<Task>,

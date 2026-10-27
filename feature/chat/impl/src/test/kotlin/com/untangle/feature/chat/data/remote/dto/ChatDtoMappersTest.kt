@@ -3,7 +3,7 @@ package com.untangle.feature.chat.data.remote.dto
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatResponseType
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.ProposalType
@@ -143,8 +143,8 @@ class ChatDtoMappersTest {
         val bundle = decode("""{"type":"chat","message":"","questionSetId":"set-1","questions":[{"id":1,"text":"q"}]}""")
         val plain = decode("""{"type":"chat","message":" "}""")
 
-        assertThat(bundle).isEqualTo(ChatTurn.Chat("", emptyList(), listOf(Question(1, "q", emptyList())), "set-1"))
-        assertThat(plain).isInstanceOf(ChatTurn.Unknown::class.java)
+        assertThat(bundle).isEqualTo(ChatResponse.Chat("", emptyList(), listOf(Question(1, "q", emptyList())), "set-1"))
+        assertThat(plain).isInstanceOf(ChatResponse.Unknown::class.java)
     }
 
     @Test
@@ -177,7 +177,7 @@ class ChatDtoMappersTest {
               {"proposalId":"p-1","proposalType":"create_todo","changeType":"created","before":null,
                "after":{"id":null,"title":"보고서 초안","changeType":"created","plannedFor":"2026-10-25","plannedTime":"10:00",
                         "subtasks":[{"id":null,"title":"목차 잡기","changeType":"created","isCompleted":false}]}}]}""",
-        ) as ChatTurn.Proposal
+        ) as ChatResponse.Proposal
 
         val card = turn.proposals.single()
         assertThat(card.id).isEqualTo("p-1")
@@ -204,7 +204,7 @@ class ChatDtoMappersTest {
                  {"id":"s-1","title":"자료 모으기","changeType":"changed","isCompleted":false},
                  {"id":"s-2","title":"끝난 일","changeType":"unchanged","isCompleted":true},
                  {"id":null,"title":"초안 쓰기","changeType":"created","isCompleted":false}]}}]}""",
-        ) as ChatTurn.Proposal
+        ) as ChatResponse.Proposal
 
         val card = turn.proposals.single()
         val before = requireNotNull(card.before)
@@ -221,7 +221,7 @@ class ChatDtoMappersTest {
             """{"type":"proposal","message":"지울까?","proposals":[
               {"proposalId":"p-3","proposalType":"delete_plan","changeType":"deleted",
                "before":{"id":"t-1","title":"회의","plannedFor":"2026-10-24","isCompleted":true},"after":null}]}""",
-        ) as ChatTurn.Proposal
+        ) as ChatResponse.Proposal
 
         val card = turn.proposals.single()
         assertThat(card.change).isEqualTo(ProposalChange.DELETED)
@@ -243,7 +243,7 @@ class ChatDtoMappersTest {
               {"proposalId":"p-side","proposalType":"update_todo","changeType":"changed","before":$item,"after":null},
               {"proposalId":"p-target","proposalType":"update_todo","changeType":"changed","before":$item,"after":{"id":"t-2","title":"보고서"}},
               {"proposalId":"p-new","proposalType":"delete_todo","changeType":"deleted","before":{"id":null,"title":"보고서"}}]}""",
-        ) as ChatTurn.Proposal
+        ) as ChatResponse.Proposal
 
         assertThat(turn.proposals.map { it.id }).containsExactly("p-ok")
         assertThat(turn.message).isEqualTo("골라 봐")
@@ -265,7 +265,7 @@ class ChatDtoMappersTest {
             assertThat(read.planCount).isEqualTo(3)
             assertThat(read.todoCount).isEqualTo(1)
         }
-        assertThat(chat).isInstanceOf(ChatTurn.Chat::class.java)
+        assertThat(chat).isInstanceOf(ChatResponse.Chat::class.java)
     }
 
     @Test
@@ -281,7 +281,7 @@ class ChatDtoMappersTest {
     fun `unknown type keeps its message and briefing`() {
         val turn = decode("""{"type":"poll","message":"새 기능","briefing":{"date":"2026-10-24"}}""")
 
-        assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
+        assertThat(turn).isInstanceOf(ChatResponse.Unknown::class.java)
         assertThat(turn.responseType).isEqualTo(ChatResponseType.UNKNOWN)
         assertThat(turn.briefing?.date).isEqualTo("2026-10-24")
     }
@@ -295,23 +295,23 @@ class ChatDtoMappersTest {
         assertThat(ProposalResult.Rejected("p-3").toRequestDto()).isEqualTo(ProposalResultRequestDto("p-3", "rejected"))
     }
 
-    private fun decode(json: String): ChatTurn = WIRE_JSON.decodeFromString(ChatTurnResponse.serializer(), json).toChatTurn()
+    private fun decode(json: String): ChatResponse = WIRE_JSON.decodeFromString(ChatResponseDto.serializer(), json).toChatResponse()
 
     private fun chatTurn(
         options: List<String>? = null,
         questions: List<QuestionDto>?,
         questionSetId: String? = "set-1",
-    ): ChatTurn.Chat = ChatTurnResponse(
+    ): ChatResponse.Chat = ChatResponseDto(
         type = "chat",
         message = "몇 가지만 물어볼게요.",
         options = options,
         questionSetId = questionSetId,
         questions = questions,
-    ).toChatTurn() as ChatTurn.Chat
+    ).toChatResponse() as ChatResponse.Chat
 
-    private fun tasksTurn(task: TaskDto, outcome: String = "dumped"): ChatTurn.Tasks =
-        ChatTurnResponse(type = "tasks", outcome = outcome, message = "m", tasks = listOf(task)).toChatTurn()
-            as ChatTurn.Tasks
+    private fun tasksTurn(task: TaskDto, outcome: String = "dumped"): ChatResponse.Tasks =
+        ChatResponseDto(type = "tasks", outcome = outcome, message = "m", tasks = listOf(task)).toChatResponse()
+            as ChatResponse.Tasks
 }
 
 // core:network가 응답에 쓰는 설정과 같다.

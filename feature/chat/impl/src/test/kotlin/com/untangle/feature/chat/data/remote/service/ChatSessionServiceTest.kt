@@ -2,7 +2,7 @@ package com.untangle.feature.chat.data.remote.service
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.data.di.chatHttpClient
-import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
+import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
 import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
@@ -66,7 +66,7 @@ class ChatSessionServiceTest {
             key = "turn-key",
             timeZone = "Asia/Seoul",
             taskFlush = "flushed",
-            body = ChatTurnRequest(tasks = emptyList(), message = "내일 오전 9시에 멘토링 준비하기"),
+            body = ChatRequestDto(tasks = emptyList(), message = "내일 오전 9시에 멘토링 준비하기"),
         )
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
@@ -92,7 +92,7 @@ class ChatSessionServiceTest {
             QuestionAnswer.Skip(3),
         ).map { it.toRequestDto() }
 
-        service.chat("session-1", "submit-key", "Asia/Seoul", "none", ChatTurnRequest(tasks = emptyList(), questionSetId = "set-1", answers = answers))
+        service.chat("session-1", "submit-key", "Asia/Seoul", "none", ChatRequestDto(tasks = emptyList(), questionSetId = "set-1", answers = answers))
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertThat(request.body.readUtf8()).isEqualTo(
@@ -112,7 +112,7 @@ class ChatSessionServiceTest {
             ProposalResult.Rejected("p-3"),
         ).map { it.toRequestDto() }
 
-        service.chat("session-1", "turn-key", "Asia/Seoul", "none", ChatTurnRequest(tasks = emptyList(), message = "다음", proposalResults = results))
+        service.chat("session-1", "turn-key", "Asia/Seoul", "none", ChatRequestDto(tasks = emptyList(), message = "다음", proposalResults = results))
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertThat(request.body.readUtf8()).isEqualTo(

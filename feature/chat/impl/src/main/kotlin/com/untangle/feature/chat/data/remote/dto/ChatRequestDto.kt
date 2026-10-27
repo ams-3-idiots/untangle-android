@@ -25,7 +25,7 @@ internal data class TaskRequestDto(
  * 쓰지 않는 필드는 기본값(`null`·빈 목록)이라 본문에서 빠진다(network Json에 encodeDefaults가 없다).
  */
 @Serializable
-internal data class ChatTurnRequest(
+internal data class ChatRequestDto(
     val tasks: List<TaskRequestDto>,
     val message: String? = null,
     val questionSetId: String? = null,

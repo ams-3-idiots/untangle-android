@@ -6,7 +6,7 @@ import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.core.stt.VoiceFailure
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.TurnOutcome
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ReportType
 
 /**
@@ -146,12 +146,12 @@ private const val SOURCE_SPLIT = "split"
 
 private const val EVENT_CHAT_AI_THUMBS_UP = "chat_ai_thumbs_up"
 
-internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatTurn, sessionId: String, turnIndex: Int) = logEvent(
+internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatResponse, sessionId: String, turnIndex: Int) = logEvent(
     type = EVENT_CHAT_TURN_RECEIVED,
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TYPE to turn.responseType.wire,
-        PARAM_TASK_COUNT to ((turn as? ChatTurn.Tasks)?.tasks?.size ?: 0),
+        PARAM_TASK_COUNT to ((turn as? ChatResponse.Tasks)?.tasks?.size ?: 0),
         PARAM_SESSION_ID to sessionId,
         PARAM_TURN_INDEX to turnIndex,
     ),

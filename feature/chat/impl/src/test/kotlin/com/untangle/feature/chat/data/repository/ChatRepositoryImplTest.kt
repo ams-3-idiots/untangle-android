@@ -29,12 +29,12 @@ import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
-import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
+import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
+import com.untangle.feature.chat.data.remote.dto.ChatResponseDto
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.CreatedTask
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -181,12 +181,12 @@ class ChatRepositoryImplTest {
     @Test
     fun `response type preserves question and bounds unknown wire values at repository boundary`() = runTest {
         val cases = listOf(
-            ChatTurnResponse(type = "chat", message = "answer") to ChatResponseType.CHAT,
-            ChatTurnResponse(type = "question", message = "question", options = listOf("choice")) to ChatResponseType.QUESTION,
-            ChatTurnResponse(type = "tasks", message = "tasks", tasks = emptyList()) to ChatResponseType.TASKS,
-            ChatTurnResponse(type = "future-private-type", message = "answer") to ChatResponseType.UNKNOWN,
-            ChatTurnResponse(type = null, message = "answer") to ChatResponseType.UNKNOWN,
-            ChatTurnResponse(type = "question", message = "") to ChatResponseType.QUESTION,
+            ChatResponseDto(type = "chat", message = "answer") to ChatResponseType.CHAT,
+            ChatResponseDto(type = "question", message = "question", options = listOf("choice")) to ChatResponseType.QUESTION,
+            ChatResponseDto(type = "tasks", message = "tasks", tasks = emptyList()) to ChatResponseType.TASKS,
+            ChatResponseDto(type = "future-private-type", message = "answer") to ChatResponseType.UNKNOWN,
+            ChatResponseDto(type = null, message = "answer") to ChatResponseType.UNKNOWN,
+            ChatResponseDto(type = "question", message = "") to ChatResponseType.QUESTION,
         )
         for ((response, expected) in cases) {
             coEvery { remote.chat(any(), any(), any(), any()) } returns response
@@ -194,7 +194,7 @@ class ChatRepositoryImplTest {
             val turn = repo.sendMessage("session", "request", emptyList())
 
             assertThat(turn.responseType).isEqualTo(expected)
-            if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatTurn.Unknown::class.java)
+            if (expected == ChatResponseType.QUESTION) assertThat(turn).isInstanceOf(ChatResponse.Unknown::class.java)
         }
     }
 
@@ -202,9 +202,9 @@ class ChatRepositoryImplTest {
     fun `callAi retries a socket timeout and succeeds`() = runTest {
         coEvery { remote.chat(any(), any(), any(), any()) } throws
             SocketTimeoutException("read timed out") andThen
-            ChatTurnResponse(type = "chat", message = "됐어요")
+            ChatResponseDto(type = "chat", message = "됐어요")
 
-        assertThat(repo.sendMessage("sess-1", "다시", emptyList())).isEqualTo(ChatTurn.Chat("됐어요", emptyList()))
+        assertThat(repo.sendMessage("sess-1", "다시", emptyList())).isEqualTo(ChatResponse.Chat("됐어요", emptyList()))
         coVerify(exactly = 2) { remote.chat(any(), any(), any(), any()) }
     }
 
@@ -246,9 +246,9 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `chat neither creates a session nor builds the list, sending the caller's tasks verbatim`() = runTest {
-        val body = slot<ChatTurnRequest>()
+        val body = slot<ChatRequestDto>()
         coEvery { remote.chat(any(), capture(body), any(), any()) } returns
-            ChatTurnResponse(type = "chat", message = "언제까지?")
+            ChatResponseDto(type = "chat", message = "언제까지?")
 
         val outcome = repo.sendMessage(
             sessionId = "sess-1",
@@ -263,7 +263,7 @@ class ChatRepositoryImplTest {
             ),
         )
 
-        assertThat(outcome).isEqualTo(ChatTurn.Chat("언제까지?", emptyList()))
+        assertThat(outcome).isEqualTo(ChatResponse.Chat("언제까지?", emptyList()))
         assertThat(body.captured.message).isEqualTo("이사 준비해야 해요")
         assertThat(body.captured.questionSetId).isNull()
         assertThat(body.captured.answers).isNull()
@@ -281,7 +281,7 @@ class ChatRepositoryImplTest {
         val keys = mutableListOf<String>()
         coEvery { remote.chat(any(), any(), capture(keys), any()) } throws
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatTurnResponse(type = "chat", message = "됐어요")
+            ChatResponseDto(type = "chat", message = "됐어요")
 
         repo.sendMessage("sess-1", "다시", emptyList())
 
@@ -296,7 +296,7 @@ class ChatRepositoryImplTest {
         coEvery { taskFlusher.flushPending(any()) } returns TaskFlushResult.FLUSHED
         coEvery { remote.chat(any(), any(), any(), capture(flushes)) } throws
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatTurnResponse(type = "chat", message = "됐어요")
+            ChatResponseDto(type = "chat", message = "됐어요")
 
         repo.sendMessage("sess-1", "브리핑해줘", emptyList())
 
@@ -313,7 +313,7 @@ class ChatRepositoryImplTest {
     fun `submitAnswers carries the flush result too`() = runTest {
         val flush = slot<String>()
         coEvery { taskFlusher.flushPending(any()) } returns TaskFlushResult.TIMEOUT
-        coEvery { remote.chat(any(), any(), any(), capture(flush)) } returns ChatTurnResponse(type = "chat", message = "응")
+        coEvery { remote.chat(any(), any(), any(), capture(flush)) } returns ChatResponseDto(type = "chat", message = "응")
 
         repo.submitAnswers("sess-1", "set-1", listOf(QuestionAnswer.Skip(1)), emptyList())
 
@@ -322,11 +322,11 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `submitAnswers sends the set id and answers without a message and retries with the same key`() = runTest {
-        val bodies = mutableListOf<ChatTurnRequest>()
+        val bodies = mutableListOf<ChatRequestDto>()
         val keys = mutableListOf<String>()
         coEvery { remote.chat(any(), capture(bodies), capture(keys), any()) } throws
             httpError(HttpResponseStatus.ServiceUnavailable) andThen
-            ChatTurnResponse(type = "chat", message = "고마워요")
+            ChatResponseDto(type = "chat", message = "고마워요")
 
         repo.submitAnswers(
             "sess-1",
@@ -336,7 +336,7 @@ class ChatRepositoryImplTest {
         )
 
         assertThat(bodies.last()).isEqualTo(
-            ChatTurnRequest(
+            ChatRequestDto(
                 tasks = emptyList(),
                 questionSetId = "set-1",
                 answers = listOf(AnswerRequestDto(1, "choice", optionId = 2), AnswerRequestDto(2, "skip")),
@@ -740,8 +740,8 @@ class ChatRepositoryImplTest {
 
     @Test
     fun `chat sends each task's planned date and time`() = runTest {
-        val body = slot<ChatTurnRequest>()
-        coEvery { remote.chat(any(), capture(body), any(), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+        val body = slot<ChatRequestDto>()
+        coEvery { remote.chat(any(), capture(body), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
 
         repo.sendMessage(
             sessionId = "sess-1",
@@ -2035,8 +2035,8 @@ class ChatRepositoryImplTest {
     @Test
     fun `chat carries stored proposal results and clears only the sent ones on success`() = runTest {
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"), storedResult("b"))
-        val request = slot<ChatTurnRequest>()
-        coEvery { remote.chat(any(), capture(request), any(), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+        val request = slot<ChatRequestDto>()
+        coEvery { remote.chat(any(), capture(request), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
 
         repo.sendMessage("s1", "안녕", emptyList())
 
@@ -2050,9 +2050,9 @@ class ChatRepositoryImplTest {
         val failure = IllegalStateException("disk")
         coEvery { conversations.proposalResults("s1") } returns listOf(storedResult("a"))
         coEvery { conversations.deleteSentProposalResults(any(), any()) } throws failure
-        coEvery { remote.chat(any(), any(), any(), any()) } returns ChatTurnResponse(type = "chat", message = "응")
+        coEvery { remote.chat(any(), any(), any(), any()) } returns ChatResponseDto(type = "chat", message = "응")
 
-        assertThat(repo.sendMessage("s1", "안녕", emptyList())).isEqualTo(ChatTurn.Chat("응", emptyList()))
+        assertThat(repo.sendMessage("s1", "안녕", emptyList())).isEqualTo(ChatResponse.Chat("응", emptyList()))
         verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 

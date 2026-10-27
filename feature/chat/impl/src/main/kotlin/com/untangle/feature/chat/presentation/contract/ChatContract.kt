@@ -3,7 +3,7 @@ package com.untangle.feature.chat.presentation.contract
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.chat.ChatChip
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.BUNDLE_SKIPPED
@@ -188,7 +188,7 @@ internal interface ChatContract {
 
         data class TaskTitlesLoaded(val titles: Map<String, String?>) : Event
 
-        data class TurnReceived(val turn: ChatTurn) : Event
+        data class TurnReceived(val turn: ChatResponse) : Event
 
         data object TurnFailed : Event
 

@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.data.remote.service
 
-import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.ChatTurnResponse
+import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
+import com.untangle.feature.chat.data.remote.dto.ChatResponseDto
 import com.untangle.feature.chat.data.remote.dto.CreateSessionResponse
 import retrofit2.Response
 import retrofit2.http.Body
@@ -30,6 +30,6 @@ internal interface ChatSessionService {
         @Header("X-Time-Zone") timeZone: String,
         /** 이 요청 직전 미전송 할 일을 올린 결과(`TaskFlushResult.wire`). 서버는 기록만 하고 거절하지 않는다. */
         @Header("X-Task-Flush") taskFlush: String,
-        @Body body: ChatTurnRequest,
-    ): Response<ChatTurnResponse>
+        @Body body: ChatRequestDto,
+    ): Response<ChatResponseDto>
 }

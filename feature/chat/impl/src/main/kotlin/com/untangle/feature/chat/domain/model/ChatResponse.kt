@@ -4,7 +4,7 @@ internal enum class ChatResponseType(val wire: String) {
     CHAT("chat"), QUESTION("question"), TASKS("tasks"), PROPOSAL("proposal"), UNKNOWN("unknown"),
 }
 
-internal sealed interface ChatTurn {
+internal sealed interface ChatResponse {
 
     val responseType: ChatResponseType
 
@@ -20,7 +20,7 @@ internal sealed interface ChatTurn {
         val questions: List<Question> = emptyList(),
         val questionSetId: String? = null,
         override val briefing: Briefing? = null,
-    ) : ChatTurn {
+    ) : ChatResponse {
         override val responseType: ChatResponseType = ChatResponseType.CHAT
     }
 
@@ -33,7 +33,7 @@ internal sealed interface ChatTurn {
         /** 항목·하위 단계 id → 이 턴이 만든/고친 것. 없는 id는 unchanged. 화면 변경 표시 전용이라 Room에 저장하지 않는다. */
         val changes: Map<String, ChangeType>,
         override val briefing: Briefing? = null,
-    ) : ChatTurn {
+    ) : ChatResponse {
         override val responseType: ChatResponseType = ChatResponseType.TASKS
     }
 
@@ -42,7 +42,7 @@ internal sealed interface ChatTurn {
         val message: String,
         val proposals: List<TaskProposal>,
         override val briefing: Briefing? = null,
-    ) : ChatTurn {
+    ) : ChatResponse {
         override val responseType: ChatResponseType = ChatResponseType.PROPOSAL
     }
 
@@ -50,7 +50,7 @@ internal sealed interface ChatTurn {
         val message: String,
         override val responseType: ChatResponseType = ChatResponseType.UNKNOWN,
         override val briefing: Briefing? = null,
-    ) : ChatTurn
+    ) : ChatResponse
 }
 
 /**
@@ -129,13 +129,13 @@ internal enum class TurnOutcome { DUMPED, SPLIT, UPDATED, UNKNOWN }
  * 없다 — dumped·updated는 고친 것(CHANGED)만 조용히 반영하고(updated는 카드가 없다), splited는
  * 부모·하위 단계가 전부 카드의 초안이라 아무것도 반영하지 않는다. 나머지 outcome은 받은 그대로 반영한다.
  */
-internal fun ChatTurn.Tasks.appliedTasks(): List<Task> = when (outcome) {
+internal fun ChatResponse.Tasks.appliedTasks(): List<Task> = when (outcome) {
     TurnOutcome.DUMPED, TurnOutcome.UPDATED -> tasks.filter { changes[it.id] == ChangeType.CHANGED }
     TurnOutcome.SPLIT -> emptyList()
     TurnOutcome.UNKNOWN -> tasks
 }
 
-/** "바뀌지 않음"은 [ChatTurn.Tasks.changes]에 키가 없는 것으로 표현한다. */
+/** "바뀌지 않음"은 [ChatResponse.Tasks.changes]에 키가 없는 것으로 표현한다. */
 internal enum class ChangeType { CREATED, CHANGED }
 
 internal data class Task(

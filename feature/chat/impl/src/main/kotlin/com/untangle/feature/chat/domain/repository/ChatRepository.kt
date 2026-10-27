@@ -1,7 +1,7 @@
 package com.untangle.feature.chat.domain.repository
 
 import com.untangle.feature.chat.domain.model.CreatedTask
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
@@ -23,7 +23,7 @@ internal interface ChatRepository {
         sessionId: String,
         message: String,
         tasks: List<Task>,
-    ): ChatTurn
+    ): ChatResponse
 
     /** 질문 묶음 제출 — 평문 `message` 대신 [questionSetId]와 질문마다 답 하나를 보낸다. 나머지는 [sendMessage]과 같다. */
     suspend fun submitAnswers(
@@ -31,7 +31,7 @@ internal interface ChatRepository {
         questionSetId: String,
         answers: List<QuestionAnswer>,
         tasks: List<Task>,
-    ): ChatTurn
+    ): ChatResponse
 
     /**
      * 요청에 싣는 목록: 오늘 일정 뒤에 투두리스트 항목(날짜 없는 행, `plannedFor` null)과 오늘 앞뒤 일정(다른 날 배정)을

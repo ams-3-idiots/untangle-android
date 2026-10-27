@@ -21,7 +21,7 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.cardTypeOrNull
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalChange
@@ -511,9 +511,9 @@ internal class ChatViewModel(
                 state.copy(
                     loading = false,
                     options = when (val turn = event.turn) {
-                        is ChatTurn.Chat -> turn.options
-                        is ChatTurn.Tasks -> turn.options
-                        is ChatTurn.Proposal, is ChatTurn.Unknown -> emptyList()
+                        is ChatResponse.Chat -> turn.options
+                        is ChatResponse.Tasks -> turn.options
+                        is ChatResponse.Proposal, is ChatResponse.Unknown -> emptyList()
                     },
                 )
 
@@ -920,13 +920,13 @@ internal class ChatViewModel(
                 return@launch
             }
             analyticsHelper.logChatTurnReceived(turn, sessionId, turnSeq)
-            if (turn is ChatTurn.Tasks) {
+            if (turn is ChatResponse.Tasks) {
                 val created = chatRepository.applyTurn(sessionId, sent, turn.appliedTasks())
                 created.forEach { analyticsHelper.logTaskCreated(it, turn.outcome.cardTypeOrNull()) }
             }
             // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
             // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
-            val created = (turn as? ChatTurn.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
+            val created = (turn as? ChatResponse.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
             writeAnswer(conversationId, turnSeq, sessionId, sent, turn, created.associate { it.id to ProposalDecision.APPLIED })
             created.forEach { proposal ->
                 val decision = applyProposal(sessionId, proposal).decision()
@@ -969,35 +969,35 @@ internal class ChatViewModel(
         turnSeq: Int,
         sessionId: String,
         sent: List<Task>,
-        turn: ChatTurn,
+        turn: ChatResponse,
         savedProposals: Map<String, ProposalDecision>,
     ) {
         val text = when (turn) {
-            is ChatTurn.Chat -> turn.message
-            is ChatTurn.Tasks -> turn.message
-            is ChatTurn.Proposal -> turn.message
-            is ChatTurn.Unknown -> UNKNOWN_TURN_TEXT
+            is ChatResponse.Chat -> turn.message
+            is ChatResponse.Tasks -> turn.message
+            is ChatResponse.Proposal -> turn.message
+            is ChatResponse.Unknown -> UNKNOWN_TURN_TEXT
         }
         val ai = MessageUiState.Ai(
             id = resultId(TURN_RESULT_BASE, turnSeq),
             text = text,
             sessionId = sessionId,
             turnIndex = turnSeq,
-            questions = (turn as? ChatTurn.Chat)?.questions.orEmpty().map { question ->
+            questions = (turn as? ChatResponse.Chat)?.questions.orEmpty().map { question ->
                 QuestionUiState(question.id, question.text, question.options.map { QuestionOptionUiState(it.id, it.text) })
             },
-            questionSetId = (turn as? ChatTurn.Chat)?.questionSetId,
-            receivedAt = clock.millis().takeIf { (turn as? ChatTurn.Chat)?.questionSetId != null },
+            questionSetId = (turn as? ChatResponse.Chat)?.questionSetId,
+            receivedAt = clock.millis().takeIf { (turn as? ChatResponse.Chat)?.questionSetId != null },
             briefing = turn.briefing?.toUiState(),
         )
         val cards = when (turn) {
-            is ChatTurn.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
-            is ChatTurn.Tasks -> when (turn.outcome) {
+            is ChatResponse.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
+            is ChatResponse.Tasks -> when (turn.outcome) {
                 TurnOutcome.DUMPED -> listOfNotNull(dumpCard(turn, turnSeq, sessionId))
                 TurnOutcome.SPLIT -> listOfNotNull(splitCard(turn, turnSeq, sessionId, sent))
                 TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> emptyList()
             }
-            is ChatTurn.Chat, is ChatTurn.Unknown -> emptyList()
+            is ChatResponse.Chat, is ChatResponse.Unknown -> emptyList()
         }
         chatRepository.appendMessages(conversationId, (listOf(ai) + cards).map { it.toStored() })
     }
