@@ -68,7 +68,8 @@ class TodayTasksWidgetUpdates internal constructor(
      * 한 종류의 마지막 위젯이 떨어졌다 — 첫 부착과 마지막 분리는 종류마다 따로 오므로 합을 다시 센다.
      * 세는 사이에 붙은 위젯은 아직 0으로 읽힐 수 있어, 그 사이 첫 부착이 있었으면 끄지 않는다.
      */
-    internal fun onLastDetached() {
+    internal fun onLastDetached(kind: WidgetKind) {
+        analytics.logWidgetLastRemoved(kind)
         val seen = synchronized(lock) { attachments }
         scope.launch {
             if (taskWidgetCount() > 0) return@launch

@@ -22,10 +22,10 @@
 | 알람 | 유효 예약 대비 게시율 | 예정 시각이 도래한 유효 예약 중 reminder_shown이 있는 예약 비율 |
 | 알람 | 탭률 | 게시된 고유 reservation_id 중 reminder_opened가 있는 비율 |
 | 알람 | 게시 후 실행 비율 | 게시 후 30분 이내 같은 task_id의 타이머 시작 또는 done 전이가 있는 예약 비율 |
-| 위젯 | 보유율 | 기간 내 활성 사용자 중 보유 수가 0이 아닌 사용자 비율 |
-| 위젯 | 정착률 | widget_placed가 있는 사용자 중 그다음 달력 주(월~일)에도 보유 수가 0이 아닌 사용자 비율. 관찰 기간이 끝난 코호트만 포함 |
-| 위젯 | 이탈률 | widget_placed가 있는 사용자 중 보유 수가 다시 0이 된 사용자 비율 |
-| 위젯 | 코호트별 당일 완료율 | 보유 수 코호트(0 · 1 이상)별로 위 하루 계획 완료율을 각각 계산하고 사용자 단위 분포를 비교 |
+| 위젯 | 보유율 | 기간 내 활성 사용자 중 기간이 끝나는 시점에 위젯을 보유한 사용자 비율. 보유 여부는 아래 종류별 보유 복원으로 정한다 |
+| 위젯 | 정착률 | widget_placed가 있는 사용자 중 그다음 달력 주(월~일)가 끝나는 시점에도 위젯을 보유한 사용자 비율. 관찰 기간이 끝난 코호트만 포함 |
+| 위젯 | 이탈률 | widget_placed가 있는 사용자 중 widget_last_removed로 보유한 종류가 다시 하나도 없게 된 사용자 비율 |
+| 위젯 | 코호트별 당일 완료율 | 그날 위젯 보유 코호트(보유 · 미보유)별로 위 하루 계획 완료율을 각각 계산하고 사용자 단위 분포를 비교 |
 | 위젯 | 완료의 위젯 비중 | 그날 to=done이고 source=widget인 고유 task_id 수 / 그날 to=done인 고유 task_id 수 |
 | 위젯 | 추가 진입의 위젯 비중 | widget_add_opened 중 같은 사용자의 task_created가 30분 안에 뒤따른 비율, 그리고 그 생성 수가 그날 전체 생성에서 차지하는 몫 |
 
@@ -61,8 +61,9 @@
 | reminder_shown | 알림 허용 상태에서 게시 API 성공 | 기존 task_id, delay_seconds + reservation_id, scheduled_at_ms |
 | reminder_blocked | 앱 알림 또는 채널이 차단되어 게시 생략 | task_id, reservation_id, reason=notifications_disabled |
 | reminder_opened | 계획 탭이 알림 탭의 요청을 처리해 그 할 일의 수정 시트를 연 뒤, 또는 이미 열려 있을 때 | task_id, is_sample, reservation_id |
-| widget_placed | 그 종류의 첫 위젯이 붙음(종류마다 따로 판정) | widget_kind |
-| widget_removed | 그 종류의 위젯이 떨어짐 | widget_kind |
+| widget_placed | 그 종류의 첫 위젯이 생성됨(종류마다 따로 판정) | widget_kind |
+| widget_removed | 그 종류의 위젯이 삭제됨. 마지막 위젯인지 가르지 않는다 | widget_kind |
+| widget_last_removed | 그 종류의 마지막 위젯이 삭제됨(종류마다 따로 판정) | widget_kind |
 | widget_opened | 계획 탭이 위젯 탭의 요청을 처리해 화면을 연 뒤 — 머리·여백은 오늘을 고른 뒤, 행은 수정 시트를 연 뒤 또는 이미 열려 있을 때. 마이크 위젯은 탱글이 화면이 듣기 요청을 처리할 때(`target=chat`, 듣기를 막아 버린 요청 포함, `remaining_count` 없음) | target, remaining_count, widget_kind + target=task일 때만 task_id, is_sample |
 | widget_add_opened | 계획 탭이 위젯 +의 요청을 처리해 추가 시트를 연 뒤 | remaining_count, widget_kind |
 | task_status_changed | 위젯 체크의 저장이 성공한 뒤 | 기존 파라미터 + source=widget, widget_kind |
@@ -79,7 +80,9 @@
 - 알람 브로드캐스트는 예약 시각을 extra로 보존한다. 현재 작업의 예약 시각과 다르면 게시·계측하지 않는다. 새 필드가 없는 구버전 예약도 무시하며 앱 실행/부팅 재동기화가 새 필드를 채운다.
 - reminder_shown은 사람이 보았다는 증거가 아니다. 게시 API의 성공을 뜻하며 탭은 별도 관찰값이다. 구버전 알림에는 reservation_id가 없으므로 예약별 탭률에서 제외한다.
 - widget_kind는 위젯 종류의 wire 값(today · calendar_day · inbox · add · voice)이고 두 플랫폼이 같은 문자열을 쓴다. 종류마다 이벤트 이름을 따로 두지 않는다. 종류가 없는 링크로 들어온 진입은 계획 탭 링크면 today, 탱글이 화면 링크면 voice다. 진입 이벤트는 링크에 실린 값을 검사하지 않고 그대로 싣는다.
-- 위젯 보유 수는 세지 않는다. 사용자 속성 widget_count와 widget_placed·widget_removed의 widget_count 파라미터는 #832에서 지웠고, 앱이 시작할 때마다 속성을 빈 값으로 설정해 업데이트 전의 마지막 값을 비운다. 위젯 생성·삭제는 이벤트가 나간 사실과 widget_kind로 센다.
+- 종류별 보유 여부는 widget_placed(그 종류의 첫 위젯 생성)와 widget_last_removed(그 종류의 마지막 위젯 삭제)를 짝지어 복원한다. 어느 시점에 그 종류의 가장 최근 이벤트가 widget_placed면 보유이고, widget_last_removed이거나 둘 다 없으면 미보유다. 사용자는 종류 가운데 하나라도 보유하면 보유로 센다. widget_removed는 마지막 위젯인지 가르지 않으므로 보유 판정에 쓰지 않고 삭제 횟수만 센다.
+- 업데이트 전부터 위젯을 둔 사용자에게는 기준 이벤트가 없다. 그 사용자는 그 종류의 위젯을 새로 생성하기 전까지 미보유로 읽히므로 보유율이 실제보다 낮게 나온다. 정착률·이탈률은 배포 뒤 widget_placed가 나간 코호트만 세므로 영향이 없다. 기준값을 따로 보내는 장치는 없다.
+- 위젯 보유 수는 세지 않는다. 사용자 속성 widget_count와 widget_placed·widget_removed의 widget_count 파라미터는 #832에서 지웠고, 앱이 시작할 때마다 속성을 빈 값으로 설정해 업데이트 전의 마지막 값을 비운다.
 - target은 위젯의 어느 자리를 눌러 들어왔는지를 뜻하며 값은 task와 home 둘이다. 행의 제목을 눌러 계획 탭의 그 할 일 수정 시트로 들어오면 task, 헤더·빈 상태·여백을 눌러 계획 탭의 오늘로만 들어오면 home이다. **task_id는 target이 task일 때만 싣는다** — 오늘로만 들어온 진입에 아무 id나 실으면 그 할 일을 열어 본 것으로 읽힌다. 두 진입을 이벤트 둘로 가르지 않는 것은 같은 질문의 분자를 이루기 때문이다.
 - remaining_count는 진입 시점에 그 위젯이 그리는 목록의 **전체 개수**(헤더 숫자)다. 목록을 그리지 않는 + 위젯·마이크 위젯의 진입에는 없다. 화면에 보이던 행 수를 실으면 위젯 크기에 따라 달라지는 값이 들어가 사용자 사이의 비교가 성립하지 않는다.
 - 위젯 경로의 task_status_changed는 하위 작업 수·완료한 하위 작업 수·쪼갬 여부와 부모 id를 **비워서** 보낸다. 위젯은 하위 작업을 읽지 않아 그 값을 모르고, 0을 실으면 "쪼개지 않은 할 일"이라는 거짓이 남는다.
@@ -98,6 +101,6 @@
 - `task_id`를 싣는 이벤트는 모두 `is_sample`(true/false)을 함께 싣는다. 설명용 할 일에서 일어난 행동이 위 지표에 섞이지 않도록 계산할 때 `is_sample = false`로 거른다(특히 예상·실제 시간 오차와 완료율). 설명용 할 일 상호작용률은 반대로 `is_sample = true`로 센다. 기존 `onboarding` 파라미터는 이 구분에 쓰지 않는다.
 - task_id, root_task_id, session_id, record_id, reservation_id, 시각 값은 원시 분석용이다. 고유값이 많은 식별자를 GA 맞춤 측정기준으로 일괄 등록하지 않는다.
 - 배포 후 DebugView에서 생성 → 타이머 시작 → 정지/재개 → 하위 완료 → 작업 완료와 알람 설정 → 변경 → 게시 → 탭을 확인한다. 이 문서는 콘솔 등록·실기기 수집 검증 완료를 뜻하지 않는다.
-- 위젯 보유 수 사용자 속성은 등록 시점 이후 수집분에만 붙는다. 등록이 배포보다 늦어지면 그 사이에 위젯을 붙인 사용자의 초기 보유 값이 비고 정착률의 첫 주 코호트가 그만큼 작아진다. 리포트를 공유할 때 유효 시작일을 함께 밝힌다.
-- 위젯이 떨어지는 것을 시스템이 알려주지 못한 경우 보유 수는 다음 갱신이나 앱 실행에서 맞춰진다. 그 사이의 값은 실제보다 클 수 있다.
-- 배포 후 DebugView에서 위젯을 붙이고 체크하고 +로 들어가 할 일을 하나 만드는 동안 보유 수 속성과 위젯 이벤트 넷이 계약대로 도착하는지 확인한다.
+- widget_last_removed는 #832 배포 뒤 수집분에만 있다. 보유 복원은 배포 뒤 첫 widget_placed부터 성립하므로 리포트를 공유할 때 유효 시작일을 함께 밝힌다.
+- 시스템이 마지막 위젯 삭제를 알리지 못하면(앱 제거·데이터 삭제 등) widget_last_removed가 나가지 않아 그 사용자는 계속 보유로 읽힌다. 앱 제거는 자동 수집 이벤트 app_remove로 보정한다.
+- 배포 후 DebugView에서 위젯을 생성하고, 체크하고, +로 들어가 할 일을 하나 만든 뒤 그 종류의 위젯을 모두 삭제한다. 이 동안 widget_placed → widget_opened·task_status_changed·widget_add_opened → widget_removed → widget_last_removed가 계약대로 widget_kind와 함께 도착하는지 확인한다.
