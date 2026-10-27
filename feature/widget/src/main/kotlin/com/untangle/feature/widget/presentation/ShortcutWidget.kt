@@ -25,9 +25,9 @@ import androidx.glance.layout.size
 import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.core.deeplink.WidgetKind
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 
 internal sealed class ShortcutWidget(
@@ -64,12 +64,12 @@ internal sealed class ShortcutWidget(
 
 internal class AddShortcutWidget :
     ShortcutWidget(WidgetKind.Add, DesignSystemR.drawable.ic_untangle_plus, R.string.widget_cd_add) {
-    override fun link(planLinks: PlanLinks, chatLinks: ChatLinks) = planLinks.add(Source.Widget(null, kind))
+    override fun link(planLinks: PlanLinks, chatLinks: ChatLinks) = planLinks.add(Source.Widget(null, kind.wire))
 }
 
 internal class VoiceShortcutWidget :
     ShortcutWidget(WidgetKind.Voice, DesignSystemR.drawable.ic_untangle_mic, R.string.widget_cd_voice) {
-    override fun link(planLinks: PlanLinks, chatLinks: ChatLinks) = chatLinks.voice(Source.Widget(null, kind))
+    override fun link(planLinks: PlanLinks, chatLinks: ChatLinks) = chatLinks.voice(Source.Widget(null, kind.wire))
 }
 
 internal sealed class ShortcutWidgetReceiver(override val glanceAppWidget: ShortcutWidget) : GlanceAppWidgetReceiver() {
