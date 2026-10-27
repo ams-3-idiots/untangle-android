@@ -47,6 +47,7 @@ import com.untangle.feature.chat.logVoiceInputCompleted
 import com.untangle.feature.chat.logVoiceInputDiscarded
 import com.untangle.feature.chat.logVoiceInputFailed
 import com.untangle.feature.chat.logVoiceInputStarted
+import com.untangle.feature.chat.logWidgetOpened
 import com.untangle.feature.chat.presentation.contract.BundleAnswer
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
@@ -177,7 +178,31 @@ internal class ChatViewModel(
                 savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
                 dispatch(ChatContract.Event.TaskChipsReplaced(fresh.taskIds))
             }
+            // 처리 기록을 먼저 남긴다 — 복원 뒤 다시 처리하면 사용자가 말하지 않은 순간에 마이크가 켜진다.
+            is ChatRequest.Listen -> {
+                savedStateHandle[KEY_LAST_REQUEST_ID] = fresh.id
+                fresh.widgetKind?.let(analyticsHelper::logWidgetOpened)
+                requestVoice(fresh.id)
+            }
         }
+    }
+
+    private fun requestVoice(requestId: String) {
+        val entry = entryRestoreJob
+        viewModelScope.launch {
+            entry?.join()
+            // 칩 제목을 읽기 전엔 칩이 없어 보여 막는 상태를 놓친다.
+            uiState.first { state -> state.taskChipIds.all { it in state.taskTitles } }
+            dispatch(ChatContract.Event.VoiceRequested(requestId))
+        }
+    }
+
+    // 마이크 버튼이 보이고 눌리는 조건과 같아야 한다(ChatInputStrip).
+    private fun ChatContract.State.micReachable(): Boolean =
+        voiceAvailable && voiceBar == null && !loading && !bundlePanelVisible && inputChipIds.isEmpty()
+
+    private fun onTapMic(permissionGranted: Boolean) {
+        if (permissionGranted) startListening() else setSideEffect(ChatContract.SideEffect.RequestMicPermission)
     }
 
     /** 처리 중인 요청 — 처리 기록이 남기 전의 회전·재진입이 같은 턴을 또 얹지 않게 한다. */
@@ -274,8 +299,13 @@ internal class ChatViewModel(
 
             ChatContract.Intent.ConfirmRestart -> onConfirmRestart()
 
-            is ChatContract.Intent.TapMic ->
-                if (intent.permissionGranted) startListening() else setSideEffect(ChatContract.SideEffect.RequestMicPermission)
+            is ChatContract.Intent.TapMic -> onTapMic(intent.permissionGranted)
+
+            // 막는 상태면 권한도 묻지 않고 버린다 — 듣지도 않을 마이크 권한을 묻게 된다.
+            is ChatContract.Intent.TakeVoiceRequest -> if (intent.requestId == currentState.voiceRequestId) {
+                dispatch(ChatContract.Event.VoiceRequested(null))
+                if (intent.draftEmpty && currentState.micReachable()) onTapMic(intent.permissionGranted)
+            }
 
             is ChatContract.Intent.MicPermissionResult ->
                 if (intent.granted) startListening() else setSideEffect(ChatContract.SideEffect.ShowMicPermissionSnackbar)
@@ -450,7 +480,7 @@ internal class ChatViewModel(
                 if (state.bundleExpired == event.expired) state else state.withBundleProgress(state.copy(bundleExpired = event.expired))
 
             ChatContract.Event.ConversationCleared ->
-                ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar)
+                ChatContract.State(voiceAvailable = state.voiceAvailable, voiceBar = state.voiceBar, voiceRequestId = state.voiceRequestId)
 
 
             is ChatContract.Event.TurnSent ->
@@ -496,6 +526,8 @@ internal class ChatViewModel(
                 )
 
             is ChatContract.Event.VoiceBarChanged -> state.copy(voiceBar = event.bar)
+
+            is ChatContract.Event.VoiceRequested -> state.copy(voiceRequestId = event.requestId)
 
             is ChatContract.Event.BundleProgressChanged -> state.copy(bundleProgress = event.progress)
 

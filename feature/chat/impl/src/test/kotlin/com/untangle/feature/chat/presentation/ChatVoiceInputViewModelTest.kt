@@ -6,6 +6,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.stt.VoiceFailure
 import com.untangle.core.stt.SpeechRecognizer
 import com.untangle.core.stt.VoiceResult
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -20,8 +21,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
@@ -66,14 +70,26 @@ class ChatVoiceInputViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private fun viewModel() = ChatViewModel(
+    private fun viewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()) = ChatViewModel(
         chatRepository,
-                mockk(relaxed = true),
+        mockk(relaxed = true),
         analytics,
         mockk(relaxed = true),
-        SavedStateHandle(),
+        savedStateHandle,
         recognizer,
     ).also { it.onShown(null) }
+
+    private val widgetListen = ChatRequest.Listen(id = "w1", source = "widget", widgetKind = "voice")
+
+    private fun ChatViewModel.takeVoice(draftEmpty: Boolean = true, granted: Boolean = true) {
+        val id = uiState.value.voiceRequestId
+        assertThat(id).isNotNull()
+        handleIntent(ChatContract.Intent.TakeVoiceRequest(requireNotNull(id), draftEmpty, granted))
+    }
+
+    private fun verifyWidgetOpened(times: Int) = verify(exactly = times) {
+        analytics.logEvent("widget_opened", mapOf("target" to "chat", "widget_kind" to "voice"))
+    }
 
     private fun listeningViewModel() = viewModel().apply {
         handleIntent(ChatContract.Intent.TapMic(permissionGranted = true))
@@ -227,5 +243,145 @@ class ChatVoiceInputViewModelTest {
         pending.complete(VoiceResult.Text("빨래"))
 
         verifySent("빨래")
+    }
+
+    @Test
+    fun `위젯 듣기 요청은 마이크를 누르지 않아도 듣기를 시작하고 진입과 듣기 시작을 남긴다`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice()
+
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        coVerify(exactly = 1) { recognizer.listen(any(), any()) }
+        verify(exactly = 1) { analytics.logEvent("voice_input_started", any()) }
+        verifyWidgetOpened(times = 1)
+    }
+
+    @Test
+    fun `같은 요청 id는 다시 들어와도 듣기를 한 번만 시작하고 진입도 한 번만 남긴다`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice()
+        viewModel.handleIntent(ChatContract.Intent.TakeVoiceRequest(widgetListen.id, draftEmpty = true, permissionGranted = true))
+        viewModel.handleIntent(ChatContract.Intent.CancelVoice)
+        viewModel.onShown(widgetListen)
+
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+        coVerify(exactly = 1) { recognizer.listen(any(), any()) }
+        verifyWidgetOpened(times = 1)
+    }
+
+    @Test
+    fun `처리한 요청은 프로세스가 복원돼도 듣기를 다시 시작하지 않는다`() = runTest {
+        val saved = SavedStateHandle()
+        viewModel(saved).apply {
+            onShown(widgetListen)
+            takeVoice()
+        }
+
+        val restored = viewModel(saved).apply { onShown(widgetListen) }
+
+        assertThat(restored.uiState.value.voiceRequestId).isNull()
+        coVerify(exactly = 1) { recognizer.listen(any(), any()) }
+        verifyWidgetOpened(times = 1)
+    }
+
+    @Test
+    fun `권한이 없으면 열자마자 권한을 묻고 허용하면 녹음 바가 뜨며 거부 상태면 설정 안내를 낸다`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(granted = false)
+        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
+        viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = true))
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+
+        viewModel.handleIntent(ChatContract.Intent.CancelVoice)
+        viewModel.onShown(widgetListen.copy(id = "w2"))
+        viewModel.takeVoice(granted = false)
+        viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted = false))
+        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.RequestMicPermission)
+        assertThat(viewModel.sideEffect.first()).isEqualTo(ChatContract.SideEffect.ShowMicPermissionSnackbar)
+        assertThat(viewModel.uiState.value.voiceBar).isNull()
+    }
+
+    @Test
+    fun `이미 듣는 중이면 지금 듣기를 두고 요청을 버린다`() = runTest {
+        val viewModel = listeningViewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(granted = false)
+
+        assertThat(cancelled).isFalse()
+        coVerify(exactly = 1) { recognizer.listen(any(), any()) }
+        assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `응답을 만드는 중이면 듣지 않고 응답이 끝나도 그 요청으로 듣지 않는다`() = runTest {
+        coEvery { chatRepository.sendMessage(any(), any()) } coAnswers { awaitCancellation() }
+        val viewModel = viewModel()
+        viewModel.handleIntent(ChatContract.Intent.SendTurn("안녕"))
+        assertThat(viewModel.uiState.value.loading).isTrue()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(granted = false)
+
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+        assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `쓰던 글이 있으면 듣지 않는다`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(draftEmpty = false, granted = false)
+
+        assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `입력바에 할 일 칩이 있으면 듣지 않는다`() = runTest {
+        every { chatRepository.observeTaskTitles(any()) } answers { flowOf(firstArg<List<String>>().associateWith { "보고서" }) }
+        val viewModel = viewModel()
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(granted = false)
+
+        assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `음성 인식기를 쓸 수 없으면 듣지 않고 안내하지 않는다`() = runTest {
+        every { recognizer.isAvailable } returns false
+        val viewModel = viewModel()
+
+        viewModel.onShown(widgetListen)
+        viewModel.takeVoice(granted = false)
+
+        assertDroppedWithoutPermission(viewModel)
+    }
+
+    @Test
+    fun `출처를 모르는 링크는 듣기를 시작하되 위젯 진입을 남기지 않는다`() = runTest {
+        val viewModel = viewModel()
+
+        viewModel.onShown(ChatRequest.Listen(id = "l1", source = "link", widgetKind = null))
+        viewModel.takeVoice()
+
+        assertThat(viewModel.uiState.value.voiceBar).isNotNull()
+        verify(exactly = 0) { analytics.logEvent("widget_opened", any()) }
+    }
+
+    private fun TestScope.assertDroppedWithoutPermission(viewModel: ChatViewModel) {
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+        val effects = mutableListOf<ChatContract.SideEffect>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.sideEffect.collect(effects::add) }
+        assertThat(effects).doesNotContain(ChatContract.SideEffect.RequestMicPermission)
+        verifyWidgetOpened(times = 1)
     }
 }

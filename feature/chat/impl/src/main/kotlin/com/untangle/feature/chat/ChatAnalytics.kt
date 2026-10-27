@@ -138,6 +138,14 @@ internal fun AnalyticsHelper.logChatChipTapped(chip: ChatChip) = logEvent(
 
 internal const val SOURCE_FAB = "fab"
 
+internal const val SOURCE_LINK = "link"
+
+/** `feature:plan`의 같은 이벤트와 한 컬럼을 쓴다 — 탱글이 화면 진입은 `target=chat`이다. */
+internal fun AnalyticsHelper.logWidgetOpened(widgetKind: String) = logEvent(
+    type = "widget_opened",
+    params = mapOf("target" to "chat", "widget_kind" to widgetKind),
+)
+
 internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
     type = "chat_opened",
     params = mapOf("source" to source, PARAM_ONBOARDING to false),

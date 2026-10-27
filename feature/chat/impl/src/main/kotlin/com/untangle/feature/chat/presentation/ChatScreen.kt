@@ -62,6 +62,7 @@ internal fun ChatScreen(
     state: ChatContract.State,
     onIntent: (ChatContract.Intent) -> Unit,
     onMicClick: () -> Unit,
+    onVoiceRequest: (requestId: String, draftEmpty: Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val listState = rememberLazyListState()
@@ -258,7 +259,7 @@ internal fun ChatScreen(
                     modifier = Modifier.padding(bottom = UntangleTheme.dimens.space4),
                 )
             }
-            ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick)
+            ChatInputStrip(state = state, onIntent = onIntent, onMicClick = onMicClick, onVoiceRequest = onVoiceRequest)
         }
     }
 
@@ -343,6 +344,7 @@ private fun ChatScreenPreview() {
             state = ChatContract.State(),
             onIntent = {},
             onMicClick = {},
+            onVoiceRequest = { _, _ -> },
         )
     }
 }

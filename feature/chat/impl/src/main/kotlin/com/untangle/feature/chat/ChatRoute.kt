@@ -45,6 +45,8 @@ fun ChatRoute(
         snackbarJob?.cancel()
         snackbarJob = snackbarScope.launch { block() }
     }
+    fun micGranted() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
     }
@@ -86,10 +88,9 @@ fun ChatRoute(
     ChatScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        onMicClick = {
-            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-            viewModel.handleIntent(ChatContract.Intent.TapMic(granted))
+        onMicClick = { viewModel.handleIntent(ChatContract.Intent.TapMic(micGranted())) },
+        onVoiceRequest = { id, draftEmpty ->
+            viewModel.handleIntent(ChatContract.Intent.TakeVoiceRequest(id, draftEmpty, micGranted()))
         },
     )
 }
