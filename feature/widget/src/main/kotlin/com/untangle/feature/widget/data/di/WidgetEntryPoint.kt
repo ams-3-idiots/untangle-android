@@ -2,6 +2,7 @@ package com.untangle.feature.widget.data.di
 
 import android.content.Context
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
@@ -25,6 +26,7 @@ internal interface WidgetEntryPoint {
     fun widgetUpdates(): TodayTasksWidgetUpdates
     fun analytics(): AnalyticsHelper
     fun planLinks(): PlanLinks
+    fun chatLinks(): ChatLinks
 }
 
 internal fun Context.widgetEntryPoint(): WidgetEntryPoint =

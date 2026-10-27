@@ -2,6 +2,9 @@
 <resources>
     <string name="widget_name">Tareas de hoy</string>
     <string name="widget_description">Consulta las tareas pendientes de hoy en la pantalla de inicio y márcalas como completadas.</string>
+    <string name="widget_shortcut_name">Acceso directo</string>
+    <string name="widget_add_description">Agrega una tarea para hoy con un toque.</string>
+    <string name="widget_voice_description">Habla con Tangle con un toque.</string>
     <string name="widget_header_title">Hoy</string>
 
     <string name="widget_empty_title">Aún no hay tareas</string>
@@ -10,6 +13,7 @@
 
 
     <string name="widget_cd_add">Agregar tarea</string>
+    <string name="widget_cd_voice">Hablar con Tangle</string>
     <string name="widget_cd_check">Marcar %1$s como completada</string>
     <string name="widget_cd_checked">%1$s completada</string>
 </resources>
