@@ -388,6 +388,23 @@ class ChatVoiceInputViewModelTest {
     }
 
     @Test
+    fun `받기 전에 요청이 연달아 와도 탭을 떠나면 모두 버려 돌아와도 듣지 않는다`() = runTest {
+        val titles = MutableSharedFlow<Map<String, String>>()
+        every { chatRepository.observeTaskTitles(any()) } returns titles
+        val viewModel = viewModel()
+        viewModel.onShown(ChatRequest.AttachTasks(taskIds = listOf("t1"), id = "a1", source = "todo_select"))
+
+        viewModel.onShown(widgetStartMic)
+        viewModel.onShown(widgetStartMic.copy(id = "w2"))
+        viewModel.onHidden()
+        viewModel.onShown(null)
+        titles.emit(mapOf("t1" to "보고서"))
+
+        assertThat(viewModel.uiState.value.voiceRequestId).isNull()
+        coVerify(exactly = 0) { recognizer.listen(any(), any()) }
+    }
+
+    @Test
     fun `출처를 모르는 링크는 듣기를 시작하되 위젯 진입을 남기지 않는다`() = runTest {
         val viewModel = viewModel()
 
