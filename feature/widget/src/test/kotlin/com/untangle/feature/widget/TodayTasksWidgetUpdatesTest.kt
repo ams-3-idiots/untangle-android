@@ -110,7 +110,7 @@ class TodayTasksWidgetUpdatesTest {
         updates.onFirstAttached(WidgetKind.Inbox)
         runCurrent()
 
-        // 합으로 판정하면 이미 오늘 위젯이 있어 0 → 1 이 아니므로 놓음이 나가지 않는다.
+        // 합으로 판정하면 이미 오늘 위젯이 있어 0 → 1 이 아니므로 생성 이벤트가 나가지 않는다.
         verify(exactly = 1) { analytics.logEvent("widget_placed", any()) }
         verify(exactly = 1) { analytics.logEvent("widget_placed", mapOf("widget_kind" to "inbox")) }
     }

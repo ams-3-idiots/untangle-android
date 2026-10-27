@@ -13,7 +13,7 @@
 ## 위젯 종류
 - 세고 다시 그리고 계측하는 범위는 `core:deeplink`의 `WidgetKind` 목록 하나가 정한다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
 - 종류 하나를 잇는 자리는 둘이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
-- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`)는 바꾸지 않는다 — 놓아 둔 위젯이 새 버전과 이어지지 않는다.
+- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.

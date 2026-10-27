@@ -26,7 +26,7 @@
 | `has_start_time` | _(미등록)_ | 이벤트 | _(미등록 — `is_today`와 같음)_ | `task_created`: `true` \| `false`(시작 시각을 정해 저장했는가). `is_today`와 같은 경로에만 실린다 | `feature:plan` `PlanAnalytics.kt` |
 | `to` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — `source`와 같음)_ | `task_status_changed`: `active` \| `done` \| `archived`(기존 값 — 앱이 보내는 경로는 없다) · `plan_view_changed`: `list` \| `calendar`(바꾼 뒤의 보기) | `feature:todo` `TodoAnalytics.kt` · `feature:plan` `PlanAnalytics.kt` |
 
-`widget_count`는 위젯 종류가 늘며 보유 수를 세는 의미가 사라져 지웠다. 이미 기록된 값은 빈 값으로 한 번 덮어 비우지 않으면 분석 도구에 업데이트 전의 마지막 값이 남아 지금 보유 수처럼 읽힌다. 놓음·치움은 `widget_placed`·`widget_removed`가 나간 사실과 `widget_kind`로 센다. 이벤트 계약은 [planning-metrics.md](planning-metrics.md).
+`widget_count`는 위젯 종류가 늘며 보유 수를 세는 의미가 사라져 지웠다. 이미 기록된 값은 빈 값으로 덮어 비우지 않으면 분석 도구에 업데이트 전의 마지막 값이 남아 지금 보유 수처럼 읽힌다. 위젯 생성·삭제는 `widget_placed`·`widget_removed`가 나간 사실과 `widget_kind`로 센다. 이벤트 계약은 [planning-metrics.md](planning-metrics.md).
 
 `entry_*` 두 값은 **양 플랫폼 공유 계약**이다(untangle-ios#200). Android `google-play`는 referrer 부재가 확인된 직접 설치에만 붙고 iOS `appstore`는 전원에 붙으므로, 두 값을 "스토어 설치"로 묶어 세지 않는다. GA4 내장 `first user source/medium`(SDK 자동 수집)은 원시 utm 어휘라 이 두 값과 어휘가 다르다 — 교차 검증용이지 같은 축이 아니다. 두 property는 첫 실행 뒤 비동기로 세팅되므로 SDK 자동 `first_open` 행에는 붙지 않는다 — GA4 UI 리포트는 사용자 범위 해석이라 영향이 없지만, BigQuery에서는 `user_properties`가 이벤트 행 스냅샷이라 `first_open`에 `entry_*` 키가 없다. 채널별 퍼널의 첫 단계는 `user_pseudo_id`로 뒤 이벤트의 값을 조인해서 센다.
 
