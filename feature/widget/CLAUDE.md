@@ -7,8 +7,13 @@
 - 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
-- 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
+- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint.planLinks()`로 얻은 `PlanLinks`(`Source.Widget(remainingCount, kind)`)로 만들고, 링크 문자열과 계획 탭 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`가 잠근다.
+- 행 링크는 `PlanLinks.task`에 할 일 ID·`isSample`·`Source.Widget(남은 개수, 종류)`를 넘겨 만든다(형식은 `feature/plan/CLAUDE.md`). `is_sample`은 앱이 DB를 읽지 않고 요청에 샘플 여부를 싣게 하려는 것이다. 날짜는 싣지 않는다 — PendingIntent 동일성은 경로의 할 일 ID가 가르고, 날짜가 지난 행도 계획 탭이 그 할 일을 다시 읽어 그 날짜로 옮긴다. 프로세스 시작 관찰자가 위젯을 현재 날짜로 다시 그린다.
+
+## 위젯 종류
+- 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
+- 종류 하나를 잇는 자리는 둘이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
+- 릴리스에 실린 수신기의 클래스 이름과 패키지(`TodayTasksWidgetReceiver`)는 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -44,7 +49,8 @@
 - 갱신을 부르는 자리는 이 모듈 안에만 있다. 다른 모듈은 위젯 갱신을 부르지 않는다(widget은 api가 없고 이 모듈을 의존하는 모듈은 app뿐이라 부를 수도 없다).
 - 체크하면 Room 전이를 즉시 시작하고, Glance 세션은 원래 행의 스냅샷을 200ms 동안 유지하며 체크 글리프 5프레임을 그린다(앱의 `UntangleCheckbox` 동작을 `RemoteViews` 제약 안에서 재현). 동시에 누른 행은 각각 움직이고 같은 행의 중복 탭은 무시한다.
 - 체크 동작은 세션 안의 람다로 실행한다. `updateAppWidgetState` 뒤 `update()`를 호출하는 콜백은 프레임을 제때 런처로 보낼 수 없어 쓰지 않는다.
-- 관찰은 붙어 있는 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다.
+- 관찰은 할 일을 그리는 종류(`WidgetKind.drawsTasks`)의 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다. 첫 부착(`onFirstAttached`)은 세지 않고 켠다 — `onEnabled` 시점에는 처음 붙는 수신기가 Glance의 수신기 목록에 아직 없어 개수가 0으로 읽힌다. 한 종류의 마지막 위젯이 떨어지면(`onLastDetached`) 합을 다시 세어 0일 때만 끄되, 세는 사이에 첫 부착이 있었으면 끄지 않는다(막 붙은 위젯도 0으로 읽히기 때문이다).
+- 할 일이 바뀌면 할 일을 그리는 종류를 모두 다시 그린다(어느 목록이 바뀌었는지 가리지 않는다).
 - **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 위젯 정보 XML의 주기 갱신이 받는다.
 
 ## 여기 두지 않는 것
@@ -58,13 +64,15 @@
 - 위젯이 하는 쓰기는 **상태를 done 으로 바꾸는 것 하나**다. 제목·메모·예상 시간·알림 시각·정렬 값은 건드리지 않고, 상태·완료 시각·수정 시각을 같은 호출에서 함께 쓴다. 상태 전이는 사용자 콘텐츠 편집 마커(`edited_at`)를 바꾸지 않는다.
 - 앱을 여는 모든 경로는 `PlanLinks`가 만든 링크를 인텐트 data 에 싣는다. **무엇을 할지를 extra 에 담지 않는다** — 지연 인텐트의 동일성 판정이 extra 를 보지 않아 두 경로가 서로를 덮어쓴다. 행 링크의 경로에 대상 할 일의 id 가 실린다.
 - 세 진입은 모두 계획 탭으로 간다. 머리·빈 상태·여백은 오늘, `+` 는 오늘과 시작 시각 없는 추가 시트, 행 제목은 그 할 일의 수정 시트다. 행 제목은 알림과 같은 경로로 들어가지만 목적지는 `feature:plan` 이 링크를 해석해 가르고 이 모듈은 링크만 만든다.
-- **출처는 `Source.Widget(remainingCount)` 로만 밝힌다.** `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
+- **출처는 `Source.Widget(remainingCount, kind)` 로만 밝힌다.** `kind` 는 그 위젯 종류의 `WidgetKind.wire` 이고 링크의 `widget_kind` 가 된다. `today`·`add` 는 타입이 위젯 출처만 받게 막지만 `task` 는 아무 `Source` 나 받으므로, 행 링크도 위젯이 `Source.Widget` 을 넘겨야 한다. 알림 출처로 만들면 `feature:plan` 이 그 진입을 알림 출처로 읽어 `reminder_opened` 에 섞인다 — 두 진입은 서로 다른 지표의 분자다.
 - 체크박스 영역과 제목 영역은 각각 다른 동작에 걸린다 — 행 전체를 한 동작에 걸면 체크하려다 앱이 열린다.
 - 여는 대상은 `MainActivity` 하나이며 **정규화된 이름 문자열**로 가리킨다(이 모듈은 `:app` 을 의존할 수 없다). Activity 를 리네임하면 이 문자열을 함께 고친다. 위젯으로 들어온 진입은 시작 전 화면이 백스택에서 빠진 뒤 열린다.
 
 ## 계측
 - 이 모듈 이벤트의 이름·파라미터 키·wire 값은 `WidgetAnalytics` **한 곳**에 둔다. 호출부에 문자열을 직접 적으면 한쪽만 바뀌어도 컴파일과 테스트는 통과하고 데이터에서만 갈린다.
-- `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다. 하위 작업 값을 비워 보내는 이유(`WidgetAnalytics`)와 보유 수를 누적하지 않고 읽어 덮는 이유(`WidgetPresence`)는 각 KDoc에 있다.
+- `task_status_changed` 는 `:feature:todo` 의 것과 **이름도 키도 같다** — 두 모듈이 같은 분석 컬럼에 쓴다. 한쪽을 고치면 다른 쪽도 함께 고친다. 하위 작업 값을 비워 보내는 이유는 `WidgetAnalytics` KDoc에 있다.
+- 여섯 이벤트(`widget_placed`·`widget_removed`·`widget_last_removed`·`widget_opened`·`widget_add_opened`·위젯 체크의 `task_status_changed`)는 `widget_kind`(`WidgetKind.wire`)로 종류를 가른다. 종류마다 이벤트 이름을 따로 두지 않는다.
+- `widget_placed`·`widget_removed`·`widget_last_removed`는 개수를 세지 않고 종류마다 수신기의 `onEnabled`·`onDeleted`·`onDisabled` 신호로 보낸다. `widget_removed`는 마지막 위젯인지 가르지 않으므로, 분석은 `widget_placed`와 `widget_last_removed`를 짝지어 종류별 보유 여부를 복원한다. 보유 수는 사용자 속성으로도 이벤트 파라미터로도 싣지 않는다. 옛 `widget_count` 속성은 `start()`가 실행마다 빈 값으로 설정한다(같은 값이라 바뀌는 것이 없고, 비운 사실을 저장할 자리를 두지 않는다).
 - 진입 이벤트(`widget_opened`·`widget_add_opened`)는 이 모듈이 아니라 `feature:plan` 이 기록한다. 이 모듈은 값만 링크에 실어 보내고 `feature:plan` 이 링크를 요청으로 옮긴다. 남은 개수는 **헤더 숫자와 같은 값**이다(화면에 보이던 행 수가 아니다).
 - 진입 이벤트의 `task_id` 와 `is_sample` 은 행 탭일 때만 싣는다(Home·AddTodo 진입은 싣지 않는다). 위젯 체크의 `task_status_changed` 도 전이한 행의 `is_sample` 을 싣는다.
 - **위젯 갱신과 노출은 계측하지 않는다.** 갱신 횟수는 사용자의 행동이 아니라 데이터가 바뀐 횟수다.

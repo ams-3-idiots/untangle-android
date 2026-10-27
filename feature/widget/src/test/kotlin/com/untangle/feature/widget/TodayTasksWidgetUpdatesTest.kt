@@ -8,6 +8,7 @@ import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import java.time.Clock
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -24,10 +25,11 @@ class TodayTasksWidgetUpdatesTest {
     private val taskDao = mockk<TaskDao> {
         every { observeActiveParents(any()) } returns rows
     }
+    private val analytics = mockk<AnalyticsHelper>(relaxed = true)
 
     @Test
     fun start_doesNotObserve_whenNoWidgetIsAttached() = runTest {
-        val surface = FakeWidgetSurface(attached = 0)
+        val surface = FakeWidgetSurface()
 
         updates(surface).start()
         runCurrent()
@@ -39,7 +41,7 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_updatesOnEveryEmission_whenAWidgetIsAttached() = runTest {
-        val surface = FakeWidgetSurface(attached = 1)
+        val surface = FakeWidgetSurface(WidgetKind.Today to 1)
 
         updates(surface).start()
         runCurrent()
@@ -51,13 +53,37 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
+    fun start_observes_whenOnlyANonTodayTaskKindIsAttached() = runTest {
+        updates(FakeWidgetSurface(WidgetKind.Inbox to 1)).start()
+        runCurrent()
+
+        assertThat(rows.subscriptionCount.value).isEqualTo(1)
+    }
+
+    @Test
+    fun start_doesNotObserve_whenOnlyShortcutKindsAreAttached() = runTest {
+        updates(FakeWidgetSurface(WidgetKind.Add to 2, WidgetKind.Voice to 1)).start()
+        runCurrent()
+
+        assertThat(rows.subscriptionCount.value).isEqualTo(0)
+    }
+
+    @Test
+    fun start_logsNoPlaced_forWidgetsAttachedBeforeTheUpdate() = runTest {
+        updates(FakeWidgetSurface(WidgetKind.Today to 1)).start()
+        runCurrent()
+
+        verify(exactly = 0) { analytics.logEvent(any(), any()) }
+    }
+
+    @Test
     fun onFirstAttached_observes_evenAfterStartFoundNoWidget() = runTest {
-        val surface = FakeWidgetSurface(attached = 0)
+        val surface = FakeWidgetSurface()
         val updates = updates(surface)
 
         updates.start()
         runCurrent()
-        updates.onFirstAttached()
+        updates.onFirstAttached(WidgetKind.Today)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -66,12 +92,51 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
+    fun onFirstAttached_ofAShortcutKind_logsPlacedButDoesNotObserve() = runTest {
+        updates(FakeWidgetSurface(WidgetKind.Add to 1)).onFirstAttached(WidgetKind.Add)
+        runCurrent()
+
+        verify(exactly = 1) { analytics.logEvent("widget_placed", mapOf("widget_kind" to "add")) }
+        assertThat(rows.subscriptionCount.value).isEqualTo(0)
+    }
+
+    @Test
+    fun attachingAnInboxWidgetNextToToday_logsPlacedOnceForInboxOnly() = runTest {
+        val updates = updates(FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.Inbox to 1))
+
+        updates.start()
+        runCurrent()
+        updates.onFirstAttached(WidgetKind.Inbox)
+        runCurrent()
+
+        // 합으로 판정하면 이미 오늘 위젯이 있어 0 → 1 이 아니므로 생성 이벤트가 나가지 않는다.
+        verify(exactly = 1) { analytics.logEvent("widget_placed", any()) }
+        verify(exactly = 1) { analytics.logEvent("widget_placed", mapOf("widget_kind" to "inbox")) }
+    }
+
+    @Test
+    fun onDetached_logsRemovedWithTheKind_withoutACount() = runTest {
+        updates(FakeWidgetSurface(WidgetKind.Today to 1)).onDetached(WidgetKind.Today)
+
+        verify(exactly = 1) { analytics.logEvent("widget_removed", mapOf("widget_kind" to "today")) }
+    }
+
+    @Test
+    fun onLastDetached_logsLastRemovedOnceWithTheKind() = runTest {
+        updates(FakeWidgetSurface()).onLastDetached(WidgetKind.Inbox)
+        runCurrent()
+
+        verify(exactly = 1) { analytics.logEvent("widget_last_removed", any()) }
+        verify(exactly = 1) { analytics.logEvent("widget_last_removed", mapOf("widget_kind" to "inbox")) }
+    }
+
+    @Test
     fun observing_isNotDuplicated_whenStartedTwice() = runTest {
-        val surface = FakeWidgetSurface(attached = 1)
+        val surface = FakeWidgetSurface(WidgetKind.Today to 1)
         val updates = updates(surface)
 
         updates.start()
-        updates.onFirstAttached()
+        updates.onFirstAttached(WidgetKind.Today)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -82,13 +147,14 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun onLastDetached_releasesTheSubscription() = runTest {
-        val surface = FakeWidgetSurface(attached = 1)
+    fun onLastDetached_releasesTheSubscription_whenNoTaskWidgetIsLeft() = runTest {
+        val surface = FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.Add to 1)
         val updates = updates(surface)
 
         updates.start()
         runCurrent()
-        updates.onLastDetached()
+        surface.counts.remove(WidgetKind.Today)
+        updates.onLastDetached(WidgetKind.Today)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -97,19 +163,66 @@ class TodayTasksWidgetUpdatesTest {
         assertThat(surface.updates).isEqualTo(0)
     }
 
+    @Test
+    fun onLastDetached_ofOneKind_keepsObserving_whileAnotherTaskKindIsAttached() = runTest {
+        val surface = FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.CalendarDay to 1)
+        val updates = updates(surface)
+
+        updates.start()
+        runCurrent()
+        surface.counts.remove(WidgetKind.Today)
+        updates.onLastDetached(WidgetKind.Today)
+        runCurrent()
+        rows.emit(emptyList())
+        runCurrent()
+
+        assertThat(rows.subscriptionCount.value).isEqualTo(1)
+        assertThat(surface.updates).isEqualTo(1)
+    }
+
+    @Test
+    fun onFirstAttached_duringTheCountOfAPreviousDetach_keepsObserving() = runTest {
+        // 막 붙은 위젯은 Glance 수신기 목록에 아직 없어 세면 0이다.
+        val surface = FakeWidgetSurface()
+        val updates = updates(surface)
+
+        updates.onFirstAttached(WidgetKind.Today)
+        runCurrent()
+        updates.onLastDetached(WidgetKind.Today)
+        updates.onFirstAttached(WidgetKind.Today)
+        runCurrent()
+
+        assertThat(rows.subscriptionCount.value).isEqualTo(1)
+    }
+
+    @Test
+    fun start_clearsWidgetCount_andAttachingOrDetachingNeverSetsIt() = runTest {
+        val updates = updates(FakeWidgetSurface(WidgetKind.Today to 1))
+
+        updates.start()
+        updates.onFirstAttached(WidgetKind.Inbox)
+        updates.onDetached(WidgetKind.Inbox)
+        updates.onLastDetached(WidgetKind.Today)
+        runCurrent()
+
+        verify(exactly = 1) { analytics.setUserProperty("widget_count", null) }
+        verify(exactly = 1) { analytics.setUserProperty(any(), any()) }
+    }
+
     private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
         tasks = WidgetTasksRepository(taskDao, Clock.systemDefaultZone(), mockk(relaxed = true)),
         surface = surface,
-        presence = WidgetPresence(surface, mockk<AnalyticsHelper>(relaxed = true), backgroundScope),
+        analytics = analytics,
         // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
         scope = backgroundScope,
     )
 
-    private class FakeWidgetSurface(private val attached: Int) : WidgetSurface {
+    private class FakeWidgetSurface(vararg attached: Pair<WidgetKind, Int>) : WidgetSurface {
+        val counts = mutableMapOf(*attached)
         var updates = 0
             private set
 
-        override suspend fun attachedCount(): Int = attached
+        override suspend fun attachedCounts(): Map<WidgetKind, Int> = counts.toMap()
 
         override suspend fun updateAll() {
             updates++

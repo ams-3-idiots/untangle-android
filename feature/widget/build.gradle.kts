@@ -34,10 +34,11 @@ dependencies {
     // 색과 `+` 글리프의 정본. 값을 이 모듈에 다시 적지 않는다. 위젯 화면은 여기서 R과 색 값만 쓴다.
     implementation(projects.core.designsystem)
 
-    // 위젯 이벤트 넷과 보유 수 사용자 속성을 이 모듈이 소유한다(`WidgetAnalytics`).
+    // 위젯 이벤트 넷을 이 모듈이 소유한다(`WidgetAnalytics`).
     implementation(projects.core.analytics)
 
-    // 위젯 진입 링크를 만든다(PlanLinks).
+
+    // 위젯 진입 링크(PlanLinks)와 위젯 종류 목록(WidgetKind).
     implementation(projects.core.deeplink)
 
     implementation(libs.androidx.glance.appwidget)

@@ -49,16 +49,17 @@ class PlanEntryLinksTest {
     @Test
     fun `위젯과 알림이 만드는 링크 넷은 untangle scheme 한 형식이고 source 가 맨 앞이다`() {
         assertThat(published().map { it.toString() }).containsExactly(
-            "untangle://plan?source=widget&remaining=3",
-            "untangle://plan/tasks/add?source=widget&remaining=3",
-            "untangle://plan/tasks/t1?source=widget&is_sample=true&remaining=3",
+            "untangle://plan?source=widget&remaining=3&widget_kind=today",
+            "untangle://plan/tasks/add?source=widget&remaining=3&widget_kind=today",
+            "untangle://plan/tasks/t1?source=widget&is_sample=true&remaining=3&widget_kind=today",
             "untangle://plan/tasks/t1?source=notification&is_sample=false&reservation_id=t1%3A1780000000000",
         ).inOrder()
     }
 
     @Test
     fun `값이 없는 파라미터는 쓰지 않고 나머지는 키 이름순으로 붙인다`() {
-        assertThat(links.today(Source.Widget(null)).toString()).isEqualTo("untangle://plan?source=widget")
+        assertThat(links.today(Source.Widget(null)).toString())
+            .isEqualTo("untangle://plan?source=widget&widget_kind=today")
         val reminderWithoutId = links.task("t1", isSample = false, source = Source.Reminder(null))
         assertThat(reminderWithoutId.toString())
             .isEqualTo("untangle://plan/tasks/t1?source=notification&is_sample=false")
@@ -77,6 +78,20 @@ class PlanEntryLinksTest {
         val first = requireNotNull((links.match(link) as PlanNavKey).request).id
         val second = requireNotNull((links.match(link) as PlanNavKey).request).id
         assertThat(first).isNotEqualTo(second)
+    }
+
+    @Test
+    fun `위젯 링크는 그 위젯의 종류를 싣고 해석하면 같은 종류로 돌아온다`() {
+        assertThat(links.today(Source.Widget(3, "calendar_day")).toString())
+            .isEqualTo("untangle://plan?source=widget&remaining=3&widget_kind=calendar_day")
+        assertThat(requestOf(links.add(Source.Widget(null, "inbox"))))
+            .isEqualTo(PlanRequest.AddToday(id = "", source = Source.Widget(null, "inbox")))
+    }
+
+    @Test
+    fun `종류가 없는 위젯 링크는 오늘 위젯으로 해석된다`() {
+        assertThat(requestOf("untangle://plan?source=widget&remaining=3"))
+            .isEqualTo(PlanRequest.ShowToday(id = "", source = Source.Widget(3, "today")))
     }
 
     @Test

@@ -71,7 +71,7 @@
 ## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`(`@Singleton`)가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현하고 `PlanEntryLinkModule`이 묶는다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 형식과 해석은 `PlanEntryLinksTest`가 잠그고 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
 - `patterns`는 새 셋(`untangle://plan`·`untangle://plan/tasks/add`·`untangle://plan/tasks/{taskId}`)이 앞, 옛 넷(`untangle-widget`·`untangle-reminder` scheme)이 뒤다. 게시된 알림과 그려진 위젯이 들고 있어 받기만 하고 만들지 않는다.
-- `source`와 진입 값(`remaining`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다(빠진 링크가 맞지 않게 된다). 이 이름들은 서로, 그리고 패턴 변수와 겹치지 않게 짓는다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
+- `source`와 진입 값(`remaining`·`widget_kind`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다(빠진 링크가 맞지 않게 된다). `widget_kind`가 없으면 오늘 위젯이고, 값은 검사하지 않고 그대로 계측에 싣는다(종류 목록은 `feature:widget` 소유). 이 이름들은 서로, 그리고 패턴 변수와 겹치지 않게 짓는다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
 
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. 두 키는 이 경로에만 실리고, `is_today`는 시트를 연 때가 아니라 저장 시점의 논리적 오늘과 비교한다.

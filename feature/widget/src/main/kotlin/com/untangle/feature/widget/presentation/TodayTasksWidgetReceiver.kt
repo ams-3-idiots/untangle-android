@@ -3,6 +3,7 @@ package com.untangle.feature.widget.presentation
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 
 internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
@@ -11,26 +12,17 @@ internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
 
     override fun onEnabled(context: Context) {
         super.onEnabled(context)
-        val entryPoint = context.widgetEntryPoint()
-        entryPoint.widgetUpdates().onFirstAttached()
-        val pending = goAsync()
-        entryPoint.widgetPresence().reportFirstAttachedAsync(onDone = pending::finish)
+        context.widgetEntryPoint().widgetUpdates().onFirstAttached(WidgetKind.Today)
     }
 
-    /**
-     * 마지막 하나가 떨어질 때도 [onDisabled] 앞에 먼저 불린다 — 보유 수가 줄어드는 순간은 여기
-     * 하나라, 2에서 1로 줄어드는 경우도 같은 자리에서 잡힌다.
-     */
+    /** 보유 수가 줄어드는 순간은 여기 하나라, 2에서 1로 줄어드는 경우도 같은 자리에서 잡힌다. */
     override fun onDeleted(context: Context, appWidgetIds: IntArray) {
         super.onDeleted(context, appWidgetIds)
-        val pending = goAsync()
-        context.widgetEntryPoint().widgetPresence().reportDetachedAsync {
-            pending?.finish()
-        }
+        context.widgetEntryPoint().widgetUpdates().onDetached(WidgetKind.Today)
     }
 
     override fun onDisabled(context: Context) {
         super.onDisabled(context)
-        context.widgetEntryPoint().widgetUpdates().onLastDetached()
+        context.widgetEntryPoint().widgetUpdates().onLastDetached(WidgetKind.Today)
     }
 }
