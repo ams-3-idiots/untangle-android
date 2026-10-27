@@ -3,7 +3,6 @@ package com.untangle.feature.widget
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
-import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -12,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
 
 /**
  * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다

@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.calendarday
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
@@ -34,6 +34,20 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import com.untangle.feature.widget.presentation.WIDGET_MAX_ROWS
+import com.untangle.feature.widget.presentation.WIDGET_SPACE2
+import com.untangle.feature.widget.presentation.WIDGET_SPACE3
+import com.untangle.feature.widget.presentation.WIDGET_SPACE4
+import com.untangle.feature.widget.presentation.WidgetEmptyList
+import com.untangle.feature.widget.presentation.WidgetLayout
+import com.untangle.feature.widget.presentation.WidgetMetrics
+import com.untangle.feature.widget.presentation.fittingRowCount
+import com.untangle.feature.widget.presentation.WIDGET_CORNER_RADIUS
+import com.untangle.feature.widget.presentation.WidgetAddButton
+import com.untangle.feature.widget.presentation.WidgetCheckbox
+import com.untangle.feature.widget.presentation.designsystem.WidgetColors
+import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
+import com.untangle.feature.widget.presentation.openApp
 
 /**
  * 2셀(168dp)과 3셀(256dp) 시안 폭의 가운데. 5열 런처의 3셀(약 204dp)은 넓은 배치의 제목이 잘려

@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.inbox
 
 import android.content.Context
 import androidx.glance.appwidget.GlanceAppWidget
@@ -9,6 +9,8 @@ import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.presentation.TaskListWidget
+import com.untangle.feature.widget.presentation.TaskListWidgetSpec
 
 /**
  * 날짜 없는 할 일(보관함). `+` 는 할 일 탭 추가 시트, 나머지 자리는 모두 할 일 탭을 연다 — 행 제목도

@@ -35,6 +35,8 @@ import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalTime
+import com.untangle.feature.widget.presentation.designsystem.WidgetColors
+import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
 
 internal val WIDGET_CORNER_RADIUS = 25.dp
 

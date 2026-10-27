@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.calendarday
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
@@ -13,6 +13,8 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
+import com.untangle.feature.widget.presentation.WidgetCheckAnimationState
+import com.untangle.feature.widget.presentation.checkWidgetTask
 
 internal class CalendarDayWidget : GlanceAppWidget() {
 

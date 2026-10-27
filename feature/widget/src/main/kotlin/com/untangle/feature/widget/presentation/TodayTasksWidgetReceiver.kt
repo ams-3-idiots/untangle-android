@@ -5,6 +5,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
+import com.untangle.feature.widget.presentation.today.TodayTasksWidget
 
 internal class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
 

@@ -5,7 +5,6 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
-import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every
 import io.mockk.mockk
@@ -19,6 +18,7 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
+import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayTasksWidgetUpdatesTest {

@@ -7,9 +7,7 @@ import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.TodoLinks
 import com.untangle.feature.widget.TodayTasksWidgetUpdates
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
-import com.untangle.feature.widget.presentation.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.GlanceWidgetSurface
-import com.untangle.feature.widget.presentation.SystemCalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.WidgetSurface
 import dagger.Binds
 import dagger.Module
@@ -17,6 +15,8 @@ import dagger.hilt.EntryPoint
 import dagger.hilt.InstallIn
 import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
+import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.calendarday.SystemCalendarDayRefreshAlarm
 
 /**
  * Glance 는 위젯과 동작 콜백 인스턴스를 **직접** 만든다 — 생성자 주입이 성립하지 않아 의존을 여기서

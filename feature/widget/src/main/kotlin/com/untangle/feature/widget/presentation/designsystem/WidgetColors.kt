@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.designsystem
 
 import androidx.glance.unit.ColorProvider
 import com.untangle.core.designsystem.theme.UntangleLightColors
