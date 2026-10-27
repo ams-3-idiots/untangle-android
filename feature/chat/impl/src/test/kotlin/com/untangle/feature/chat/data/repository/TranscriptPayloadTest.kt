@@ -10,8 +10,56 @@ import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toTask
 import com.untangle.feature.chat.presentation.contract.state.toUiState
 import org.junit.Test
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import com.untangle.feature.chat.R
+import com.untangle.core.ui.component.resolve
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import com.untangle.feature.chat.presentation.util.displayText
+import com.untangle.core.common.ui.UiText
+import java.util.Locale
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class TranscriptPayloadTest {
+
+    @Test
+    fun `legacy dump intro resolves display resource without rewriting stored payload`() {
+        val payload = """{"type":"ai","id":"dump_intro","text":"지금 생각나는 일들을 전부 말씀해주세요!\n제가 정리해드릴게요"}"""
+        val restored = StoredRow(0, StoredMessage("dump_intro", payload)).toUiState() as MessageUiState.Ai
+        assertThat(restored.displayText()).isInstanceOf(UiText.Res::class.java)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertThat(restored.displayText().resolve(context)).isEqualTo(context.getString(R.string.chat_preset_dump_intro_1))
+        assertThat(restored.toStored().payload).contains("지금 생각나는 일들을")
+        assertThat(restored.copy(id = "turn#1", sessionId = "server").displayText()).isEqualTo(UiText.Raw(restored.text))
+    }
+
+    @Test
+    fun `old user sentence stays verbatim and new generated sentence keeps wire text and display arguments`() {
+        val payload = """{"type":"user","text":"내 할 일 쪼개줘"}"""
+        val old = StoredRow(0, StoredMessage("", payload)).toUiState() as MessageUiState.User
+        assertThat(old.displayText(Locale.KOREAN, joinsWithComma = true)).isEqualTo(UiText.Raw("내 할 일 쪼개줘"))
+        val generated = MessageUiState.User("내 할 일 쪼개줘", preset = "split_request", arguments = listOf("내 할 일"))
+        val restored = StoredRow(0, generated.toStored()).toUiState() as MessageUiState.User
+        assertThat(restored.text).isEqualTo("내 할 일 쪼개줘")
+        assertThat(restored.displayText(Locale.KOREAN, joinsWithComma = true)).isInstanceOf(UiText.Res::class.java)
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        assertThat(restored.displayText(Locale.KOREAN, joinsWithComma = true).resolve(context)).isEqualTo(context.getString(R.string.chat_preset_split_request, "내 할 일"))
+        assertThat((restored.displayText(Locale.KOREAN, joinsWithComma = true) as UiText.Res).args).containsExactly("내 할 일")
+        assertThat(old.copy(preset = "future_preset").displayText(Locale.KOREAN, joinsWithComma = true)).isEqualTo(UiText.Raw(old.text))
+    }
+
+    @Test
+    fun `saved titles join with the display language list separator and old joined rows stay one item`() {
+        val saved = MessageUiState.User("청소, 빨래 저장했어", preset = "saved", arguments = listOf("청소", "빨래"))
+        val restored = StoredRow(0, saved.toStored()).toUiState() as MessageUiState.User
+        assertThat((restored.displayText(Locale.JAPANESE, joinsWithComma = false) as UiText.Res).args).containsExactly("청소、빨래")
+        assertThat((restored.displayText(Locale.KOREAN, joinsWithComma = true) as UiText.Res).args).containsExactly("청소, 빨래")
+        val old = saved.copy(arguments = listOf("청소, 빨래"))
+        assertThat((old.displayText(Locale.JAPANESE, joinsWithComma = false) as UiText.Res).args).containsExactly("청소, 빨래")
+    }
 
     @Test
     fun `dump card saved before the planned fields existed restores with both null`() {
@@ -66,5 +114,17 @@ class TranscriptPayloadTest {
 
         assertThat(restore(emptyList()).baselineSubtasks).isEmpty()
         assertThat(restore(null).baselineSubtasks).isNull()
+    }
+
+    @Test
+    fun `ai row saved with the old question format restores as an ai message without a bundle`() {
+        val payload = """{"type":"ai","id":"ai#1","text":"intro","sessionId":"s","turnIndex":1,""" +
+            """"questions":[{"text":"q","options":["a","b"]}]}"""
+
+        val ai = StoredRow(0, StoredMessage("ai#1", payload)).toUiState() as MessageUiState.Ai
+
+        assertThat(ai.text).isEqualTo("intro")
+        assertThat(ai.questions).isEmpty()
+        assertThat(ai.questionSetId).isNull()
     }
 }

@@ -1,13 +1,20 @@
 package com.untangle.feature.plan.data.repository
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
+import com.untangle.feature.plan.data.local.PlanPreferencesDataSource
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanDeletion
+import com.untangle.feature.plan.domain.model.PlanListSection
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.ReminderMove
 import io.mockk.coEvery
@@ -26,9 +33,11 @@ import java.time.LocalTime
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -42,7 +51,8 @@ class PlanRepositoryImplTest {
     private val transactions: TransactionRunner = mockk()
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), crashReporter, clock)
+    private val preferences: PlanPreferencesDataSource = mockk(relaxed = true)
+    private val repository = PlanRepositoryImpl(dao, transactions, preferences, crashReporter, clock)
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()
@@ -475,48 +485,49 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `받은 알림 값이 미래이면 그대로 쓰고 null이면 알림을 지운다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+    fun `실행 취소는 지난 알림을 복원하고 다시 옮기면 미래 알림으로 되살린다`() = runTest {
+        val original = row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.123Z")
+        givenPlaced(original)
+        val before = requireNotNull(place(LocalTime.of(14, 0)))
+        assertThat(before.remindAtBefore).isEqualTo(Instant.parse("2026-10-05T01:50:00.123Z"))
+        givenPlaced(original.copy(plannedTime = "14:00", remindAt = "2026-10-05T04:50:00.123Z"))
 
-        val set = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T05:00:00Z")))
-        val cleared = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(null))
+        val restored = requireNotNull(place(before.startTimeBefore, reminder = ReminderMove.Restore(before.remindAtBefore)))
 
-        assertThat(set!!.isReminderDropped).isFalse()
-        assertThat(cleared!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T05:00:00.000Z", NOW_ISO) }
+        assertThat(restored.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T01:50:00.123Z", NOW_ISO) }
+        assertThat(callsInTransaction["setRemindAt"]).isTrue()
+        givenPlaced(original)
+        val movedAgain = requireNotNull(place(LocalTime.of(15, 0)))
+        assertThat(movedAgain.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T05:50:00.123Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `실행 취소는 미래 알림과 알림 없음도 그대로 복원한다`() = runTest {
+        givenPlaced(row("a", plannedTime = "16:00", remindAt = "2026-10-05T06:30:00.000Z"))
+
+        val restored = requireNotNull(place(LocalTime.of(14, 0), reminder = ReminderMove.Restore(Instant.parse("2026-10-05T04:30:00Z"))))
+        val cleared = requireNotNull(place(LocalTime.of(14, 0), reminder = ReminderMove.Restore(null)))
+
+        assertThat(restored.isReminderDropped).isFalse()
+        assertThat(cleared.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T04:30:00.000Z", NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
     }
 
     @Test
-    fun `받은 알림 값이 행과 다른 지난 시각이면 null로 쓰고 알림이 빠졌다고 돌려준다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
+    fun `실행 취소는 이동할 때 지워진 지난 알림도 복원한다`() = runTest {
+        val original = row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.000Z")
+        givenPlaced(original)
+        val before = requireNotNull(place(LocalTime.of(10, 0)))
+        assertThat(before.isReminderDropped).isTrue()
+        givenPlaced(original.copy(plannedTime = "10:00", remindAt = null))
 
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T02:00:00Z")))
+        val restored = requireNotNull(place(before.startTimeBefore, reminder = ReminderMove.Restore(before.remindAtBefore)))
 
-        assertThat(placed!!.isReminderDropped).isTrue()
-        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
-        coVerify(exactly = 1) { dao.setRemindAt(any(), any(), any()) }
-    }
-
-    @Test
-    fun `받은 알림 값이 행과 같은 지난 시각이면 그대로 두고 빠졌다고 돌려주지 않는다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T02:00:00.000Z"))
-
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse("2026-10-05T02:00:00Z")))
-
-        assertThat(placed!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:00:00.000Z", NOW_ISO) }
-        coVerify(exactly = 1) { dao.setRemindAt(any(), any(), any()) }
-    }
-
-    @Test
-    fun `받은 알림 값이 지금과 같은 순간이면 지난 시각으로 치지 않는다`() = runTest {
-        givenPlaced(row("a", plannedTime = "14:00", remindAt = "2026-10-05T04:30:00.000Z"))
-
-        val placed = place(LocalTime.of(16, 0), reminder = ReminderMove.Set(Instant.parse(NOW_ISO)))
-
-        assertThat(placed!!.isReminderDropped).isFalse()
-        coVerify(exactly = 1) { dao.setRemindAt("a", NOW_ISO, NOW_ISO) }
+        assertThat(restored.isReminderDropped).isFalse()
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T01:50:00.000Z", NOW_ISO) }
     }
 
     @Test
@@ -681,6 +692,7 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `일정 저장은 날짜와 시각과 알림을 한 트랜잭션에서 같은 now로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers {
             callsInTransaction["setRemindAt"] = inTransaction
         }
@@ -695,17 +707,18 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `일정 저장은 시각이 없으면 planned_time을, 알림이 없으면 remind_at을 null로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
 
         assertThat(repository.setSchedule("a", DAY, null, null)).isTrue()
 
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
-        coVerify(exactly = 0) { dao.getTask(any()) }
     }
 
     @Test
     fun `날짜를 지운 일정 저장은 planned_for와 planned_time과 remind_at을 한 트랜잭션에서 null로 쓴다`() = runTest {
+        coEvery { dao.getTask("a") } returns row("a")
         assertThat(repository.setSchedule("a", null, null, null)).isTrue()
 
         assertThat(callsInTransaction).containsAtLeast("setPlannedDateTime", true, "setRemindAt", true)
@@ -735,6 +748,90 @@ class PlanRepositoryImplTest {
         assertThat(accepted).isTrue()
         coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", null, NOW_ISO) }
         coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-05T02:59:59.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `일괄 일정 저장은 모든 행을 한 트랜잭션에서 같은 now로 쓰고 행마다 제 알림과 쓰기 전 일정을 돌려준다`() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTask("a") } returns row("a", plannedTime = "11:00", remindAt = "2026-10-05T01:50:00.000Z")
+        coEvery { dao.getTask("b") } returns row("b", plannedFor = null)
+        coEvery { dao.getTask("gone") } returns null
+        coEvery { dao.setPlannedDateTime(any(), any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+        coEvery { dao.setRemindAt(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        val rejected = repository.setSchedules(
+            listOf(
+                PlanTaskSchedule("a", DAY.plusDays(1), LocalTime.of(9, 30), Instant.parse("2026-10-06T00:00:00Z")),
+                PlanTaskSchedule("b", DAY.plusDays(1), LocalTime.of(9, 30), null),
+                PlanTaskSchedule("gone", DAY.plusDays(1), LocalTime.of(9, 30), null),
+            ),
+        )
+
+        assertThat(rejected).containsExactly(
+            PlanScheduleChange(PlanTaskSchedule("a", DAY, LocalTime.of(11, 0), Instant.parse("2026-10-05T01:50:00Z")), false),
+            PlanScheduleChange(PlanTaskSchedule("b", null, null, null), false),
+        ).inOrder()
+        coVerify(exactly = 0) { dao.setPlannedDateTime("gone", any(), any(), any()) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-06", "09:30", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-06", "09:30", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", "2026-10-06T00:00:00.000Z", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("b", null, NOW_ISO) }
+        assertThat(writtenInTransaction).containsExactly(true, true, true, true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun `일괄 일정 저장은 저장된 값과 다른 지난 알림만 null로 쓰고 그 id를 돌려준다`() = runTest {
+        val past = Instant.parse("2026-10-05T02:59:59Z")
+        coEvery { dao.getTask("a") } returns row("a", remindAt = "2026-10-05T05:00:00.000Z")
+        coEvery { dao.getTask("b") } returns row("b", remindAt = "2026-10-05T02:59:59.000Z")
+        coEvery { dao.setRemindAt(any(), any(), any()) } returns Unit
+
+        val rejected = repository.setSchedules(
+            listOf(PlanTaskSchedule("a", DAY, LocalTime.NOON, past), PlanTaskSchedule("b", DAY, null, past)),
+        )
+
+        assertThat(rejected.filter { it.isReminderRejected }.map { it.before.id }).containsExactly("a")
+        coVerify(exactly = 1) { dao.setPlannedDateTime("a", "2026-10-05", "12:00", NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("a", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setPlannedDateTime("b", "2026-10-05", null, NOW_ISO) }
+        coVerify(exactly = 1) { dao.setRemindAt("b", "2026-10-05T02:59:59.000Z", NOW_ISO) }
+    }
+
+    @Test
+    fun `일괄 삭제는 남아 있는 할 일만 하위까지 한 트랜잭션에서 같은 시각으로 소프트 삭제하고 지운 할 일과 그 시각을 돌려준다`() = runTest {
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTask("a") } returns row("a")
+        coEvery { dao.getTask("gone") } returns null
+        coEvery { dao.getTask("b") } returns row("b")
+        coEvery { dao.softDeleteWithSubtasks(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        val deletion = repository.deleteAll(listOf("a", "gone", "b"))
+
+        assertThat(deletion).isEqualTo(PlanDeletion(listOf("a", "b"), NOW_ISO))
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("a", NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 1) { dao.softDeleteWithSubtasks("b", NOW_ISO, NOW_ISO) }
+        coVerify(exactly = 0) { dao.softDeleteWithSubtasks("gone", any(), any()) }
+        assertThat(writtenInTransaction).containsExactly(true, true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
+    }
+
+    @Test
+    fun `되살리기는 받은 삭제 시각으로 지운 행만 한 트랜잭션에서 되살리고 되살린 수를 돌려준다`() = runTest {
+        val deletedAt = "2026-10-05T02:00:00.000Z"
+        val writtenInTransaction = mutableListOf<Boolean>()
+        coEvery { dao.getTaskIncludingDeleted("a") } returns row("a").copy(deletedAt = deletedAt)
+        coEvery { dao.getTaskIncludingDeleted("other") } returns row("other").copy(deletedAt = "2026-10-05T01:00:00.000Z")
+        coEvery { dao.getTaskIncludingDeleted("purged") } returns null
+        coEvery { dao.restoreSoftDeleted(any(), any(), any()) } coAnswers { writtenInTransaction += inTransaction }
+
+        val restored = repository.restoreAll(listOf("a", "other", "purged"), deletedAt)
+
+        assertThat(restored).isEqualTo(1)
+        coVerify(exactly = 1) { dao.restoreSoftDeleted("a", deletedAt, NOW_ISO) }
+        coVerify(exactly = 1) { dao.restoreSoftDeleted(any(), any(), any()) }
+        assertThat(writtenInTransaction).containsExactly(true)
+        coVerify(exactly = 1) { transactions.run<Any?>(any()) }
     }
 
     @Test
@@ -804,6 +901,82 @@ class PlanRepositoryImplTest {
         dropped: DroppedAtWrite = DroppedAtWrite.Keep,
         id: String = "a",
     ) = repository.placeTask(id, day, start, minutes, reminder, dropped)
+
+    // 저장된 펼친 id를 실제 파일처럼 들고, 빼기 호출이 그 값을 바꾼다.
+    private fun storedExpanded(vararg ids: String): MutableStateFlow<Set<String>> {
+        val stored = MutableStateFlow(ids.toSet())
+        every { preferences.expandedTaskIds } returns stored
+        coEvery { preferences.removeExpandedTaskIds(any()) } answers { stored.value -= firstArg<Set<String>>() }
+        return stored
+    }
+
+    @Test
+    fun `펼친 카드가 없으면 tasks를 조회하지 않고 빈 집합을 낸다`() = runTest {
+        storedExpanded()
+
+        assertThat(repository.observeExpandedTaskIds().first()).isEmpty()
+        verify(exactly = 0) { dao.observeActiveIdsAmong(any()) }
+    }
+
+    @Test
+    fun `지워졌거나 완료된 id는 내지 않고 저장에서도 뺀다`() = runTest {
+        val stored = storedExpanded("a", "deleted", "done")
+        every { dao.observeActiveIdsAmong(any()) } answers { flowOf(firstArg<List<String>>().filter { it == "a" }) }
+
+        assertThat(repository.observeExpandedTaskIds().first()).containsExactly("a")
+        coVerify(exactly = 1) { preferences.removeExpandedTaskIds(setOf("deleted", "done")) }
+        assertThat(stored.value).containsExactly("a")
+    }
+
+    @Test
+    fun `관찰 중에 tasks에서 지워지거나 완료된 할 일은 그때 집합에서 빠지고 완료를 취소해도 돌아오지 않는다`() = runTest {
+        val stored = storedExpanded("a", "b")
+        val active = MutableStateFlow(setOf("a", "b"))
+        every { dao.observeActiveIdsAmong(any()) } answers {
+            val asked = firstArg<List<String>>()
+            active.map { ids -> asked.filter { it in ids } }
+        }
+
+        repository.observeExpandedTaskIds().test {
+            assertThat(awaitItem()).containsExactly("a", "b")
+
+            // 서버 동기화나 다른 탭의 삭제도 같은 tasks 쓰기라 이 방출로 온다.
+            active.value = setOf("b")
+            assertThat(awaitItem()).containsExactly("b")
+            assertThat(stored.value).containsExactly("b")
+
+            active.value = emptySet()
+            assertThat(awaitItem()).isEmpty()
+            assertThat(stored.value).isEmpty()
+
+            active.value = setOf("a", "b")
+            expectNoEvents()
+        }
+        assertThat(stored.value).isEmpty()
+    }
+
+    @Test
+    fun `저장에서 빼기가 실패해도 기록하고 거른 집합을 낸다`() = runTest {
+        val failure = IOException("disk")
+        every { preferences.expandedTaskIds } returns flowOf(setOf("a", "gone"))
+        coEvery { preferences.removeExpandedTaskIds(any()) } throws failure
+        every { dao.observeActiveIdsAmong(any()) } returns flowOf(listOf("a"))
+
+        assertThat(repository.observeExpandedTaskIds().first()).containsExactly("a")
+        verify(exactly = 1) { crashReporter.recordException(failure) }
+    }
+
+    @Test
+    fun `펼침 쓰기와 보기·섹션 접힘은 기기 저장에 그대로 맡긴다`() = runTest {
+        repository.setTaskExpanded("a", true)
+        repository.setViewMode(PlanViewMode.LIST)
+        repository.setListSectionCollapsed(PlanListSection.DONE, false)
+
+        coVerify(exactly = 1) { preferences.setTaskExpanded("a", true) }
+        coVerify(exactly = 1) { preferences.setViewMode(PlanViewMode.LIST) }
+        coVerify(exactly = 1) { preferences.setListSectionCollapsed(PlanListSection.DONE, false) }
+        confirmVerified(dao)
+    }
 
     private fun row(
         id: String,

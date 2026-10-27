@@ -1,0 +1,48 @@
+<resources>
+    <string name="todo_home_title">保管箱</string>
+    <string name="todo_home_cd_add">タスクを追加</string>
+    <string name="todo_home_cd_menu">メニュー</string>
+    <string name="todo_menu_hide_done">完了したタスクを非表示</string>
+    <string name="todo_menu_show_done">完了したタスクを表示</string>
+    <string name="todo_empty_title">今日のタスクはまだありません</string>
+    <string name="todo_empty_description">頭に浮かんでいることをタングルに話してみてください。\n今日のタスクに整理します。</string>
+    <string name="todo_empty_open_chat">タングルと今日の計画を立てる</string>
+
+    <string name="todo_card_cd_collapse_subtasks">サブタスクを折りたたむ</string>
+    <string name="todo_card_cd_expand_subtasks">サブタスクを展開</string>
+    <string name="todo_card_cd_move_date">日付</string>
+    <string name="todo_card_action_move_date">日付を変更</string>
+    <string name="todo_card_cd_selected">選択済み</string>
+    <string name="todo_card_cd_unselected">未選択</string>
+
+
+    <string name="todo_edit_cd_close">閉じる</string>
+    <string name="todo_edit_day_none">なし</string>
+    <string name="todo_edit_day_yesterday">昨日</string>
+    <string name="todo_edit_day_today">今日</string>
+    <string name="todo_edit_day_tomorrow">明日</string>
+
+
+
+    <string name="todo_delete">削除</string>
+
+    <string name="todo_snackbar_moved_ro">%1$d月%2$d日（%3$s）に移動しました</string>
+    <string name="todo_snackbar_moved_euro">%1$d月%2$d日（%3$s）に移動しました</string>
+    <string name="todo_snackbar_moved_count">%1$d件のタスクを%2$d月%3$d日に移動しました</string>
+    <string name="todo_snackbar_reminder_past">指定時刻を過ぎているため、リマインダーは保存しませんでした</string>
+    <string name="todo_snackbar_moved_reminder_skipped">%1$s · 指定時刻を過ぎているため、リマインダーは保存しませんでした</string>
+    <string name="todo_snackbar_deleted">タスクを削除しました</string>
+    <string name="todo_snackbar_deleted_count">%1$d件のタスクを削除しました</string>
+    <string name="todo_snackbar_undo">元に戻す</string>
+
+    <string name="todo_feedback_title">使っていて困ったことはありましたか？</string>
+    <string name="todo_feedback_placeholder">どんなことでも教えてください。</string>
+    <string name="todo_feedback_notice">ご意見は使いやすさの改善に役立てます。</string>
+    <string name="todo_feedback_send">送信</string>
+    <string name="todo_feedback_done_title">ご意見ありがとうございます</string>
+    <string name="todo_feedback_done_body">いただいたご意見をもとに、Untangleをより使いやすくしていきます。</string>
+    <string name="todo_feedback_done_hint">より早い返信をご希望の場合は、以下の方法をご利用ください。</string>
+    <string name="todo_feedback_done_route">設定 → お問い合わせ → オープンチャットでいつでもご意見を送れます</string>
+    <string name="todo_feedback_send_failure">送信できませんでした。少し待ってからもう一度お試しください。</string>
+
+</resources>

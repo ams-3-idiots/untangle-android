@@ -22,10 +22,14 @@ internal interface ChatSessionService {
     ): Response<CreateSessionResponse>
 
     @POST("ai-sessions/{sessionId}/chat")
-    @Headers("X-Ai-Chat-Version: 2")
+    @Headers("X-Ai-Chat-Version: 3")
     suspend fun chat(
         @Path("sessionId") sessionId: String,
         @Header("Idempotency-Key") key: String,
+        /** IANA 이름(`Asia/Seoul`) — 서버가 알림 시각을 이 기준으로 계산한다. 오프셋(`+09:00`)은 422. */
+        @Header("X-Time-Zone") timeZone: String,
+        /** 이 요청 직전 미전송 할 일을 올린 결과(`TaskFlushResult.wire`). 서버는 기록만 하고 거절하지 않는다. */
+        @Header("X-Task-Flush") taskFlush: String,
         @Body body: ChatTurnRequest,
     ): Response<ChatTurnResponse>
 }

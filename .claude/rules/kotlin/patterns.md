@@ -7,7 +7,7 @@ paths:
 
 **MVI:** 화면당 `XxxContract` 파일 1개에 nested `State`/`Intent`/`Event`/`SideEffect`(`core:common`의 `BaseContract` 구현). ViewModel은 `BaseViewModel`을 상속하고 `reduce` 한 곳만 상태를 변이한다(`dispatch(event)` 경로 하나 — `updateState` 류 헬퍼를 새로 만들지 않는다). `sideEffect`는 `Channel.receiveAsFlow()`라 정확히 1회 소비된다.
 
-**에러 처리:** 예외(`HttpResponseException`/`IOException`)는 그대로 전파하고, 피처 Repository의 `runCatching` 한 곳(HTTP/오프라인/기타 3분기)에서 도메인 에러로 번역한다 — `Result<T>` 반환형·CallAdapter를 새로 만들지 않는다(TEA-250). 취소를 실패로 접지 않는 suspend 헬퍼는 `core:common`의 `runCatchingCancellable`.
+**에러 처리:** Repository·RemoteDataSource는 실패(`HttpResponseException`/`IOException`)를 잡거나 번역하지 않고 그대로 던진다 — `Result<T>` 반환형·`Boolean`/null 실패 신호·실패 래퍼 타입·CallAdapter를 만들지 않는다(TEA-250, #826). ViewModel(보내기 전 정책이 있으면 UseCase가 피처 예외를 던진다)이 `core:common`의 `runCatchingCancellable`로 잡아 예외 타입과 `HttpResponseException.status`로 `UiText` 문구와 계측 값을 고른다. 에러 본문은 파싱하지 않는다. 예외: 사용자에게 알리지 않는 실패(값 하나의 파싱 허용, 본 작업을 막지 않는 부수 작업의 최선 시도)는 그 자리에서 잡는다.
 
 **코루틴·Flow:** 부수효과는 `viewModelScope.launch`. Repository의 `Flow`는 `init`에서 구독한다:
 ```kotlin

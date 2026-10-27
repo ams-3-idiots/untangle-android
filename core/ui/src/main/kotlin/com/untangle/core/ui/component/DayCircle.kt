@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
+import java.text.NumberFormat
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -66,7 +67,7 @@ fun DayNumber(
             .background(if (selected) colors.commonBlack else Color.Transparent, CircleShape),
     ) {
         Text(
-            text = day.toString(),
+            text = NumberFormat.getIntegerInstance(appLocale()).format(day),
             style = UntangleTheme.typography.body1,
             color = numberColor,
         )

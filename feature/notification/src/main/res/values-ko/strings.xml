@@ -1,0 +1,10 @@
+<resources>
+    <string name="notification_reminder_channel_name">할 일 알림</string>
+
+    <string name="notification_reminder_body">지금 시작 | %1$s</string>
+
+    <string name="notification_reminder_body_ahead">%1$s 뒤 시작 · %2$s</string>
+    <string name="notification_reminder_time_tomorrow">내일 %1$s</string>
+    <string name="notification_reminder_lead_day">하루</string>
+
+</resources>

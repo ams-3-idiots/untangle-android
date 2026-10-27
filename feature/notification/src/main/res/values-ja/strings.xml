@@ -1,0 +1,10 @@
+<resources>
+    <string name="notification_reminder_channel_name">タスクのリマインダー</string>
+
+    <string name="notification_reminder_body">今から始めよう | %1$s</string>
+
+    <string name="notification_reminder_body_ahead">%1$s後に開始 · %2$s</string>
+    <string name="notification_reminder_time_tomorrow">明日 %1$s</string>
+    <string name="notification_reminder_lead_day">1日</string>
+
+</resources>

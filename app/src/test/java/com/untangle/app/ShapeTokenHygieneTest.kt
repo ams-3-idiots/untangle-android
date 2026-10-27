@@ -124,7 +124,7 @@ class ShapeTokenHygieneTest {
             "feature/timer/impl/src/main/kotlin/com/untangle/feature/timer/presentation/component/TimerControls.kt"
         // 입력 바·녹음 바는 1줄 높이의 절반에 고정하고(pill이면 여러 줄일 때 모서리가 커진다), 녹음 막대는 글리프다.
         val allowedShapes = setOf(
-            "core/ui/src/main/kotlin/com/untangle/core/ui/component/UntangleInputBar.kt" to
+            "feature/chat/impl/src/main/kotlin/com/untangle/feature/chat/presentation/component/ChatInputBar.kt" to
                 "RoundedCornerShape(UntangleTheme.dimens.space14/2)",
             "feature/chat/impl/src/main/kotlin/com/untangle/feature/chat/presentation/component/ChatBottomBar.kt" to
                 "RoundedCornerShape(UntangleTheme.dimens.space7)",

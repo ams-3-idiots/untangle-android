@@ -1,6 +1,7 @@
 package com.untangle.feature.plan.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toPlannedTimeKey
@@ -17,14 +18,24 @@ import com.untangle.feature.plan.data.mapper.toPlanTasks
 import com.untangle.feature.plan.domain.model.AddedPlanTask
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanDeletion
+import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
+import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanTaskSchedule
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
 import com.untangle.feature.plan.domain.repository.PlanRepository
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -129,13 +140,9 @@ internal class PlanRepositoryImpl internal constructor(
             taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
             val isReminderDropped = when (reminder) {
                 ReminderMove.Shift -> shiftReminder(row, day, start, now)
-                is ReminderMove.Set -> {
-                    val remindAt = reminder.remindAt
-                    // setSchedule과 같은 규칙 — 행의 값과 같으면 손대지 않은 알림이라 지났어도 둔다.
-                    val isPast = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                        remindAt != row.remindAt.toInstantOrNull()
-                    taskDao.setRemindAt(id, remindAt?.takeUnless { isPast }?.toUtcIsoMillis(), now)
-                    isPast
+                is ReminderMove.Restore -> {
+                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
+                    false
                 }
             }
             if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
@@ -181,10 +188,38 @@ internal class PlanRepositoryImpl internal constructor(
         return date.atWallClock(time, clock.zone)
     }
 
-    override fun observeAnytimeCollapsed(): Flow<Boolean> = preferences.anytimeCollapsed
+    override fun observeViewMode(): Flow<PlanViewMode> = preferences.viewMode
 
-    override suspend fun setAnytimeCollapsed(collapsed: Boolean) =
-        preferences.setAnytimeCollapsed(collapsed)
+    override suspend fun setViewMode(mode: PlanViewMode) = preferences.setViewMode(mode)
+
+    override fun observeCollapsedListSections(): Flow<Set<PlanListSection>> = preferences.collapsedListSections
+
+    override suspend fun setListSectionCollapsed(section: PlanListSection, collapsed: Boolean) =
+        preferences.setListSectionCollapsed(section, collapsed)
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    override fun observeExpandedTaskIds(): Flow<Set<String>> =
+        preferences.expandedTaskIds
+            .flatMapLatest { stored ->
+                if (stored.isEmpty()) {
+                    flowOf(emptySet())
+                } else {
+                    taskDao.observeActiveIdsAmong(stored.toList())
+                        .retryOnError(crashReporter::recordException)
+                        .map { it.toSet() }
+                        .onEach { active -> removeExpanded(stored - active) }
+                }
+            }
+            .distinctUntilChanged()
+
+    private suspend fun removeExpanded(gone: Set<String>) {
+        if (gone.isEmpty()) return
+        runCatchingCancellable { preferences.removeExpandedTaskIds(gone) }
+            .onFailure(crashReporter::recordException)
+    }
+
+    override suspend fun setTaskExpanded(taskId: String, expanded: Boolean) =
+        preferences.setTaskExpanded(taskId, expanded)
 
     override suspend fun getTaskDetail(id: String): PlanTaskDetail? {
         val row = taskDao.getTask(id) ?: return null
@@ -242,23 +277,55 @@ internal class PlanRepositoryImpl internal constructor(
         return id
     }
 
-    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean {
+    override suspend fun setSchedule(id: String, day: LocalDate?, startTime: LocalTime?, remindAt: Instant?): Boolean =
+        setSchedules(listOf(PlanTaskSchedule(id, day, startTime, remindAt))).none { it.isReminderRejected }
+
+    override suspend fun setSchedules(schedules: List<PlanTaskSchedule>): List<PlanScheduleChange> {
         val now = nowStamp()
-        val remindAtKey = remindAt?.toUtcIsoMillis()
         return transactionRunner.run {
-            // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
-            // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
-            val isRejected = remindAt != null && remindAt.isBefore(clock.instant()) &&
-                remindAt != taskDao.getTask(id)?.remindAt.toInstantOrNull()
-            taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
-            taskDao.setRemindAt(id, remindAtKey.takeUnless { isRejected }, now)
-            !isRejected
+            val nowInstant = clock.instant()
+            schedules.mapNotNull { (id, day, startTime, remindAt) ->
+                val row = taskDao.getTask(id) ?: return@mapNotNull null
+                // Instant로 비교한다 — 채팅 적용이 쓴 remind_at은 밀리초 표기로 정규화돼 있지 않을 수 있다.
+                val remindAtBefore = row.remindAt.toInstantOrNull()
+                // 저장된 값과 같으면 손대지 않은 알림이다 — 지난 시각이어도 거절하지 않는다.
+                val isRejected = remindAt != null && remindAt.isBefore(nowInstant) && remindAt != remindAtBefore
+                taskDao.setPlannedDateTime(id, day?.toString(), startTime?.toPlannedTimeKey(), now)
+                taskDao.setRemindAt(id, remindAt?.toUtcIsoMillis().takeUnless { isRejected }, now)
+                PlanScheduleChange(
+                    before = PlanTaskSchedule(
+                        id,
+                        row.plannedFor?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+                        row.plannedTime.toLocalTimeOrNull(),
+                        remindAtBefore,
+                    ),
+                    isReminderRejected = isRejected,
+                )
+            }
         }
     }
 
     override suspend fun delete(id: String) {
         val now = nowStamp()
         taskDao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
+    }
+
+    override suspend fun deleteAll(ids: List<String>): PlanDeletion {
+        val now = nowStamp()
+        val deleted = transactionRunner.run {
+            ids.filter { taskDao.getTask(it) != null }
+                .onEach { taskDao.softDeleteWithSubtasks(it, deletedAt = now, updatedAt = now) }
+        }
+        return PlanDeletion(deleted, now)
+    }
+
+    override suspend fun restoreAll(ids: List<String>, deletedAt: String): Int {
+        val now = nowStamp()
+        return transactionRunner.run {
+            ids.filter { taskDao.getTaskIncludingDeleted(it)?.deletedAt == deletedAt }
+                .onEach { taskDao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) }
+                .size
+        }
     }
 
     private fun nowStamp(): String = Instant.now(clock).toUtcIsoMillis()

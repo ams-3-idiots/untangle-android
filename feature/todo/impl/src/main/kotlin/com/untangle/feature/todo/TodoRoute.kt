@@ -19,8 +19,12 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.withResumed
+import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
+import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.TodoScreen
@@ -35,10 +39,9 @@ import java.time.DayOfWeek
 fun TodoRoute(
     onNavigateToNotice: () -> Unit,
     onNavigateToSettings: () -> Unit,
-    onNavigateToChat: (source: String, itemId: String?, splitIntro: Boolean) -> Unit,
+    onNavigateToChat: (ChatRequest) -> Unit,
     onNavigateToTimer: (taskId: String) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
-    homeUncovered: Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
     val activity = checkNotNull(LocalActivity.current as? ComponentActivity)
@@ -70,7 +73,7 @@ fun TodoRoute(
     }
     DisposableEffect(Unit) { onDispose { currentOnSelectionModeChange(false) } }
 
-    // 할 일 탭은 다른 화면에 가려지면(전환이 끝나면) dispose되고, Chat 오버레이·백그라운드에서는 dispose되지 않는다.
+    // 할 일 탭은 다른 화면·탭에 가려지면(전환이 끝나면) dispose되고, 백그라운드에서는 dispose되지 않는다.
     // 다른 Feature가 할 일 탭에 정리를 알리지 않으므로 떠날 때 스스로 시트를 닫는다. 회전은 시트와 초안을 남긴다.
     DisposableEffect(viewModel) {
         onDispose {
@@ -85,24 +88,12 @@ fun TodoRoute(
         viewModel.handleIntent(TodoContract.Intent.Enter)
     }
 
-    // 홈 상태를 키에 함께 넣는 이유: 진입 직후엔 로딩이라 한 번은 그냥 흘러가고, 첫 Room 방출로
-    // "할 일 0개"가 확정된 순간 다시 물어야 한다.
-    // 실행 취소 스낵바가 닫히면(undoActionId가 비면) 같은 조건을 다시 본다 — 스낵바가 떠 있는 동안은 ViewModel이 열지 않는다.
-    LaunchedEffect(
-        homeUncovered,
-        state.home is TodoHomeUiState.Loading,
-        state.home is TodoHomeUiState.Empty,
-        state.undoActionId == null,
-    ) {
-        if (homeUncovered) viewModel.handleIntent(TodoContract.Intent.ConsiderAutoOpenChat)
-    }
-
-    // 챗 브레인덤프로 저장된 할 일도 대상이라, 오버레이가 걷혀 홈이 드러나는 순간 다시 판정한다
-    // (홈에서 직접 추가한 경우는 ViewModel이 삽입 직후에 이미 물었다).
-    LaunchedEffect(homeUncovered, state.home is TodoHomeUiState.Loading) {
-        if (homeUncovered && state.home !is TodoHomeUiState.Loading) {
-            viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue)
-        }
+    // 챗 브레인덤프로 저장된 할 일도 대상이라, 채팅 탭에서 돌아와 할 일 탭이 다시 그려질 때 판정한다. 전환·예측 뒤로 가기
+    // 중에는 뒤에 깔린 할 일 탭도 컴포즈되므로, 전환이 끝나 RESUMED가 된 뒤에 묻는다.
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(viewModel, state.home is TodoHomeUiState.Loading) {
+        if (state.home is TodoHomeUiState.Loading) return@LaunchedEffect
+        lifecycle.withResumed { viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue) }
     }
 
     LaunchedEffect(viewModel) {
@@ -111,7 +102,7 @@ fun TodoRoute(
             when (effect) {
                 TodoContract.SideEffect.NavigateToNotice -> onNavigateToNotice()
                 TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
-                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.source, effect.itemId, effect.splitIntro)
+                is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -179,4 +170,11 @@ private fun TodoContract.UndoMessage.resolve(context: Context): String = when (t
         }
         if (isReminderRejected) context.getString(R.string.todo_snackbar_moved_reminder_skipped, moved) else moved
     }
+}
+
+private fun TodoContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRequest = when (this) {
+    is TodoContract.SideEffect.NavigateToChat.Open -> ChatRequest.Open(id, source)
+    is TodoContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
+    is TodoContract.SideEffect.NavigateToChat.SplitIntro -> ChatRequest.SplitIntro(id, source)
+    is TodoContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }

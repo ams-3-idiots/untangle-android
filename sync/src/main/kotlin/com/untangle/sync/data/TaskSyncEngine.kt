@@ -71,7 +71,7 @@ internal class TaskSyncEngine @Inject constructor(
             }
         }
 
-        return when (val outcome = upload()) {
+        return when (val outcome = upload(refreshTombstones = true)) {
             is Upload.Aborted -> SyncRunResult.Unauthenticated
             is Upload.Done -> {
                 // 구간은 그것이 가리키는 두 할 일이 서버에 올라간 뒤에 올린다 — 계약이 정한 순서다.
@@ -83,6 +83,15 @@ internal class TaskSyncEngine @Inject constructor(
                 )
             }
         }
+    }
+
+    /**
+     * 올려보내기만 하는 실행. ID 대조·tombstone 재조회·구간 업로드를 건너뛴다. 묶음은 하나뿐이다 — 묶음을
+     * 되풀이하면 매번 같은 첫 행부터 읽어 보류된 행을 다시 보낸다. 남은 행은 다음 전체 실행이 가져간다.
+     */
+    suspend fun runUploadOnly(): SyncRunResult = when (val outcome = upload(refreshTombstones = false)) {
+        is Upload.Aborted -> SyncRunResult.Unauthenticated
+        is Upload.Done -> SyncRunResult.Completed(applied = 0, sent = outcome.sent, held = outcome.held)
     }
 
     // ---------- 내려받기 ----------
@@ -137,12 +146,19 @@ internal class TaskSyncEngine @Inject constructor(
         }
 
         var applied = 0
-        for (dto in (parents + rows).sortedBy { it.parentId != null }) {
-            if (applyRow(dto, localIds, pendingIds, states)) applied++
+        // 커밋마다 `tasks`를 관찰하는 화면이 목록을 다시 읽고 다시 그리므로, 행마다가 아니라 묶음마다 커밋한다.
+        for (chunk in (parents + rows).sortedBy { it.parentId != null }.chunked(APPLY_CHUNK)) {
+            // 인증 상태 확인과 쓰기가 한 트랜잭션이라 세션 폐기의 `tasks` 삭제와 끼어들지 않는다 — 따로 돌면
+            // 확인을 통과한 뒤 끝난 삭제 위에 이전 계정의 행을 다시 쓴다.
+            applied += transactionRunner.run {
+                if (tokenManager.authState.value != AuthState.Authenticated) return@run null
+                chunk.count { applyRow(it, localIds, pendingIds, states) }
+            } ?: throw SessionEndedException()
         }
         return applied
     }
 
+    /** 호출자가 연 트랜잭션 안에서만 부른다. */
     private suspend fun applyRow(
         dto: TaskDto,
         localIds: MutableSet<String>,
@@ -156,25 +172,18 @@ internal class TaskSyncEngine @Inject constructor(
         if (parentId != null && parentId !in localIds) return false
 
         val entity = dto.toEntityOrNull(taskDao.getTaskIncludingDeleted(id)) ?: return false
-        // 인증 상태 확인과 쓰기가 한 트랜잭션이라 세션 폐기의 `tasks` 삭제와 끼어들지 않는다 — 따로 돌면
-        // 확인을 통과한 뒤 끝난 삭제 위에 이전 계정의 행을 다시 쓴다.
-        val written = transactionRunner.run {
-            if (tokenManager.authState.value != AuthState.Authenticated) return@run false
-            taskDao.upsert(entity)
-            syncStateDao.upsert(
-                TaskSyncStateEntity(
-                    taskId = id,
-                    // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
-                    measurementStatus = states[id]?.measurementStatus
-                        ?: dto.measurementStatus
-                        ?: MeasurementStatus.INSUFFICIENT_DATA,
-                    lastServerRevision = dto.revision,
-                    syncedUpdatedAt = entity.updatedAt,
-                ),
-            )
-            true
-        }
-        if (!written) throw SessionEndedException()
+        taskDao.upsert(entity)
+        syncStateDao.upsert(
+            TaskSyncStateEntity(
+                taskId = id,
+                // 계측 집단은 상태 행을 처음 만들 때 한 번 정하고 그 뒤에 바꾸지 않는다.
+                measurementStatus = states[id]?.measurementStatus
+                    ?: dto.measurementStatus
+                    ?: MeasurementStatus.INSUFFICIENT_DATA,
+                lastServerRevision = dto.revision,
+                syncedUpdatedAt = entity.updatedAt,
+            ),
+        )
         localIds += id
         return true
     }
@@ -186,7 +195,7 @@ internal class TaskSyncEngine @Inject constructor(
         data object Aborted : Upload
     }
 
-    private suspend fun upload(): Upload {
+    private suspend fun upload(refreshTombstones: Boolean): Upload {
         val pending = taskDao.getPendingSync(UPLOAD_LIMIT)
         if (pending.isEmpty()) return Upload.Done(sent = 0, held = 0)
         val states = syncStateDao.getAll().associateBy { it.taskId }
@@ -234,7 +243,7 @@ internal class TaskSyncEngine @Inject constructor(
         }
 
         // 서버가 자식까지 지웠고 그 최종 revision 은 ID 대조로만 알 수 있다.
-        if (deletedAnyParent) runCatching { refreshRemoteTombstones() }
+        if (deletedAnyParent && refreshTombstones) runCatching { refreshRemoteTombstones() }
 
         return Upload.Done(sent, held)
     }
@@ -462,6 +471,9 @@ internal class TaskSyncEngine @Inject constructor(
 
         /** SQLite 의 `LIMIT` 의미 — 음수면 상한이 없다. */
         const val NO_LIMIT = -1
+
+        /** 한 트랜잭션에 쓰는 서버 행 수. 크면 한 행의 쓰기 실패가 되돌리는 범위와 쓰기 잠금 시간이 함께 는다. */
+        const val APPLY_CHUNK = TaskSyncRemoteDataSource.BATCH_READ_LIMIT
 
         private const val MAX_ID_PAGES = 200
     }

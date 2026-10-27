@@ -1,0 +1,87 @@
+<resources>
+    <string name="ui_dropdown_cd_selected">選択済み</string>
+
+    <string name="ui_estimate_chip_label">所要時間</string>
+
+    <string name="ui_none">なし</string>
+
+    <string name="ui_memo_label">メモ</string>
+
+    <string name="ui_duration_hours_half">%1$d.5時間</string>
+    <string name="ui_duration_hours_minutes">%1$d時間%2$d分</string>
+    <string name="ui_duration_hours">%1$d時間</string>
+    <string name="ui_duration_minutes">%1$d分</string>
+
+    <string name="ui_wheel_meridiem_am">午前</string>
+    <string name="ui_wheel_meridiem_pm">午後</string>
+    <string name="ui_wheel_hour_number">%1$d</string>
+    <string name="ui_wheel_two_digit">%1$02d</string>
+    <string name="ui_wheel_hours">%1$d 時間</string>
+    <string name="ui_wheel_minutes">%1$d 分</string>
+
+
+    <string name="ui_week_day_mon">月</string>
+    <string name="ui_week_day_tue">火</string>
+    <string name="ui_week_day_wed">水</string>
+    <string name="ui_week_day_thu">木</string>
+    <string name="ui_week_day_fri">金</string>
+    <string name="ui_week_day_sat">土</string>
+    <string name="ui_week_day_sun">日</string>
+
+    <string name="ui_date">日付</string>
+    <string name="ui_cd_close">閉じる</string>
+    <string name="ui_date_sheet_cd_confirm">確定</string>
+    <string name="ui_date_sheet_today">今日</string>
+    <string name="ui_date_sheet_tomorrow">明日</string>
+    <string name="ui_date_sheet_next_week">来週</string>
+    <string name="ui_date_sheet_cd_prev_month">前の月</string>
+    <string name="ui_date_sheet_cd_next_month">次の月</string>
+
+    <string name="ui_schedule_time">時刻</string>
+    <string name="ui_schedule_reminder">リマインダー</string>
+    <string name="ui_schedule_cd_clear_time">開始時刻をクリア</string>
+    <string name="ui_schedule_cd_clear_reminder">リマインダーを削除</string>
+    <string name="ui_reminder_on_time">開始時刻に</string>
+    <string name="ui_reminder_day_before">1日前</string>
+    <string name="ui_reminder_custom">カスタム</string>
+
+    <string name="ui_cd_add">追加</string>
+    <string name="ui_add_sheet_title_placeholder">どんなタスクがありますか？</string>
+
+    <string name="ui_report_sheet_type_label">どのような問題を報告しますか？</string>
+    <string name="ui_report_sheet_type_placeholder">選択</string>
+    <string name="ui_report_sheet_detail_placeholder">詳しく教えてください（任意）</string>
+    <string name="ui_cancel">キャンセル</string>
+    <string name="ui_delete">削除</string>
+    <string name="ui_report_sheet_submit">送信</string>
+
+    <string name="ui_screen_header_cd_back">戻る</string>
+    <string name="ui_selection_count">%1$d件選択中</string>
+    <string name="ui_selection_select_all">すべて選択</string>
+    <string name="ui_selection_move_date">日付を変更</string>
+    <string name="ui_selection_chat">チャット</string>
+    <string name="ui_menu_select_tasks">タスクを選択</string>
+    <string name="ui_menu_notice">お知らせ</string>
+    <string name="ui_menu_settings">設定</string>
+
+    <string name="ui_edit_sheet_title">タスクを編集</string>
+    <string name="ui_edit_sheet_cd_save">保存</string>
+    <string name="ui_edit_sheet_estimate_label">所要時間の目安</string>
+    <string name="ui_edit_sheet_focused_label">実際の集中時間</string>
+    <string name="ui_edit_sheet_subtask_section">サブタスク</string>
+    <string name="ui_edit_sheet_split_cta">タスクを細かく分ける</string>
+    <string name="ui_edit_sheet_split_more_cta">さらに細かく分ける</string>
+    <string name="ui_edit_sheet_subtask_add_placeholder">サブタスクを追加</string>
+    <string name="ui_edit_sheet_subtask_cd_options">サブタスクのオプション</string>
+    <string name="ui_edit_sheet_subtask_edit">編集</string>
+    <string name="ui_edit_sheet_memo_placeholder">ここにメモを入力</string>
+    <string name="ui_edit_sheet_start_timer">タスクを開始</string>
+    <string name="ui_edit_sheet_delete_dialog_title">このタスクを削除しますか？</string>
+    <string name="ui_edit_sheet_delete_dialog_body">削除したタスクは元に戻せません。</string>
+    <string name="ui_edit_sheet_save_prompt_title">変更を保存しますか？</string>
+    <string name="ui_edit_sheet_save_prompt_body">保存しないと変更内容は失われます。</string>
+    <string name="ui_edit_sheet_discard">保存しない</string>
+
+    <string name="ui_reminder_duration_before">%1$s前</string>
+    <string name="ui_time_range">%1$s – %2$s</string>
+</resources>

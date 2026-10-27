@@ -16,7 +16,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 - **모션은 토큰이 아니다** — 쓰는 쪽이 `tween`을 직접 선언한다(`UntangleDialog` 등장 180ms). `tween`의 기본 이징이 `FastOutSlowInEasing`이라 이징은 적지 않는다. 화면 전환 spec은 `core:navigation`의 `util/ScreenTransitions.kt`이고 designsystem은 Nav3를 모른다. 값 목록은 `docs/design/designer-token-mapping-confirmation.md`에 있다.
 - **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(`feature:todo`의 삭제 동작과 `feature:plan`의 지금 시각 표시·드래그 시각 라벨).
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
-- **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarTangleItem; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `ui/UntangleApp`), 선택 모드의 동작 막대는 `feature:todo`. `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다.
+- **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `ui/UntangleApp`), 선택 모드의 동작 막대는 `feature:todo`. 채팅 탭도 `UntangleBottomBarItem`이며 `keepIconColors = true`로 색 있는 탱글 얼굴 아이콘(`UntangleIcons.TangleFace`)을 틴트 없이 32로 그리고, `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다. 동작 항목도 `keepIconColors = true`면 탱글 얼굴을 틴트 없이 22로 그리고, 비활성이면 단색으로 칠하지 않고 흐리게 그린다(선택 모드의 채팅).
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
 
 ### Figma 변수 ↔ 팔레트·색 슬롯
@@ -37,13 +37,14 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 | Common/Black | `CommonBlack` | `#000000` | `commonBlack` |
 | Red/Vivid | `RedVivid` | `#f0506e` | `redVivid` |
 | Violet/50 | `Violet50` | `#f4f2ff` | `background.lightViolet` |
+| Violet/200 | `Violet200` | `#d5c9ff` | `tangleGlow`(탱글 얼굴 그라데이션 전용) |
 | Violet/500 | `Violet500` | `#7c5cfc` | `primary.strong` |
 
 `label.secondary`는 계획 탭·날짜 시트·일정 줄·타이머·할 일 카드의 Gray500 보조 글자와 아이콘을 공유한다. 할 일 카드의 알림 시각 **글자**는 `label.neutral`이다. 고른 날의 원과 선택한 블록 테두리는 `commonBlack`을 쓰며 `staticBlack`과 혼용하지 않는다. `UntangleBadge`의 기본 `backgroundColor`는 `background.lightViolet`, `contentColor`는 `primary.strong`이다.
 
 ### Figma 글자 스타일 ↔ Pretendard
 
-Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵기·행간의 Pretendard 스타일로 그린다. SF Pro 글꼴 자체를 Android에 넣지 않는다. `button1`·`button2`의 행간은 140%(16sp / 22.4sp)다.
+Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵기·행간의 Pretendard 스타일로 그린다. `UntangleTheme`은 앱의 첫 지원 언어가 일본어이면 별도 ID인 `font/pretendard_jp_variable.ttf`의 Pretendard JP를 선택하고, 나머지는 기존 Pretendard를 사용한다. 두 글꼴의 리소스 ID를 합치면 Compose의 프로세스 공용 캐시가 언어 전환 뒤에도 이전 글꼴을 재사용한다. 글꼴을 선택할 때 각 스타일의 크기·굵기·행간·자간은 유지한다. SF Pro 글꼴 자체를 Android에 넣지 않는다. `button1`·`button2`의 행간은 140%(16sp / 22.4sp)다.
 
 디자인 시스템 밖에서는 `fontSize`를 덮어쓰지 않는다. 스타일에 없는 크기는 같은 굵기에서 그보다 작은 가장 가까운 스타일 크기로 내리고, 최소 크기는 12sp다(13→12, 15→14, 17→16, 10→12). 맞출 스타일이 없으면 Figma 스타일을 먼저 더한다. 타이머 시간 숫자의 48sp / 58sp 행간은 예외다. Glance 위젯은 Compose 테마 밖의 로컬 스타일과 별도 크기 스냅 규칙을 쓴다(`feature/widget/CLAUDE.md`).
 

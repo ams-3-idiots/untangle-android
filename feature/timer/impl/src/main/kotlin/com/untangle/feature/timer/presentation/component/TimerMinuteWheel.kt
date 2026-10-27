@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import java.text.NumberFormat
+import com.untangle.core.ui.component.appLocale
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,7 +59,7 @@ internal fun TimerMinuteWheel(
             fadeColor = Color.Transparent,
         ) { item, isSelected ->
             Text(
-                text = item.toString(),
+                text = NumberFormat.getIntegerInstance(appLocale()).format(item),
                 style = UntangleTheme.typography.title1,
                 color = if (isSelected) {
                     UntangleTheme.colors.label.strong

@@ -20,7 +20,7 @@ import com.untangle.core.designsystem.component.TangleFace
 import com.untangle.core.designsystem.component.UntangleIconCircle
 import com.untangle.core.designsystem.theme.UntangleTheme
 
-private val MascotSize = 100.dp
+private val MascotSize = 64.dp
 private val IconCircleSize = 72.dp
 
 @Composable
@@ -50,12 +50,12 @@ internal fun StatusColumn(
         Spacer(Modifier.height(dimens.space2))
         Text(
             text = description,
-            style = typography.body3,
+            style = typography.body4,
             color = colors.label.neutral,
             textAlign = TextAlign.Center,
         )
         if (below != null) {
-            Spacer(Modifier.height(dimens.space5))
+            Spacer(Modifier.height(dimens.space7))
             below()
         }
     }
@@ -63,9 +63,8 @@ internal fun StatusColumn(
 
 /** [TangleFace]는 정사각을 채우므로 원형 클립은 호출부 몫이다. */
 @Composable
-internal fun StatusMascot(eyesUp: Boolean = true) {
+internal fun StatusMascot() {
     TangleFace(
-        eyesUp = eyesUp,
         modifier = Modifier.clip(CircleShape),
         size = MascotSize,
     )

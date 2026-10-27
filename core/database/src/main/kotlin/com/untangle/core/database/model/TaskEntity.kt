@@ -22,9 +22,9 @@ import androidx.room.PrimaryKey
         ),
     ],
     indices = [
-        Index(value = ["parent_id"]),
-        Index(value = ["status"]),
-        Index(value = ["planned_for"]),
+        // 모든 목록 조회가 parent_id(IS NULL 또는 = ?)로 먼저 거른다. status는 값이 셋뿐이라 인덱스가 거르지 못한다.
+        Index(value = ["parent_id", "sort_order"]),
+        Index(value = ["parent_id", "planned_for"]),
     ],
 )
 data class TaskEntity(

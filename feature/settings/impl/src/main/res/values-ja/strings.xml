@@ -1,0 +1,31 @@
+<resources>
+    <string name="settings_title">設定</string>
+
+    <string name="settings_row_notification">通知設定</string>
+    <string name="settings_row_feedback">フィードバックを送る</string>
+    <string name="settings_row_contact">お問い合わせ</string>
+    <string name="settings_row_terms">利用規約</string>
+    <string name="settings_row_privacy">プライバシー</string>
+    <string name="settings_row_delete_account">アプリをリセット</string>
+
+    <string name="settings_delete_account_dialog_title">アプリをリセットしますか？</string>
+    <string name="settings_delete_account_dialog_body">タスク、名前、会話履歴がすべて削除され、新しい状態で始まります。元には戻せません。</string>
+
+    <string name="settings_feedback_type_inaccurate">不正確</string>
+    <string name="settings_feedback_type_incomplete_response">不完全な回答</string>
+    <string name="settings_feedback_type_content_report">コンテンツの報告</string>
+    <string name="settings_feedback_type_other">その他</string>
+    <string name="settings_report_notice">送信すると、入力した内容がUntangleのサーバーに送られ、サービスの改善と安全性のために確認されます。</string>
+    <string name="settings_feedback_submit_success">フィードバックを送信しました。ご意見ありがとうございます。</string>
+    <string name="settings_feedback_submit_failure">送信できませんでした。少し待ってからもう一度お試しください。</string>
+    <string name="settings_delete_account_failure">リセットできませんでした。少し待ってからもう一度お試しください。</string>
+
+    <string name="settings_version_caption">バージョン %1$s</string>
+
+    <string name="settings_session_recording_title">画面の利用記録</string>
+    <string name="settings_session_recording_caption">使いやすさの改善のため、アプリの画面と操作を記録します。オフにすると以後の収集は停止します（オフにする前の記録は残ります）。</string>
+    <string name="settings_privacy_policy_link">プライバシーポリシー</string>
+
+    <string name="settings_notification_reminder_title">タスクのリマインダー</string>
+
+</resources>

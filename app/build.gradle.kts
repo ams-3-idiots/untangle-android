@@ -31,12 +31,21 @@ android {
         buildConfig = true
     }
 
+    // 플랫폼은 APK에 리소스가 있는 언어를 기기 목록에서 먼저 고른다. 라이브러리 번역(AndroidX의 fr 등)이
+    // 남아 있으면 [fr, ja]에서 fr을 골라 영어 기본값을 띄우고, supportedAppLocale()은 ja를 골라 날짜·글꼴이
+    // 어긋난다. 목록은 supportedAppLocale()과 같아야 한다. 앱별 언어 목록(localeConfig)은 이 필터를 거친
+    // 리소스에서 생성한다(기본 언어는 res/resources.properties).
+    androidResources {
+        localeFilters += listOf("en", "ko", "ja", "de", "es")
+        generateLocaleConfig = true
+    }
+
     defaultConfig {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 19 // release 18 + 1
-        versionName = "2.2.9" // iOS 마케팅 버전과 정렬
+        versionCode = 20 // release 19 + 1
+        versionName = "2.3.0" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

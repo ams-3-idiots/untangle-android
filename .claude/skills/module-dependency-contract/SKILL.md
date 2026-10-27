@@ -21,13 +21,13 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 3. **`feature ↛ app`** — 피처는 app을 모른다.
 4. **`app`만이 feature impl과 `:sync`를 의존한다.**
 5. **공통 도메인 버킷 금지(원칙) — 도메인은 피처 소유.** 전 피처가 공유하는 순수 도메인 타입 모듈(`core:model` 류)은 두지 않는다. 도메인/모델의 공통 사용을 지양한다 — `core`/`common`에 공통이 몰리면 결합도가 급격히 커지고 "쉬운 선택"을 유도한다. 각 피처는 자기 도메인 객체를 자기 `domain/` 패키지에 `internal`로 정의·사용한다(피처끼리 동일 모델을 강제 공유하지 않는다). 정말 여러 피처가 공유해야 하는 도메인(예: User)이라면 `core`/`common`이 아니라 `:feature:<name>:common:domain` 같은 **스코프된 서브모듈**로 두고 다른 피처가 **제한적으로** 접근한다(User처럼 singleton 관리가 아니라면 굳이 공통 제공할 필요도 없다). **예외 없음 — 값 enum도 피처 소유다.** 여러 피처가 같은 뜻의 enum(중요도·상태 같은 값)을 쓰더라도 각자 자기 `domain/model/`에 `internal`로 정의한다. "순수하고 안정적이니 leaf에 얹어도 된다"는 논리는 **그 leaf를 공통 도메인 버킷으로 만드는 첫 걸음**이고(전 모듈이 의존하므로 한 번 얹히면 어디서든 쉽게 집어 쓴다), 그러면 이 규칙이 애초에 막으려던 결합이 그대로 생긴다 — `core:ui`가 도메인 타입을 보게 되는 파생 결합까지 따라온다. **중복은 의도된 비용**이다. 두 피처가 맞춰야 하는 것은 enum 타입이 아니라 **저장 표현**(공유 테이블 컬럼의 정수 코드·문자열)이고, 그 왕복은 각 피처 `data/mapper/`의 explicit `when`이 소유한다 — 폴백이 갈리는 지점은 주석·테스트로 고정한다. 피처끼리 서로의 타입을 보지 않으므로 **변환 브리지는 존재할 수 없다**. compose 결합(도메인 enum → 색 토큰)도 core로 올리지 않는다 — `core:ui`는 도메인 타입을 볼 수 없으므로, 매핑은 그 enum을 소유한 피처 `presentation/component/`의 `internal` 확장이 갖고 `core:designsystem`은 도메인을 모르는 **순수 색 슬롯**만 노출한다.
-6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource를 **조합(compose)**한다: local=`core:database`의 DAO(주입), remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service(`data/remote/service`, `Response<FeatureDto>` 반환)를 호출해 `checkResponse`로 언랩; service·DTO는 `core:network`가 제공하는 구성된 `Retrofit`로 `data/remote/`에서 만든다), prefs=`core:datastore`의 DataStore(내부 패키지 구조는 §4·§4-D). 이 Repository 구현이 offline-first(Room=SSOT)·Entity/DTO↔domain ACL 매핑·예외→도메인 에러 번역을 담당하고, 피처 `domain/usecase`(UseCase)가 `domain/repository` 인터페이스에 의존한다.
-   - **`core:network`는 전송 요소만 제공하고 서버와 직접 대화하지 않는다** — 구성된 `Retrofit`·인터셉터·언랩 헬퍼 `checkResponse`·에러 타입·인증 seam이다(목록과 각 제약의 정본은 `core/network/CLAUDE.md`). 공유 network datasource·공통 성공 래퍼(envelope)·공유 DTO·결과 래퍼/CallAdapter는 두지 않는다. 성공 본문은 피처 자신의 DTO이고, 실패는 비2xx면 `checkResponse`가 던지는 `HttpResponseException`, 오프라인·전송이면 어디서도 매핑하지 않고 전파되는 `IOException`으로 돌아와 피처 Repository의 `runCatching` 한 곳이 구분·번역한다. 에러 **본문 파싱은 피처 소유**다.
+6. **피처는 `core:database`/`core:datastore`/`core:network`를 직접 의존할 수 있다** — 피처 `data/repository/` 패키지의 **Repository 구현**이 하위 datasource를 **조합(compose)**한다: local=`core:database`의 DAO(주입), remote=`data/remote/datasource`의 **RemoteDataSource**(피처 소유 Retrofit service(`data/remote/service`, `Response<FeatureDto>` 반환)를 호출해 `checkResponse`로 언랩; service·DTO는 `core:network`가 제공하는 구성된 `Retrofit`로 `data/remote/`에서 만든다), prefs=`core:datastore`의 DataStore(내부 패키지 구조는 §4·§4-D). 이 Repository 구현이 offline-first(Room=SSOT)·Entity/DTO↔domain ACL 매핑을 담당하고 실패는 잡지 않고 던진다. 피처 `domain/usecase`(UseCase, 규칙이 있을 때만)나 ViewModel이 `domain/repository` 인터페이스에 의존한다.
+   - **`core:network`는 전송 요소만 제공하고 서버와 직접 대화하지 않는다** — 구성된 `Retrofit`·인터셉터·언랩 헬퍼 `checkResponse`·에러 타입·인증 seam이다(목록과 각 제약의 정본은 `core/network/CLAUDE.md`). 공유 network datasource·공통 성공 래퍼(envelope)·공유 DTO·결과 래퍼/CallAdapter는 두지 않는다. 성공 본문은 피처 자신의 DTO이고, 실패는 비2xx면 `checkResponse`가 던지는 `HttpResponseException`, 오프라인·전송이면 어디서도 매핑하지 않고 전파되는 `IOException`으로 돌아와 피처 ViewModel(규칙이 있으면 UseCase)이 `runCatchingCancellable`로 잡아 문구·계측 값을 고른다. Repository는 실패를 번역하지 않는다. 에러 **본문 파싱은 피처 소유**다.
    - **인증 seam에는 기본 바인딩이 없다** — 실 바인딩은 `core:auth`만 제공한다.
    - **공유(core 레벨) Repository 계층은 없다**(`core:data` 없음, YAGNI) — NIA `OfflineFirst*Repository` 패턴을 core가 아닌 각 피처 `data/repository/`에 둔 형태다. 재도입은 §3의 재도입 신호로 판단한다.
    - **미사용 의존은 선언하지 않는다** — 실제로 datasource를 쓸 때 `build.gradle.kts`에 추가한다.
 7. **피처 `domain/`(model·usecase·repository 인터페이스)은 `core:common`을 의존하지 않는다 — Gradle이 막지 못하는 패키지 경계다.** `core:common` 유틸(논리적 하루·시각 스탬프 같은 계산)이 필요한 계산은 domain이 아니라 `data/repository/` 구현이 맡고, domain은 그 결과(도메인 타입·`Boolean` 등)만 받는다 — 이 값들은 저장 컬럼·prefs에 쓰거나 조회하려고 만드는 **저장 값**이기 때문이다. **화면 입력·표시용 변환**(피커가 고른 벽시계 시각 → `Instant`, 저장 `Instant` → 화면 시각)은 presentation이 소유한다. **검증**: `grep -rn "^import com.untangle.core.common" feature/*/impl/src/main/kotlin/**/domain`(결과가 있으면 위반).
-8. **`:sync`는 피처가 아닌 별도 층이다.** 서버 동기화는 최상위 `:sync`가 소유한다. `:sync`는 피처와 app을 의존하지 않고, 피처와 core는 `:sync`를 의존하지 않는다. `:sync`가 Room(SSOT)을 갱신하고 피처는 Room `Flow`만 관찰하며 sync를 모른다 — 피처와 공유하는 것은 Room 테이블뿐이다. 모듈 배치 기준: `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 둔다. 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다. 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다(알림·위젯 표면만 있는 모듈도 feature 아래다).
+8. **`:sync`는 피처가 아닌 별도 층이다.** 서버 동기화는 최상위 `:sync`가 소유한다. `:sync`는 피처와 app을 의존하지 않고, 피처와 core는 `:sync`를 의존하지 않는다. `:sync`가 Room(SSOT)을 갱신하고 피처는 Room `Flow`만 관찰하며 sync를 모른다 — 피처와 공유하는 것은 Room 테이블과 `core:database`의 seam(구현은 `:sync`가 바인딩)뿐이다. 서버가 기기 데이터를 읽는 요청 직전에 미전송을 올려야 하는 피처만 그 seam을 부른다. 모듈 배치 기준: `feature/` 아래에는 사용자가 보거나 조작하는 표면(화면·알림·위젯)이 있는 모듈만 둔다. 그런 표면이 없는 백그라운드 계층은 feature 밖에 둔다. 화면이 없다는 것만으로는 feature 밖으로 옮길 이유가 되지 않는다(알림·위젯 표면만 있는 모듈도 feature 아래다).
 
 ## 2. 엣지 판정 규칙
 
@@ -84,7 +84,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 새 코드/타입을 어디에 둘지 판단할 때:
 
 > **2개 이상의 피처가 읽거나 쓰면 → `core`. 한 피처만 쓰면 → 그 피처의 `data`/`domain` 패키지.**
-> **전송 요소(구성된 Retrofit·인터셉터[Header·Auth]·`checkResponse` 언랩 헬퍼·에러 타입·인증 seam·baseUrl)는 항상 `core:network`. "무엇을 요청하는 service interface·DTO"는 피처 `data/remote/`(service·dto·RemoteDataSource)가, 예외→도메인 에러 번역은 피처 `data/repository/`가 소유(§4).**
+> **전송 요소(구성된 Retrofit·인터셉터[Header·Auth]·`checkResponse` 언랩 헬퍼·에러 타입·인증 seam·baseUrl)는 항상 `core:network`. "무엇을 요청하는 service interface·DTO"는 피처 `data/remote/`(service·dto·RemoteDataSource)가, 실패를 잡아 문구를 고르는 일은 피처 ViewModel이 소유(§4).**
 > **도메인 타입은 예외 — 공유돼도 `core`/`common`으로 올리지 않는다(Principle A).** 기본은 각 피처 `domain/`(그 피처 전용, `internal`). 정말 여러 피처가 공유하는 도메인만 `:feature:<name>:common:domain` 스코프 서브모듈로 두고 제한적으로 접근한다. **값 enum도 예외가 아니다** — 같은 뜻을 두 피처가 각자 정의하고, 맞추는 것은 타입이 아니라 저장 표현이다(§1.5).
 > **비즈니스 조합(여러 스트림 `combine`/`groupBy`/섹션)은 UseCase — Repository가 아니다.** Repository는 raw 도메인 스트림을 얇게 위임(datasource 위임 + ACL)하고, 조합은 domain UseCase가 소유한다(§4-B).
 
@@ -97,7 +97,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **여러 스트림의 비즈니스 조합(`combine`/`groupBy`/섹션)** → 피처 `domain/usecase/`. Repository는 raw 스트림만 얇게 위임한다(§4-B, NIA `UserDataRepository`).
 - **데이터 저장·조회** → 피처 `data/repository/`의 **Repository 구현**. 하위 datasource(local=`core:database` DAO·remote=`data/remote/datasource`의 RemoteDataSource·prefs=`core:datastore` 팩토리로 만든 자기 파일)를 조합하고 offline-first·Entity/DTO↔domain ACL 매핑을 담당한다. 인터페이스는 `domain/repository`, 구현은 `data/repository/`(§4-B). 공유(core) Repository는 없다. 서버 동기화는 `:sync`가 소유한다(§1.8).
 - **Room Entity/DAO/DB** → `core:database`(공유 영속화, 피처 Repository 구현이 DAO로 소비). 한 피처만 쓰고 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`의 자기 Room DB다(§3-A).
-- **전송 요소** → `core:network`. 실제 서버 통신(피처 소유 service·DTO·RemoteDataSource)은 피처 `data/remote/`가, 예외→도메인 에러 번역은 피처 `data/repository/`가 소유한다(§1.6·§4).
+- **전송 요소** → `core:network`. 실제 서버 통신(피처 소유 service·DTO·RemoteDataSource)은 피처 `data/remote/`가, 실패를 잡아 문구를 고르는 일은 피처 ViewModel이 소유한다(§1.6·§4).
 - **쓰는 모듈과 읽는 모듈이 다른 prefs** → `core:datastore`(최소). 한 모듈만 쓰는 키는 그 모듈이 `core:datastore` 팩토리로 자기 파일을 만들어 소유한다. 파일 경계와 담는 키의 정본은 `core/datastore/CLAUDE.md`다. 세션 토큰은 여기 두지 않는다(§3-A).
 - **토큰 수명주기(메모리 캐시·갱신·강제 로그아웃)** → `core:auth`. 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다. 피처는 토큰 문자열을 얻을 수 없고(토큰 파일과 그 저장소 타입이 이 모듈 internal이다), 요청에 붙이는 일은 `core:network` seam이 한다.
 - **피처 전용 prefs** → 그 피처 `data/`(로컬 seam으로 조합). 피처 전용 저장은 피처 소유다(도메인과 같은 "피처 소유" 원칙).
@@ -133,12 +133,12 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 
 ## 4. Vertical Slice 내부 규칙 (피처 모듈)
 
-화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·키 인자 타입만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
+화면이 있는 피처의 내부 구조는 **impl 모듈 안의 패키지**로 self-contained하며(api 모듈은 키·키 인자 타입과 자기 키로 가는 `Navigator` 이동 함수만 `public`으로 둔다), `presentation/`·`data/`·`domain/`을 형제로 두고 데이터 레이어(`data/`)를 역할별로 `remote{dto,service,datasource}`·`di`·`repository`(구현)로 나눈다. `di/`는 `data/`의 **직계 자식**(=`data/remote/`·`data/repository/`의 형제)이다. 진입점(`Route` 컴포저블, app이 부르는 entry 함수·오버레이 컴포저블)은 피처 루트 패키지에 두는 유일한 `public`이고, 나머지는 전부 `internal`이다.
 
 ```
 feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
   <Name>Route.kt              # public 진입점 — 루트 패키지 유지(SSOT). ViewModel 연결
-  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 파일 아래 private 이동 함수에 잇는다
+  <Name>Entry.kt              # public entry 함수 — Navigator를 받아 Route 콜백을 목적지 api의 이동 함수에 잇는다
   presentation/               # (불변) Contract·Screen·ViewModel — MVI. §4-A·§4-C
   data/                       # 데이터 레이어 — remote(원격 seam) + repository(구현) + di(Hilt @Module)
     remote/
@@ -150,9 +150,9 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
                               # RepositoryModule(@Binds: domain 인터페이스 → repository 구현).
                               # remote/·repository/의 형제
     repository/               # Repository 구현 (offline-first; local+remote 조합, ACL/merge 소유,
-                              #                     runCatching 예외→도메인 에러 번역 단일 지점)
+                              #                     실패는 잡지 않고 던짐 — ViewModel이 잡는다)
   domain/                     # data/·presentation/의 형제
-    model/                    # 도메인 값 타입 + 피처 에러 타입
+    model/                    # 도메인 값 타입 + UseCase 정책이 던지는 피처 예외
     usecase/                  # UseCase — domain/repository 인터페이스에만 의존
     repository/               # Repository 인터페이스 (도메인 계약)
   # local datasource = core:database DAO — 피처 패키지가 아니라 core 소유. Repository에 주입된다
@@ -195,7 +195,7 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 
 ### 4-B. Repository — 인터페이스=`domain/repository`, 구현=`data/repository/`
 - Repository **인터페이스**는 피처 `domain/repository/`에 둔다. domain UseCase(`domain/usecase/`)는 이 인터페이스에만 의존한다(구현을 모른다).
-- Repository **구현체**는 피처 `data/repository/` 패키지에 둔다. 구현체가 하위 datasource — local=`core:database` DAO(주입) + remote=`data/remote/datasource`의 **RemoteDataSource** — 를 **조합**하고 offline-first(Room=SSOT)·Entity/DTO↔domain ACL 매핑·예외(`HttpResponseException`/`IOException`/기타)→도메인 에러 번역(`runCatching` **단일 지점**)을 담당한다.
+- Repository **구현체**는 피처 `data/repository/` 패키지에 둔다. 구현체가 하위 datasource — local=`core:database` DAO(주입) + remote=`data/remote/datasource`의 **RemoteDataSource** — 를 **조합**하고 offline-first(Room=SSOT)·Entity/DTO↔domain ACL 매핑을 담당한다. 예외(`HttpResponseException`/`IOException`/기타)는 잡지 않고 던지며, 잡는 자리는 ViewModel(규칙이 있으면 UseCase)이다.
 - 이를 domain 인터페이스에 바인딩하는 `@Binds` `RepositoryModule`은 `data/di/`에 둔다(§4).
 - 의존 방향: `domain/usecase → domain/repository 인터페이스 ← data/repository/ 구현체(@Binds)`.
 - **비즈니스 조합은 UseCase가 소유한다 — Repository는 얇게 유지한다(NIA `UserDataRepository` 참조).** Repository 구현은 하위 datasource별 **raw 도메인 스트림을 그대로 위임**(DAO Flow → domain 매핑)하고 **ACL 매핑 + core:common 유틸이 필요한 저장 값 계산**까지 책임진다(ACL 매퍼는 `data/mapper/`로 추출; 저장 값 계산은 §1.7). 여러 스트림을 `combine`하거나 `groupBy`·섹션으로 묶는 **비즈니스 조합은 Repository가 아니라 domain UseCase**로 옮긴다. 여기서 "조합"(datasource merge, offline-first local+remote)과 "비즈니스 리스트 조합"(여러 도메인 스트림 combine/section)은 구분한다 — 전자는 Repository, 후자는 UseCase.
@@ -205,7 +205,7 @@ feature/<name>/impl/src/main/kotlin/com/untangle/feature/<name>/
 ### 4-D. data/remote/ + data/di/ — RemoteDataSource seam + service/dto/di
 - **`data/remote/service/`**: 피처 소유 Retrofit service interface(`@GET …: Response<Dto>`). `core:network`가 제공한 공유 `Retrofit`로 생성(`data/di/`의 `ServiceModule`).
 - **`data/remote/dto/`**: `@Serializable` DTO + DTO→Entity(및 DTO→domain) 매퍼. ACL은 `data/remote/`·`data/repository/`에 갇힌다 — presentation/domain으로 누설 금지.
-- **`data/remote/datasource/`**: **RemoteDataSource** — service 호출 + `checkResponse` 언랩만 담당하는 얇은 seam으로, `data/repository/`에 DTO를 돌려준다. **에러 번역(when-분기)은 여기 두지 않는다** — Repository의 `runCatching` 한 곳이 유일한 번역 지점이다(§4-B). 예외(`HttpResponseException`/`IOException`)는 그대로 전파.
+- **`data/remote/datasource/`**: **RemoteDataSource** — service 호출 + `checkResponse` 언랩만 담당하는 얇은 seam으로, `data/repository/`에 DTO를 돌려준다. **실패 분기는 여기 두지 않는다** — 예외(`HttpResponseException`/`IOException`)는 그대로 전파하고 ViewModel이 잡는다.
 - **`data/di/`**: `ServiceModule`(공유 `Retrofit`→피처 service `@Provides`) + `RepositoryModule`(`@Binds`). `di/`는 `data/remote/`·`data/repository/`의 형제(`data/`의 직계 자식).
 - **local datasource는 `data/remote/`가 아니다** — `core:database` DAO가 local datasource이며 `data/repository/` 구현에 직접 주입된다(core 소유).
 

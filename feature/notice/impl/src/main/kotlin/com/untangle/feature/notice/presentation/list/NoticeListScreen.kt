@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import com.untangle.core.ui.component.appLocale
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +41,7 @@ internal fun NoticeListScreen(
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
+    val locale = appLocale()
     val listDatePattern = stringResource(R.string.notice_list_date_pattern)
 
     Column(
@@ -94,7 +96,7 @@ internal fun NoticeListScreen(
                 ) { notice ->
                     NoticeCard(
                         notice = notice,
-                        date = notice.createdAt.toNoticeListDate(listDatePattern),
+                        date = notice.createdAt.toNoticeListDate(listDatePattern, locale = locale),
                         isExpanded = notice.id in state.expandedNoticeIds,
                         onClick = {
                             onIntent(NoticeListContract.Intent.NoticeTapped(notice.id))

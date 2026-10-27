@@ -28,7 +28,7 @@
 - **화면이 보는 값은 전부 `State`에서 파생한다**(`phase`·`displaySeconds`·`elapsedFraction`·`orderedSubtasks`). 계산해 둔 값을 필드로 들면 세션과 갈린다. ViewModel은 **세션을 자기 필드로 들지 않고 시계도 읽지 않는다** — `SessionRepository`의 두 스트림을 구독하고 입력은 `TimerCommands`로 낸다.
 - **준비 상태에서 고른 모드는 `State.mode`가 들고** 세션이 생기면 그 값이 세션에 실린다 — 타이머는 언제나 포모로 열리고 직전 모드를 기억하지 않는다. 초기화·추가 집중·휴식 끝내기는 한 Intent(`BackToReady`)다 — 셋 다 세션을 버리고 준비로 가며 고른 길이와 모드는 남는다.
 - `TimerScreen`이 다섯 상태를 나누어 그린다. **독립해 그려지는 단위만 `component/`에 두고 화면 조립(상태 분기·세로 배치)은 `TimerScreen`에 남는다.** `TimerModePicker`는 `core:designsystem`에 분절 선택 컴포넌트가 없어 이 모듈이 직접 들고, 소비처가 하나뿐이라 core로 올리지 않는다.
-- **닫기 버튼과 시스템 back은 같은 종료 Intent로 들어온다** — 두 길이 갈리면 back으로 나간 세션만 화면 없이 남아 흐른다. back에는 나가기 확인이 앞서고, 묻는 조건(`State.isExitConfirmRequired` — 진행·정지만)과 떠 있는지(`State.isExitDialogVisible`)를 State가 든다. 여닫기는 `Intent.RequestExit`·`DismissExitDialog`다. 휴식은 `segment`가 없어 나가도 잃을 기록이 없으므로 묻지 않는다.
+- **닫기 버튼과 시스템 back은 둘 다 `endSession()`에 닿는다** — 두 길이 갈리면 back으로 나간 세션만 화면 없이 남아 흐른다. 닫기 버튼은 묻지 않고 `Intent.EndSession`을 바로 보낸다. back은 `TimerRoute`의 `BackHandler`가 `Intent.RequestExit`로 보내고, 묻는 조건(`State.isExitConfirmRequired` — 진행·정지만)이면 나가기 확인을 띄우며(`State.isExitDialogVisible`) 아니면 바로 끝낸다. 확인의 나가기는 `EndSession`, 닫기는 `DismissExitDialog`다. 휴식은 `segment`가 없어 나가도 잃을 기록이 없으므로 묻지 않는다.
 - **화면이 읽는 시각 변환은 presentation이 한다** — 끝나는 시각은 `core:common`의 `toWallClockTime()`으로 만들고, 정한 시간을 시작 시각에 더하지 않고 **남은 시간에서 역산한다**(정지로 밀린 종료 시각이 그래야 반영된다). **정지 상태에는 끝나는 시각을 붙이지 않는다**(멈춰 있는 동안 그 값이 계속 달라진다). 준비 상태에는 세션 틱이 없어 '지금'을 밀어 줄 분 단위 틱을 화면이 돌린다.
 - 하위 작업 정렬 축은 **저장된 완료 시각**(`tasks.completed_at`) — 완료는 미완료 아래, 완료끼리는 나중에 완료한 것이 위, 시각이 없는 행은 맨 아래. `feature:todo`의 홈 목록·수정 시트도 같은 기준이다.
 
@@ -39,7 +39,7 @@
 - `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
 ### 그 밖
-- 집중 시간 표기(`timer_focus_minutes`·`timer_focus_hours`)는 `feature:todo`의 같은 표기와 **값이 겹치지만 각자 소유한다** — 집중 시간을 어떻게 적는지가 피처의 표시 정책이라 환산까지 모듈이 갖는다.
+- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다. 1분 미만을 버리는 환산은 이 모듈이 갖는다.
 - `presentation/component/FocusLabel.kt`의 `focusLabel()` — 누적 집중 초를 배지 문구로. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
 
 ## 여기 두지 않는 것

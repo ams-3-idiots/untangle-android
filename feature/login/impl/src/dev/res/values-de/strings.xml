@@ -1,0 +1,5 @@
+<resources>
+    <string name="login_dev_start">Mit Entwicklerkonto starten</string>
+
+    <string name="login_error_dev_unavailable">Die Anmeldung mit dem Entwicklerkonto hat nicht geklappt. Prüfe TEST_KEY und den Serverstatus.</string>
+</resources>

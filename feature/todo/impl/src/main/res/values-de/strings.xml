@@ -1,0 +1,48 @@
+<resources>
+    <string name="todo_home_title">Archiv</string>
+    <string name="todo_home_cd_add">Aufgabe hinzufügen</string>
+    <string name="todo_home_cd_menu">Menü</string>
+    <string name="todo_menu_hide_done">Erledigte Aufgaben ausblenden</string>
+    <string name="todo_menu_show_done">Erledigte Aufgaben anzeigen</string>
+    <string name="todo_empty_title">Für heute noch keine Aufgaben</string>
+    <string name="todo_empty_description">Erzähl Untangle, was dir durch den Kopf geht.\nIch mache daraus deine Aufgaben für heute.</string>
+    <string name="todo_empty_open_chat">Den Tag mit Untangle planen</string>
+
+    <string name="todo_card_cd_collapse_subtasks">Teilaufgaben ausblenden</string>
+    <string name="todo_card_cd_expand_subtasks">Teilaufgaben anzeigen</string>
+    <string name="todo_card_cd_move_date">Datum</string>
+    <string name="todo_card_action_move_date">Datum ändern</string>
+    <string name="todo_card_cd_selected">Ausgewählt</string>
+    <string name="todo_card_cd_unselected">Nicht ausgewählt</string>
+
+
+    <string name="todo_edit_cd_close">Schließen</string>
+    <string name="todo_edit_day_none">Ohne Datum</string>
+    <string name="todo_edit_day_yesterday">Gestern</string>
+    <string name="todo_edit_day_today">Heute</string>
+    <string name="todo_edit_day_tomorrow">Morgen</string>
+
+
+
+    <string name="todo_delete">Löschen</string>
+
+    <string name="todo_snackbar_moved_ro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="todo_snackbar_moved_euro">Auf den %2$d.%1$d. (%3$s) verschoben</string>
+    <string name="todo_snackbar_moved_count">Aufgaben verschoben: %1$d · Neues Datum: %3$d.%2$d.</string>
+    <string name="todo_snackbar_reminder_past">Keine Erinnerung gespeichert: Der Zeitpunkt liegt schon zurück</string>
+    <string name="todo_snackbar_moved_reminder_skipped">%1$s · Keine Erinnerung gespeichert: Der Zeitpunkt liegt schon zurück</string>
+    <string name="todo_snackbar_deleted">Aufgabe gelöscht</string>
+    <string name="todo_snackbar_deleted_count">Gelöschte Aufgaben: %1$d</string>
+    <string name="todo_snackbar_undo">Rückgängig</string>
+
+    <string name="todo_feedback_title">Wie kommst du mit der App zurecht?</string>
+    <string name="todo_feedback_placeholder">Schreibe uns, was du möchtest.</string>
+    <string name="todo_feedback_notice">Dein Feedback hilft uns, die App zu verbessern!</string>
+    <string name="todo_feedback_send">Senden</string>
+    <string name="todo_feedback_done_title">Vielen Dank für dein Feedback</string>
+    <string name="todo_feedback_done_body">Deine Rückmeldung hilft uns, Untangle zu verbessern.</string>
+    <string name="todo_feedback_done_hint">Für eine schnellere Antwort nutze die folgende Möglichkeit.</string>
+    <string name="todo_feedback_done_route">Einstellungen → Kontakt → Sende jederzeit Feedback im offenen Chat</string>
+    <string name="todo_feedback_send_failure">Dein Feedback konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
+
+</resources>

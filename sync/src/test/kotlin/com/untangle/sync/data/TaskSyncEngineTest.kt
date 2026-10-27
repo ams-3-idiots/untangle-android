@@ -45,8 +45,10 @@ class TaskSyncEngineTest {
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val tokenManager = mockk<TokenManager> { every { authState } returns this@TaskSyncEngineTest.authState }
     private var inTransaction = false
+    private var transactions = 0
     private val transactionRunner = object : TransactionRunner {
         override suspend fun <T> run(block: suspend () -> T): T {
+            transactions++
             inTransaction = true
             try {
                 return block()
@@ -118,6 +120,18 @@ class TaskSyncEngineTest {
         engine.runOnce()
 
         assertThat(upsertInTransaction).containsExactly(true)
+    }
+
+    @Test
+    fun serverRowsOfOneBatchAreCommittedInOneTransaction() = runTest {
+        serverHas(TaskIdDto(id = CHILD, revision = 1), TaskIdDto(id = ID, revision = 1), TaskIdDto(id = SECOND, revision = 1))
+        coEvery { remote.batchRead(any()) } returns listOf(serverRow(CHILD, parentId = ID), serverRow(ID), serverRow(SECOND))
+
+        engine.runOnce()
+
+        // 커밋마다 `tasks`를 관찰하는 화면이 목록을 다시 읽고 다시 그린다.
+        coVerify(exactly = 3) { taskDao.upsert(any()) }
+        assertThat(transactions).isEqualTo(1)
     }
 
     @Test
@@ -255,6 +269,30 @@ class TaskSyncEngineTest {
             remote.patchTask(SECOND, 1, any())
             remote.deleteTask(THIRD, 1)
         }
+    }
+
+    @Test
+    fun uploadOnlySendsPendingRowsWithoutReadingTheServerList() = runTest {
+        pendingForUpload(row(ID, updatedAt = NOW))
+        coEvery { remote.createTask(any()) } returns TaskCreatedResponse(id = ID, revision = 1)
+
+        val result = engine.runUploadOnly()
+
+        assertThat(result).isEqualTo(SyncRunResult.Completed(applied = 0, sent = 1, held = 0))
+        coVerify(exactly = 0) { remote.taskIds(any(), any()) }
+        coVerify(exactly = 0) { focusRecordDao.getPendingUpload(any()) }
+    }
+
+    @Test
+    fun uploadOnlySendsASingleBatchSoHeldRowsAreNotResent() = runTest {
+        pendingForUpload(row(ID, updatedAt = NOW))
+        coEvery { syncStateDao.getAll() } returns listOf(state(ID, 1))
+        coEvery { remote.patchTask(ID, 1, any()) } throws httpError(412)
+
+        val result = engine.runUploadOnly()
+
+        assertThat(result).isEqualTo(SyncRunResult.Completed(applied = 0, sent = 0, held = 1))
+        coVerify(exactly = 1) { remote.patchTask(ID, 1, any()) }
     }
 
     @Test

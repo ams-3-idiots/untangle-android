@@ -1,0 +1,6 @@
+<resources>
+    <string name="app_name">Untangle</string>
+    <string name="app_bottom_bar_label_todo">保管箱</string>
+    <string name="app_bottom_bar_label_plan">プラン</string>
+    <string name="app_bottom_bar_label_chat">チャット</string>
+</resources>

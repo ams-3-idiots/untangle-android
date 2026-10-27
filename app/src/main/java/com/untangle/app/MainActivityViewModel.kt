@@ -27,13 +27,8 @@ internal class MainActivityViewModel @Inject constructor(
     val authState = tokenManager.authState
 
     init {
-        // 하이드레이션은 답이 필요한 UI가 생겼을 때 시작한다. 싱글턴 생성자에 걸면 "누가 먼저
-        // 주입하느냐"에 시점이 달리고, 아무도 주입하지 않으면 아예 돌지 않는다(멱등).
         tokenManager.start()
 
-        // 계측 신원 배선은 **여기**다 — core:auth는 토큰만 알고 계측 벤더를 모른다. 세션이 바뀌는
-        // 모든 경로(로그인·회전·하이드레이션·로그아웃 네 갈래)가 이 한 스트림으로 수렴하므로
-        // 경로별 중복 배선이 없다. 이벤트와 리플레이·어트리뷰션에 **같은 값을 같은 시점에** 넣는 지점이기도 하다.
         viewModelScope.launch {
             tokenManager.userId.collect { id ->
                 analytics.setUserId(id)
@@ -43,8 +38,6 @@ internal class MainActivityViewModel @Inject constructor(
             }
         }
 
-        // 유입 경로는 설치당 1회, fire-and-forget이다. 실패·재시도 정책은
-        // InstallAttribution이 쥔다. Activity 재생성마다 다시 불리지만 마커가 두 번째부터를 no-op으로 만든다.
         viewModelScope.launch { installAttribution.captureOnce() }
     }
 
@@ -52,7 +45,6 @@ internal class MainActivityViewModel @Inject constructor(
         savedStateHandle[PENDING_DEEP_LINK] = deepLink
     }
 
-    /** 같은 값일 때만 지운다 — 오래된 소비자가 그사이 들어온 새 딥 링크를 지우지 못하게. */
     fun consumePendingDeepLink(deepLink: String) {
         if (pendingDeepLink.value == deepLink) savedStateHandle[PENDING_DEEP_LINK] = null
     }

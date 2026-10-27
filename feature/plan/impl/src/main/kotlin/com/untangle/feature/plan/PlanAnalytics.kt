@@ -4,6 +4,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
+import com.untangle.feature.plan.domain.model.PlanViewMode
 import java.time.Instant
 
 /**
@@ -19,6 +20,7 @@ private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
 private const val EVENT_WIDGET_OPENED = "widget_opened"
 private const val EVENT_WIDGET_ADD_OPENED = "widget_add_opened"
 private const val EVENT_REMINDER_OPENED = "reminder_opened"
+private const val EVENT_PLAN_VIEW_CHANGED = "plan_view_changed"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
 private const val PARAM_PARENT_ID = "parent_id"
@@ -46,13 +48,15 @@ private const val SOURCE_PLAN = "plan"
 private const val SOURCE_MANUAL = "manual"
 private const val TARGET_TASK = "task"
 private const val TARGET_HOME = "home"
+private const val VIEW_LIST = "list"
+private const val VIEW_CALENDAR = "calendar"
 
 /** 온보딩 챗이 없어 언제나 false다. todo의 `task_created`와 같은 필터 컬럼을 채운다. */
 private const val PLAN_ONBOARDING = false
 
 /**
  * [sizeAtCreation]은 `tasks.estimated_minutes` 원본이다. 화면용 블록 길이를 싣지 않는다.
- * [parentId]는 시트의 하위 할 일 체크일 때만 채우고, 그 행의 [subtaskCount]·[completedSubtasks]는 0이다.
+ * [parentId]는 하위 할 일 체크(시트·목록 카드)일 때만 채우고, 그 행의 [subtaskCount]·[completedSubtasks]는 0이다.
  */
 internal fun AnalyticsHelper.logPlanTaskStatusChanged(
     taskId: String,
@@ -246,6 +250,18 @@ internal fun AnalyticsHelper.logPlanReminderChanged(
             "previous_reservation_id" to before?.let { "$taskId:${it.toEpochMilli()}" },
             "scheduled_at_ms" to after?.toEpochMilli(),
             "previous_scheduled_at_ms" to before?.toEpochMilli(),
+        ),
+    )
+}
+
+internal fun AnalyticsHelper.logPlanViewChanged(to: PlanViewMode) {
+    logEvent(
+        EVENT_PLAN_VIEW_CHANGED,
+        mapOf(
+            PARAM_TO to when (to) {
+                PlanViewMode.LIST -> VIEW_LIST
+                PlanViewMode.CALENDAR -> VIEW_CALENDAR
+            },
         ),
     )
 }

@@ -1,12 +1,9 @@
 package com.untangle.feature.todo.presentation.component
 
+import com.untangle.core.ui.component.focusDurationLabel
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.res.stringResource
-import com.untangle.feature.todo.R
 
 private const val SECONDS_PER_MINUTE = 60
-
-private const val MINUTES_PER_HOUR = 60
 
 /**
  * 표시할 분. 나머지 초는 버린다 — 아직 채우지 않은 1분을 채웠다고 말하지 않기 위해서다.
@@ -19,9 +16,5 @@ internal fun focusedMinutesOrNull(seconds: Int): Int? =
 @Composable
 internal fun focusLabel(seconds: Int): String? {
     val minutes = focusedMinutesOrNull(seconds) ?: return null
-    return if (minutes < MINUTES_PER_HOUR) {
-        stringResource(R.string.todo_focus_minutes, minutes)
-    } else {
-        stringResource(R.string.todo_focus_hours, minutes / MINUTES_PER_HOUR, minutes % MINUTES_PER_HOUR)
-    }
+    return focusDurationLabel(minutes)
 }

@@ -15,7 +15,7 @@ internal class ReportRepositoryImpl @Inject constructor(
     private val remote: ReportRemoteDataSource,
 ) : ReportRepository {
 
-    override suspend fun submitFeedback(reportType: ReportType, content: String): Boolean =
+    override suspend fun submit(reportType: ReportType, content: String): Boolean =
         runCatchingCancellable {
             remote.submitReport(
                 ReportRequest(

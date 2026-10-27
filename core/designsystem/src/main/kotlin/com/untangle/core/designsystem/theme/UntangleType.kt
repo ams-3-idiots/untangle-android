@@ -13,25 +13,30 @@ import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import com.untangle.core.designsystem.R
 
+val Pretendard: FontFamily = pretendardFamily(R.font.pretendard_variable)
+
+// Compose의 프로세스 공용 글꼴 캐시가 언어별 파일을 구분하도록 리소스 ID를 나눈다.
+private val PretendardJp: FontFamily = pretendardFamily(R.font.pretendard_jp_variable)
+
 @OptIn(ExperimentalTextApi::class)
-val Pretendard: FontFamily = FontFamily(
+private fun pretendardFamily(resourceId: Int): FontFamily = FontFamily(
     Font(
-        R.font.pretendard_variable,
+        resourceId,
         weight = FontWeight.Normal,
         variationSettings = FontVariation.Settings(FontVariation.weight(400)),
     ),
     Font(
-        R.font.pretendard_variable,
+        resourceId,
         weight = FontWeight.Medium,
         variationSettings = FontVariation.Settings(FontVariation.weight(500)),
     ),
     Font(
-        R.font.pretendard_variable,
+        resourceId,
         weight = FontWeight.SemiBold,
         variationSettings = FontVariation.Settings(FontVariation.weight(600)),
     ),
     Font(
-        R.font.pretendard_variable,
+        resourceId,
         weight = FontWeight.Bold,
         variationSettings = FontVariation.Settings(FontVariation.weight(700)),
     ),
@@ -144,5 +149,27 @@ val UntangleDefaultTypography: UntangleTypography = UntangleTypography(
         lineHeightStyle = trim,
     ),
 )
+
+internal fun UntangleTypography.forLanguage(language: String): UntangleTypography {
+    val family = if (language == "ja") PretendardJp else Pretendard
+    return copy(
+        display1 = display1.copy(fontFamily = family),
+        title1 = title1.copy(fontFamily = family),
+        title2 = title2.copy(fontFamily = family),
+        title3 = title3.copy(fontFamily = family),
+        subtitle1 = subtitle1.copy(fontFamily = family),
+        subtitle2 = subtitle2.copy(fontFamily = family),
+        body1 = body1.copy(fontFamily = family),
+        body2 = body2.copy(fontFamily = family),
+        body3 = body3.copy(fontFamily = family),
+        body4 = body4.copy(fontFamily = family),
+        button1 = button1.copy(fontFamily = family),
+        button2 = button2.copy(fontFamily = family),
+        label1 = label1.copy(fontFamily = family),
+        label2 = label2.copy(fontFamily = family),
+        caption1 = caption1.copy(fontFamily = family),
+        caption2 = caption2.copy(fontFamily = family),
+    )
+}
 
 val LocalUntangleTypography = staticCompositionLocalOf { UntangleDefaultTypography }

@@ -90,6 +90,13 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id AND deleted_at IS NULL")
     suspend fun getTask(id: String): TaskEntity?
 
+    @Query("SELECT id FROM tasks WHERE id IN (:ids) AND status = 'active' AND deleted_at IS NULL")
+    fun observeActiveIdsAmong(ids: List<String>): Flow<List<String>>
+
+    /** 상태와 관계없이 지워지지 않은 행 전부 — 찾지 못한 id는 결과에 없다. */
+    @Query("SELECT * FROM tasks WHERE id IN (:ids) AND deleted_at IS NULL")
+    fun observeTasksAmong(ids: List<String>): Flow<List<TaskEntity>>
+
     /**
      * 그 날짜에 배정된 **남은 상위 할 일** 전부. [observeHome] 과 달리 자식 행도 완료한 행도 싣지
      * 않아, 오늘의 목록을 화면 밖(위젯)에서 읽는 소비자가 걸러 내지 않아도 된다.

@@ -351,7 +351,7 @@ private fun CalendarCard(
                     .padding(horizontal = dimens.space2),
             ) {
                 Text(
-                    text = stringResource(R.string.ui_date_sheet_year_month, month.year, month.monthValue),
+                    text = dateLabel(month.atDay(1), "yMMMM"),
                     style = UntangleTheme.typography.subtitle1,
                     color = UntangleTheme.colors.label.strong,
                     // 줄 높이(24sp)가 행 높이보다 커서, 글자 배율이 오르면 행에 맞춰 측정한 글자의 아래가 잘린다.
@@ -388,12 +388,7 @@ private fun CalendarCard(
                             selected = date == draft.day,
                             isToday = date == today,
                             isOutsideMonth = YearMonth.from(date) != month,
-                            description = stringResource(
-                                R.string.ui_date_sheet_cd_day,
-                                date.monthValue,
-                                date.dayOfMonth,
-                                stringResource(date.dayOfWeek.labelRes()),
-                            ),
+                            description = dateLabel(date, "MMMMEEEEd"),
                             onClick = { onPick(date) },
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                         )

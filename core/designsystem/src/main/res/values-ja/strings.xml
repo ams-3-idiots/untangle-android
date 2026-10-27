@@ -1,0 +1,7 @@
+<resources>
+    <string name="ds_checkbox_cd_checked">完了</string>
+    <string name="ds_checkbox_cd_unchecked">未完了</string>
+
+    <string name="ds_dialog_confirm">確認</string>
+    <string name="ds_dialog_dismiss">キャンセル</string>
+</resources>

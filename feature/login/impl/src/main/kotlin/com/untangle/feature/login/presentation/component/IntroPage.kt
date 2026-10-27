@@ -15,9 +15,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -36,7 +39,17 @@ internal fun IntroPage(page: IntroPage, isPlaying: Boolean) {
         modifier = Modifier.fillMaxWidth(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(page.animation))
+        val resources = LocalContext.current.resources
+        val configuration = LocalConfiguration.current
+        val animation = remember(resources, configuration, page.animationIndex) {
+            val animations = resources.obtainTypedArray(R.array.login_intro_animations)
+            try {
+                animations.getResourceId(page.animationIndex, 0)
+            } finally {
+                animations.recycle()
+            }
+        }
+        val composition by rememberLottieComposition(LottieCompositionSpec.RawRes(animation))
         // 남는 높이를 채우게 두면 화면 높이에 따라 아래 간격이 달라진다 — 애니메이션 캔버스(354×460) 비율로 고정한다.
         LottieAnimation(
             composition = composition,
@@ -87,12 +100,28 @@ internal fun PageDots(pagerState: PagerState) {
     }
 }
 
-internal class IntroPage(val animation: Int, val title: Int, val body: Int)
+internal class IntroPage(
+    val animationIndex: Int,
+    val title: Int,
+    val body: Int,
+)
 
 internal val INTRO_PAGES = listOf(
-    IntroPage(R.raw.login_intro_1, R.string.login_intro_1_title, R.string.login_intro_1_body),
-    IntroPage(R.raw.login_intro_2, R.string.login_intro_2_title, R.string.login_intro_2_body),
-    IntroPage(R.raw.login_intro_3, R.string.login_intro_3_title, R.string.login_intro_3_body),
+    IntroPage(
+        0,
+        R.string.login_intro_1_title,
+        R.string.login_intro_1_body,
+    ),
+    IntroPage(
+        1,
+        R.string.login_intro_2_title,
+        R.string.login_intro_2_body,
+    ),
+    IntroPage(
+        2,
+        R.string.login_intro_3_title,
+        R.string.login_intro_3_body,
+    ),
 )
 
 private val DOT_SIZE = 6.dp
