@@ -3,6 +3,9 @@ package com.untangle.feature.widget.domain.model
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/** 머리 날짜와 목록이 같은 날을 가리키게 한 값으로 싣는다. */
+internal data class CalendarDayTasks(val day: LocalDate, val tasks: List<WidgetTask>)
+
 /** `feature:plan` 의 `DEFAULT_BLOCK_MINUTES` 와 같은 값이다 — 한쪽을 바꾸면 다른 쪽도 맞춘다. */
 internal const val DEFAULT_BLOCK_MINUTES = 60
 

@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
@@ -201,7 +202,7 @@ class WidgetTasksRepositoryTest {
         )
 
         val repository = repositoryAt("2026-06-02T12:30:00")
-        val tasks = repository.loadCalendarDay(repository.calendarDay())
+        val tasks = repository.loadCalendarDay().tasks
 
         assertThat(tasks.map { it.id }).containsExactly("t1200", "t1500", "anytime").inOrder()
     }
@@ -220,7 +221,7 @@ class WidgetTasksRepositoryTest {
 
         suspend fun idsAt(time: String): List<String> {
             val repository = repositoryAt("2026-06-02T$time")
-            return repository.loadCalendarDay(repository.calendarDay()).map { it.id }
+            return repository.loadCalendarDay().tasks.map { it.id }
         }
 
         // 소요시간 60분 → 13:00, 소요시간 0 이고 하위 합 20분 → 12:50, 둘 다 없으면 60분 → 13:30.
@@ -263,18 +264,50 @@ class WidgetTasksRepositoryTest {
         )
         val start = Instant.parse("2026-06-02T12:30:00Z")
         // 열린 Glance 세션은 시계를 다시 읽지 않는다 — 흐름이 가상 시간을 따라 스스로 다시 방출해야 한다.
-        val clock = object : Clock() {
-            override fun getZone(): ZoneId = ZoneId.of("UTC")
-            override fun withZone(zone: ZoneId?): Clock = this
-            override fun instant(): Instant = start.plusMillis(testScheduler.currentTime)
-        }
-        val repository = WidgetTasksRepository(taskDao, clock, crashReporter)
+        val repository = WidgetTasksRepository(taskDao, virtualClock(start), crashReporter)
 
-        val emissions = repository.observeCalendarDay(repository.calendarDay()).take(2).toList()
+        val emissions = repository.observeCalendarDay().take(2).toList()
 
-        assertThat(emissions.map { rows -> rows.map { it.id } })
+        assertThat(emissions.map { emission -> emission.tasks.map { it.id } })
             .containsExactly(listOf("t1200", "anytime"), listOf("anytime")).inOrder()
         assertThat(testScheduler.currentTime).isEqualTo(30 * 60 * 1000L)
+    }
+
+    @Test
+    fun observeCalendarDay_switchesTheDayAndItsRows_atMidnight() = runTest {
+        every { taskDao.observeActiveParentsWithSubtasks("2026-06-02") } returns flowOf(listOf(row(id = "today")))
+        every { taskDao.observeActiveParentsWithSubtasks("2026-06-03") } returns flowOf(listOf(row(id = "tomorrow")))
+        val start = Instant.parse("2026-06-02T23:30:00Z")
+        // 자정에 열려 있던 세션도 어제의 날짜와 언제든지 행을 들고 있지 않아야 한다.
+        val repository = WidgetTasksRepository(taskDao, virtualClock(start), crashReporter)
+
+        val emissions = repository.observeCalendarDay().take(2).toList()
+
+        assertThat(emissions.map { it.day.toString() to it.tasks.map { task -> task.id } })
+            .containsExactly("2026-06-02" to listOf("today"), "2026-06-03" to listOf("tomorrow")).inOrder()
+        assertThat(testScheduler.currentTime).isEqualTo(30 * 60 * 1000L)
+    }
+
+    @Test
+    fun nextCalendarDayChangeMillis_isInTheFuture_inTheRepeatedHourWhenDaylightSavingEnds() = runTest {
+        every { taskDao.observeActiveParentsWithSubtasks(any()) } returns flowOf(
+            listOf(row(id = "t0230", plannedTime = "02:30", estimatedMinutes = 20)),
+        )
+        // 베를린 2026-10-25 의 두 번째 02:30(+01:00). 앞쪽 오프셋의 02:50 은 00:50Z 로 이미 지났다.
+        val repository = WidgetTasksRepository(
+            taskDao,
+            Clock.fixed(Instant.parse("2026-10-25T01:30:00Z"), ZoneId.of("Europe/Berlin")),
+            crashReporter,
+        )
+
+        assertThat(repository.nextCalendarDayChangeMillis())
+            .isEqualTo(Instant.parse("2026-10-25T01:50:00Z").toEpochMilli())
+    }
+
+    private fun TestScope.virtualClock(start: Instant) = object : Clock() {
+        override fun getZone(): ZoneId = ZoneId.of("UTC")
+        override fun withZone(zone: ZoneId?): Clock = this
+        override fun instant(): Instant = start.plusMillis(testScheduler.currentTime)
     }
 
     private fun repositoryAt(localDateTime: String) = WidgetTasksRepository(

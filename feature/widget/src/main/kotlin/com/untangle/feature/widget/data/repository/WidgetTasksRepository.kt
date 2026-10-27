@@ -7,6 +7,7 @@ import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
+import com.untangle.feature.widget.domain.model.CalendarDayTasks
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetCompletion
@@ -16,6 +17,7 @@ import com.untangle.feature.widget.domain.model.calendarDayRows
 import com.untangle.feature.widget.domain.model.nextCalendarDayChange
 import java.time.Clock
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -23,7 +25,10 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.transformLatest
 
@@ -62,37 +67,59 @@ internal class WidgetTasksRepository internal constructor(
         return taskDao.observeActiveParents(day).first().toWidgetTasks()
     }
 
-    /** 캘린더 하루 위젯이 읽고 그리는 날짜 — 같은 세션의 행과 머리 날짜가 갈리지 않게 한 번 구해 넘긴다. */
-    fun calendarDay(): LocalDate = logicalToday(clock)
-
     /**
-     * 캘린더 하루 위젯의 목록. 할 일이 바뀔 때와, 쓰기가 없어도 [nextCalendarDayChange] 시각마다 다시
-     * 방출한다 — 열려 있는 Glance 세션은 갱신 요청을 받아도 시계를 다시 읽지 않는다.
+     * 캘린더 하루 위젯의 날짜와 목록. 할 일이 바뀔 때와, 쓰기가 없어도 [nextCalendarDayChange] 시각마다 다시
+     * 방출한다 — 열려 있는 Glance 세션은 갱신 요청을 받아도 시계를 다시 읽지 않는다. 자정에는 날짜를 바꿔
+     * 다시 구독한다.
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun observeCalendarDay(day: LocalDate): Flow<List<WidgetTask>> =
+    fun observeCalendarDay(): Flow<CalendarDayTasks> = days().flatMapLatest { day ->
         taskDao.observeActiveParentsWithSubtasks(day.toString())
             .retryOnError(crashReporter::recordException)
             .map { rows -> rows.toCalendarDayTasks() }
             .transformLatest { tasks ->
-                // ponytail: 세션이 자정을 넘겨 살아 있으면 어제 행을 들고 있다. 세션이 끝나면 다음 읽기가 고친다.
                 while (true) {
                     val now = LocalDateTime.now(clock)
-                    emit(tasks.calendarDayRows(day, now))
+                    // 그날이 지났으면 방출하지 않는다 — 어제 행을 그리지 않고 [days] 가 다음 날로 바꾼다.
                     val next = tasks.nextCalendarDayChange(day, now) ?: break
-                    delay(Duration.between(now, next).toMillis())
+                    emit(CalendarDayTasks(day, tasks.calendarDayRows(day, now)))
+                    delayUntil(next)
                 }
             }
+    }
 
     /** [load] 와 같은 첫 프레임용 한 번 읽기. */
-    suspend fun loadCalendarDay(day: LocalDate): List<WidgetTask> =
-        readCalendarDay(day).calendarDayRows(day, LocalDateTime.now(clock))
+    suspend fun loadCalendarDay(): CalendarDayTasks {
+        val day = logicalToday(clock)
+        return CalendarDayTasks(day, readCalendarDay(day).calendarDayRows(day, LocalDateTime.now(clock)))
+    }
 
     /** 캘린더 하루 위젯을 다시 그려야 하는 다음 시각(에포크 밀리초). */
     suspend fun nextCalendarDayChangeMillis(): Long? {
         val day = logicalToday(clock)
         return readCalendarDay(day).nextCalendarDayChange(day, LocalDateTime.now(clock))
-            ?.atZone(clock.zone)?.toInstant()?.toEpochMilli()
+            ?.toFutureInstant()?.toEpochMilli()
+    }
+
+    private fun days(): Flow<LocalDate> = flow {
+        while (true) {
+            val day = logicalToday(clock)
+            emit(day)
+            delayUntil(day.plusDays(1).atStartOfDay())
+        }
+    }.distinctUntilChanged()
+
+    private suspend fun delayUntil(time: LocalDateTime) =
+        delay(Duration.between(clock.instant(), time.toFutureInstant()).toMillis())
+
+    /**
+     * 서머타임이 끝나 같은 벽시계 시각이 두 번이면 지금 뒤의 쪽을 고른다 — 이미 지난 앞쪽을 고르면 알람이
+     * 바로 울리고 같은 지난 시각을 다시 건다.
+     */
+    private fun LocalDateTime.toFutureInstant(): Instant {
+        val zoned = atZone(clock.zone)
+        return zoned.toInstant().takeIf { it.isAfter(clock.instant()) }
+            ?: zoned.withLaterOffsetAtOverlap().toInstant()
     }
 
     private suspend fun readCalendarDay(day: LocalDate): List<WidgetTask> =

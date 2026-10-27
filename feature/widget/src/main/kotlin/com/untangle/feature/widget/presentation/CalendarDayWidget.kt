@@ -22,16 +22,15 @@ internal class CalendarDayWidget : GlanceAppWidget() {
         val entryPoint = context.widgetEntryPoint()
         val repository = entryPoint.widgetTasks()
         val planLinks = entryPoint.planLinks()
-        val day = repository.calendarDay()
-        val initial = repository.loadCalendarDay(day)
+        val initial = repository.loadCalendarDay()
         provideContent {
-            val rows = remember { repository.observeCalendarDay(day) }
-            val tasks by rows.collectAsState(initial)
+            val calendarDay = remember { repository.observeCalendarDay() }
+            val current by calendarDay.collectAsState(initial)
             val checkAnimation = remember { WidgetCheckAnimationState() }
             val actionScope = rememberCoroutineScope()
             CalendarDayWidgetContent(
-                day = day,
-                tasks = checkAnimation.mergeWith(tasks),
+                day = current.day,
+                tasks = checkAnimation.mergeWith(current.tasks),
                 checkFrames = checkAnimation.frames,
                 planLinks = planLinks,
                 onCheckTask = { task, index ->
