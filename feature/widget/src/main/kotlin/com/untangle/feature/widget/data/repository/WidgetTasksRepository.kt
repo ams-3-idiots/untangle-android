@@ -1,6 +1,7 @@
 package com.untangle.feature.widget.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
@@ -10,12 +11,21 @@ import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
+import com.untangle.feature.widget.domain.model.blockMinutes
+import com.untangle.feature.widget.domain.model.calendarDayRows
+import com.untangle.feature.widget.domain.model.nextCalendarDayChange
 import java.time.Clock
+import java.time.Duration
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 import javax.inject.Inject
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.transformLatest
 
 /** 위젯이 `tasks` 를 읽는 유일한 자리. 위젯은 이 표에 새 행을 만들지 않는다. */
 internal class WidgetTasksRepository internal constructor(
@@ -52,6 +62,42 @@ internal class WidgetTasksRepository internal constructor(
         return taskDao.observeActiveParents(day).first().toWidgetTasks()
     }
 
+    /** 캘린더 하루 위젯이 읽고 그리는 날짜 — 같은 세션의 행과 머리 날짜가 갈리지 않게 한 번 구해 넘긴다. */
+    fun calendarDay(): LocalDate = logicalToday(clock)
+
+    /**
+     * 캘린더 하루 위젯의 목록. 할 일이 바뀔 때와, 쓰기가 없어도 [nextCalendarDayChange] 시각마다 다시
+     * 방출한다 — 열려 있는 Glance 세션은 갱신 요청을 받아도 시계를 다시 읽지 않는다.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeCalendarDay(day: LocalDate): Flow<List<WidgetTask>> =
+        taskDao.observeActiveParentsWithSubtasks(day.toString())
+            .retryOnError(crashReporter::recordException)
+            .map { rows -> rows.toCalendarDayTasks() }
+            .transformLatest { tasks ->
+                // ponytail: 세션이 자정을 넘겨 살아 있으면 어제 행을 들고 있다. 세션이 끝나면 다음 읽기가 고친다.
+                while (true) {
+                    val now = LocalDateTime.now(clock)
+                    emit(tasks.calendarDayRows(day, now))
+                    val next = tasks.nextCalendarDayChange(day, now) ?: break
+                    delay(Duration.between(now, next).toMillis())
+                }
+            }
+
+    /** [load] 와 같은 첫 프레임용 한 번 읽기. */
+    suspend fun loadCalendarDay(day: LocalDate): List<WidgetTask> =
+        readCalendarDay(day).calendarDayRows(day, LocalDateTime.now(clock))
+
+    /** 캘린더 하루 위젯을 다시 그려야 하는 다음 시각(에포크 밀리초). */
+    suspend fun nextCalendarDayChangeMillis(): Long? {
+        val day = logicalToday(clock)
+        return readCalendarDay(day).nextCalendarDayChange(day, LocalDateTime.now(clock))
+            ?.atZone(clock.zone)?.toInstant()?.toEpochMilli()
+    }
+
+    private suspend fun readCalendarDay(day: LocalDate): List<WidgetTask> =
+        taskDao.observeActiveParentsWithSubtasks(day.toString()).first().toCalendarDayTasks()
+
     /** 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. */
     suspend fun markDone(id: String): WidgetCompletion? {
         val now = utcNowIsoMillis()
@@ -69,13 +115,22 @@ internal class WidgetTasksRepository internal constructor(
 
 private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
 
-private fun TaskEntity.toWidgetTask() =
+private fun TaskEntity.toWidgetTask(subtaskMinutesSum: Int = 0) =
     WidgetTask(
         id = id,
         title = title,
         startTime = plannedTime?.toLocalTimeOrNull(),
         isSample = isSample,
+        blockMinutes = blockMinutes(estimatedMinutes, subtaskMinutesSum),
     )
+
+/** 부모가 앞, 자식이 뒤인 한 스트림을 부모 행으로 접는다. 하위 할 일은 위젯에 실리지 않는다. */
+private fun List<TaskEntity>.toCalendarDayTasks(): List<WidgetTask> {
+    val minutesByParent = filter { it.parentId != null }
+        .groupBy { it.parentId }
+        .mapValues { (_, subtasks) -> subtasks.sumOf { it.estimatedMinutes ?: 0 } }
+    return filter { it.parentId == null }.map { it.toWidgetTask(minutesByParent[it.id] ?: 0) }
+}
 
 /** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */
 private fun String.toLocalTimeOrNull(): LocalTime? = runCatching { LocalTime.parse(this) }.getOrNull()
