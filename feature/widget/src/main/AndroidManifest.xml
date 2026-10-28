@@ -22,7 +22,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.calendarday.CalendarDayWidgetReceiver"
+            android:name="com.untangle.feature.widget.presentation.todayplan.TodayPlanWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_calendar_day_name" >
             <intent-filter>
@@ -35,7 +35,7 @@
         </receiver>
 
         <receiver
-            android:name="com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshReceiver"
+            android:name="com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshReceiver"
             android:exported="false" >
             <intent-filter>
                 <action android:name="android.intent.action.TIMEZONE_CHANGED" />

@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation.calendarday
+package com.untangle.feature.widget.presentation.todayplan
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -21,33 +21,33 @@ import com.untangle.feature.widget.presentation.fittingRowCount
 // booting the default fails.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class CalendarDayWidgetTest {
+class TodayPlanWidgetTest {
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     @Test
     fun timeLabel_isTwentyFourHour_regardlessOfLanguageAndDeviceSetting() {
-        assertThat(calendarDayTimeLabel(LocalTime.of(13, 0))).isEqualTo("13:00")
-        assertThat(calendarDayTimeLabel(LocalTime.of(9, 5))).isEqualTo("09:05")
+        assertThat(todayPlanTimeLabel(LocalTime.of(13, 0))).isEqualTo("13:00")
+        assertThat(todayPlanTimeLabel(LocalTime.of(9, 5))).isEqualTo("09:05")
     }
 
     @Test
     fun layout_isWideOnlyFromAThreeCellWidthThatFitsTheTitles() {
-        assertThat(calendarDayLayoutFor(168.dp)).isEqualTo(WidgetLayout.Compact)
+        assertThat(todayPlanLayoutFor(168.dp)).isEqualTo(WidgetLayout.Compact)
         // 5열 Pixel 런처(셀 57.8dp, 간격 15.3dp)가 주는 3셀 폭 — 넓은 배치면 제목이 잘린다.
-        assertThat(calendarDayLayoutFor(204.dp)).isEqualTo(WidgetLayout.Compact)
-        assertThat(calendarDayLayoutFor(230.dp)).isEqualTo(WidgetLayout.Wide)
-        assertThat(calendarDayLayoutFor(256.dp)).isEqualTo(WidgetLayout.Wide)
+        assertThat(todayPlanLayoutFor(204.dp)).isEqualTo(WidgetLayout.Compact)
+        assertThat(todayPlanLayoutFor(230.dp)).isEqualTo(WidgetLayout.Wide)
+        assertThat(todayPlanLayoutFor(256.dp)).isEqualTo(WidgetLayout.Wide)
     }
 
     @Test
     fun fittingRowCount_neverClipsTheLastRow_andShrinksWithTheFont() {
         // 시안의 넓은 배치 목록: 블록 28dp 다섯 줄과 사이 6dp 넷.
-        assertThat(CalendarDayMetrics(1f).fittingRowCount(listHeight = 164.dp, rowCount = 9)).isEqualTo(5)
-        assertThat(CalendarDayMetrics(1f).fittingRowCount(listHeight = 163.dp, rowCount = 9)).isEqualTo(4)
-        assertThat(CalendarDayMetrics(1f).fittingRowCount(listHeight = 164.dp, rowCount = 2)).isEqualTo(2)
-        assertThat(CalendarDayMetrics(1.5f).fittingRowCount(listHeight = 164.dp, rowCount = 9)).isLessThan(5)
+        assertThat(TodayPlanMetrics(1f).fittingRowCount(listHeight = 164.dp, rowCount = 9)).isEqualTo(5)
+        assertThat(TodayPlanMetrics(1f).fittingRowCount(listHeight = 163.dp, rowCount = 9)).isEqualTo(4)
+        assertThat(TodayPlanMetrics(1f).fittingRowCount(listHeight = 164.dp, rowCount = 2)).isEqualTo(2)
+        assertThat(TodayPlanMetrics(1.5f).fittingRowCount(listHeight = 164.dp, rowCount = 9)).isLessThan(5)
     }
 
     @Test
@@ -59,7 +59,7 @@ class CalendarDayWidgetTest {
             PendingIntent.FLAG_IMMUTABLE,
         )
         alarmManager.set(AlarmManager.RTC_WAKEUP, 1_000L, other)
-        val refresh = SystemCalendarDayRefreshAlarm(context)
+        val refresh = SystemTodayPlanRefreshAlarm(context)
 
         refresh.schedule(2_000L)
         assertThat(shadowOf(alarmManager).scheduledAlarms).hasSize(2)
@@ -70,7 +70,7 @@ class CalendarDayWidgetTest {
 
     @Test
     fun refreshAlarm_keepsOnlyTheLatestTime_whenRescheduled() {
-        val refresh = SystemCalendarDayRefreshAlarm(context)
+        val refresh = SystemTodayPlanRefreshAlarm(context)
 
         refresh.schedule(2_000L)
         refresh.schedule(3_000L)

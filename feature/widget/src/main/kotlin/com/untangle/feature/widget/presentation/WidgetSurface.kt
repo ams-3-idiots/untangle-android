@@ -10,8 +10,8 @@ import com.untangle.feature.widget.WidgetKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayWidget
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayWidgetReceiver
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanWidget
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanWidgetReceiver
 import com.untangle.feature.widget.presentation.inbox.InboxTasksWidget
 import com.untangle.feature.widget.presentation.inbox.InboxTasksWidgetReceiver
 import com.untangle.feature.widget.presentation.shortcut.AddShortcutWidget
@@ -58,14 +58,14 @@ internal class GlanceWidgetSurface @Inject constructor(
 
     private fun receiver(kind: WidgetKind): KClass<out GlanceAppWidgetReceiver> = when (kind) {
         WidgetKind.Inbox -> InboxTasksWidgetReceiver::class
-        WidgetKind.CalendarDay -> CalendarDayWidgetReceiver::class
+        WidgetKind.TodayPlan -> TodayPlanWidgetReceiver::class
         WidgetKind.Add -> AddShortcutWidgetReceiver::class
         WidgetKind.Voice -> VoiceShortcutWidgetReceiver::class
     }
 
     private fun glanceWidget(kind: WidgetKind): GlanceAppWidget = when (kind) {
         WidgetKind.Inbox -> InboxTasksWidget()
-        WidgetKind.CalendarDay -> CalendarDayWidget()
+        WidgetKind.TodayPlan -> TodayPlanWidget()
         WidgetKind.Add -> AddShortcutWidget()
         WidgetKind.Voice -> VoiceShortcutWidget()
     }

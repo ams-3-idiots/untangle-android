@@ -15,7 +15,7 @@
 ## 위젯 종류
 - 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
 - 종류 하나를 잇는 자리는 셋이다: `GlanceWidgetSurface.glanceWidget`의 `when`(그 종류의 Glance 위젯), `GlanceWidgetSurface.receiver`의 `when`(미리보기를 올릴 수신기), 그 종류의 수신기가 부르는 `onFirstAttached(kind)`·`onDetached(kind)`·`onLastDetached()`. 매니페스트에 수신기를 더하는 것으로 끝나고 app은 바뀌지 않는다.
-- 수신기의 클래스 이름과 패키지는 릴리스에 실린 뒤 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다. 수신기는 위젯과 함께 종류별 패키지(`inbox`·`calendarday`·`shortcut`)에 있다. 수신기를 매니페스트에서 빼면 그 종류로 이미 생성된 위젯은 홈 화면에서 사라진다. 여러 종류가 함께 쓰는 세션·그리기는 `presentation`, 색·글자는 `presentation.designsystem`이다.
+- 수신기의 클래스 이름과 패키지는 릴리스에 실린 뒤 바꾸지 않는다 — 이미 생성된 위젯이 새 버전과 이어지지 않는다. 수신기는 위젯과 함께 종류별 패키지(`inbox`·`todayplan`·`shortcut`)에 있다. 수신기를 매니페스트에서 빼면 그 종류로 이미 생성된 위젯은 홈 화면에서 사라진다. 여러 종류가 함께 쓰는 세션·그리기는 `presentation`, 색·글자는 `presentation.designsystem`이다.
 
 ## 화면은 Compose가 아니라 `RemoteViews`다
 - Glance 코드가 `@Composable`이라 **Compose 컴파일러만** 붙이고 `untangle.android.library.compose` 규약은 쓰지 않는다 — `core:ui`와 Material3가 컴파일 클래스패스에 없어 위젯에서 부를 수 없는 컴포넌트를 부르는 실수가 **컴파일에서** 막힌다. 그 실수는 빌드가 아니라 홈 화면에서 위젯이 그려지지 않는 것으로 드러난다.
@@ -27,8 +27,8 @@
 ## 읽는 행의 판정
 - 캘린더 하루 위젯이 읽는 행: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for` = 논리적 오늘 ∧ `deleted_at IS NULL`(`TaskDao.observeActiveParents`). 같은 읽기가 갱신 관찰(`TodayTasksWidgetUpdates`)의 계기이기도 하다.
 - 보관함 위젯: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for IS NULL` ∧ `deleted_at IS NULL` ∧ `is_sample = 0`(`TaskDao.observeActiveUndatedParents`). 정렬은 할 일 탭 active 블록과 같고(중요도, 없으면 맨 뒤 → `sort_order`) 행에 시각을 싣지 않는다. 앱 보관함 탭과 달리 샘플을 빼므로 샘플이 남은 사용자는 두 개수가 다르다.
-- 논리적 오늘은 `core:common`의 `logicalToday`가 정한다. **이 모듈은 자기 날짜 계산을 갖지 않는다.** 어느 날을 읽고 쓸지는 `CalendarDayTimeline`(presentation)이 정하고, `WidgetTasksRepository`는 받은 날짜로 읽고 쓰기만 한다. 체크의 날짜는 그려 둔 날이 아니라 누른 순간의 오늘이다.
-- 캘린더 하루 위젯은 시각 없는 행("언제든지")을 맨 위에, 나머지를 시작 시각(`planned_time`) 오름차순으로 둔다(`calendarDayRows`). 같은 시각끼리는 홈의 active 블록과 같은 근거로 가른다.
+- 논리적 오늘은 `core:common`의 `logicalToday`가 정한다. **이 모듈은 자기 날짜 계산을 갖지 않는다.** 어느 날을 읽고 쓸지는 `TodayPlanTimeline`(presentation)이 정하고, `WidgetTasksRepository`는 받은 날짜로 읽고 쓰기만 한다. 체크의 날짜는 그려 둔 날이 아니라 누른 순간의 오늘이다.
+- 캘린더 하루 위젯은 시각 없는 행("언제든지")을 맨 위에, 나머지를 시작 시각(`planned_time`) 오름차순으로 둔다(`todayPlanRows`). 같은 시각끼리는 홈의 active 블록과 같은 근거로 가른다.
 - **읽기에 상한을 두지 않는다** — 그 길이가 곧 헤더 숫자라, 잘라 읽으면 숫자가 상한에서 멈춘다. 몇 줄을 그릴지는 화면이 정한다.
 - 캘린더 하루 위젯은 같은 읽기에서 샘플 행과 끝 시각이 지난 행을 뺀다. 끝 시각은 시작 시각 + 소요시간(없거나 0이면 60분)이고 하위 할 일은 보지 않는다. 시간대는 읽을 때마다 기기 설정을 따른다(`DeviceClock`).
 - 상태 wire 값을 이 모듈이 직접 적는다. `:feature:todo`의 변환과 값이 같지만 별개로 둔다 — 저장 코드를 바꾸는 리팩터가 위젯의 판정을 조용히 바꾸면 안 된다.
@@ -43,7 +43,7 @@
 - 배치는 **둘뿐**이고 가로 폭 하나가 그중 하나를 고른다. 세 번째 배치를 만들지 않는다.
 - 높이는 Android 시안의 2행으로 고정하고 가로 리사이즈만 허용한다. 줄 수는 그 높이에서 **들어가는 만큼에서 멈춘다.** 가장 높은 행으로 나누지 않는 것은 좁은 배치의 행 높이가 시각 유무로 갈리기 때문이다.
 - 캘린더 하루 위젯의 배치 경계(212dp)는 보관함 위젯과 따로다 — 5열 런처의 3셀(약 204dp)은 넓은 배치에서 제목이 잘려 좁은 배치로 그린다. 시각 열은 앱 언어·기기 설정과 관계없이 24시간 표기다.
-- 화면을 그리는 치수와 줄 수를 세는 치수는 `WidgetMetrics`(캘린더 하루 위젯은 `CalendarDayMetrics`) 한 자리에서 나온다. 갈리면 계산은 다섯 줄이라 하고 화면은 네 줄을 그린다.
+- 화면을 그리는 치수와 줄 수를 세는 치수는 `WidgetMetrics`(캘린더 하루 위젯은 `TodayPlanMetrics`) 한 자리에서 나온다. 갈리면 계산은 다섯 줄이라 하고 화면은 네 줄을 그린다.
 - 행 높이는 **글꼴 배율을 탄다** — 글자 크기가 `sp`인데 높이만 `dp`로 고정하면 접근성 글꼴에서 마지막 줄이 잘린다.
 - 줄 수 계산은 내림이다 — 호스트가 보고한 높이가 실제와 어긋나도 줄이 잘리지 않고 여백이 남는다.
 - 위젯 정보 XML의 **최소 너비는 기본 배치 폭보다 작아야** 한다. 최소 스팬과 현재 스팬이 같으면 런처가 가로 리사이즈 손잡이를 내주지 않아 넓은 배치에 닿을 길이 사라진다.
@@ -63,7 +63,7 @@
 - 관찰은 할 일을 그리는 종류(`WidgetKind.drawsTasks`)의 위젯이 하나 이상일 때만 돈다. 시작 **시점**은 `app`이 정하고 조건 판정은 이 모듈이 한다. 첫 부착(`onFirstAttached`)은 세지 않고 켠다 — `onEnabled` 시점에는 처음 붙는 수신기가 Glance의 수신기 목록에 아직 없어 개수가 0으로 읽힌다. 한 종류의 마지막 위젯이 떨어지면(`onLastDetached`) 합을 다시 세어 0일 때만 끄되, 세는 사이에 첫 부착이 있었으면 끄지 않는다(막 붙은 위젯도 0으로 읽히기 때문이다).
 - 할 일이 바뀌면 할 일을 그리는 종류를 모두 다시 그린다(어느 목록이 바뀌었는지 가리지 않는다).
 - **논리적 하루 경계를 데이터 관찰로 잡으려 하지 않는다.** 날짜가 바뀌는 것은 행 변경이 아니라 Room이 발화하지 않는다 — 그 경계는 캘린더 하루 위젯 정보 XML의 주기 갱신이 받는다. 보관함 목록은 날짜·시각으로 바뀌지 않아 주기 갱신이 없다.
-- 캘린더 하루 위젯의 끝 시각은 두 겹으로 받는다. 열린 세션은 시계를 다시 읽지 않아 `CalendarDayTimeline.observe`가 끝 시각·자정마다 다시 방출하고, 잠든 시간을 세지 않는 `delay`는 알람·시간대 변경 수신이 `CalendarDayTimeline.recalculate`로 바로잡는다. 세션 밖은 `CalendarDayRefreshAlarm`이 가장 이른 끝 시각이나 자정에 `RTC` 알람을 건다.
+- 캘린더 하루 위젯의 끝 시각은 두 겹으로 받는다. 열린 세션은 시계를 다시 읽지 않아 `TodayPlanTimeline.observe`가 끝 시각·자정마다 다시 방출하고, 잠든 시간을 세지 않는 `delay`는 알람·시간대 변경 수신이 `TodayPlanTimeline.recalculate`로 바로잡는다. 세션 밖은 `TodayPlanRefreshAlarm`이 가장 이른 끝 시각이나 자정에 `RTC` 알람을 건다.
 - 그 알람은 할 일 변경 방출·알람·시간대·정확 알람 권한 변경·그 수신기의 `onUpdate`·`onDisabled`마다 다시 정하고, 그 위젯이 없으면(`AppWidgetManager`에 묻는다) 취소한다.
 - `SCHEDULE_EXACT_ALARM`은 이 모듈 매니페스트가 선언만 하고 요청하지 않는다. 권한이 없으면(Android 14 이상 새 설치) 비정확 알람으로 내려간다. 합쳐진 매니페스트라 `feature:notification`도 같은 권한을 본다.
 

@@ -21,7 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-class CalendarDayTimelineTest {
+class TodayPlanTimelineTest {
 
     private val taskDao = mockk<TaskDao>()
     private val repository = WidgetTasksRepository(taskDao, mockk<CrashReporter>(relaxed = true))
@@ -100,7 +100,7 @@ class CalendarDayTimelineTest {
         )
         val start = Instant.parse("2026-06-02T12:30:00Z")
         // 열린 Glance 세션은 시계를 다시 읽지 않는다 — 흐름이 가상 시간을 따라 스스로 다시 방출해야 한다.
-        val timeline = CalendarDayTimeline(repository, virtualClock(start))
+        val timeline = TodayPlanTimeline(repository, virtualClock(start))
 
         val emissions = timeline.observe().take(2).toList()
 
@@ -115,7 +115,7 @@ class CalendarDayTimelineTest {
         every { taskDao.observeActiveParents("2026-06-03") } returns flowOf(listOf(row(id = "tomorrow")))
         val start = Instant.parse("2026-06-02T23:30:00Z")
         // 자정에 열려 있던 세션도 어제의 날짜와 언제든지 행을 들고 있지 않아야 한다.
-        val timeline = CalendarDayTimeline(repository, virtualClock(start))
+        val timeline = TodayPlanTimeline(repository, virtualClock(start))
 
         val emissions = timeline.observe().take(2).toList()
 
@@ -130,7 +130,7 @@ class CalendarDayTimelineTest {
             listOf(row(id = "t0230", plannedTime = "02:30", estimatedMinutes = 20)),
         )
         // 베를린 2026-10-25 의 두 번째 02:30(+01:00). 앞쪽 오프셋의 02:50 은 00:50Z 로 이미 지났다.
-        val timeline = CalendarDayTimeline(
+        val timeline = TodayPlanTimeline(
             repository,
             Clock.fixed(Instant.parse("2026-10-25T01:30:00Z"), ZoneId.of("Europe/Berlin")),
         )
@@ -151,7 +151,7 @@ class CalendarDayTimelineTest {
             override fun withZone(zone: ZoneId?): Clock = this
             override fun instant(): Instant = Instant.parse("2026-06-02T12:30:00Z").plus(slept)
         }
-        val timeline = CalendarDayTimeline(repository, clock)
+        val timeline = TodayPlanTimeline(repository, clock)
         val emissions = mutableListOf<List<String>>()
         backgroundScope.launch {
             timeline.observe().collect { emission -> emissions += emission.tasks.map { it.id } }
@@ -186,7 +186,7 @@ class CalendarDayTimelineTest {
     }
 
     private fun timelineAt(localDateTime: String) =
-        CalendarDayTimeline(repository, Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")))
+        TodayPlanTimeline(repository, Clock.fixed(Instant.parse("${localDateTime}Z"), ZoneId.of("UTC")))
 
     private fun row(
         id: String,
