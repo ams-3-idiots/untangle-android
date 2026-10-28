@@ -4,12 +4,10 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.retryOnError
-import com.untangle.feature.widget.data.mapper.toCompletion
 import com.untangle.feature.widget.data.mapper.toInboxTasks
 import com.untangle.feature.widget.data.mapper.toWidgetTasks
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
-import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalDate
 import javax.inject.Inject
@@ -38,7 +36,7 @@ internal class WidgetTasksRepository @Inject constructor(
 
     suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
 
-    suspend fun markDayPlanTaskDone(id: String, day: LocalDate): WidgetCompletion? {
+    suspend fun markDayPlanTaskDone(id: String, day: LocalDate): Boolean {
         val now = utcNowIsoMillis()
         return taskDao.transitionStatusOfPlannedParent(
             id = id,
@@ -47,11 +45,11 @@ internal class WidgetTasksRepository @Inject constructor(
             to = STATUS_DONE,
             completedAt = now,
             updatedAt = now,
-        )?.toCompletion()
+        ) != null
     }
 
-    suspend fun markInboxTaskDone(id: String): WidgetCompletion? {
+    suspend fun markInboxTaskDone(id: String): Boolean {
         val now = utcNowIsoMillis()
-        return taskDao.completeUndatedParent(id = id, completedAt = now, updatedAt = now)?.toCompletion()
+        return taskDao.completeUndatedParent(id = id, completedAt = now, updatedAt = now) != null
     }
 }

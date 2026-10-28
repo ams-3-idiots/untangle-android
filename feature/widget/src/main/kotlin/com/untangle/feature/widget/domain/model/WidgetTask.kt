@@ -4,7 +4,6 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
 
-/** todo 리팩터가 위젯의 저장 wire 값을 바꾸지 않도록 이 모듈이 값을 직접 소유한다. */
 internal const val STATUS_ACTIVE = "active"
 internal const val STATUS_DONE = "done"
 
@@ -24,5 +23,3 @@ internal data class WidgetTask(
         return startTime?.let { day.atTime(it).plusMinutes(minutes) }
     }
 }
-
-internal data class WidgetCompletion(val sizeAtCreation: Int?, val isSample: Boolean)

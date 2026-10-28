@@ -4,7 +4,6 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.widget.domain.model.WidgetCompletion
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.confirmVerified
@@ -46,12 +45,12 @@ class WidgetTasksRepositoryTest {
         var written: List<Any?>? = null
         coEvery { taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } answers {
             written = (0..5).map { arg<Any?>(it) }
-            row(id = "a", estimatedMinutes = 45)
+            row(id = "a")
         }
 
         val applied = repository.markDayPlanTaskDone("a", DAY)
 
-        assertThat(applied?.sizeAtCreation).isEqualTo(45)
+        assertThat(applied).isTrue()
         val args = checkNotNull(written)
         assertThat(args[0]).isEqualTo("a")
         assertThat(args[1]).isEqualTo("2026-06-02")
@@ -67,30 +66,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns null
 
-        assertThat(repository.markDayPlanTaskDone("a", DAY)).isNull()
-    }
-
-    @Test
-    fun markDone_distinguishesARealTransitionWithoutAnEstimateFromNoTransition() = runTest {
-        coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
-        } returns row(id = "a", estimatedMinutes = null)
-
-        val applied = repository.markDayPlanTaskDone("a", DAY)
-
-        assertThat(applied).isNotNull()
-        assertThat(applied?.sizeAtCreation).isNull()
-    }
-
-    @Test
-    fun markDone_carriesTheSampleFlagOfThePreTransitionRow() = runTest {
-        coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
-        } returns row(id = "a", isSample = true)
-
-        val applied = repository.markDayPlanTaskDone("a", DAY)
-
-        assertThat(applied?.isSample).isTrue()
+        assertThat(repository.markDayPlanTaskDone("a", DAY)).isFalse()
     }
 
     @Test
@@ -125,11 +101,11 @@ class WidgetTasksRepositoryTest {
         val updatedAt = slot<String>()
         coEvery {
             taskDao.completeUndatedParent("a", capture(completedAt), capture(updatedAt))
-        } returns row(id = "a", estimatedMinutes = 20, isSample = true)
+        } returns row(id = "a")
 
         val applied = repository.markInboxTaskDone("a")
 
-        assertThat(applied).isEqualTo(WidgetCompletion(sizeAtCreation = 20, isSample = true))
+        assertThat(applied).isTrue()
         assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
         coVerify(exactly = 1) { taskDao.completeUndatedParent("a", any(), any()) }
         confirmVerified(taskDao)
@@ -139,7 +115,7 @@ class WidgetTasksRepositoryTest {
     fun markInboxDone_reportsNoTransition_whenTheRowGotADateOrIsDone() = runTest {
         coEvery { taskDao.completeUndatedParent(any(), any(), any()) } returns null
 
-        assertThat(repository.markInboxTaskDone("a")).isNull()
+        assertThat(repository.markInboxTaskDone("a")).isFalse()
     }
 
     private fun row(

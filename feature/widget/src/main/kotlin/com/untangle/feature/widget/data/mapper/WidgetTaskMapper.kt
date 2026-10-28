@@ -1,11 +1,8 @@
 package com.untangle.feature.widget.data.mapper
 
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalTime
-
-internal fun TaskEntity.toCompletion() = WidgetCompletion(sizeAtCreation = estimatedMinutes, isSample = isSample)
 
 internal fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
 

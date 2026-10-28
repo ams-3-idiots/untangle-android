@@ -15,7 +15,6 @@ import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
-import com.untangle.feature.widget.domain.model.WidgetCompletion
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.logWidgetTaskStatusChanged
 import kotlinx.coroutines.CoroutineScope
@@ -45,7 +44,7 @@ internal abstract class TaskListWidget(private val kind: WidgetKind) : GlanceApp
 
     protected abstract suspend fun WidgetTasksRepository.loadRows(): List<WidgetTask>
 
-    protected abstract suspend fun WidgetTasksRepository.complete(id: String): WidgetCompletion?
+    protected abstract suspend fun WidgetTasksRepository.complete(id: String): Boolean
 
     protected abstract fun spec(entryPoint: WidgetEntryPoint): TaskListWidgetSpec
 
@@ -88,7 +87,7 @@ internal fun CoroutineScope.checkWidgetTask(
     task: WidgetTask,
     index: Int,
     kind: WidgetKind,
-    complete: suspend (id: String) -> WidgetCompletion?,
+    complete: suspend (id: String) -> Boolean,
 ) {
     if (!checkAnimation.begin(task, index)) return
     launch {
@@ -99,14 +98,8 @@ internal fun CoroutineScope.checkWidgetTask(
                 checkAnimation.advance(task.id)
             }
             delay(CHECK_ANIMATION_FRAME_MILLIS)
-            val transitioned = write.await().getOrThrow()
-            if (transitioned != null) {
-                entryPoint.analytics().logWidgetTaskStatusChanged(
-                    task.id,
-                    transitioned.sizeAtCreation,
-                    transitioned.isSample,
-                    kind,
-                )
+            if (write.await().getOrThrow()) {
+                entryPoint.analytics().logWidgetTaskStatusChanged(task.id, task.estimatedMinutes, task.isSample, kind)
             }
         } finally {
             checkAnimation.finish(task.id)
