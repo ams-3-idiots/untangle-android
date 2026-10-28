@@ -1,21 +1,28 @@
 package com.untangle.feature.widget.domain.model
 
+import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
 
 /** todo 리팩터가 위젯의 저장 wire 값을 바꾸지 않도록 이 모듈이 값을 직접 소유한다. */
 internal const val STATUS_ACTIVE = "active"
 internal const val STATUS_DONE = "done"
 
-/** 위젯이 그리는 할 일 하나. 하위 작업은 위젯에 실리지 않으므로 이 타입에 자식이 없다. */
+/** 소요시간이 없으면(0 포함) 60분으로 본다. 하위 할 일의 소요시간은 보지 않는다. */
+private const val DEFAULT_DURATION_MINUTES = 60L
+
 internal data class WidgetTask(
     val id: String,
     val title: String,
-    /** 오늘 위의 시작 시각(`planned_time`). 알림 시각·마감 축(`due_date`·`due_time`)은 위젯에 쓰지 않는다. */
     val startTime: LocalTime?,
     val isSample: Boolean = false,
-    /** 캘린더 하루 위젯이 끝 시각을 잴 때만 쓴다. */
     val estimatedMinutes: Int? = null,
-)
+) {
+    /** 시작 시각이 없으면 끝도 없다 — 그 행은 하루 내내 남는다. 벽시계 시각으로 비교한다. */
+    fun endOn(day: LocalDate): LocalDateTime? {
+        val minutes = estimatedMinutes?.takeIf { it > 0 }?.toLong() ?: DEFAULT_DURATION_MINUTES
+        return startTime?.let { day.atTime(it).plusMinutes(minutes) }
+    }
+}
 
-/** 바깥 null은 전이 없음, 안쪽 null은 전이됐지만 예상 시간이 없음을 구분한다. */
 internal data class WidgetCompletion(val sizeAtCreation: Int?, val isSample: Boolean)

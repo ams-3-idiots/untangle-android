@@ -2,9 +2,7 @@ package com.untangle.feature.widget.presentation.util
 
 import com.untangle.core.common.time.logicalToday
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
-import com.untangle.feature.widget.domain.model.CalendarDayTasks
-import com.untangle.feature.widget.domain.model.calendarDayRows
-import com.untangle.feature.widget.domain.model.nextCalendarDayChange
+import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
@@ -23,6 +21,9 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.transformLatest
+
+/** 머리 날짜와 목록이 같은 날을 가리키게 한 값으로 싣는다. */
+internal data class CalendarDayTasks(val day: LocalDate, val tasks: List<WidgetTask>)
 
 /**
  * 캘린더 하루 위젯이 어느 날의 어느 행을 언제 그릴지 정한다.
@@ -108,6 +109,19 @@ internal class CalendarDayTimeline internal constructor(
             ?: zoned.withLaterOffsetAtOverlap().toInstant()
     }
 }
+
+/** 샘플과 끝 시각이 지난 행을 빼고, 시작 시각 없는 행("언제든지")을 맨 위로 올린다. 나머지 순서는 읽기 그대로다. */
+private fun List<WidgetTask>.calendarDayRows(day: LocalDate, now: LocalDateTime): List<WidgetTask> =
+    filter { !it.isSample && it.endOn(day)?.isAfter(now) != false }.sortedBy { it.startTime != null }
+
+/**
+ * [calendarDayRows] 가 다음으로 바뀌는 시각 — 남은 행 가운데 가장 이른 끝 시각과 다음 자정 중 이른 쪽.
+ * 시작 시각이 지나는 순간은 목록을 바꾸지 않아 계기가 아니다. [day] 가 이미 지났으면 null 이다.
+ */
+private fun List<WidgetTask>.nextCalendarDayChange(day: LocalDate, now: LocalDateTime): LocalDateTime? =
+    (calendarDayRows(day, now).mapNotNull { it.endOn(day) } + day.plusDays(1).atStartOfDay())
+        .filter { it.isAfter(now) }
+        .minOrNull()
 
 /** 시간대를 읽을 때마다 기기 설정을 따른다 — `Clock.systemDefaultZone()` 은 만든 시점의 시간대에 고정된다. */
 internal object DeviceClock : Clock() {
