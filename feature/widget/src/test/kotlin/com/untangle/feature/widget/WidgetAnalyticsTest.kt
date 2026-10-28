@@ -13,7 +13,7 @@ class WidgetAnalyticsTest {
     @Test
     fun widgetKindWire_isTheValueBothPlatformsSend() {
         assertThat(WidgetKind.entries.associate { it to it.wire }).containsExactly(
-            WidgetKind.TodayPlan, "calendar_day",
+            WidgetKind.TodayPlan, "today_plan",
             WidgetKind.Inbox, "inbox",
             WidgetKind.Add, "add",
             WidgetKind.Voice, "voice",
@@ -38,7 +38,7 @@ class WidgetAnalyticsTest {
                     "subtask_count" to null,
                     "completed_subtasks" to null,
                     "source" to "widget",
-                    "widget_kind" to "calendar_day",
+                    "widget_kind" to "today_plan",
                 ),
             )
         }

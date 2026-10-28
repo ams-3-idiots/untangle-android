@@ -11,9 +11,9 @@
     <string name="widget_empty_title_compact">Aún no hay\ntareas</string>
     <string name="widget_empty_message">Cuéntanos las tareas que tengas en mente</string>
 
-    <string name="widget_calendar_day_name">Plan de hoy</string>
-    <string name="widget_calendar_day_description">Consulta las tareas que te quedan hoy por hora de inicio y complétalas al momento.</string>
-    <string name="widget_calendar_day_anytime">Sin hora</string>
+    <string name="widget_today_plan_name">Plan de hoy</string>
+    <string name="widget_today_plan_description">Consulta las tareas que te quedan hoy por hora de inicio y complétalas al momento.</string>
+    <string name="widget_today_plan_anytime">Sin hora</string>
 
     <string name="widget_preview_task_assignment">Entregar la tarea</string>
     <string name="widget_preview_task_hospital">Llamar para pedir cita médica</string>

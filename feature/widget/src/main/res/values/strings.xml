@@ -11,9 +11,9 @@
     <string name="widget_empty_title_compact">No tasks\nyet</string>
     <string name="widget_empty_message">Feel free to share any tasks on your mind</string>
 
-    <string name="widget_calendar_day_name">Today’s plan</string>
-    <string name="widget_calendar_day_description">See today’s remaining tasks in start-time order and mark them complete.</string>
-    <string name="widget_calendar_day_anytime">Anytime</string>
+    <string name="widget_today_plan_name">Today’s plan</string>
+    <string name="widget_today_plan_description">See today’s remaining tasks in start-time order and mark them complete.</string>
+    <string name="widget_today_plan_anytime">Anytime</string>
 
     <string name="widget_preview_task_assignment">Submit assignment</string>
     <string name="widget_preview_task_hospital">Call to book a doctor</string>

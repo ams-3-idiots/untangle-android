@@ -2782,11 +2782,11 @@ class PlanViewModelTest {
     fun `위젯 진입은 그 위젯의 종류와 그 위젯이 그리는 목록의 길이를 싣는다`() {
         val viewModel = viewModel()
 
-        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(5, "calendar_day")))
+        viewModel.onExternalRequest(PlanRequest.ShowToday("a", Source.Widget(5, "today_plan")))
         viewModel.onExternalRequest(PlanRequest.AddToday("b", Source.Widget(null, "add")))
 
         assertThat(single("widget_opened"))
-            .containsExactly("target", "home", "remaining_count", 5, "widget_kind", "calendar_day").inOrder()
+            .containsExactly("target", "home", "remaining_count", 5, "widget_kind", "today_plan").inOrder()
         // 목록이 없는 위젯은 남은 개수를 비우고, null 파라미터는 전송 단계에서 빠진다.
         assertThat(single("widget_add_opened")).containsExactly("remaining_count", null, "widget_kind", "add", "add_target", "today")
     }

@@ -181,7 +181,7 @@ private fun TodayPlanList(
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val context = LocalContext.current
-    val anytime = context.getString(R.string.widget_calendar_day_anytime)
+    val anytime = context.getString(R.string.widget_today_plan_anytime)
     val timeWidth = metrics.timeWidth(anytimeWidth = if (rows.any { it.startTime == null }) context.calendarTimeWidth(anytime) else null)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         rows.forEachIndexed { index, task ->

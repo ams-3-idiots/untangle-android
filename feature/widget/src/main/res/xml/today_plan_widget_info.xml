@@ -3,7 +3,7 @@
      논리적 하루 경계(자정)를 따라잡는다. 날짜가 바뀌는 것은 행 변경이 아니라 Room 무효화가 발화하지 않는다.
      끝 시각은 TodayPlanRefreshAlarm 이 받는다. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
-    android:description="@string/widget_calendar_day_description"
+    android:description="@string/widget_today_plan_description"
     android:initialLayout="@layout/glance_default_loading_layout"
     android:maxResizeWidth="408dp"
     android:minHeight="110dp"
