@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_name">Today’s tasks</string>
-    <string name="widget_description">See today’s remaining tasks on your home screen and mark them complete.</string>
-    <string name="widget_shortcut_name">Shortcut</string>
+    <string name="widget_shortcut_name">Quick add</string>
     <string name="widget_add_description">Tap once to add a task for today.</string>
     <string name="widget_voice_description">Tap once to start talking to Tangle.</string>
-    <string name="widget_header_title">Today</string>
 
     <string name="widget_inbox_title">Archive</string>
     <string name="widget_inbox_description">See tasks without a date on your home screen and mark them complete.</string>
@@ -14,9 +11,13 @@
     <string name="widget_empty_title_compact">No tasks\nyet</string>
     <string name="widget_empty_message">Feel free to share any tasks on your mind</string>
 
-    <string name="widget_calendar_day_name">Today’s schedule</string>
+    <string name="widget_calendar_day_name">Today’s plan</string>
     <string name="widget_calendar_day_description">See today’s remaining tasks in start-time order and mark them complete.</string>
     <string name="widget_calendar_day_anytime">Anytime</string>
+
+    <string name="widget_preview_task_assignment">Submit assignment</string>
+    <string name="widget_preview_task_hospital">Call to book a doctor</string>
+    <string name="widget_preview_task_meeting">Organize meeting notes</string>
 
     <string name="widget_cd_add">Add task</string>
     <string name="widget_cd_voice">Talk to Tangle</string>

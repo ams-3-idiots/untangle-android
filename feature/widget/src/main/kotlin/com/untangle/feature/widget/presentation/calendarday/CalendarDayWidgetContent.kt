@@ -1,5 +1,8 @@
 package com.untangle.feature.widget.presentation.calendarday
 
+import android.content.Context
+import android.graphics.Paint
+import android.util.TypedValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -34,6 +37,7 @@ import java.time.LocalTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
+import kotlin.math.ceil
 import com.untangle.feature.widget.presentation.WIDGET_MAX_ROWS
 import com.untangle.feature.widget.presentation.WIDGET_SPACE2
 import com.untangle.feature.widget.presentation.WIDGET_SPACE3
@@ -76,8 +80,8 @@ internal class CalendarDayMetrics(private val fontScale: Float) {
     val blockHeight: Dp = maxOf(28.dp, 21.dp * fontScale + 6.dp)
     val dateHeight: Dp = (19.dp + 41.dp) * fontScale
 
-    /** "언제든지"가 보이는 행이 있을 때만 시각 열을 넓힌다 — 시안의 시각 열은 "13:00" 폭이다. */
-    fun timeWidth(hasAnytime: Boolean): Dp = (if (hasAnytime) 56.dp else 36.dp) * fontScale
+    /** 시안의 시각 열은 "13:00" 폭이다. "언제든지"가 보이면 그 글자 폭까지만 넓혀 카드가 시안보다 밀리지 않는다. */
+    fun timeWidth(anytimeWidth: Dp?): Dp = maxOf(36.dp * fontScale, anytimeWidth ?: 0.dp)
 
     fun listHeight(layout: WidgetLayout, widgetHeight: Dp): Dp = when (layout) {
         WidgetLayout.Compact -> widgetHeight - WIDGET_SPACE4 * 2 - maxOf(dateHeight, 28.dp) - WIDGET_SPACE3
@@ -176,8 +180,9 @@ private fun CalendarDayList(
     checkFrames: Map<String, Int>,
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
-    val timeWidth = metrics.timeWidth(hasAnytime = rows.any { it.startTime == null })
-    val anytime = LocalContext.current.getString(R.string.widget_calendar_day_anytime)
+    val context = LocalContext.current
+    val anytime = context.getString(R.string.widget_calendar_day_anytime)
+    val timeWidth = metrics.timeWidth(anytimeWidth = if (rows.any { it.startTime == null }) context.calendarTimeWidth(anytime) else null)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         rows.forEachIndexed { index, task ->
             Row(
@@ -204,6 +209,18 @@ private fun CalendarDayList(
             }
         }
     }
+}
+
+/**
+ * 시각 글자가 그려질 폭. 언어마다 "언제든지" 길이가 달라 고정값을 두지 않고 기본 글꼴로 잰다 — `RemoteViews`의
+ * 글자도 기본 글꼴이다. 반올림으로 잘리지 않게 1dp를 더한다.
+ */
+private fun Context.calendarTimeWidth(text: String): Dp {
+    val metrics = resources.displayMetrics
+    val paint = Paint().apply {
+        textSize = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, checkNotNull(WidgetTypography.calendarTime.fontSize).value, metrics)
+    }
+    return (ceil(paint.measureText(text) / metrics.density) + 1).dp
 }
 
 /** 진행 중인 할 일도 같은 색이다. 막대의 길이·높이로 소요시간을 나타내지 않는다. */

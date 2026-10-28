@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
@@ -42,25 +43,34 @@ internal sealed class ShortcutWidget(
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = context.widgetEntryPoint()
         val link = link(entryPoint.planLinks(), entryPoint.chatLinks())
-        provideContent {
-            Box(
-                modifier = GlanceModifier
-                    .fillMaxSize()
-                    .appWidgetBackground()
-                    .background(
-                        ImageProvider(R.drawable.widget_shortcut_background),
-                        colorFilter = ColorFilter.tint(WidgetColors.surface),
-                    )
-                    .clickable(openApp(link)),
-                contentAlignment = Alignment.Center,
-            ) {
-                Image(
-                    provider = ImageProvider(icon),
-                    contentDescription = LocalContext.current.getString(label),
-                    colorFilter = ColorFilter.tint(WidgetColors.accent),
-                    modifier = GlanceModifier.size(32.dp),
+        provideContent { Content(link) }
+    }
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val entryPoint = context.widgetEntryPoint()
+        val link = link(entryPoint.planLinks(), entryPoint.chatLinks())
+        provideContent { Content(link) }
+    }
+
+    @Composable
+    private fun Content(link: Uri) {
+        Box(
+            modifier = GlanceModifier
+                .fillMaxSize()
+                .appWidgetBackground()
+                .background(
+                    ImageProvider(R.drawable.widget_shortcut_background),
+                    colorFilter = ColorFilter.tint(WidgetColors.surface),
                 )
-            }
+                .clickable(openApp(link)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Image(
+                provider = ImageProvider(icon),
+                contentDescription = LocalContext.current.getString(label),
+                colorFilter = ColorFilter.tint(WidgetColors.accent),
+                modifier = GlanceModifier.size(32.dp),
+            )
         }
     }
 }

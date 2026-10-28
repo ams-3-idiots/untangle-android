@@ -15,9 +15,9 @@ internal fun WidgetTask.endOn(day: LocalDate): LocalDateTime? {
     return startTime?.let { day.atTime(it).plusMinutes(minutes) }
 }
 
-/** 오늘 위젯의 읽기에서 샘플과 끝 시각이 지난 행을 뺀다. 순서는 읽기 그대로다. */
+/** 샘플과 끝 시각이 지난 행을 빼고, 시작 시각 없는 행("언제든지")을 맨 위로 올린다. 나머지 순서는 읽기 그대로다. */
 internal fun List<WidgetTask>.calendarDayRows(day: LocalDate, now: LocalDateTime): List<WidgetTask> =
-    filter { !it.isSample && it.endOn(day)?.isAfter(now) != false }
+    filter { !it.isSample && it.endOn(day)?.isAfter(now) != false }.sortedBy { it.startTime != null }
 
 /**
  * [calendarDayRows] 가 다음으로 바뀌는 시각 — 남은 행 가운데 가장 이른 끝 시각과 다음 자정 중 이른 쪽.

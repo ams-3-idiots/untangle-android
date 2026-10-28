@@ -66,7 +66,7 @@ class WidgetRemoteViewsRenderingTest {
             )
         }
         val spec = TaskListWidgetSpec(
-            title = R.string.widget_header_title,
+            title = R.string.widget_inbox_title,
             home = { Uri.EMPTY },
             add = { Uri.EMPTY },
             row = { _, _ -> Uri.EMPTY },
