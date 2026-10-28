@@ -5,8 +5,10 @@ import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
+import com.untangle.feature.widget.data.mapper.toCompletion
+import com.untangle.feature.widget.data.mapper.toInboxTasks
+import com.untangle.feature.widget.data.mapper.toWidgetTasks
 import com.untangle.feature.widget.domain.model.CalendarDayTasks
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
@@ -19,7 +21,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.LocalTime
 import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -174,22 +175,6 @@ internal class WidgetTasksRepository internal constructor(
     }
 }
 
-private fun TaskEntity.toCompletion() = WidgetCompletion(sizeAtCreation = estimatedMinutes, isSample = isSample)
-
-private fun List<TaskEntity>.toWidgetTasks() = map { it.toWidgetTask() }
-
-/** 날짜 없는 행에 남은 시각은 깨진 값이라 그리지 않는다 — 시작 시각은 배정일 위의 시각이다. */
-private fun List<TaskEntity>.toInboxTasks() = map { it.toWidgetTask().copy(startTime = null) }
-
-private fun TaskEntity.toWidgetTask() =
-    WidgetTask(
-        id = id,
-        title = title,
-        startTime = plannedTime?.toLocalTimeOrNull(),
-        isSample = isSample,
-        estimatedMinutes = estimatedMinutes,
-    )
-
 /** 시간대를 읽을 때마다 기기 설정을 따른다 — `Clock.systemDefaultZone()` 은 만든 시점의 시간대에 고정된다. */
 internal object DeviceClock : Clock() {
     override fun getZone(): ZoneId = ZoneId.systemDefault()
@@ -197,5 +182,3 @@ internal object DeviceClock : Clock() {
     override fun instant(): Instant = Instant.now()
 }
 
-/** 한 행의 깨진 값이 목록 전체를 못 그리게 두지 않는다. */
-private fun String.toLocalTimeOrNull(): LocalTime? = runCatching { LocalTime.parse(this) }.getOrNull()
