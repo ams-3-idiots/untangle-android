@@ -35,7 +35,7 @@ class WidgetTasksRepositoryTest {
             emit(listOf(row(id = "a")))
         }
 
-        val tasks = repository.observeDay(DAY).first()
+        val tasks = repository.observeDayPlan(DAY).first()
 
         assertThat(tasks.map { it.id }).containsExactly("a")
         verify(exactly = 1) { crashReporter.recordException(failure) }
@@ -49,7 +49,7 @@ class WidgetTasksRepositoryTest {
             row(id = "a", estimatedMinutes = 45)
         }
 
-        val applied = repository.markDone("a", DAY)
+        val applied = repository.markDayPlanDone("a", DAY)
 
         assertThat(applied?.sizeAtCreation).isEqualTo(45)
         val args = checkNotNull(written)
@@ -67,7 +67,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns null
 
-        assertThat(repository.markDone("a", DAY)).isNull()
+        assertThat(repository.markDayPlanDone("a", DAY)).isNull()
     }
 
     @Test
@@ -76,7 +76,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a", estimatedMinutes = null)
 
-        val applied = repository.markDone("a", DAY)
+        val applied = repository.markDayPlanDone("a", DAY)
 
         assertThat(applied).isNotNull()
         assertThat(applied?.sizeAtCreation).isNull()
@@ -88,7 +88,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a", isSample = true)
 
-        val applied = repository.markDone("a", DAY)
+        val applied = repository.markDayPlanDone("a", DAY)
 
         assertThat(applied?.isSample).isTrue()
     }
@@ -99,7 +99,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a")
 
-        repository.markDone("a", DAY)
+        repository.markDayPlanDone("a", DAY)
 
         coVerify(exactly = 1) {
             taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())

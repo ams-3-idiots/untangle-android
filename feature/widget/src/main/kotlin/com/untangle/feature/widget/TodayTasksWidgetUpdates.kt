@@ -120,7 +120,7 @@ class TodayTasksWidgetUpdates internal constructor(
     private fun observe() = synchronized(lock) {
         if (observing == null) {
             observing = scope.launch {
-                tasks.observeDay(timeline.today()).collect {
+                tasks.observeDayPlan(timeline.today()).collect {
                     surface.updateAll()
                     rescheduleCalendarDay()
                 }

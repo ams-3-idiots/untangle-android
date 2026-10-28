@@ -65,19 +65,19 @@ internal class CalendarDayTimeline internal constructor(
 
     suspend fun load(): CalendarDayTasks {
         val day = today()
-        return CalendarDayTasks(day, repository.loadDay(day).calendarDayRows(day, LocalDateTime.now(clock)))
+        return CalendarDayTasks(day, repository.loadDayPlan(day).calendarDayRows(day, LocalDateTime.now(clock)))
     }
 
     /** 캘린더 하루 위젯을 다시 그려야 하는 다음 시각(에포크 밀리초). */
     suspend fun nextChangeMillis(): Long? {
         val day = today()
-        return repository.loadDay(day).nextCalendarDayChange(day, LocalDateTime.now(clock))
+        return repository.loadDayPlan(day).nextCalendarDayChange(day, LocalDateTime.now(clock))
             ?.toFutureInstant()?.toEpochMilli()
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun dayOf(day: LocalDate): Flow<CalendarDayTasks> =
-        repository.observeDay(day).transformLatest { tasks ->
+        repository.observeDayPlan(day).transformLatest { tasks ->
             while (true) {
                 val now = LocalDateTime.now(clock)
                 // 그날이 지났으면 방출하지 않는다 — 어제 행을 그리지 않고 [days] 가 다음 날로 바꾼다.
