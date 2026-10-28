@@ -88,7 +88,7 @@ internal fun WidgetAddButton(compact: Boolean, link: Uri) {
     Box(
         modifier = GlanceModifier
             .size(diameter)
-            .background(WidgetColors.accent)
+            .background(WidgetColors.addButton)
             .cornerRadius(diameter / 2)
             .clickable(openApp(link)),
         contentAlignment = Alignment.Center,
@@ -96,7 +96,7 @@ internal fun WidgetAddButton(compact: Boolean, link: Uri) {
         Image(
             provider = ImageProvider(DesignSystemR.drawable.ic_untangle_plus),
             contentDescription = LocalContext.current.getString(R.string.widget_cd_add),
-            colorFilter = ColorFilter.tint(WidgetColors.onAccent),
+            colorFilter = ColorFilter.tint(WidgetColors.onAddButton),
             modifier = GlanceModifier.size(if (compact) 15.dp else 17.dp),
         )
     }
