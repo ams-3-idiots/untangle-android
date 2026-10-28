@@ -1,11 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_name">Heutige Aufgaben</string>
-    <string name="widget_description">Sieh dir die verbleibenden Aufgaben für heute auf dem Startbildschirm an und hake sie direkt ab.</string>
-    <string name="widget_shortcut_name">Verknüpfung</string>
+    <string name="widget_shortcut_name">Schnell hinzufügen</string>
     <string name="widget_add_description">Mit einem Tippen eine Aufgabe für heute hinzufügen.</string>
     <string name="widget_voice_description">Mit einem Tippen direkt mit Tangle sprechen.</string>
-    <string name="widget_header_title">Heute</string>
 
     <string name="widget_inbox_title">Archiv</string>
     <string name="widget_inbox_description">Sieh dir Aufgaben ohne Datum auf dem Startbildschirm an und hake sie direkt ab.</string>
@@ -14,9 +11,13 @@
     <string name="widget_empty_title_compact">Noch keine\nAufgaben</string>
     <string name="widget_empty_message">Erzähle einfach, welche Aufgaben dir gerade einfallen</string>
 
-    <string name="widget_calendar_day_name">Heutiger Zeitplan</string>
+    <string name="widget_calendar_day_name">Heutiger Plan</string>
     <string name="widget_calendar_day_description">Sieh die verbleibenden Aufgaben von heute nach Startzeit sortiert und hake sie direkt ab.</string>
     <string name="widget_calendar_day_anytime">Jederzeit</string>
+
+    <string name="widget_preview_task_assignment">Aufgabe abgeben</string>
+    <string name="widget_preview_task_hospital">Arzttermin vereinbaren</string>
+    <string name="widget_preview_task_meeting">Besprechungsunterlagen ordnen</string>
 
     <string name="widget_cd_add">Aufgabe hinzufügen</string>
     <string name="widget_cd_voice">Mit Tangle sprechen</string>

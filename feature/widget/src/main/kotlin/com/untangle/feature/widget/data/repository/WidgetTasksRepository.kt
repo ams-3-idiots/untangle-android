@@ -72,15 +72,6 @@ internal class WidgetTasksRepository internal constructor(
     }
 
     /**
-     * 위젯을 그리기 직전의 한 번 읽기 — 날짜 키는 이 호출 시점의 논리적 오늘이다.
-     * Glance 첫 프레임이라 retryOnError 를 붙이면 실패 때 첫 프레임이 영영 그려지지 않는다.
-     */
-    suspend fun load(): List<WidgetTask> {
-        val day = logicalTodayKey(clock)
-        return taskDao.observeActiveParents(day).first().toWidgetTasks()
-    }
-
-    /**
      * 캘린더 하루 위젯의 날짜와 목록. 할 일이 바뀔 때와, 쓰기가 없어도 [nextCalendarDayChange] 시각마다 다시
      * 방출한다 — 열려 있는 Glance 세션은 갱신 요청을 받아도 시계를 다시 읽지 않는다. 자정에는 날짜를 바꿔
      * 다시 구독하고, [recalculateCalendarDay] 마다 처음부터 다시 잰다.
@@ -113,7 +104,10 @@ internal class WidgetTasksRepository internal constructor(
                 }
             }
 
-    /** [load] 와 같은 첫 프레임용 한 번 읽기. */
+    /**
+     * 위젯을 그리기 직전의 한 번 읽기. Glance 첫 프레임이라 retryOnError 를 붙이면 실패 때 첫 프레임이 영영
+     * 그려지지 않는다.
+     */
     suspend fun loadCalendarDay(): CalendarDayTasks {
         val day = logicalToday(clock)
         return CalendarDayTasks(day, readCalendarDay(day).calendarDayRows(day, LocalDateTime.now(clock)))

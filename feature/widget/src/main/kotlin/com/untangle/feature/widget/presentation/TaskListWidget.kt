@@ -49,6 +49,14 @@ internal abstract class TaskListWidget(private val kind: WidgetKind) : GlanceApp
 
     protected abstract fun spec(entryPoint: WidgetEntryPoint): TaskListWidgetSpec
 
+    override val previewSizeMode = TASK_LIST_PREVIEW_SIZE_MODE
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val spec = spec(context.widgetEntryPoint())
+        val tasks = previewTasks(context, timed = false)
+        provideContent { TaskListWidgetContent(tasks, emptyMap(), spec) { _, _ -> } }
+    }
+
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = context.widgetEntryPoint()
         val repository = entryPoint.widgetTasks()

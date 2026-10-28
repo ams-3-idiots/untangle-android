@@ -48,7 +48,7 @@ class TodayTasksWidgetUpdatesTest {
     fun taskChange_cancelsTheCalendarDayRefresh_whenNoCalendarDayWidgetIsPlaced() = runTest {
         every { calendarDayRefresh.isWidgetPlaced() } returns false
 
-        updates(FakeWidgetSurface(WidgetKind.Today to 1)).start()
+        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -96,7 +96,7 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_updatesOnEveryEmission_whenAWidgetIsAttached() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.Today to 1)
+        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
 
         updates(surface).start()
         runCurrent()
@@ -125,7 +125,7 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_logsNoPlaced_forWidgetsAttachedBeforeTheUpdate() = runTest {
-        updates(FakeWidgetSurface(WidgetKind.Today to 1)).start()
+        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
         runCurrent()
 
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
@@ -138,7 +138,7 @@ class TodayTasksWidgetUpdatesTest {
 
         updates.start()
         runCurrent()
-        updates.onFirstAttached(WidgetKind.Today)
+        updates.onFirstAttached(WidgetKind.CalendarDay)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -156,24 +156,24 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun attachingAnInboxWidgetNextToToday_logsPlacedOnceForInboxOnly() = runTest {
-        val updates = updates(FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.Inbox to 1))
+    fun attachingAnInboxWidgetNextToCalendarDay_logsPlacedOnceForInboxOnly() = runTest {
+        val updates = updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1, WidgetKind.Inbox to 1))
 
         updates.start()
         runCurrent()
         updates.onFirstAttached(WidgetKind.Inbox)
         runCurrent()
 
-        // 합으로 판정하면 이미 오늘 위젯이 있어 0 → 1 이 아니므로 생성 이벤트가 나가지 않는다.
+        // 합으로 판정하면 이미 캘린더 하루 위젯이 있어 0 → 1 이 아니므로 생성 이벤트가 나가지 않는다.
         verify(exactly = 1) { analytics.logEvent("widget_placed", any()) }
         verify(exactly = 1) { analytics.logEvent("widget_placed", mapOf("widget_kind" to "inbox")) }
     }
 
     @Test
     fun onDetached_logsRemovedWithTheKind_withoutACount() = runTest {
-        updates(FakeWidgetSurface(WidgetKind.Today to 1)).onDetached(WidgetKind.Today)
+        updates(FakeWidgetSurface(WidgetKind.Inbox to 1)).onDetached(WidgetKind.Inbox)
 
-        verify(exactly = 1) { analytics.logEvent("widget_removed", mapOf("widget_kind" to "today")) }
+        verify(exactly = 1) { analytics.logEvent("widget_removed", mapOf("widget_kind" to "inbox")) }
     }
 
     @Test
@@ -187,11 +187,11 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun observing_isNotDuplicated_whenStartedTwice() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.Today to 1)
+        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
         val updates = updates(surface)
 
         updates.start()
-        updates.onFirstAttached(WidgetKind.Today)
+        updates.onFirstAttached(WidgetKind.CalendarDay)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -203,13 +203,13 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun onLastDetached_releasesTheSubscription_whenNoTaskWidgetIsLeft() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.Add to 1)
+        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1, WidgetKind.Add to 1)
         val updates = updates(surface)
 
         updates.start()
         runCurrent()
-        surface.counts.remove(WidgetKind.Today)
-        updates.onLastDetached(WidgetKind.Today)
+        surface.counts.remove(WidgetKind.CalendarDay)
+        updates.onLastDetached(WidgetKind.CalendarDay)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -220,13 +220,13 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun onLastDetached_ofOneKind_keepsObserving_whileAnotherTaskKindIsAttached() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.Today to 1, WidgetKind.CalendarDay to 1)
+        val surface = FakeWidgetSurface(WidgetKind.Inbox to 1, WidgetKind.CalendarDay to 1)
         val updates = updates(surface)
 
         updates.start()
         runCurrent()
-        surface.counts.remove(WidgetKind.Today)
-        updates.onLastDetached(WidgetKind.Today)
+        surface.counts.remove(WidgetKind.Inbox)
+        updates.onLastDetached(WidgetKind.Inbox)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -241,10 +241,10 @@ class TodayTasksWidgetUpdatesTest {
         val surface = FakeWidgetSurface()
         val updates = updates(surface)
 
-        updates.onFirstAttached(WidgetKind.Today)
+        updates.onFirstAttached(WidgetKind.CalendarDay)
         runCurrent()
-        updates.onLastDetached(WidgetKind.Today)
-        updates.onFirstAttached(WidgetKind.Today)
+        updates.onLastDetached(WidgetKind.CalendarDay)
+        updates.onFirstAttached(WidgetKind.CalendarDay)
         runCurrent()
 
         assertThat(rows.subscriptionCount.value).isEqualTo(1)
@@ -252,12 +252,12 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_clearsWidgetCount_andAttachingOrDetachingNeverSetsIt() = runTest {
-        val updates = updates(FakeWidgetSurface(WidgetKind.Today to 1))
+        val updates = updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1))
 
         updates.start()
         updates.onFirstAttached(WidgetKind.Inbox)
         updates.onDetached(WidgetKind.Inbox)
-        updates.onLastDetached(WidgetKind.Today)
+        updates.onLastDetached(WidgetKind.CalendarDay)
         runCurrent()
 
         verify(exactly = 1) { analytics.setUserProperty("widget_count", null) }
@@ -303,5 +303,7 @@ class TodayTasksWidgetUpdatesTest {
         override suspend fun updateAll() {
             updates++
         }
+
+        override suspend fun publishPreviews() = Unit
     }
 }

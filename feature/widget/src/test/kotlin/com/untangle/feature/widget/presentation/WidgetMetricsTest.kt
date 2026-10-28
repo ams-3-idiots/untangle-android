@@ -15,7 +15,7 @@ private val WIDE_SPEC_SIZE = 344.dp to 276.dp
  * 위젯 정보 XML 이 허용하는 세로 범위. 값을 베끼지 않고 파일에서 읽는다 — 베껴 두면 XML 만 고친
  * 변경이 이 테스트를 그대로 지나간다.
  */
-private val WIDGET_INFO = File("src/main/res/xml/today_tasks_widget_info.xml")
+private val WIDGET_INFO = File("src/main/res/xml/inbox_tasks_widget_info.xml")
 private val MIN_HEIGHT by lazy { WIDGET_INFO.dpAttribute("minHeight") }
 
 private const val DEFAULT_FONT_SCALE = 1f

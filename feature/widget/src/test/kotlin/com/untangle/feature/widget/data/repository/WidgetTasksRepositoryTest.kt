@@ -36,61 +36,6 @@ class WidgetTasksRepositoryTest {
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
 
     @Test
-    fun load_readsToday_justBeforeMidnight() = runTest {
-        val day = slot<String>()
-        every { taskDao.observeActiveParents(capture(day)) } returns flowOf(emptyList())
-
-        repositoryAt("2026-06-02T23:59:00").load()
-
-        assertThat(day.captured).isEqualTo("2026-06-02")
-    }
-
-    @Test
-    fun load_readsTheNextDay_atMidnight() = runTest {
-        val day = slot<String>()
-        every { taskDao.observeActiveParents(capture(day)) } returns flowOf(emptyList())
-
-        repositoryAt("2026-06-03T00:00:00").load()
-
-        assertThat(day.captured).isEqualTo("2026-06-03")
-    }
-
-    @Test
-    fun load_countsEveryMatchingRow_notJustTheOnesAWidgetCanDraw() = runTest {
-        every { taskDao.observeActiveParents(any()) } returns flowOf((1..17).map { row(id = "t$it") })
-
-        val tasks = repositoryAt("2026-06-02T09:00:00").load()
-
-        // 헤더 숫자는 화면이 그리는 줄 수와 무관하게 조건을 만족하는 행의 전체 개수다.
-        assertThat(tasks).hasSize(17)
-    }
-
-    @Test
-    fun load_isEmpty_whenNoRowMatches() = runTest {
-        every { taskDao.observeActiveParents(any()) } returns flowOf(emptyList())
-
-        val tasks = repositoryAt("2026-06-02T09:00:00").load()
-
-        assertThat(tasks).isEmpty()
-    }
-
-    @Test
-    fun load_readsTheStartTime_andKeepsTheRowWhoseStartTimeIsUnparseable() = runTest {
-        every { taskDao.observeActiveParents(any()) } returns flowOf(
-            listOf(
-                row(id = "broken", plannedTime = "not-a-time"),
-                row(id = "ok", plannedTime = "09:30"),
-                row(id = "reminderOnly", remindAt = "2026-06-02T00:30:00.000Z"),
-            ),
-        )
-
-        val tasks = repositoryAt("2026-06-02T09:00:00").load()
-
-        assertThat(tasks.map { it.id }).containsExactly("broken", "ok", "reminderOnly").inOrder()
-        assertThat(tasks.map { it.startTime }).containsExactly(null, LocalTime.of(9, 30), null).inOrder()
-    }
-
-    @Test
     fun observe_queryFailure_isRecordedAndResubscribedWithoutEndingTheStream() = runTest {
         val failure = IOException("disk")
         var calls = 0
@@ -103,17 +48,6 @@ class WidgetTasksRepositoryTest {
 
         assertThat(tasks.map { it.id }).containsExactly("a")
         verify(exactly = 1) { crashReporter.recordException(failure) }
-    }
-
-    @Test
-    fun load_queryFailure_propagatesWithoutRetryOrRecord() = runTest {
-        val failure = IOException("disk")
-        every { taskDao.observeActiveParents(any()) } returns flow { throw failure }
-
-        val thrown = runCatching { repositoryAt("2026-06-02T09:00:00").load() }.exceptionOrNull()
-
-        assertThat(thrown).isSameInstanceAs(failure)
-        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
@@ -169,17 +103,6 @@ class WidgetTasksRepositoryTest {
     }
 
     @Test
-    fun load_carriesTheSampleFlag() = runTest {
-        every { taskDao.observeActiveParents(any()) } returns flowOf(
-            listOf(row(id = "s", isSample = true), row(id = "r")),
-        )
-
-        val tasks = repositoryAt("2026-06-02T09:00:00").load()
-
-        assertThat(tasks.map { it.isSample }).containsExactly(true, false).inOrder()
-    }
-
-    @Test
     fun markDone_isTheOnlyWriteTheWidgetMakes() = runTest {
         coEvery {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
@@ -229,8 +152,8 @@ class WidgetTasksRepositoryTest {
     }
 
     @Test
-    fun loadCalendarDay_at1230_keepsOnlyRowsNotYetEnded_withAnytimeLast_andNoSample() = runTest {
-        // 내일·날짜 없는 할 일은 DAO 의 배정일 조건이 뺀다(`TaskDaoActiveParentsTest`). 순서도 DAO 의 것이다.
+    fun loadCalendarDay_at1230_keepsOnlyRowsNotYetEnded_withAnytimeFirst_andNoSample() = runTest {
+        // 내일·날짜 없는 할 일은 DAO 의 배정일 조건이 뺀다(`TaskDaoActiveParentsTest`). 시각 있는 행의 순서는 DAO 의 것이다.
         every { taskDao.observeActiveParents("2026-06-02") } returns flowOf(
             listOf(
                 row(id = "t1100", plannedTime = "11:00", estimatedMinutes = 30),
@@ -244,7 +167,7 @@ class WidgetTasksRepositoryTest {
         val repository = repositoryAt("2026-06-02T12:30:00")
         val tasks = repository.loadCalendarDay().tasks
 
-        assertThat(tasks.map { it.id }).containsExactly("t1200", "t1500", "anytime").inOrder()
+        assertThat(tasks.map { it.id }).containsExactly("anytime", "t1200", "t1500").inOrder()
     }
 
     @Test
@@ -307,7 +230,7 @@ class WidgetTasksRepositoryTest {
         val emissions = repository.observeCalendarDay().take(2).toList()
 
         assertThat(emissions.map { emission -> emission.tasks.map { it.id } })
-            .containsExactly(listOf("t1200", "anytime"), listOf("anytime")).inOrder()
+            .containsExactly(listOf("anytime", "t1200"), listOf("anytime")).inOrder()
         assertThat(testScheduler.currentTime).isEqualTo(30 * 60 * 1000L)
     }
 
@@ -365,7 +288,7 @@ class WidgetTasksRepositoryTest {
         repository.recalculateCalendarDay()
         runCurrent()
 
-        assertThat(emissions).containsExactly(listOf("t1200", "anytime"), listOf("anytime")).inOrder()
+        assertThat(emissions).containsExactly(listOf("anytime", "t1200"), listOf("anytime")).inOrder()
         assertThat(testScheduler.currentTime).isEqualTo(0)
     }
 

@@ -53,6 +53,7 @@ class TodayTasksWidgetUpdates internal constructor(
         // 업데이트 전에 남은 값을 비운다 — 같은 값을 다시 설정해도 바뀌는 것이 없어 실행마다 부른다.
         analytics.clearWidgetCount()
         scope.launch { if (taskWidgetCount() > 0) observe() }
+        scope.launch { runCatchingCancellable { surface.publishPreviews() } }
     }
 
     /**

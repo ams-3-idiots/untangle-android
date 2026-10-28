@@ -13,7 +13,6 @@ class WidgetAnalyticsTest {
     @Test
     fun widgetKindWire_isTheValueBothPlatformsSend() {
         assertThat(WidgetKind.entries.associate { it to it.wire }).containsExactly(
-            WidgetKind.Today, "today",
             WidgetKind.CalendarDay, "calendar_day",
             WidgetKind.Inbox, "inbox",
             WidgetKind.Add, "add",
@@ -23,7 +22,7 @@ class WidgetAnalyticsTest {
 
     @Test
     fun logWidgetTaskStatusChanged_carriesTheSampleFlagAndKind() {
-        analytics.logWidgetTaskStatusChanged("t1", sizeAtCreation = 45, isSample = true, kind = WidgetKind.Today)
+        analytics.logWidgetTaskStatusChanged("t1", sizeAtCreation = 45, isSample = true, kind = WidgetKind.CalendarDay)
 
         verify(exactly = 1) {
             analytics.logEvent(
@@ -39,7 +38,7 @@ class WidgetAnalyticsTest {
                     "subtask_count" to null,
                     "completed_subtasks" to null,
                     "source" to "widget",
-                    "widget_kind" to "today",
+                    "widget_kind" to "calendar_day",
                 ),
             )
         }

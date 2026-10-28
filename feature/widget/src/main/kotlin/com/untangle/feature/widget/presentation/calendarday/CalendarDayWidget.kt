@@ -13,12 +13,23 @@ import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
 import com.untangle.feature.widget.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
+import com.untangle.feature.widget.presentation.TASK_LIST_PREVIEW_SIZE_MODE
 import com.untangle.feature.widget.presentation.WidgetCheckAnimationState
 import com.untangle.feature.widget.presentation.checkWidgetTask
+import com.untangle.feature.widget.presentation.previewTasks
+import java.time.LocalDate
 
 internal class CalendarDayWidget : GlanceAppWidget() {
 
     override val sizeMode: SizeMode = SizeMode.Exact
+
+    override val previewSizeMode = TASK_LIST_PREVIEW_SIZE_MODE
+
+    override suspend fun providePreview(context: Context, widgetCategory: Int) {
+        val planLinks = context.widgetEntryPoint().planLinks()
+        val tasks = previewTasks(context, timed = true)
+        provideContent { CalendarDayWidgetContent(LocalDate.now(), tasks, emptyMap(), planLinks) { _, _ -> } }
+    }
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val entryPoint = context.widgetEntryPoint()

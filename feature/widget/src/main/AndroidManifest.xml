@@ -9,19 +9,6 @@
 
         <!-- 소스 패키지가 앱 namespace(untangle.ai.kr)와 달라 컴포넌트는 FQCN으로 적는다. -->
         <receiver
-            android:name="com.untangle.feature.widget.presentation.TodayTasksWidgetReceiver"
-            android:exported="false"
-            android:label="@string/widget_name" >
-            <intent-filter>
-                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
-            </intent-filter>
-
-            <meta-data
-                android:name="android.appwidget.provider"
-                android:resource="@xml/today_tasks_widget_info" />
-        </receiver>
-
-        <receiver
             android:name="com.untangle.feature.widget.presentation.inbox.InboxTasksWidgetReceiver"
             android:exported="false"
             android:label="@string/widget_inbox_title" >
