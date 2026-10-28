@@ -35,9 +35,10 @@ internal class CalendarDayWidget : GlanceAppWidget() {
         val entryPoint = context.widgetEntryPoint()
         val repository = entryPoint.widgetTasks()
         val planLinks = entryPoint.planLinks()
-        val initial = repository.loadCalendarDay()
+        val timeline = entryPoint.calendarDayTimeline()
+        val initial = timeline.load()
         provideContent {
-            val calendarDay = remember { repository.observeCalendarDay() }
+            val calendarDay = remember { timeline.observe() }
             val current by calendarDay.collectAsState(initial)
             val checkAnimation = remember { WidgetCheckAnimationState() }
             val actionScope = rememberCoroutineScope()
@@ -48,7 +49,7 @@ internal class CalendarDayWidget : GlanceAppWidget() {
                 planLinks = planLinks,
                 onCheckTask = { task, index ->
                     actionScope.checkWidgetTask(entryPoint, checkAnimation, task, index, WidgetKind.CalendarDay) {
-                        repository.markDone(it)
+                        repository.markDone(it, timeline.today())
                     }
                 },
             )

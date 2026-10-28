@@ -9,6 +9,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 **이 표에서 현재 규칙을 읽어내지 말 것** — 114행 중 33행이 앞선 결정을 철회·폐기·은퇴시킨다. 어떤 규칙의 **지금** 상태는 정본 3층에서 찾는다: 검증 가능한 불변식은 **테스트**, 모듈 수준 제약은 **모듈 `CLAUDE.md`**, 라인 국소 제약은 **그 자리 주석**. 이 표는 "왜 그렇게 됐는가"를 되짚을 때만 연다.
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
+| 2026-10-28 | **위젯의 오늘 계산을 data에서 presentation으로 옮긴다** — `WidgetTasksRepository`는 날짜를 인자로 받아 읽고 쓰기만 하고, 오늘·자정 전환·끝 시각 재방출은 `presentation/util/CalendarDayTimeline`이 맡는다. 체크는 누른 순간의 오늘을 넘긴다. mapper는 `data/mapper`로 뺀다. | `feature:widget` `WidgetTasksRepository`·`CalendarDayTimeline`·`TodayTasksWidgetUpdates` | 사용자 결정: 어느 날을 보여 줄지는 화면이 정하고 data는 받은 조건으로 가져오기만 한다. 계획 탭 `PlanRepository.observeDay(day)`와 같은 형태다. |
 | 2026-10-28 | **위젯 선택 목록에 Glance 생성 미리보기를 올린다** — 각 위젯이 `providePreview`로 예시 할 일(과제 제출하기·병원 예약 전화·회의 자료 정리)을 그리고, 앱 시작마다 `setWidgetPreviews`로 Android 15 이상 런처에 등록한다 | `feature/widget` | 정적 미리보기가 없어서 One UI 선택 목록에 앱 아이콘만 보였다. 정적 사본은 화면이 바뀔 때 낡고, Android 14 이하는 앱 아이콘 그대로다 |
 | 2026-10-28 | **캘린더 하루 위젯에서 시각 없는 행("언제든지")을 맨 위에 둔다** — 시각 열 폭은 "13:00" 폭(36dp)을 기본으로 하고, "언제든지"가 보이면 그 글자의 실측 폭까지만 넓힌다. | `feature:widget` `calendarDayRows`·`CalendarDayMetrics.timeWidth` | 사용자 요청. 고정 56dp 열은 시각 있는 행의 카드를 시안보다 20dp 오른쪽으로 밀었다. |
 | 2026-10-28 | **오늘 할 일 위젯을 없애고 위젯 선택 목록 이름을 셋으로 정리한다** — `TodayTasksWidgetReceiver`·`WidgetKind.Today`(wire `today`)를 지우고, 선택 목록 이름을 오늘의 계획(캘린더 하루 위젯)·보관함·빠른 추가(바로가기 둘)로 바꾼다. | `feature:widget` 매니페스트·`WidgetKind`·문자열 | 오늘 할 일 위젯과 캘린더 하루 위젯이 같은 오늘 목록을 그려 사용자가 둘을 헷갈렸다. 이미 생성된 오늘 할 일 위젯은 업데이트 뒤 홈 화면에서 사라지고, `widget_kind=today` 계측은 끊긴다. |

@@ -17,6 +17,7 @@ import dagger.hilt.android.EntryPointAccessors
 import dagger.hilt.components.SingletonComponent
 import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
 import com.untangle.feature.widget.presentation.calendarday.SystemCalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.util.CalendarDayTimeline
 
 /**
  * Glance 는 위젯과 동작 콜백 인스턴스를 **직접** 만든다 — 생성자 주입이 성립하지 않아 의존을 여기서
@@ -26,6 +27,7 @@ import com.untangle.feature.widget.presentation.calendarday.SystemCalendarDayRef
 @InstallIn(SingletonComponent::class)
 internal interface WidgetEntryPoint {
     fun widgetTasks(): WidgetTasksRepository
+    fun calendarDayTimeline(): CalendarDayTimeline
     fun widgetUpdates(): TodayTasksWidgetUpdates
     fun analytics(): AnalyticsHelper
     fun planLinks(): PlanLinks

@@ -12,6 +12,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.util.CalendarDayTimeline
 
 /**
  * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다
@@ -26,6 +27,7 @@ import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAl
 @Singleton
 class TodayTasksWidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
+    private val timeline: CalendarDayTimeline,
     private val surface: WidgetSurface,
     private val analytics: AnalyticsHelper,
     private val calendarDayRefresh: CalendarDayRefreshAlarm,
@@ -36,10 +38,14 @@ class TodayTasksWidgetUpdates internal constructor(
     @Inject
     internal constructor(
         tasks: WidgetTasksRepository,
+        timeline: CalendarDayTimeline,
         surface: WidgetSurface,
         analytics: AnalyticsHelper,
         calendarDayRefresh: CalendarDayRefreshAlarm,
-    ) : this(tasks, surface, analytics, calendarDayRefresh, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    ) : this(
+        tasks, timeline, surface, analytics, calendarDayRefresh,
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
 
     private val lock = Any()
     private var observing: Job? = null
@@ -94,7 +100,7 @@ class TodayTasksWidgetUpdates internal constructor(
 
     /** 끝 시각 알람이 울렸거나 시간대가 바뀌었다 — 할 일 쓰기가 없어 Room 관찰은 방출하지 않는다. */
     internal fun onCalendarDayRefresh(): Job = scope.launch {
-        tasks.recalculateCalendarDay()
+        timeline.recalculate()
         runCatchingCancellable { surface.updateAll() }
         rescheduleCalendarDay()
     }
@@ -102,7 +108,7 @@ class TodayTasksWidgetUpdates internal constructor(
     /** 읽기가 실패해도 관찰을 끝내지 않는다 — 다음 할 일 쓰기나 주기 갱신이 다시 정한다. */
     private suspend fun rescheduleCalendarDay() {
         runCatchingCancellable {
-            val next = if (calendarDayRefresh.isWidgetPlaced()) tasks.nextCalendarDayChangeMillis() else null
+            val next = if (calendarDayRefresh.isWidgetPlaced()) timeline.nextChangeMillis() else null
             if (next != null) calendarDayRefresh.schedule(next) else calendarDayRefresh.cancel()
         }
     }
@@ -114,7 +120,7 @@ class TodayTasksWidgetUpdates internal constructor(
     private fun observe() = synchronized(lock) {
         if (observing == null) {
             observing = scope.launch {
-                tasks.observe().collect {
+                tasks.observeDay(timeline.today()).collect {
                     surface.updateAll()
                     rescheduleCalendarDay()
                 }

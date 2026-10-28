@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.util.CalendarDayTimeline
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class TodayTasksWidgetUpdatesTest {
@@ -264,14 +265,18 @@ class TodayTasksWidgetUpdatesTest {
         verify(exactly = 1) { analytics.setUserProperty(any(), any()) }
     }
 
-    private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
-        tasks = WidgetTasksRepository(taskDao, CLOCK, mockk(relaxed = true)),
-        surface = surface,
-        analytics = analytics,
-        calendarDayRefresh = calendarDayRefresh,
-        // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
-        scope = backgroundScope,
-    )
+    private fun TestScope.updates(surface: WidgetSurface): TodayTasksWidgetUpdates {
+        val tasks = WidgetTasksRepository(taskDao, mockk(relaxed = true))
+        return TodayTasksWidgetUpdates(
+            tasks = tasks,
+            timeline = CalendarDayTimeline(tasks, CLOCK),
+            surface = surface,
+            analytics = analytics,
+            calendarDayRefresh = calendarDayRefresh,
+            // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
+            scope = backgroundScope,
+        )
+    }
 
     private fun calendarDayWidgetPlaced(rows: List<TaskEntity>) {
         every { calendarDayRefresh.isWidgetPlaced() } returns true
