@@ -49,7 +49,7 @@ internal class CalendarDayWidget : GlanceAppWidget() {
                 planLinks = planLinks,
                 onCheckTask = { task, index ->
                     actionScope.checkWidgetTask(entryPoint, checkAnimation, task, index, WidgetKind.CalendarDay) {
-                        repository.markDayPlanDone(it, timeline.today())
+                        repository.markDayPlanTaskDone(it, timeline.today())
                     }
                 },
             )

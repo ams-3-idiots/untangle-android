@@ -22,7 +22,7 @@ internal class InboxTasksWidget : TaskListWidget(WidgetKind.Inbox) {
 
     override suspend fun WidgetTasksRepository.loadRows() = loadInbox()
 
-    override suspend fun WidgetTasksRepository.complete(id: String) = markInboxDone(id)
+    override suspend fun WidgetTasksRepository.complete(id: String) = markInboxTaskDone(id)
 
     override fun spec(entryPoint: WidgetEntryPoint): TaskListWidgetSpec {
         val links = entryPoint.todoLinks()

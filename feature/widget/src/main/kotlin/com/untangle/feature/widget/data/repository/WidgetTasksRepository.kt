@@ -42,7 +42,7 @@ internal class WidgetTasksRepository @Inject constructor(
      * 상태를 원자적으로 바꾸고, 실제 전이됐을 때만 계측에 필요한 직전 행을 돌려준다. [day] 는 그려 둔 날이 아니라
      * 누른 순간의 오늘이다 — 자정을 넘긴 낡은 화면이 어제 행을 바꾸지 않는다.
      */
-    suspend fun markDayPlanDone(id: String, day: LocalDate): WidgetCompletion? {
+    suspend fun markDayPlanTaskDone(id: String, day: LocalDate): WidgetCompletion? {
         val now = utcNowIsoMillis()
         return taskDao.transitionStatusOfPlannedParent(
             id = id,
@@ -64,7 +64,7 @@ internal class WidgetTasksRepository @Inject constructor(
     suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
 
     /** 보관함 위젯의 체크는 날짜 없는 할 일 전용 전이만 쓴다 — 그사이 날짜가 생긴 행은 바뀌지 않는다. */
-    suspend fun markInboxDone(id: String): WidgetCompletion? {
+    suspend fun markInboxTaskDone(id: String): WidgetCompletion? {
         val now = utcNowIsoMillis()
         return taskDao.completeUndatedParent(id = id, completedAt = now, updatedAt = now)?.toCompletion()
     }

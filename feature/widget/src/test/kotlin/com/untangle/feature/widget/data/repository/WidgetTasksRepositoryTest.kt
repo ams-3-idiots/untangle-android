@@ -49,7 +49,7 @@ class WidgetTasksRepositoryTest {
             row(id = "a", estimatedMinutes = 45)
         }
 
-        val applied = repository.markDayPlanDone("a", DAY)
+        val applied = repository.markDayPlanTaskDone("a", DAY)
 
         assertThat(applied?.sizeAtCreation).isEqualTo(45)
         val args = checkNotNull(written)
@@ -67,7 +67,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns null
 
-        assertThat(repository.markDayPlanDone("a", DAY)).isNull()
+        assertThat(repository.markDayPlanTaskDone("a", DAY)).isNull()
     }
 
     @Test
@@ -76,7 +76,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a", estimatedMinutes = null)
 
-        val applied = repository.markDayPlanDone("a", DAY)
+        val applied = repository.markDayPlanTaskDone("a", DAY)
 
         assertThat(applied).isNotNull()
         assertThat(applied?.sizeAtCreation).isNull()
@@ -88,7 +88,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a", isSample = true)
 
-        val applied = repository.markDayPlanDone("a", DAY)
+        val applied = repository.markDayPlanTaskDone("a", DAY)
 
         assertThat(applied?.isSample).isTrue()
     }
@@ -99,7 +99,7 @@ class WidgetTasksRepositoryTest {
             taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
         } returns row(id = "a")
 
-        repository.markDayPlanDone("a", DAY)
+        repository.markDayPlanTaskDone("a", DAY)
 
         coVerify(exactly = 1) {
             taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
@@ -127,7 +127,7 @@ class WidgetTasksRepositoryTest {
             taskDao.completeUndatedParent("a", capture(completedAt), capture(updatedAt))
         } returns row(id = "a", estimatedMinutes = 20, isSample = true)
 
-        val applied = repository.markInboxDone("a")
+        val applied = repository.markInboxTaskDone("a")
 
         assertThat(applied).isEqualTo(WidgetCompletion(sizeAtCreation = 20, isSample = true))
         assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
@@ -139,7 +139,7 @@ class WidgetTasksRepositoryTest {
     fun markInboxDone_reportsNoTransition_whenTheRowGotADateOrIsDone() = runTest {
         coEvery { taskDao.completeUndatedParent(any(), any(), any()) } returns null
 
-        assertThat(repository.markInboxDone("a")).isNull()
+        assertThat(repository.markInboxTaskDone("a")).isNull()
     }
 
     private fun row(
