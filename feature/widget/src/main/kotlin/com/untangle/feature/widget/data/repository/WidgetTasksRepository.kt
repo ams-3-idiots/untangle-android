@@ -32,12 +32,11 @@ internal class WidgetTasksRepository @Inject constructor(
             .retryOnError(crashReporter::recordException)
             .map { rows -> rows.toInboxTasks() }
 
-    /** 위젯을 그리기 직전의 한 번 읽는데 사용된다. Glance 첫 프레임에서 retryOnError로 인한 버벅임을 해결하기 위해 사용된다. */
+    /** 위젯을 그리기 직전의 한 번 읽기. retryOnError 를 붙이면 읽기가 실패할 때 첫 프레임이 영영 그려지지 않는다. */
     suspend fun loadDayPlan(day: LocalDate): List<WidgetTask> =
         taskDao.observeActiveParents(day.toString()).first().toWidgetTasks()
 
     suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
-
 
     suspend fun markDayPlanTaskDone(id: String, day: LocalDate): WidgetCompletion? {
         val now = utcNowIsoMillis()
