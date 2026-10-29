@@ -11,6 +11,7 @@
 | `time/LocaleFormatting.kt` | 시각·날짜·시간 길이의 표시 서식(`formatClock`·`formatDate`·`formatDuration`·`appLocale`). 로케일은 호출자가 넘기고 서식은 ICU가 정한다 — 화면과 알림 본문이 같은 표기를 쓰도록 한 자리에 둔다 |
 | `ui/UiText.kt` | 문구를 **해석하지 않고** 나르는 seam(`Res`/`Raw`·`uiText()`). `Raw`는 리소스가 없는 서버 문장 전용 |
 | `result/RunCatchingCancellable.kt` | suspend 블록용 `runCatching` — 취소를 실패로 접지 않는다 |
+| `coroutines/ApplicationScope.kt` | 프로세스 수명 `CoroutineScope`의 한정자. **바인딩은 여기 없고 `:app`의 `ApplicationModule`이 소유한다** — Hilt를 쓰지 않는 leaf라 `javax.inject`의 `@Qualifier`만 쓴다. `java.time.Clock`도 같은 `ApplicationModule`이 바인딩한다 |
 
 국소 제약과 근거는 각 파일 KDoc에 있다(여기 옮겨 적지 않는다). 포맷·경계 불변식은 `src/test`의 `TimestampsTest`·`LogicalDayTest`·`LocaleFormattingTest`·`LocalizedDisplayTest`·`UiTextTest`·`BaseViewModelTest`가 고정한다.
 
@@ -28,7 +29,7 @@
 
 ## 의존성
 - 내부 core 의존 **0**(leaf) — 다른 `:core:*`·`:feature:*`·`:app` 전부 금지.
-- 외부: `kotlinx.coroutines.android` · `androidx.lifecycle.viewmodel` · `androidx.annotation`(`@StringRes`).
+- 외부: `kotlinx.coroutines.android` · `androidx.lifecycle.viewmodel` · `androidx.annotation`(`@StringRes`) · `javax.inject`(`@ApplicationScope`의 `@Qualifier`).
 - 플러그인 `untangle.android.library`, namespace `com.untangle.core.common`.
 
 ## 소비처

@@ -31,6 +31,7 @@
 - **채팅 탭** — 하단 바 오른쪽 끝 탭이고 `backToOriginKeys`라 뒤로 가면 출발한 탭으로 돌아간다(`core/navigation/CLAUDE.md`).
 - **하단 바(`navigation/TopLevelNavItem` + `ui/`)** — 탭 목적지와 그 UI 정보(아이콘 · 라벨, 아이콘이 없으면 탱글 얼굴)는 `TOP_LEVEL_NAV_ITEMS`(`Map<NavKey, TopLevelNavItem>`, 순서가 바의 순서)가 갖고, `UntangleApp`이 그 목록을 돌며 Scaffold `bottomBar`에 designsystem `UntangleBottomBar`를 그린다. 지금 탭 스택에 그 탭 루트만 있을 때(`topKey == currentTopLevel`)만 보인다(탭 스택에 쌓인 설정·타이머·소식 목록과 시작 전 화면에서는 숨는다). 최상위 키는 클래스로 비교한다(`is`·`::class`) — 인자가 생겨도 같은 탭. 맨 위 탭이 선택 중이면 숨긴다 — `todoEntry`·`planEntry`의 `onSelectionModeChange`가 알리는 "선택 중인가" Boolean을 `UntangleAppState.setSelecting(탭 키 클래스, 값)`으로 탭마다 따로 저장해, 떠나는 탭이 되돌린 false가 다른 탭의 값을 덮지 않는다. 그 자리의 동작 막대는 각 피처가 그린다. 탭은 `navigator::navigate`로만 바꾼다. 피처 화면은 이 하단 바를 그리지 않는다.
 - **스낵바 단일 호스팅** — `UntangleApp()`이 `SnackbarHostState` 하나를 소유하고 투명 `Scaffold` 슬롯에 건다. 피처는 직접 호스팅하지 않고 `onShowSnackbar` 콜백을 hoist 받는다(할 일·채팅·계획 탭 모두). 스낵바 모양과 표시 시간(3초, 접근성 권장값으로 늘어남)은 designsystem `UntangleSnackbar`(Figma `Etc/Dialogue`) 하나가 정하므로 호스트는 시간을 따로 두지 않는다.
+- `di/ApplicationModule` — 프로세스 수명 `CoroutineScope`(`@ApplicationScope`, 싱글톤)와 `Clock`(`systemDefaultZone`, 스코프 없음 — 주입받을 때의 시간대를 쥔다)의 바인딩이다. 한정자는 `core:common`이 갖고 바인딩만 컴포지션 루트가 소유한다. 기기 시간대 변경을 매번 따라가는 `DeviceClock`과 구분한다.
 - `di/JankStatsModule` — 리스너는 매 프레임을 `core:ui`의 `JankReporter`(집계 버킷)로 위임한다(per-frame 로깅 없음). `MainActivity`가 onResume/onPause 토글 + onStop flush, `UntangleApp()`이 백스택 top에 `TrackPageJank` 태깅.
 - 앱 매니페스트·아이콘·테마 리소스, google-services 플러그인 적용.
 - **Meta SDK(`facebook-core`) 링크와 그 매니페스트 구성**(값별 근거는 `src/main`·`src/dev` 매니페스트 주석에 있다):
@@ -59,7 +60,7 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 설치 수명 마커뿐이다.
 
 ## 의존성
-- 화면 있는 피처 7개의 api·impl + `notification`·`widget` + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 소유 상태 예외) + Nav3 runtime/ui·AndroidX core-splashscreen. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
+- 화면 있는 피처 7개의 api·impl + `notification`·`widget` + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 소유 상태 예외) + Nav3 runtime/ui·AndroidX core-splashscreen. `core:common`은 `ApplicationModule`이 `@ApplicationScope`를 import하려고 직접 선언한다.
 - `core:analytics`는 `core:ui`가 `api`로 노출하지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 직접 주입받으므로 좌표를 빌려 쓰지 않는다.
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 

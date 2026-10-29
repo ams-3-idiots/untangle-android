@@ -58,7 +58,7 @@
 - `log(message)` 브레드크럼은 레닥션 대상이 아니다 — **호출부가 상수 문자열만 실어야 한다.** 변수·예외 메시지·응답 내용을 실으면 `recordException`에서 막은 유출을 브레드크럼으로 다시 연다(테스트가 잡지 못하는 호출부 규율).
 
 ### TTI (`tti/`)
-- `TtiTracker`는 **public**(소비 피처가 직접 주입) — "구현은 internal" 관례의 유일한 예외다. 생성자는 `internal`이라 clock seam은 모듈 밖으로 새지 않는다.
+- `TtiTracker`는 **public**(소비 피처가 직접 주입) — "구현은 internal" 관례의 유일한 예외다. 시계는 `SystemClock.elapsedRealtime()`을 바로 부르고, 테스트가 `mockkStatic(SystemClock::class)`로 바꿔 끼운다(생성자 seam 없음).
 - **trace 이름은 소비 피처가 소유한다**(중앙 enum 없음, 문자열 계약). 이름이 곧 Firebase Performance 콘솔의 지표 키라 **바꾸면 히스토리가 갈린다**(정규화·페이로드는 `ReleaseTtiReport` KDoc, 열림/닫힘·BOUNCE·sweep 동작은 `TtiTrackerTest`).
 - 계측이 제품 경로를 깨지 않는다 — 대상 추적이 없는 `stage`·`end`는 no-op이다.
 - Performance Gradle 플러그인은 여기가 아니라 `:app`에 있다(자동 계측용 — custom trace는 플러그인 없이 동작).

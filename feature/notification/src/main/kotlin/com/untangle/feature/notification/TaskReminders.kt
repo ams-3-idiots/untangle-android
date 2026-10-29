@@ -4,14 +4,13 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -28,31 +27,14 @@ private const val STATUS_ACTIVE = "active"
  * 어느 피처가 행을 쓰든 같은 방식으로 예약된다.
  */
 @Singleton
-class TaskReminders internal constructor(
+class TaskReminders @Inject internal constructor(
     private val taskDao: TaskDao,
     private val settings: SettingsPreferencesDataSource,
     private val alarms: TaskAlarmScheduler,
-    private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) {
-
-    // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        taskDao: TaskDao,
-        settings: SettingsPreferencesDataSource,
-        alarms: TaskAlarmScheduler,
-        analytics: AnalyticsHelper,
-        crashReporter: CrashReporter,
-    ) : this(
-        taskDao = taskDao,
-        settings = settings,
-        alarms = alarms,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        analytics = analytics,
-        crashReporter = crashReporter,
-    )
 
     private val started = AtomicBoolean(false)
     private val syncMutex = Mutex()
