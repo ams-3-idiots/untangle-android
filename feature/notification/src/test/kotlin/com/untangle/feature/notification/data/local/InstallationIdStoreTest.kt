@@ -57,6 +57,17 @@ class InstallationIdStoreTest {
     }
 
     @Test
+    fun `토큰 삭제 미완료 표지는 켜고 끈 값이 남는다`() = runTest {
+        assertThat(store.isTokenDeletePending()).isFalse()
+
+        store.setTokenDeletePending(true)
+        assertThat(store.isTokenDeletePending()).isTrue()
+
+        store.setTokenDeletePending(false)
+        assertThat(store.isTokenDeletePending()).isFalse()
+    }
+
+    @Test
     fun `renew 는 같은 계정이라도 새 id 를 만들어 저장한다`() = runTest {
         val first = store.idFor("acct-1")
 

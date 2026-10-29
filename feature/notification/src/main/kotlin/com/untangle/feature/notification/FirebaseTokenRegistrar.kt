@@ -53,9 +53,11 @@ class FirebaseTokenRegistrar @Inject internal constructor(
                 .collect { userId ->
                     // 순차 collect 다 — 진행 중인 PUT 을 취소해도 서버 쓰기는 멈추지 않아, 늦게 끝난 옛 값이 새 값을 덮는다.
                     // 계정 비교다 — StateFlow 는 느린 PUT 동안의 A → null → B 에서 null 을 접을 수 있고, 게스트 → 로그인은 null 없이 바뀐다.
-                    if (lastAccount != null && userId != lastAccount) deleteToken()
-                    if (userId != null) registerInstallation(userId)
+                    if (lastAccount != null && userId != lastAccount) installationIds.setTokenDeletePending(true)
                     lastAccount = userId
+                    // 못 지웠으면 등록하지 않는다 — 같은 토큰이 두 설치에 묶이면 서버가 409 로 거절한다. 표지는 파일에 있어 다음 실행이 이어서 지운다.
+                    if (installationIds.isTokenDeletePending() && !deleteToken()) return@collect
+                    if (userId != null) registerInstallation(userId)
                 }
         }
     }
@@ -97,9 +99,8 @@ class FirebaseTokenRegistrar @Inject internal constructor(
 
     // 계정이 바뀌거나 사라지면 이 설치의 토큰을 FCM 에서 지워 이전 사용자의 푸시가
     // 이 기기에 닿지 않게 하고, 같은 토큰이 두 설치에 묶여 409 로 거절되지 않게 한다. CacheCleaner 로 두지 않는다 — 그 계약은 네트워크 호출을 금지한다.
-    private suspend fun deleteToken() {
-        runCatchingCancellable {
-            FirebaseMessaging.getInstance().deleteToken().await()
-        }.onFailure(crashReporter::recordException)
-    }
+    private suspend fun deleteToken(): Boolean = runCatchingCancellable {
+        FirebaseMessaging.getInstance().deleteToken().await()
+        installationIds.setTokenDeletePending(false)
+    }.onFailure(crashReporter::recordException).isSuccess
 }
