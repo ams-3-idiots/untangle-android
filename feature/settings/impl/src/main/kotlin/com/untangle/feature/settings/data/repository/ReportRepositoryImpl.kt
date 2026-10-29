@@ -1,5 +1,6 @@
 package com.untangle.feature.settings.data.repository
 
+import com.untangle.feature.settings.data.mapper.toWire
 import com.untangle.feature.settings.data.remote.datasource.ReportRemoteDataSource
 import com.untangle.feature.settings.data.remote.dto.ReportRequest
 import com.untangle.feature.settings.domain.model.ReportType
@@ -26,12 +27,4 @@ internal class ReportRepositoryImpl @Inject constructor(
     private companion object {
         const val MAX_CONTENT_LENGTH = 2000
     }
-}
-
-// wire 코드는 feature:chat `toWire()`와 같은 서버 계약 — 정렬 유지.
-private fun ReportType.toWire(): String = when (this) {
-    ReportType.INACCURATE -> "INACCURATE"
-    ReportType.INCOMPLETE_RESPONSE -> "INCOMPLETE_RESPONSE"
-    ReportType.CONTENT_REPORT -> "CONTENT_REPORT"
-    ReportType.OTHER -> "OTHER"
 }

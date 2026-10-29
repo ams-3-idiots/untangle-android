@@ -15,22 +15,13 @@ import java.time.Instant
 import java.time.LocalDate
 import javax.inject.Inject
 
-internal class ReportRepositoryImpl internal constructor(
+internal class ReportRepositoryImpl @Inject constructor(
     private val dao: TaskDao,
     private val preferences: TodoPreferencesDataSource,
     private val install: InstallPreferencesDataSource,
     private val remote: ReportRemoteDataSource,
     private val clock: Clock,
 ) : ReportRepository {
-
-    /** Hilt는 기본값 파라미터를 채우지 못한다 — 주입 진입점은 시계 없는 이 생성자다. */
-    @Inject
-    constructor(
-        dao: TaskDao,
-        preferences: TodoPreferencesDataSource,
-        install: InstallPreferencesDataSource,
-        remote: ReportRemoteDataSource,
-    ) : this(dao, preferences, install, remote, Clock.systemDefaultZone())
 
     /** 읽지 못한 행은 건너뛴다 — 한 행이 전체 판정을 죽이지 않는다. */
     override suspend fun hasCreatedTodayAndOnAnotherDay(): Boolean {

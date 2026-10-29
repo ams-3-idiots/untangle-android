@@ -19,7 +19,7 @@
 - UI·엔티티 — `core:ui`/`designsystem`/`navigation`/`database` 의존 없음.
 
 ## 의존성
-- **feature가 아니라 core다** — `feature:login:impl`이 이 모듈을 의존하고 settings·chat·notice의 impl도 인증 상태를 읽어야 하는데, impl은 다른 feature의 impl을 의존할 수 없다.
+- **feature가 아니라 core다** — `feature:login:impl`이 이 모듈을 의존하고 settings·notice의 impl도 인증 상태를 읽어야 하는데, impl은 다른 feature의 impl을 의존할 수 없다.
 - 의존 가능 core는 `core:common`·`core:network`·`core:cache`·`core:datastore`(마지막은 아래 소비처 표의 마이그레이션 전용)다. 그 밖의 core는 위 "여기 두지 않는 것"대로 금지다.
 - `core:cache`는 등록된 삭제(`Set<CacheCleaner>`)를 실행하는 데만 쓴다. 받는 쪽이 프로젝트 의존 0이라 순환이 없다. 빈 집합 선언(`@Multibinds`)은 `di/AuthModule.kt`의 `AuthModule` 한 곳이다.
 

@@ -1,9 +1,10 @@
-package com.untangle.feature.chat.domain.model
+package com.untangle.feature.chat.presentation.util
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.feature.chat.domain.model.taskTokenMessage
 import org.junit.Test
 
-class TaskTokenTest {
+class TaskTokenSegmentsTest {
 
     @Test
     fun `토큰과 글을 문자열 순서대로 가른다`() {

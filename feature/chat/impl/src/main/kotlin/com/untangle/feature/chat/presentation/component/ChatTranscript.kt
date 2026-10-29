@@ -35,14 +35,14 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.appLocale
 import com.untangle.core.ui.component.asString
 import com.untangle.feature.chat.R
-import com.untangle.feature.chat.domain.model.MessageSegment
-import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.constants.parseBundleAnswer
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
+import com.untangle.feature.chat.presentation.util.MessageSegment
 import com.untangle.feature.chat.presentation.util.bundleAnswerDisplay
 import com.untangle.feature.chat.presentation.util.displayText
+import com.untangle.feature.chat.presentation.util.taskTokenSegments
 
 // 탱글 쪽(말풍선·결과 카드)과 사용자 쪽 상한은 하나로 합치지 않는다.
 private val AiBubbleMaxWidth = 315.dp

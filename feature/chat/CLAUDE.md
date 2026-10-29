@@ -4,12 +4,12 @@
 AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 화면. 대화·신고 = 실 백엔드, 저장 = 실 Room.
 
 - 채팅은 하단 바 오른쪽 끝의 **탭 목적지**다(`backToOriginKeys`라 루트에서 뒤로 가면 출발한 탭으로 돌아간다, `core/navigation/CLAUDE.md`). `ChatRoute`가 ViewModel·권한·계측·스낵바를 배선한다. api는 탭 키 `ChatNavKey(request: ChatRequest?)`를 둔다.
-- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다. 요청 `ChatRequest`의 `Open`은 출처만 남긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `AttachTasks`(할 일 탭 선택 모드)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다. `StartMic`은 음성 입력 절.
+- **빈 대화는 저장 행이 하나도 없는 대화 하나뿐이다** — 그때만 화면 가운데 인사와 입력바 위 네모 칩 3개를 그린다. 새 대화는 행 0개로 시작하고, 칩은 정해진 질문(`chipQuestionText`)을 첫 턴으로 보낸다(답을 기다리는 동안 다시 누른 칩은 전송 가드가 버린다). 그리지 않는 옛 행(`greeting` Ai·`System`)만 있는 대화는 열 때 새 대화로 옮긴다. `SplitTask`(수정 시트 [쪼개기])는 진입을 바꾸지 않고 턴 하나를 얹을 뿐이다. `AttachTasks`(할 일 탭 선택 모드)는 대화·입력 중인 글·세션을 두고 턴 없이 `State.taskChipIds`를 그 목록으로 바꾼다 — 앞 칩에 더하지 않는다.
 - **열림은 채팅 탭이 맨 위인 구간이다** — `NavDisplay`는 맨 위 entry만 그리므로 `ChatRoute`가 컴포지션에 들어오면 `onShown(request)`, 떠나면(회전 제외) `onHidden()`이다. VM은 탭 스택 entry 스코프라 탭 전환을 넘어 살고, `onShown`이 매번 대화 구독을 확인한다. 요청은 `SavedStateHandle`의 마지막 요청 id로 한 번만 처리한다(근거는 `core/navigation/CLAUDE.md`).
 
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn` 하나**다(입력바·칩·[쪼개기]). 예외는 질문 묶음 완료 `Intent.SubmitBundle`뿐이고 — 서버 계약이 평문 `message`를 금지한다 — 둘 다 `onSendTurn` 한 흐름을 탄다.
-- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**. 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만들고 읽는 곳은 `domain/model/TaskToken.kt`뿐이다. 칩과 말풍선의 토큰은 `observeTaskTitles` 한 조회로 지금 제목을 읽는다. 제목이 없는(지워진) id는 입력바에서는 칩도 토큰도 되지 않고, 말풍선에서는 "지워진 할 일" 칩이다.
+- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**. 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만드는 곳은 `domain/model/TaskToken.kt`, 말풍선을 글자와 칩으로 가르는 곳은 `presentation/util/TaskTokenSegments.kt`뿐이다. 칩과 말풍선의 토큰은 `observeTaskTitles` 한 조회로 지금 제목을 읽는다. 제목이 없는(지워진) id는 입력바에서는 칩도 토큰도 되지 않고, 말풍선에서는 "지워진 할 일" 칩이다.
 - **서버 v3 응답은 `chat`·`question`·`proposal`뿐이다** — 응답만으로는 할 일을 바꾸지 않는다. 제안 카드(`ProposalCard`)는 AI 행 뒤에 카드마다 한 행(AI 행과 한 트랜잭션)이다. 추가 카드(before 없음)만 받는 즉시 `applyProposal`로 저장해 결정이 든 채 착지하고(AI 행·카드 행(`APPLIED`)을 먼저 쓰고 반영하며 실패하면 `FAILED`로 고친다 — 두 DB라 순서가 고아 할 일을 막는다), 변경·삭제·이동 카드는 수락할 때만 반영한다.
 - 변경 카드는 카드에서 빠진 하위 작업도 제안을 받은 뒤 사용자가 제목을 고쳤으면 지우지 않는다. 결정 전 변경 카드만 연필이 `ProposalEditSheet`를 열고(`Intent.EditProposal`은 카드의 제안 값만 바꾼다), 시트에서 체크한 단계는 수락이 반영 뒤 완료로 돌려 실제로 돌린 id를 `completedIds`에 남긴다.
 - **되돌리기(`undoProposal`)** 는 반영한 카드 모두에 있다. 추가는 만든 항목을 소프트 삭제하고, 삭제는 그 삭제가 찍은 `deleted_at`의 행만 되살린다. 변경은 카드가 지운 하위 작업을 스탬프(`deletedAt`)로 되살린 뒤, 반영이 실제로 남긴 값(`asApplied`)을 기준선으로 원래 값을 다시 반영하므로 반영 뒤 사용자가 고친 축은 남는다. 그 전에 `completedIds` 중 아직 완료인 행만 다시 연다. 원래 값의 소요 시간 없음은 60분 기본값 없이 되돌린다. 스탬프 없는 옛 변경 카드는 되돌리기를 열지 않는다(`canUndo`).
@@ -21,10 +21,10 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
 
 ## 음성 입력
-- 인식기는 `core:stt` `SpeechRecognizer`다. 권한·설정 열기·스낵바는 `ChatRoute`, 판정·계측은 VM이다. 권한은 마이크를 누르거나 마이크 위젯으로 들어왔을 때 묻고, 거부 스낵바의 "설정"은 앱 정보 화면을 연다(`ACTION_MANAGE_APP_PERMISSION`은 시스템 전용).
+- 인식기는 `core:stt` `SpeechRecognizer`다. 권한·설정 열기·스낵바는 `ChatRoute`, 판정·계측은 VM이다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다(`ACTION_MANAGE_APP_PERMISSION`은 시스템 전용).
 - 마이크는 빈 입력바의 전송 자리(`emptyAction`)에 있고 AI 답 대기 중엔 비활성이다 — 그동안 `SendTurn`은 무시돼 말한 내용을 잃는다.
 - **`ChatRequest.StartMic`(`untangle://chat/voice`, 해석은 `ChatEntryLinks`)은 마이크 버튼과 같은 판정으로 `TapMic` 경로를 탄다.** 처리 기록을 먼저 남겨 복원 뒤 다시 듣지 않는다. 쓰던 글은 입력 스트립만 알아 `TakeVoiceRequest`로 돌려주고, 마이크 버튼이 막히는 조건이나 쓰던 글이 있으면 권한도 묻지 않고 버린다.
-- **듣는 동안 입력바 대신 녹음 바(`State.voiceBar`)를 그리고, 인식한 글은 입력창을 거치지 않고 바로 보낸다.** 바는 보내기·휴지통·`CancelVoice`(`LifecycleStartEffect`의 stop·dispose)로만 닫힌다. 듣는 중 보내기는 `stop()` 뒤 최종 결과를 보내고, 인식기가 먼저 끝나면 보내기를 기다리며, `VOICE_MAX_MILLIS`가 지나면 보내기로 다룬다.
+- **듣는 동안 입력바 대신 녹음 바(`State.voiceBar`)를 그리고, 인식한 글은 입력창을 거치지 않고 바로 보낸다.** 바는 보내기·휴지통·`CancelVoice`(`LifecycleStartEffect`의 stop·dispose)로만 닫힌다. 듣는 중 보내기는 `stop()` 뒤 최종 결과를 보내고, `VOICE_MAX_MILLIS`가 지나면 보내기로 다룬다.
 
 ## 대화 기록 보관
 - 정본은 **피처 소유 Room**(`ChatDatabase`, `untangle_chat.db`)이다. 화면은 `observeConversation(limit)` 창만 읽고 VM은 쓰기만 한다.
@@ -38,29 +38,28 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 
 ## 화면 규약
 - **`LazyColumn(reverseLayout = true)`** — 항목을 역순으로 공급하고 자동 스크롤 목표는 `scrollToItem(0)`이다(트리거는 `tailKey` 주석).
-- 서버 선택지(`State.options`)는 바닥 **고정 패널**이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다 — 흘러가면 답할 자리를 잃는다.
+- 서버 선택지(`State.options`)는 바닥 **고정 패널**이고, 빈 대화의 네모 칩은 입력바 바로 위 고정 영역이다.
 - **활성 질문 묶음(`State.activeBundle`)은 기록에서 매번 파생한다** — 마지막 발화가 묶음을 가진 AI 메시지일 때만 있다. 묶음 제출이 409·422로 거절되면 한 트랜잭션(`closeBundle`)으로 `Ai.bundleClosed`로 닫고 거절된 답 행을 지운다 — 영구 닫힘은 이 서버 거절뿐이다. 받은 지 24시간(`Ai.receivedAt`)이 지난 묶음은 저장하지 않고 VM이 착지·재열기·제출 때 시계로 읽어 `State.bundleExpired`로 읽기 전용만 만든다(`receivedAt` 없는 옛 행은 제외).
 - **질문 묶음 패널은 오버레이가 아니라 입력바 슬롯의 분기**다(녹음 바 → 묶음 패널 → 입력바). 진행 상태는 VM 메모리 `bundleProgress`이고 키는 (conversationId, 묶음 AI id)다 — `turn#n`이 새 대화에서 겹친다. ✕로 닫은 묶음은 꼬리 item "다시 보기"로 연다.
-- 빈 대화(`emptyConversation`)·플레이스홀더(`placeholderFor`)는 **저장 행**으로 판정해 앱 종료 뒤에도 복원된다.
-- **키보드**: 여백은 `ChatScreen`의 `imePadding()`이 처리하고 키보드는 app의 하단 바를 덮는다(`app/CLAUDE.md`). 내릴 때는 `hide()` → `clearFocus(force = true)` 순서다.
+- **키보드**: 여백은 `ChatScreen`의 `imePadding()`이 처리하고 키보드는 app의 하단 바를 덮는다(`app/CLAUDE.md`). 내리는 순서는 `core/ui/CLAUDE.md` 함정 절이다.
 - **AI 고지**는 빈 대화가 아닐 때만 대화 위 floating 라벨로 뜨고 화면을 처음 만지면 프로세스 수명 동안 사라진다. 그 터치는 소비하지 않는다.
-- **마스코트**(`ChatMascot`)의 눈 방향은 화면이 판정하며 VM 상태를 더하지 않는다.
 - **피드백 행(👍·신고)은 지금 어느 메시지에도 붙지 않는다**(`FeedbackRow`는 호출자 0). 👎는 **서버가 접수한 신고**만 `reportedIds`에 마킹된다. 신고 payload의 `sessionId`는 **서버 AI 세션 id**(턴 전이면 null), `sessionText`는 대상 내용이다(`ReportTargetUiState`). 신고와 👍 계측은 대상의 `sessionId`·`turnIndex`를 쓰고 현재 포인터로 보충하지 않는다. **`ReportType`은 선언 순서가 계약**이다.
 
 ## 계측
-- 이벤트·파라미터·wire 값의 정본은 `ChatAnalytics.kt`다. 응답 `type`은 `ChatResponseType` wire 값이다.
+- 이벤트·파라미터·wire 값의 정본은 `ChatAnalytics.kt`다.
 - `turn_index`는 **로컬 대화의 전송 시도 번호(1부터)**다 — 재열기·세션 교체에 이어지고 되돌리기에서 초기화된다. `session_id`는 받은 응답과 피드백에만 싣는다.
 - `chat_opened`·`chat_closed`는 채팅 탭이 맨 위인 구간마다 한 번씩이고 `chat_closed`는 파라미터가 없다. `chat_opened`의 `source`는 요청의 값이고 요청 없는 하단 바 진입은 `fab`이다. `StartMic`은 위젯이면 `widget`이고 `widget_opened(target=chat)`도 요청마다 한 번 남긴다(버린 요청 포함), 출처를 모르는 링크면 `link`다.
 - `task_created`는 반영이 돌려준 `CreatedTask`마다 한 번이고 값은 삽입한 행에서 읽는다. 새 하위 단계가 체크돼 있으면 `markDone`의 실제 전이와 교집합으로 `task_status_changed`를 남긴다. `chat_report_submitted`는 서버 접수 성공에만 남긴다.
-- 음성: `voice_input_completed`, `voice_input_failed`(네 `reason` + 휴지통 `cancelled`). 수명 사건으로 인한 취소는 남기지 않는다. 질문 묶음: `question_bundle_shown`은 묶음당 한 번(다시 보기 제외), `_sent`는 `SubmitBundle` 때, `_closed`는 ✕마다다.
-- `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`·`chat_chip_tapped`는 iOS와 **이름·파라미터를 공유하는 계약**이다.
+- 음성: `voice_input_completed`, `voice_input_failed`. 수명 사건으로 인한 취소는 남기지 않는다. 질문 묶음: `question_bundle_shown`은 묶음당 한 번(다시 보기 제외), `_sent`는 `SubmitBundle` 때, `_closed`는 ✕마다다.
+- `task_created`는 `feature:todo`와, `task_created`·`chat_ai_thumbs_up`·`chat_chip_tapped`는 iOS와 **이름·파라미터를 공유한다**.
 - TTI trace `chat:turn`은 이 슬라이스 소유다 — 개폐는 VM, 단계는 `ChatRepositoryImpl`이 **이름 없는 `stage` 오버로드**로 찍는다.
 
 ## 여기 두는 것
-- **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. UseCase는 없다 — ViewModel이 Repository를 직접 부른다. `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
-- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
-  - 제안 반영은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **제안의 `before`가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 받은 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
-- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 카드마다 따로 둔 변경 맵에 CREATED로 넣는다. 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
+- **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
+- `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 던지고 잔여 실패 보고만 `callAi`가 한다. 신고는 `ReportRepositoryImpl`.
+  - 제안 반영은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **제안의 `before`가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 받은 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석).
+- `data/mapper/` — Entity·DTO와 domain 사이의 변환은 전부 여기 둔다(repository에 private 확장을 두지 않는다).
+- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`data/mapper/ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 카드마다 따로 둔 변경 맵에 CREATED로 넣는다. 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
 ## 여기 두지 않는 것
 - 탭을 바꿀지·쌓을지의 판정 — `Navigator`. 이 피처는 다른 탭으로 이동하지 않는다.
