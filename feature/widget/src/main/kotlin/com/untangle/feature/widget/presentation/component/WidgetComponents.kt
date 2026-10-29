@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.component
 
 import android.net.Uri
 import androidx.compose.runtime.Composable
@@ -26,7 +26,12 @@ import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
+import com.untangle.feature.widget.presentation.EmptyListContent
+import com.untangle.feature.widget.presentation.WIDGET_SPACE1
+import com.untangle.feature.widget.presentation.WidgetLayout
+import com.untangle.feature.widget.presentation.WidgetMetrics
 import com.untangle.feature.widget.presentation.util.checkGlyphFraction
+import com.untangle.feature.widget.presentation.util.openApp
 
 internal val WIDGET_CORNER_RADIUS = 25.dp
 

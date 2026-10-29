@@ -2,6 +2,7 @@ package com.untangle.feature.widget
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.feature.widget.domain.model.WidgetKind
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test

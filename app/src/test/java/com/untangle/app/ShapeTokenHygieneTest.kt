@@ -133,7 +133,7 @@ class ShapeTokenHygieneTest {
                 "RoundedCornerShape(1.dp)",
         )
         const val WIDGET_COMPONENTS_FILE =
-            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/WidgetComponents.kt"
+            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/component/WidgetComponents.kt"
         const val WIDGET_INBOX_CONTENT_FILE =
             "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/inbox/component/InboxWidgetContent.kt"
         const val WIDGET_SOURCE_ROOT = "feature/widget/src/main"

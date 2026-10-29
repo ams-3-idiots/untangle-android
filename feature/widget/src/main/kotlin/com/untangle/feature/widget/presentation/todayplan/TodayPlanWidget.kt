@@ -11,7 +11,7 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.SizeMode
 import androidx.glance.appwidget.provideContent
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.presentation.util.TASK_LIST_PREVIEW_SIZE_MODE
 import com.untangle.feature.widget.presentation.util.WidgetCheckAnimationState

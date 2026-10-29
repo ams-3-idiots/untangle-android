@@ -3,7 +3,7 @@ package com.untangle.feature.widget.presentation.util
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.logWidgetTaskStatusChanged

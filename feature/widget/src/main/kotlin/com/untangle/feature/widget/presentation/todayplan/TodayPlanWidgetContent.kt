@@ -30,7 +30,7 @@ import com.untangle.core.common.time.appLocale
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.widget.R
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalDate
 import java.time.LocalTime
@@ -42,16 +42,16 @@ import com.untangle.feature.widget.presentation.WIDGET_MAX_ROWS
 import com.untangle.feature.widget.presentation.WIDGET_SPACE2
 import com.untangle.feature.widget.presentation.WIDGET_SPACE3
 import com.untangle.feature.widget.presentation.WIDGET_SPACE4
-import com.untangle.feature.widget.presentation.WidgetEmptyList
+import com.untangle.feature.widget.presentation.component.WidgetEmptyList
 import com.untangle.feature.widget.presentation.WidgetLayout
 import com.untangle.feature.widget.presentation.WidgetMetrics
 import com.untangle.feature.widget.presentation.fittingRowCount
-import com.untangle.feature.widget.presentation.WIDGET_CORNER_RADIUS
-import com.untangle.feature.widget.presentation.WidgetAddButton
-import com.untangle.feature.widget.presentation.WidgetCheckbox
+import com.untangle.feature.widget.presentation.component.WIDGET_CORNER_RADIUS
+import com.untangle.feature.widget.presentation.component.WidgetAddButton
+import com.untangle.feature.widget.presentation.component.WidgetCheckbox
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
-import com.untangle.feature.widget.presentation.openApp
+import com.untangle.feature.widget.presentation.util.openApp
 
 /**
  * 2셀(168dp)과 3셀(256dp) 시안 폭의 가운데. 5열 런처의 3셀(약 204dp)은 넓은 배치의 제목이 잘려
