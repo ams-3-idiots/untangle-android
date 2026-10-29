@@ -135,7 +135,7 @@ internal class TodoRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setStatus(id: String, status: TaskStatus): String? {
+    override suspend fun setStatus(id: String, status: TaskStatus): Boolean {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
         dao.setStatus(
@@ -144,10 +144,9 @@ internal class TodoRepositoryImpl internal constructor(
             completedAt = if (status == TaskStatus.DONE) now else null,
             updatedAt = now,
         )
-        if (status != TaskStatus.DONE) return null
+        if (status != TaskStatus.DONE) return false
         // 마지막 하위를 끝내면 부모도 같은 스탬프로 done 이다. 부모 행이면 대상이 없어 0 이다.
-        val cascaded = dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
-        return if (cascaded) dao.parentIdOf(id) else null
+        return dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
     }
 
     override suspend fun delete(id: String): String {

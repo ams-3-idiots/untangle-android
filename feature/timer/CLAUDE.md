@@ -33,14 +33,14 @@
 - 하위 작업 정렬 축은 **저장된 완료 시각**(`tasks.completed_at`) — 완료는 미완료 아래, 완료끼리는 나중에 완료한 것이 위, 시각이 없는 행은 맨 아래. `feature:todo`의 홈 목록·수정 시트도 같은 기준이다.
 
 ### service/ · notification/
-- **`service/`와 `notification/`은 `presentation/`·`data/`·`domain/`의 형제다** — 어느 계층에도 맞지 않는 플랫폼 표면이다. 알림은 서비스의 부품이 아니라 서비스와 나란한 출력 표면이라 `service/` 안에 두지 않는다(화면도 `formatClock`을 같이 쓴다).
+- **`service/`와 `notification/`은 `presentation/`·`data/`·`domain/`의 형제다** — 어느 계층에도 맞지 않는 플랫폼 표면이다. 알림은 서비스의 부품이 아니라 서비스와 나란한 출력 표면이라 `service/` 안에 두지 않는다(화면과 알림이 같이 쓰는 `formatClock`은 둘의 공용 자리인 `util/`에 둔다).
 - `TimerService`(`@AndroidEntryPoint`) — 세션이 시작될 때 foreground로 올라가고 버려질 때 내려간다. 1초 틱이 알림 숫자를 갱신하며 `SessionRepository.nowElapsed`를 민다. **포모는 남은 시간이 0에 닿아도 내려가지 않는다** — 완료 화면의 갈래를 기다려야 해 세션을 남긴 채 알림 문구만 바꾼다. 스스로 정리하는 것은 휴식뿐이다.
 - `TimerCommands`(화면·알림이 서비스로 들어가는 주입 가능한 통로) · `TimerServiceCommands.kt`(액션 상수·인텐트 헬퍼 — 알림도 같은 인텐트를 만든다). `Context`를 여기 가둬 ViewModel이 들지 않게 한다 — 들면 유닛 테스트에서 그 경로를 부를 수 없다.
 - `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
 ### 그 밖
-- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다. 1분 미만을 버리는 환산은 이 모듈이 갖는다.
-- `presentation/component/FocusLabel.kt`의 `focusLabel()` — 누적 집중 초를 배지 문구로. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
+- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다.
+- 누적 집중 초를 배지 문구로 바꾸는 것도 `core:ui`의 `focusLabel(seconds)`다. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
 
 ## 여기 두지 않는 것
 - **`POST_NOTIFICATIONS` 선언** → `app`, **자동 요청 UI** → `feature:todo`. 이 권한이 거부된 상태에서도 **세션은 정상으로 시작하고 돈다**(알림만 뜨지 않는다) — 권한으로 타이머를 막으면 사용자가 할 일을 시작할 수 없다.

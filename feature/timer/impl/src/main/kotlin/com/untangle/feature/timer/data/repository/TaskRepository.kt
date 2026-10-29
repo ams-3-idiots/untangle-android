@@ -1,19 +1,16 @@
 package com.untangle.feature.timer.data.repository
 
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logTimerTaskStatusChanged
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
-import com.untangle.feature.timer.domain.model.Subtask
+import com.untangle.feature.timer.data.mapper.toTask
 import com.untangle.feature.timer.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.Instant
 import javax.inject.Inject
 
 internal class TaskRepository @Inject constructor(
@@ -58,21 +55,3 @@ internal class TaskRepository @Inject constructor(
         }
     }
 }
-
-private fun TaskEntity.toTask(subtasks: List<TaskEntity>) = Task(
-    id = id,
-    title = title,
-    estimatedMinutes = estimatedMinutes,
-    isSample = isSample,
-    subtasks = subtasks.map {
-        Subtask(
-            id = it.id,
-            title = it.title,
-            isDone = it.status == "done",
-            focusedSeconds = it.focusedSeconds,
-            completedAt = it.completedAt?.toInstantOrNull(),
-        )
-    },
-)
-
-private fun String.toInstantOrNull(): Instant? = runCatchingCancellable { Instant.parse(this) }.getOrNull()

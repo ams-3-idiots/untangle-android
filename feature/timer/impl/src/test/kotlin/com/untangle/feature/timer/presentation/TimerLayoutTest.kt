@@ -18,7 +18,7 @@ import com.untangle.feature.timer.R
 import com.untangle.feature.timer.domain.model.Task
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerSession
-import com.untangle.feature.timer.notification.formatClock
+import com.untangle.feature.timer.util.formatClock
 import com.untangle.feature.timer.presentation.component.TimerRing
 import com.untangle.feature.timer.presentation.component.TimerFinishedContent
 import com.untangle.feature.timer.presentation.component.TimerRingCenter

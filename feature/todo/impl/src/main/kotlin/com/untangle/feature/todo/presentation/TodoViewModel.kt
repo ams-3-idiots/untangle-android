@@ -661,7 +661,7 @@ internal class TodoViewModel @Inject constructor(
             )
             commitStatusChange(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE) {
                 // 마지막 하위를 끝내면 부모도 완료된다 — 그 이벤트가 없으면 당일 완료율의 분자에서 부모가 빠진다.
-                if (toggleTodoUseCase(subtask.id, currentlyDone = false) != null) logParentCompleted()
+                if (toggleTodoUseCase(subtask.id, currentlyDone = false)) logParentCompleted()
             }
         }
     }

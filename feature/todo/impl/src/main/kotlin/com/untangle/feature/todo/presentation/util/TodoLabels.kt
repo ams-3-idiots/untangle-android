@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.presentation.component
+package com.untangle.feature.todo.presentation.util
 
 import com.untangle.core.ui.component.dateLabel
 import androidx.compose.runtime.Composable

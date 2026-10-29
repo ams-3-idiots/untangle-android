@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleBadge
 import com.untangle.core.designsystem.component.UntangleCheckbox
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.focusLabel
 import com.untangle.feature.timer.domain.model.Subtask
 
 private val ROW_HEIGHT = 44.dp
