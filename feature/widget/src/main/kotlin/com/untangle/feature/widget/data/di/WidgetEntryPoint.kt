@@ -5,7 +5,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.TodoLinks
-import com.untangle.feature.widget.TodayTasksWidgetUpdates
+import com.untangle.feature.widget.WidgetUpdates
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.GlanceWidgetSurface
 import com.untangle.feature.widget.presentation.WidgetSurface
@@ -28,7 +28,7 @@ import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
 internal interface WidgetEntryPoint {
     fun widgetTasks(): WidgetTasksRepository
     fun todayPlanTimeline(): TodayPlanTimeline
-    fun widgetUpdates(): TodayTasksWidgetUpdates
+    fun widgetUpdates(): WidgetUpdates
     fun analytics(): AnalyticsHelper
     fun planLinks(): PlanLinks
     fun chatLinks(): ChatLinks

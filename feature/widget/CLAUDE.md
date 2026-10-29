@@ -7,10 +7,10 @@
 - 보관함 위젯은 **날짜 없는 남은 상위 할 일**(샘플 제외)을 그 위젯에 들어가는 만큼 그린다. 헤더 숫자는 크기와 무관하게 조건을 만족하는 행의 전체 개수다. 세션은 `InboxTasksWidget`, 그리기는 `inbox/component`의 `InboxWidgetContent`다. 체크가 어느 전이를 쓸지는 행의 날짜 값이 아니라 체크가 나온 위젯이 정한다.
 - 캘린더 하루 위젯은 **오늘 남은 상위 할 일** 가운데 **끝 시각이 지나지 않은 것**만 시작 시각 순서로 그린다. 보관함 목록과 겹치지 않는다. 끝 시각이 지나는 것만으로 목록이 바뀌므로 갱신 계기가 하나 더 있다(`## 갱신`).
 - 할 일을 읽지 않는 1×1 바로가기 위젯(`ShortcutWidget`: + 와 마이크)도 둔다. 아이콘 하나가 진입 하나를 보낸다(아래 `## 바로가기 위젯`).
-- 갱신은 `tasks` 변경 관찰자(`TodayTasksWidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
+- 갱신은 `tasks` 변경 관찰자(`WidgetUpdates`)가 소유한다. 체크 동작은 갱신을 직접 부르지 않는다 — 열려 있는 Glance 세션이 같은 Room 관찰로 다시 그린다.
 - `app → feature:widget → core:database · core:common · core:designsystem · core:analytics · core:deeplink` — **다른 feature 모듈을 모른다.** 판정 입력은 `TaskEntity` 컬럼 값뿐이다.
 - 화면·NavKey가 없어 `untangle.android.feature`를 쓰지 않는다.
-- **공개 표면은 `TodayTasksWidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint`로 얻은 목적지의 링크 인터페이스(`PlanLinks`·`TodoLinks`·`ChatLinks`)에 `Source.Widget(remainingCount, kind)`를 넘겨 만들고, 링크 문자열과 목적지 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`·`feature:todo`의 `TodoEntryLinksTest`·`feature:chat`의 `ChatEntryLinksTest`가 잠근다.
+- **공개 표면은 `WidgetUpdates` 하나** — app이 관찰을 시작하는 데 필요한 최소다. 앱을 여는 링크는 `WidgetEntryPoint`로 얻은 목적지의 링크 인터페이스(`PlanLinks`·`TodoLinks`·`ChatLinks`)에 `Source.Widget(remainingCount, kind)`를 넘겨 만들고, 링크 문자열과 목적지 키는 모른다. 링크 형식과 왕복은 `feature:plan`의 `PlanEntryLinksTest`·`feature:todo`의 `TodoEntryLinksTest`·`feature:chat`의 `ChatEntryLinksTest`가 잠근다.
 
 ## 위젯 종류
 - 세고 다시 그리고 계측하는 범위는 이 모듈의 `WidgetKind` 목록 하나가 정한다. 링크에는 `wire` 문자열만 실려 나가므로 목록은 다른 모듈이 모른다. 특정 위젯 클래스를 직접 세거나 다시 그리지 않는다.
@@ -25,7 +25,7 @@
 - Glance가 위젯 인스턴스를 직접 만들어 생성자 주입이 성립하지 않는다 — 의존은 Hilt 진입점으로 꺼낸다.
 
 ## 읽는 행의 판정
-- 캘린더 하루 위젯이 읽는 행: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for` = 논리적 오늘 ∧ `deleted_at IS NULL`(`TaskDao.observeActiveParents`). 같은 읽기가 갱신 관찰(`TodayTasksWidgetUpdates`)의 계기이기도 하다.
+- 캘린더 하루 위젯이 읽는 행: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for` = 논리적 오늘 ∧ `deleted_at IS NULL`(`TaskDao.observeActiveParents`). 같은 읽기가 갱신 관찰(`WidgetUpdates`)의 계기이기도 하다.
 - 보관함 위젯: `parent_id IS NULL` ∧ `status = 'active'` ∧ `planned_for IS NULL` ∧ `deleted_at IS NULL` ∧ `is_sample = 0`(`TaskDao.observeActiveUndatedParents`). 정렬은 할 일 탭 active 블록과 같고(중요도, 없으면 맨 뒤 → `sort_order`) 행에 시각을 싣지 않는다. 앱 보관함 탭과 달리 샘플을 빼므로 샘플이 남은 사용자는 두 개수가 다르다.
 - 논리적 오늘은 `core:common`의 `logicalToday`가 정한다. **이 모듈은 자기 날짜 계산을 갖지 않는다.** 어느 날을 읽고 쓸지는 `TodayPlanTimeline`(presentation)이 정하고, `WidgetTasksRepository`는 받은 날짜로 읽고 쓰기만 한다. 체크의 날짜는 그려 둔 날이 아니라 누른 순간의 오늘이다.
 - 캘린더 하루 위젯은 시각 없는 행("언제든지")을 맨 위에, 나머지를 시작 시각(`planned_time`) 오름차순으로 둔다(`todayPlanRows`). 같은 시각끼리는 홈의 active 블록과 같은 근거로 가른다.
@@ -54,7 +54,7 @@
 - 글자 스타일은 이 모듈의 `WidgetTypography`가 소유한다. 스타일 밖 값은 가장 가까운 크기로 맞추되 가운데 값은 올린다. Glance 1.2.0은 굵기 400·500·700만 있어 SemiBold 600은 Medium 500으로 그린다. 글자 크기를 바꾸면 `WidgetMetrics`의 글자 높이도 `RemoteViews` 실측으로 맞춘다.
 - `core:designsystem`에 **드로어블로 있는 자산만** 가져다 쓴다. Compose 컴포넌트로만 있는 것(체크박스·탱글 얼굴)은 이 모듈의 벡터 드로어블로 다시 만든다.
 - 단색 글리프는 색을 드로어블에 박지 않고 틴트로 밖에서 입힌다. **그라데이션은 틴트가 닿지 않아 예외**이며, 그 값은 `TangleFace`와 같아야 하므로 한쪽을 고치면 다른 쪽도 고친다.
-- 선택 목록 미리보기는 정적 `previewImage`·`previewLayout`이 아니라 Glance 생성 미리보기다(`providePreview` + `TodayTasksWidgetUpdates.start()`의 `WidgetSurface.publishPreviews()`, Android 15 이상). 둘 다 없으면 런처는 앱 아이콘만 그린다. 미리보기 행은 `previewTasks`의 예시 문구이고 사용자의 할 일을 싣지 않는다 — 런처가 미리보기를 저장해 둔다.
+- 선택 목록 미리보기는 정적 `previewImage`·`previewLayout`이 아니라 Glance 생성 미리보기다(`providePreview` + `WidgetUpdates.start()`의 `WidgetSurface.publishPreviews()`, Android 15 이상). 둘 다 없으면 런처는 앱 아이콘만 그린다. 미리보기 행은 `previewTasks`의 예시 문구이고 사용자의 할 일을 싣지 않는다 — 런처가 미리보기를 저장해 둔다.
 
 ## 갱신
 - 갱신을 부르는 자리는 이 모듈 안에만 있다. 다른 모듈은 위젯 갱신을 부르지 않는다(widget은 api가 없고 이 모듈을 의존하는 모듈은 app뿐이라 부를 수도 없다).

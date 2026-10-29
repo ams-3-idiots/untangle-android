@@ -15,8 +15,9 @@ import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshAlarm
 import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
 
 /**
- * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다
- * 먼저 결과를 보여 주기 위한 예외다. 논리적 하루 경계는 위젯 정보 XML의 주기 갱신이 받는다.
+ * 할 일을 그리는 위젯([WidgetKind.drawsTasks])을 `tasks` 쓰기마다 모두 다시 그린다. 세션이 열린 위젯은
+ * 스스로 관찰하므로, 이 관찰자가 맡는 것은 세션이 닫힌 위젯이다. 논리적 하루 경계는 위젯 정보 XML의 주기
+ * 갱신이 받는다.
  *
  * 캘린더 하루 위젯은 쓰기가 없어도 끝 시각이 지나면 목록이 바뀐다 — 그 시각에 [TodayPlanRefreshAlarm]
  * 을 건다. 할 일이 바뀔 때·알람이 울릴 때·그 위젯이 붙고 떨어질 때 다시 정하고, 그 위젯이 없으면 걸지 않는다.
@@ -25,7 +26,7 @@ import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
  * "인스턴스 하나가 새로 추가됨"을 알리는 콜백을 주지 않고, 갱신 콜백은 추가·복원·주기 갱신에 모두 불린다.
  */
 @Singleton
-class TodayTasksWidgetUpdates internal constructor(
+class WidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
     private val timeline: TodayPlanTimeline,
     private val surface: WidgetSurface,
@@ -120,6 +121,8 @@ class TodayTasksWidgetUpdates internal constructor(
     private fun observe() = synchronized(lock) {
         if (observing == null) {
             observing = scope.launch {
+                // 보관함 위젯도 이 방출로 다시 그려진다 — Room 은 표 단위로 무효화해 날짜 없는 행만 바뀌어도
+                // 같은 목록을 다시 방출한다. 같은 값을 거르면 보관함 쓰기가 닫힌 보관함 위젯에 닿지 않는다.
                 tasks.observeDayPlan(timeline.today()).collect {
                     surface.updateAll()
                     rescheduleTodayPlan()

@@ -22,7 +22,7 @@ import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshAlarm
 import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class TodayTasksWidgetUpdatesTest {
+class WidgetUpdatesTest {
 
     // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다. 끝 시각을 재는 한 번 읽기가
     // 마지막 값을 받도록 하나를 다시 준다.
@@ -96,8 +96,8 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun start_updatesOnEveryEmission_whenAWidgetIsAttached() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.TodayPlan to 1)
+    fun start_redrawsOnRepeatedSameRows_soInboxOnlyWritesReachTheInboxWidget() = runTest {
+        val surface = FakeWidgetSurface(WidgetKind.Inbox to 1)
 
         updates(surface).start()
         runCurrent()
@@ -265,9 +265,9 @@ class TodayTasksWidgetUpdatesTest {
         verify(exactly = 1) { analytics.setUserProperty(any(), any()) }
     }
 
-    private fun TestScope.updates(surface: WidgetSurface): TodayTasksWidgetUpdates {
+    private fun TestScope.updates(surface: WidgetSurface): WidgetUpdates {
         val tasks = WidgetTasksRepository(taskDao, mockk(relaxed = true))
-        return TodayTasksWidgetUpdates(
+        return WidgetUpdates(
             tasks = tasks,
             timeline = TodayPlanTimeline(tasks, CLOCK),
             surface = surface,
