@@ -16,8 +16,8 @@ import javax.inject.Inject
 // 서버 계약(`environment`)은 호출한 서버와 같아야 한다 — flavor 가 아니라 실제 base URL 에서 읽는다.
 private val ENVIRONMENT = if (URI(BuildConfig.BASE_URL).host.orEmpty().startsWith("dev-")) "dev" else "prod"
 
-// 이 설치가 받을 수 있는 서버 푸시 종류. 개인 소식 푸시를 받게 되면 "personal_notice_v1" 을 더한다.
-private val CAPABILITIES: List<String> = emptyList()
+// 이 설치가 받을 수 있는 서버 푸시 종류 — 서버는 여기 없는 종류를 이 설치에 보내지 않는다.
+private val CAPABILITIES = listOf("personal_notice_v1")
 
 /** 지금 이 설치의 상태를 서버 계약의 본문으로 읽는다. 관측 시각은 만드는 순간이다. */
 internal class InstallationRequestFactory @Inject constructor(
