@@ -8,10 +8,11 @@
 | `base/` | `BaseContract`(State·Intent·ReducerEvent·SideEffect 마커) + `BaseViewModel` |
 | `time/Timestamps.kt` | DB `tasks` 시각 컬럼용 UTC ISO-8601 밀리초 포맷(`utcNowIsoMillis`·`Instant.toUtcIsoMillis`) |
 | `time/LogicalDay.kt` | 하루 경계 = 자정(기기 시간대의 달력 날짜). **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름). 알림을 켤 때 채우는 기본 시각 `defaultReminderTime`(다음 정각, 23시대는 23:59)와 할 일 시작 시각의 저장·전송 키 `LocalTime.toPlannedTimeKey`(`HH:mm`, 초 이하 버림 — 서버가 초를 422로 거절한다)도 여기 둔다. 날짜와 벽시계 시각 → 실제 시각은 `LocalDate.atWallClock(time, zone)` 하나이고(0시~23시 59분 모두 그 날짜 위), `atLogicalToday`가 이것에 위임한다 |
+| `time/LocaleFormatting.kt` | 시각·날짜·시간 길이의 표시 서식(`formatClock`·`formatDate`·`formatDuration`·`appLocale`). 로케일은 호출자가 넘기고 서식은 ICU가 정한다 — 화면과 알림 본문이 같은 표기를 쓰도록 한 자리에 둔다 |
 | `ui/UiText.kt` | 문구를 **해석하지 않고** 나르는 seam(`Res`/`Raw`·`uiText()`). `Raw`는 리소스가 없는 서버 문장 전용 |
 | `result/RunCatchingCancellable.kt` | suspend 블록용 `runCatching` — 취소를 실패로 접지 않는다 |
 
-국소 제약과 근거는 각 파일 KDoc에 있다(여기 옮겨 적지 않는다). 포맷·경계 불변식은 `src/test`의 `TimestampsTest`·`LogicalDayTest`·`UiTextTest`·`BaseViewModelTest`가 고정한다.
+국소 제약과 근거는 각 파일 KDoc에 있다(여기 옮겨 적지 않는다). 포맷·경계 불변식은 `src/test`의 `TimestampsTest`·`LogicalDayTest`·`LocaleFormattingTest`·`LocalizedDisplayTest`·`UiTextTest`·`BaseViewModelTest`가 고정한다.
 
 ### MVI 사용 규약 (피처가 지킬 것)
 - 화면당 `XxxContract` **파일 1개**에 nested `State`/`Intent`/`Event`/`SideEffect`를 모아 구현한다.

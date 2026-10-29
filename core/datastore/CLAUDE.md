@@ -6,7 +6,7 @@
 - key-value 영속화 축(설정·토글·마커). 엔티티 데이터는 `core:database`(Room, SSOT)가 따로 맡는다.
 - **소유 원칙:** 키는 **쓰는 모듈**이 소유한다. 한 모듈만 쓰는 키는 그 모듈이 자기 파일에 두고(피처·`:sync`는 `data/local/<이름>PreferencesDataSource`, app은 그 기능 패키지), 여기에는 **쓰는 모듈과 읽는 모듈이 다른 키**와 옛 세션 토큰 세 키만 남긴다. 세션 토큰은 `core:auth`가 자기 `untangle_auth` 파일에 internal로 소유한다.
 - 피처 파일은 `PreferencesStoreFactory.create(name, KeyHandoff)`로 만든다. 팩토리가 손상 핸들러를 달고(`corruptionReplacement`로 소유자가 복구 값을 정할 수 있다), `KeyHandoff`가 공용 파일에 남은 옛 키를 새 파일로 한 번 옮긴다(이미 있는 키는 덮어쓰지 않고, 옮긴 키는 공용 파일에서 지운다). 공용 파일의 `DataStore`는 피처에 노출하지 않는다 — 넘겨주기도 팩토리 안에서만 연다.
-- 한 파일은 `create`를 한 번만 부른다(같은 파일에 `DataStore`가 둘 열리면 던진다). 그래서 피처 DataSource는 `@Singleton`이고, 테스트용 기본 생성자가 `DataStore`를 받고 `@Inject` 보조 생성자가 팩토리를 받는다.
+- 한 파일은 `create`를 한 번만 부른다(같은 파일에 `DataStore`가 둘 열리면 던진다). 그래서 피처 DataSource는 `@Singleton`이고, `@Inject` 생성자가 팩토리를 받는다.
 
 ## 여기 두는 것 — 수명 경계 = 파일 경계
 | 파일 | 소유 | 수명 | 담는 것 | 초기화 |
