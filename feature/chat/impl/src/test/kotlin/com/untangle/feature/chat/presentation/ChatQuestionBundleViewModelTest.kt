@@ -32,6 +32,8 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -74,6 +76,7 @@ class ChatQuestionBundleViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
+        mockkStatic(Clock::class)
         every { chatRepository.observeTaskTitles(any()) } returns flowOf(emptyMap())
         coEvery { chatRepository.appendMessage(any(), any()) } just Runs
         coEvery { chatRepository.appendMessages(any(), any()) } just Runs
@@ -85,6 +88,7 @@ class ChatQuestionBundleViewModelTest {
 
     @After
     fun tearDown() {
+        unmockkStatic(Clock::class)
         Dispatchers.resetMain()
     }
 
@@ -97,9 +101,11 @@ class ChatQuestionBundleViewModelTest {
 
     private val now = Instant.parse("2026-10-24T12:00:00Z")
 
-    private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)) =
-        ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, clock)
+    private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)): ChatViewModel {
+        every { Clock.systemUTC() } returns clock
+        return ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer)
             .also { it.onShown(null) }
+    }
 
     /** 저장소 쓰기를 기록에 그대로 반영한다 — 쓰기가 창을 다시 방출하는 Room처럼. */
     private fun reflectWrites() {

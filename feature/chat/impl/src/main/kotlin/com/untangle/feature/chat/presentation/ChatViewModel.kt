@@ -115,26 +115,18 @@ private val BUNDLE_CLOSING_STATUSES = setOf(HttpResponseStatus.Conflict, HttpRes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class ChatViewModel(
+internal class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
-    private val clock: Clock,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
 
-    @Inject constructor(
-        chatRepository: ChatRepository,
-        reportRepository: ReportRepository,
-        analyticsHelper: AnalyticsHelper,
-        tti: TtiTracker,
-        savedStateHandle: SavedStateHandle,
-        speechRecognizer: SpeechRecognizer,
-    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
+    private val clock = Clock.systemUTC()
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false
