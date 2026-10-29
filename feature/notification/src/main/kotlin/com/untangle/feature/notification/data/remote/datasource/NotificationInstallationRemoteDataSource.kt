@@ -11,6 +11,7 @@ import kotlinx.serialization.json.Json
 import javax.inject.Inject
 
 internal const val PROBLEM_ACCOUNT_CHANGED = "account_changed"
+internal const val PROBLEM_STALE_OBSERVATION = "stale_installation_observation"
 
 private val PROBLEM_JSON = Json { ignoreUnknownKeys = true; isLenient = true }
 
