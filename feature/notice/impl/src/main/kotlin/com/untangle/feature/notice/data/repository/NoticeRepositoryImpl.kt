@@ -3,8 +3,8 @@ package com.untangle.feature.notice.data.repository
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.retryOnError
 import com.untangle.feature.notice.data.local.NoticeLocalStore
+import com.untangle.feature.notice.data.mapper.toNotices
 import com.untangle.feature.notice.data.remote.datasource.NoticeRemoteDataSource
-import com.untangle.feature.notice.data.remote.dto.toNotices
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import javax.inject.Inject
