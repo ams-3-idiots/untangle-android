@@ -6,7 +6,7 @@ import com.untangle.core.navigation.Navigator
 import com.untangle.feature.notice.api.NoticeNavKey
 
 fun EntryProviderScope<NavKey>.noticeEntry(navigator: Navigator) {
-    entry<NoticeNavKey> {
-        NoticeRoute(onBack = navigator::goBack)
+    entry<NoticeNavKey> { key ->
+        NoticeRoute(source = key.source, onBack = navigator::goBack)
     }
 }

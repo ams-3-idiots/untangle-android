@@ -1,7 +1,10 @@
 package com.untangle.feature.notice.presentation.list
 
+import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.Source
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import io.mockk.Runs
@@ -38,6 +41,7 @@ class NoticeListViewModelTest {
 
     private val noticeRepository: NoticeRepository = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val analyticsHelper: AnalyticsHelper = mockk(relaxed = true)
     private lateinit var storedNotices: MutableStateFlow<List<Notice>>
     private lateinit var fetchResult: CompletableDeferred<List<Notice>>
 
@@ -333,7 +337,27 @@ class NoticeListViewModelTest {
         assertThat(effects).containsExactly(NoticeListContract.SideEffect.NavigateBack)
     }
 
-    private fun viewModel() = NoticeListViewModel(noticeRepository, crashReporter)
+    @Test
+    fun `푸시로 열리면 push_opened 를 kind 와 campaign_id 로 한 번만 찍고 같은 entry 의 재진입은 찍지 않는다`() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val vm = viewModel(savedStateHandle)
+
+        vm.onOpenedByPush(Source.Push("notice", "n1"))
+        vm.onOpenedByPush(Source.Push("notice", "n1"))
+        viewModel(savedStateHandle).onOpenedByPush(Source.Push("notice", "n1"))
+
+        verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("kind" to "notice", "campaign_id" to "n1")) }
+    }
+
+    @Test
+    fun `푸시가 아닌 경로로 열리면 push_opened 를 찍지 않는다`() = runTest {
+        viewModel()
+
+        verify(exactly = 0) { analyticsHelper.logEvent(any(), any()) }
+    }
+
+    private fun viewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()) =
+        NoticeListViewModel(noticeRepository, crashReporter, analyticsHelper, savedStateHandle)
 
     private fun TestScope.collectSideEffects(
         vm: NoticeListViewModel,

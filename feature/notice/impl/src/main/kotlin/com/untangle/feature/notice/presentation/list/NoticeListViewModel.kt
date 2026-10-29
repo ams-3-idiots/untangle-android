@@ -1,9 +1,12 @@
 package com.untangle.feature.notice.presentation.list
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.deeplink.Source
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -13,6 +16,8 @@ import javax.inject.Inject
 internal class NoticeListViewModel @Inject constructor(
     private val noticeRepository: NoticeRepository,
     private val crashReporter: CrashReporter,
+    private val analyticsHelper: AnalyticsHelper,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<
     NoticeListContract.State,
     NoticeListContract.Intent,
@@ -23,6 +28,16 @@ internal class NoticeListViewModel @Inject constructor(
     init {
         observeStoredState()
         fetchNotices()
+    }
+
+    // 키는 처리 뒤에도 백스택에 남아 재구성·복원마다 출처가 다시 들어온다 — 한 entry 에서 한 번만 찍는다.
+    fun onOpenedByPush(source: Source.Push) {
+        if (savedStateHandle.get<Boolean>(KEY_PUSH_OPENED_LOGGED) == true) return
+        savedStateHandle[KEY_PUSH_OPENED_LOGGED] = true
+        analyticsHelper.logEvent(
+            type = EVENT_PUSH_OPENED,
+            params = mapOf(PARAM_KIND to source.kind, PARAM_CAMPAIGN_ID to source.campaignId),
+        )
     }
 
     override fun handleIntent(intent: NoticeListContract.Intent) {
@@ -118,3 +133,8 @@ internal class NoticeListViewModel @Inject constructor(
         }
     }
 }
+
+private const val KEY_PUSH_OPENED_LOGGED = "push_opened_logged"
+private const val EVENT_PUSH_OPENED = "push_opened"
+private const val PARAM_KIND = "kind"
+private const val PARAM_CAMPAIGN_ID = "campaign_id"
