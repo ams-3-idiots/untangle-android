@@ -23,8 +23,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * 이 설치를 지금의 사용자 이름으로 서버에 등록하고(설치 id·FCM 토큰·알림 상태), 사용자가 사라지면 FCM
- * 토큰을 지운다. 사용자 id가 없으면 보내지 않고, 실패는 Crashlytics 에만 남긴다 — 등록은 사용자가 시작한
+ * 이 설치를 지금의 사용자 이름으로 서버에 등록하고(설치 id·FCM 토큰·알림 상태), 사용자가 바뀌거나
+ * 사라지면 먼저 FCM 토큰을 지운다. 사용자 id가 없으면 보내지 않고, 실패는 Crashlytics 에만 남긴다 — 등록은 사용자가 시작한
  * 동작이 아니다.
  */
 @Singleton
@@ -78,8 +78,8 @@ class FirebaseTokenRegistrar @Inject internal constructor(
         }.onFailure(crashReporter::recordException)
     }
 
-    // 세션이 사라지면(앱 초기화·로그아웃·강제 로그아웃) 이 설치의 토큰을 FCM 에서 지워 이전 사용자의 푸시가
-    // 이 기기에 닿지 않게 한다. CacheCleaner 로 두지 않는다 — 그 계약은 네트워크 호출을 금지한다.
+    // 계정이 바뀌거나 사라지면 이 설치의 토큰을 FCM 에서 지워 이전 사용자의 푸시가
+    // 이 기기에 닿지 않게 하고, 같은 토큰이 두 설치에 묶여 409 로 거절되지 않게 한다. CacheCleaner 로 두지 않는다 — 그 계약은 네트워크 호출을 금지한다.
     private suspend fun deleteToken() {
         runCatchingCancellable {
             FirebaseMessaging.getInstance().deleteToken().await()
