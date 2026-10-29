@@ -52,7 +52,7 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
 
     override fun today(source: Source): Uri = link(TODAY, source)
 
-    override fun add(source: Source.Widget): Uri = link(ADD, source)
+    override fun add(source: Source): Uri = link(ADD, source)
 
     override fun task(taskId: String, isSample: Boolean, source: Source): Uri =
         link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample)
@@ -89,8 +89,8 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
                 }
                 is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
                 is Source.Push -> {
-                    source.campaignId?.let { appendQueryParameter(CAMPAIGN_ID, it) }
-                    appendQueryParameter(KIND, source.kind)
+                    appendQueryParameter(CAMPAIGN_TYPE, source.campaignType)
+                    appendQueryParameter(NOTIFICATION_ID, source.notificationId)
                 }
             }
         }.build()
@@ -100,7 +100,9 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
         val remaining = uri.getQueryParameter(REMAINING)?.toIntOrNull()
         val widget = uri.getQueryParameter(WIDGET_KIND)?.let { Source.Widget(remaining, it) } ?: Source.Widget(remaining)
         val reminder = Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
-        val push = uri.getQueryParameter(KIND)?.let { Source.Push(it, uri.getQueryParameter(CAMPAIGN_ID)) }
+        val push = uri.getQueryParameter(CAMPAIGN_TYPE)?.let { campaignType ->
+            uri.getQueryParameter(NOTIFICATION_ID)?.let { Source.Push(campaignType, it) }
+        }
         val source = when {
             uri.scheme.equals(SCHEME, ignoreCase = true) ->
                 listOfNotNull(widget, reminder, push).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
@@ -112,7 +114,7 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
             when (it) {
                 is Source.Widget -> true
                 is Source.Reminder -> link is PlanLink.Task
-                is Source.Push -> link is PlanLink.Today
+                is Source.Push -> link is PlanLink.Today || link is PlanLink.Add
             }
         }
     }
@@ -153,5 +155,5 @@ private const val REMAINING = "remaining"
 private const val WIDGET_KIND = "widget_kind"
 private const val RESERVATION_ID = "reservation_id"
 private const val IS_SAMPLE = "is_sample"
-private const val KIND = "kind"
-private const val CAMPAIGN_ID = "campaign_id"
+private const val CAMPAIGN_TYPE = "campaign_type"
+private const val NOTIFICATION_ID = "notification_id"

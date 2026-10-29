@@ -46,15 +46,16 @@ class EntryLinkHandlersTest {
     }
 
     @Test
-    fun `푸시 출처로 만든 오늘 링크는 핸들러 집합에서 하나만 맞고 같은 kind 와 campaign_id 의 푸시 출처로 돌아온다`() {
-        for (campaignId in listOf("c1", null)) {
-            val link = planLinks.today(Source.Push("plan_nudge", campaignId))
+    fun `푸시 출처로 만든 오늘 링크와 오늘 할 일 추가 링크는 핸들러 집합에서 하나만 맞고 같은 campaign_type 과 notification_id 의 푸시 출처로 돌아온다`() {
+        val source = Source.Push("daily_return", "n1")
 
-            val matched = handlers.mapNotNull { it.match(link) }
+        val today = handlers.mapNotNull { it.match(planLinks.today(source)) }
+        val add = handlers.mapNotNull { it.match(planLinks.add(source)) }
 
-            val request = (matched.single() as PlanNavKey).request as PlanRequest.ShowToday
-            assertThat(request.source).isEqualTo(Source.Push("plan_nudge", campaignId))
-        }
+        val todayRequest = (today.single() as PlanNavKey).request as PlanRequest.ShowToday
+        val addRequest = (add.single() as PlanNavKey).request as PlanRequest.AddToday
+        assertThat(todayRequest.source).isEqualTo(source)
+        assertThat(addRequest.source).isEqualTo(source)
     }
 
     @Test
