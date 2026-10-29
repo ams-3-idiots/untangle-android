@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.inbox
 
 import android.appwidget.AppWidgetProviderInfo
 import android.content.Context
@@ -18,8 +18,9 @@ import androidx.glance.appwidget.composeForPreview
 import androidx.glance.appwidget.provideContent
 import androidx.test.core.app.ApplicationProvider
 import com.google.common.truth.Truth.assertThat
-import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
+import com.untangle.feature.widget.presentation.inbox.component.InboxWidgetContent
+import com.untangle.feature.widget.presentation.inbox.component.InboxWidgetLinks
 import java.io.File
 import java.time.LocalTime
 import kotlinx.coroutines.runBlocking
@@ -32,7 +33,7 @@ import org.robolectric.annotation.GraphicsMode
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "ko-rKR-mdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
-class WidgetRemoteViewsRenderingTest {
+class InboxWidgetRenderingTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
 
     @Test
@@ -65,12 +66,7 @@ class WidgetRemoteViewsRenderingTest {
                 startTime = if (index <= timedCount) LocalTime.of(14, 0) else null,
             )
         }
-        val spec = TaskListWidgetSpec(
-            title = R.string.widget_inbox_title,
-            home = { Uri.EMPTY },
-            add = { Uri.EMPTY },
-            row = { _, _ -> Uri.EMPTY },
-        )
+        val links = InboxWidgetLinks(home = { Uri.EMPTY }, add = { Uri.EMPTY })
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {
             override val previewSizeMode = SizeMode.Responsive(setOf(size))
@@ -79,7 +75,7 @@ class WidgetRemoteViewsRenderingTest {
 
             override suspend fun providePreview(context: Context, widgetCategory: Int) {
                 provideContent {
-                    TaskListWidgetContent(tasks, emptyMap(), spec) { _, _ -> }
+                    InboxWidgetContent(tasks, emptyMap(), links) { _, _ -> }
                 }
             }
         }
