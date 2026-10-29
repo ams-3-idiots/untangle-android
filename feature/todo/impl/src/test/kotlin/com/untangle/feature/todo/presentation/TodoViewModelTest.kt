@@ -1464,7 +1464,7 @@ class TodoViewModelTest {
     fun `탭 열기 요청은 시트를 열지 않고 widget_opened를 home으로 남긴다`() = runTest {
         val vm = viewModel()
 
-        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1", source = inbox))
+        vm.onExternalRequest(TodoRequest.ShowInbox(id = "r1", source = inbox))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isFalse()
         assertThat(vm.uiState.value.edit).isNull()
@@ -1491,7 +1491,7 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
         vm.handleIntent(TodoContract.Intent.DraftTitleChanged("바뀐 제목"))
 
-        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1"))
+        vm.onExternalRequest(TodoRequest.ShowInbox(id = "r1"))
 
         assertThat(vm.uiState.value.edit).isNull()
         coVerify(exactly = 0) { todoRepository.updateDetails(any(), any(), any(), any()) }
@@ -1501,7 +1501,7 @@ class TodoViewModelTest {
     fun `출처 없는 요청은 같은 화면을 열되 진입 이벤트를 남기지 않는다`() = runTest {
         val vm = viewModel()
 
-        vm.onExternalRequest(TodoRequest.ShowHome(id = "r1"))
+        vm.onExternalRequest(TodoRequest.ShowInbox(id = "r1"))
         vm.onExternalRequest(TodoRequest.Add(id = "r2"))
 
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()

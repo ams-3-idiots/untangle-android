@@ -95,7 +95,7 @@ internal class TodoViewModel @Inject constructor(
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         handleIntent(TodoContract.Intent.DismissSheets)
         when (request) {
-            is TodoRequest.ShowHome -> Unit
+            is TodoRequest.ShowInbox -> Unit
             is TodoRequest.Add -> handleIntent(TodoContract.Intent.OpenAddSheet)
         }
         savedStateHandle[KEY_LAST_REQUEST_ID] = request.id

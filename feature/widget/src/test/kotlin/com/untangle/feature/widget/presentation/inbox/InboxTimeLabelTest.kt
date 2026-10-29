@@ -33,7 +33,7 @@ class InboxTimeLabelTest {
     }
 
 
-    /** 앱 홈 카드의 알림 칩과 같은 formatClock 표기여야 한다. */
+    /** 앱 Inbox 카드의 알림 칩과 같은 formatClock 표기여야 한다. */
     @Test
     fun inboxTimeLabel_writesMorningAndAfternoonInTwelveHourForm() {
         assertThat(context.inboxTimeLabel(at(9, 0))).isEqualTo("오전 9:00")

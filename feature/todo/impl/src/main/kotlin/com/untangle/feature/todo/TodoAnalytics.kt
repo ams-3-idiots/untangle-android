@@ -72,7 +72,7 @@ internal fun AnalyticsHelper.updateNotificationPermissionProperty(granted: Boole
 internal fun AnalyticsHelper.logTodoEntry(request: TodoRequest) {
     val source = request.source ?: return
     when (request) {
-        is TodoRequest.ShowHome -> logEvent(
+        is TodoRequest.ShowInbox -> logEvent(
             type = EVENT_WIDGET_OPENED,
             params = mapOf(
                 PARAM_TARGET to TARGET_HOME,
