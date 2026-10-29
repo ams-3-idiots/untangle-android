@@ -10,6 +10,7 @@
 | `time/LogicalDay.kt` | 하루 경계 = 자정(기기 시간대의 달력 날짜). **로컬 벽시계 축**(`planned_for`·`due_date`와 같은 축, UTC 스탬프와 다름). 알림을 켤 때 채우는 기본 시각 `defaultReminderTime`(다음 정각, 23시대는 23:59)와 할 일 시작 시각의 저장·전송 키 `LocalTime.toPlannedTimeKey`(`HH:mm`, 초 이하 버림 — 서버가 초를 422로 거절한다)도 여기 둔다. 날짜와 벽시계 시각 → 실제 시각은 `LocalDate.atWallClock(time, zone)` 하나이고(0시~23시 59분 모두 그 날짜 위), `atLogicalToday`가 이것에 위임한다 |
 | `ui/UiText.kt` | 문구를 **해석하지 않고** 나르는 seam(`Res`/`Raw`·`uiText()`). `Raw`는 리소스가 없는 서버 문장 전용 |
 | `result/RunCatchingCancellable.kt` | suspend 블록용 `runCatching` — 취소를 실패로 접지 않는다 |
+| `coroutines/ApplicationScope.kt` | 프로세스 수명 `CoroutineScope`의 한정자. **바인딩은 여기 없고 `:app`의 `ApplicationModule`이 소유한다** — Hilt를 쓰지 않는 leaf라 `javax.inject`의 `@Qualifier`만 쓴다. 같은 모듈의 `Clock`도 거기서 바인딩한다 |
 
 국소 제약과 근거는 각 파일 KDoc에 있다(여기 옮겨 적지 않는다). 포맷·경계 불변식은 `src/test`의 `TimestampsTest`·`LogicalDayTest`·`UiTextTest`·`BaseViewModelTest`가 고정한다.
 
@@ -27,7 +28,7 @@
 
 ## 의존성
 - 내부 core 의존 **0**(leaf) — 다른 `:core:*`·`:feature:*`·`:app` 전부 금지.
-- 외부: `kotlinx.coroutines.android` · `androidx.lifecycle.viewmodel` · `androidx.annotation`(`@StringRes`).
+- 외부: `kotlinx.coroutines.android` · `androidx.lifecycle.viewmodel` · `androidx.annotation`(`@StringRes`) · `javax.inject`(`@ApplicationScope`의 `@Qualifier`).
 - 플러그인 `untangle.android.library`, namespace `com.untangle.core.common`.
 
 ## 소비처
