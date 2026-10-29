@@ -28,18 +28,18 @@ import com.untangle.core.common.time.formatClock
 import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.component.WIDGET_CORNER_RADIUS
-import com.untangle.feature.widget.presentation.WIDGET_SPACE1
-import com.untangle.feature.widget.presentation.WIDGET_SPACE3
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE1
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE3
 import com.untangle.feature.widget.presentation.component.WidgetAddButton
 import com.untangle.feature.widget.presentation.component.WidgetCheckbox
 import com.untangle.feature.widget.presentation.component.WidgetEmptyList
-import com.untangle.feature.widget.presentation.WidgetLayout
-import com.untangle.feature.widget.presentation.WidgetMetrics
+import com.untangle.feature.widget.presentation.util.WidgetLayout
+import com.untangle.feature.widget.presentation.util.WidgetMetrics
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
-import com.untangle.feature.widget.presentation.fittingRowCount
+import com.untangle.feature.widget.presentation.util.fittingRowCount
 import com.untangle.feature.widget.presentation.util.openApp
-import com.untangle.feature.widget.presentation.widgetLayoutFor
+import com.untangle.feature.widget.presentation.util.widgetLayoutFor
 import java.text.NumberFormat
 import java.time.LocalTime
 
@@ -58,7 +58,6 @@ internal fun InboxWidgetContent(
 ) {
     val size = LocalSize.current
     val layout = widgetLayoutFor(size.width)
-    // 글자 크기가 `sp` 라 행 높이가 사용자의 글꼴 배율을 탄다.
     val metrics = WidgetMetrics.of(layout, LocalContext.current.resources.configuration.fontScale)
     val listHeight = metrics.listHeight(size.height)
 
@@ -68,7 +67,6 @@ internal fun InboxWidgetContent(
             .appWidgetBackground()
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
-            // 헤더·빈 상태·여백은 할 일 탭을 연다. 안쪽의 `+`·제목·체크박스가 자기 영역을 가져간다.
             .clickable(openApp(links.home(tasks.size)))
             .padding(metrics.padding),
     ) {

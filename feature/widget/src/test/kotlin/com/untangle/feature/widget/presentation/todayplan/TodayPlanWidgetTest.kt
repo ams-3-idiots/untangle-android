@@ -14,8 +14,8 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
-import com.untangle.feature.widget.presentation.WidgetLayout
-import com.untangle.feature.widget.presentation.fittingRowCount
+import com.untangle.feature.widget.presentation.util.WidgetLayout
+import com.untangle.feature.widget.presentation.util.fittingRowCount
 
 // `@Config(sdk = [34])`: Robolectric 4.14.1 supports SDK <= 35 while `compileSdk` is 37 —
 // booting the default fails.

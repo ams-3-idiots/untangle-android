@@ -26,10 +26,10 @@ import com.untangle.feature.widget.R
 import com.untangle.feature.widget.domain.model.WidgetTask
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
-import com.untangle.feature.widget.presentation.EmptyListContent
-import com.untangle.feature.widget.presentation.WIDGET_SPACE1
-import com.untangle.feature.widget.presentation.WidgetLayout
-import com.untangle.feature.widget.presentation.WidgetMetrics
+import com.untangle.feature.widget.presentation.util.EmptyListContent
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE1
+import com.untangle.feature.widget.presentation.util.WidgetLayout
+import com.untangle.feature.widget.presentation.util.WidgetMetrics
 import com.untangle.feature.widget.presentation.util.checkGlyphFraction
 import com.untangle.feature.widget.presentation.util.openApp
 

@@ -52,7 +52,6 @@ internal class GlanceWidgetSurface @Inject constructor(
     override suspend fun publishPreviews() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val manager = GlanceAppWidgetManager(context)
-        // ponytail: 실행마다 다시 올리고 플랫폼의 호출 제한에 걸리면 버린다 — 미리보기는 언어가 바뀔 때만 달라진다.
         WidgetKind.entries.forEach { manager.setWidgetPreviews(receiver(it)) }
     }
 
