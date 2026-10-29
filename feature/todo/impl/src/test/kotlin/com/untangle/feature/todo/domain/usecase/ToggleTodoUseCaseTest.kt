@@ -12,7 +12,7 @@ import org.junit.Test
 /** ARCHIVED는 `status != DONE`이라 되살아나는 게 아니라 완료된다. */
 class ToggleTodoUseCaseTest {
 
-    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also { coEvery { it.setStatus(any(), any()) } returns null }
+    private val repository = mockk<TodoRepository>(relaxUnitFun = true).also { coEvery { it.setStatus(any(), any()) } returns false }
     private val useCase = ToggleTodoUseCase(repository)
 
     @Test

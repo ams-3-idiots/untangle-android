@@ -42,9 +42,9 @@ internal interface TodoRepository {
 
     /**
      * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
-     * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
+     * 끝내면 할 일이 끝난 것이다. 그렇게 부모가 함께 완료됐으면 true 를 돌려준다.
      */
-    suspend fun setStatus(id: String, status: TaskStatus): String?
+    suspend fun setStatus(id: String, status: TaskStatus): Boolean
 
     /**
      * 여러 행에 같은 날짜·시작 시각을, 알림은 행마다([remindAts] 키가 대상 id, `null`은 해제) 한 트랜잭션·한 시각으로

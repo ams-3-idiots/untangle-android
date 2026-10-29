@@ -21,7 +21,7 @@ import java.time.LocalTime
 class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true).also {
-        coEvery { it.setStatus(any(), any()) } returns null
+        coEvery { it.setStatus(any(), any()) } returns false
         coEvery { it.delete(any()) } returns "2026-09-09T00:00:00.000Z"
     }
 
