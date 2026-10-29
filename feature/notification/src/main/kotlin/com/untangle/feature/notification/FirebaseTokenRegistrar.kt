@@ -44,15 +44,14 @@ class FirebaseTokenRegistrar @Inject internal constructor(
     fun start() {
         if (!started.compareAndSet(false, true)) return
         scope.launch {
-            var hadUser = false
+            var lastAccount: String? = null
             combine(tokenManager.userId, tokenGeneration) { userId, _ -> userId }
                 .collect { userId ->
                     // 순차 collect 다 — 진행 중인 PUT 을 취소해도 서버 쓰기는 멈추지 않아, 늦게 끝난 옛 값이 새 값을 덮는다.
-                    when {
-                        userId != null -> registerInstallation(userId)
-                        hadUser -> deleteToken()
-                    }
-                    hadUser = userId != null
+                    // 계정 비교다 — StateFlow 는 느린 PUT 동안의 A → null → B 에서 null 을 접을 수 있고, 게스트 → 로그인은 null 없이 바뀐다.
+                    if (lastAccount != null && userId != lastAccount) deleteToken()
+                    if (userId != null) registerInstallation(userId)
+                    lastAccount = userId
                 }
         }
     }
