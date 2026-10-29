@@ -22,7 +22,7 @@
 - **허용을 꺼도 토큰을 지우지 않고 허용 값만 다시 올린다** — 서버가 꺼진 토큰에 보내지 않으려면 꺼진 상태도 알아야 한다.
 - **실패는 `CrashReporter.recordException`에만 남기고 밖으로 내지 않는다**(취소만 다시 던진다). 예외가 관찰을 끝내면 그 뒤의 변경이 올라가지 않는다. 다음 보내는 때(늦어도 다음 콜드스타트 하이드레이션)에 다시 올라간다. 같은 값의 중복 전송은 막지 않는다 — 서버가 토큰으로 덮어쓴다.
 - 불변식은 `FirebaseTokenRegistrarTest`(네 경우 + 새 토큰 재전송)·`FirebaseTokenRemoteDataSourceTest`(경로·본문·비2xx throw)가 잠근다.
-- 서버 계약(`PUT /api/v1/devices/push-token`, 응답 204)은 서버 담당자가 아직 확정하지 않은 제안값이다. 받은 메시지의 알림 게시는 후속 issue(#853·#854) 몫이라 `onMessageReceived`는 아직 없다.
+- 서버 계약(`PUT /api/v1/devices/push-token`, 응답 204)은 서버 담당자가 아직 확정하지 않은 제안값이다.
 
 ## 예약 대상 판정
 - 토글이 켜져 있고 `status = 'active'` ∧ `deleted_at IS NULL` ∧ `parent_id IS NULL` ∧ `remind_at`이 미래 — **넷을 모두 만족하는 행마다 알람 하나**, 하나라도 어긋나면 취소. 토글이 꺼져 있으면 대상이 없다(`remind_at`은 지우지 않아 다시 켜면 정해 둔 시각이 살아난다. 토글은 OS 권한과 별개 상태다).
