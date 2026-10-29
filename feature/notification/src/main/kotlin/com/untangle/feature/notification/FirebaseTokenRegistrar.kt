@@ -25,30 +25,14 @@ import javax.inject.Singleton
  * 않고, 실패는 Crashlytics 에만 남긴다 — 등록은 사용자가 시작한 동작이 아니다.
  */
 @Singleton
-class FirebaseTokenRegistrar internal constructor(
+class FirebaseTokenRegistrar @Inject internal constructor(
     private val tokenManager: TokenManager,
     private val settings: SettingsPreferencesDataSource,
     private val remote: FirebaseTokenRemoteDataSource,
     private val crashReporter: CrashReporter,
-    private val scope: CoroutineScope,
-    private val currentToken: suspend () -> String,
 ) {
 
-    @Inject
-    internal constructor(
-        tokenManager: TokenManager,
-        settings: SettingsPreferencesDataSource,
-        remote: FirebaseTokenRemoteDataSource,
-        crashReporter: CrashReporter,
-    ) : this(
-        tokenManager = tokenManager,
-        settings = settings,
-        remote = remote,
-        crashReporter = crashReporter,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        currentToken = { FirebaseMessaging.getInstance().token.await() },
-    )
-
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
     private val tokenGeneration = MutableStateFlow(0)
 
@@ -72,7 +56,7 @@ class FirebaseTokenRegistrar internal constructor(
 
     private suspend fun registerToken(enabled: Boolean) {
         runCatchingCancellable {
-            remote.putFirebaseToken(currentToken(), enabled, TimeZone.getDefault().id)
+            remote.putFirebaseToken(FirebaseMessaging.getInstance().token.await(), enabled, TimeZone.getDefault().id)
         }.onFailure(crashReporter::recordException)
     }
 }
