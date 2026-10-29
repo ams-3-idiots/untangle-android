@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.util
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf

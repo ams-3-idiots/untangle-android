@@ -16,6 +16,10 @@ import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.domain.model.WidgetTask
+import com.untangle.feature.widget.presentation.util.TASK_LIST_PREVIEW_SIZE_MODE
+import com.untangle.feature.widget.presentation.util.WidgetCheckAnimationState
+import com.untangle.feature.widget.presentation.util.checkWidgetTask
+import com.untangle.feature.widget.presentation.util.previewTasks
 import kotlinx.coroutines.flow.Flow
 
 /** 목록 위젯 종류마다 다른 것 — 머리 제목과 누르는 자리마다 여는 링크. 인자는 머리 숫자다. */

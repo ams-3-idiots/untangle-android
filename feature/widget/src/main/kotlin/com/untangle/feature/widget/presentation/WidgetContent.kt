@@ -37,6 +37,7 @@ import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalTime
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
+import com.untangle.feature.widget.presentation.util.checkGlyphFraction
 
 internal val WIDGET_CORNER_RADIUS = 25.dp
 
