@@ -48,11 +48,11 @@ import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.HomeHeader
 import com.untangle.feature.todo.presentation.component.HeaderHeight
 import com.untangle.feature.todo.presentation.component.HomeTitle
-import com.untangle.feature.todo.presentation.component.dayLabel
 import com.untangle.feature.todo.presentation.component.homeItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
 import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
+import com.untangle.feature.todo.presentation.util.dayLabel
 import com.untangle.feature.todo.presentation.util.schedule
 import kotlinx.coroutines.flow.first
 

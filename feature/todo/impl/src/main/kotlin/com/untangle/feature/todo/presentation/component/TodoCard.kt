@@ -51,6 +51,7 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.state.SubtaskProgress
 import com.untangle.feature.todo.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoCardUiState
+import com.untangle.feature.todo.presentation.util.reminderLabel
 import java.time.Instant
 
 private val DotSize = 3.dp
