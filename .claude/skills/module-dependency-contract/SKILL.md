@@ -48,6 +48,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - `core:stt`는 음성 입력을 쓰는 화면 피처의 impl이 쓴다. 권한 요청·버튼·문구·계측은 쓰는 피처가 갖고, 엔진·인식 언어는 `core:stt`가 정해 쓰는 피처가 고르지 않는다.
 - **앱 밖 표면(알림·위젯)에서 앱을 여는 출처 피처는 `core:navigation`을 의존하지 않고 목적지 api도 의존하지 않는다.** 출처는 목적지의 키·요청 타입을 모르고 `core:deeplink`로만 링크를 만든다 — 진입을 더하거나 링크 형식을 바꾸는 일이 목적지 피처 안에서 끝나게 하려는 것이다(불변식 정본 `navigation-conventions` §B).
 - **화면이 없는 피처**(Route·NavKey가 없는 모듈)는 api·impl로 나누지 않고 `untangle.android.feature` plugin도 쓰지 않으며 필요한 core만 직접 선언한다 — 그 plugin이 붙이는 Compose·Nav3·UI core가 전부 미사용 의존이 된다(§1.6).
+- `feature:notification → core:network`·`core:auth`는 푸시 토큰 등록 전용이다 — `core:auth`에서는 `TokenManager.userId`만 읽어 사용자 id가 있을 때만 보내고, `core:network`는 피처 소유 service(`PUT devices/push-token`)의 전송 요소로 쓴다. 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크하며 Firebase 타입을 공개 표면에 내지 않는다(Firebase를 `core:analytics`에 가두는 캡슐화의 유일한 예외).
 
 **app → feature·`:sync`·core**
 - app은 feature impl과 `:sync`를 의존하는 유일한 모듈이다(§1.4). impl에서는 진입점(entry 함수·오버레이 컴포저블·시작 함수)만 부르고, 키는 api에서 받는다.
