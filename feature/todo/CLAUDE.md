@@ -1,17 +1,17 @@
-# :feature:todo — 할 일 홈(start destination) vertical slice
+# :feature:todo — 할 일 Inbox(start destination) vertical slice
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 날짜 없는 할 일의 **홈**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
+- 날짜 없는 할 일의 **Inbox**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
 
-### 진입점 — public은 홈 한 쌍뿐, 그 외 전부 `internal`
+### 진입점 — public은 Inbox 한 쌍뿐, 그 외 전부 `internal`
 | 심볼 | 형상 |
 | --- | --- |
-| `TodoRoute` / `todoEntry` | 홈. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey(request: TodoRequest?)`를 둔다 |
+| `TodoRoute` / `todoEntry` | Inbox. Route는 콜백만 받고 `todoEntry`가 그 콜백을 `Navigator` 이동에 잇는다. api는 키 `TodoNavKey(request: TodoRequest?)`를 둔다 |
 
 - `todoEntry`의 contentKey는 `clazzContentKey`로 고정한다.
 - `TodoRoute`는 가려져 dispose되면(회전 제외) `Intent.DismissSheets`로 시트·피드백 확인을 닫는다. 탭·설정 복귀에 낡은 시트를 남기지 않는다.
@@ -42,11 +42,11 @@
 
 ## 관례·함정
 - ViewModel은 `core:common` `BaseViewModel` 상속. 이동은 의도 효과(`NavigateToChat`·`NavigateToNotice`·`NavigateToSettings`·`NavigateToTimer`) → Route 콜백 → `todoEntry`의 `Navigator` 확장 함수다. `NavigateToChat`은 `ChatRequest`와 같은 용도별 하위 타입이고, Route가 새 요청 id를 붙여 `ChatRequest`로 바꾼다. ViewModel과 화면은 NavKey·`Navigator`를 모른다. 스낵바(`ShowMessage`·`ShowUndo`)는 Route가 수집기 안 자식 `launch`로 띄운다 — 직접 기다리면 뒤 효과가 스낵바가 닫힐 때까지 밀린다.
-- **빈 홈은 챗을 저절로 열지 않는다** — 빈 상태의 버튼(`Intent.OpenChat`, `source = empty_state`)으로만 연다.
+- **빈 Inbox는 챗을 저절로 열지 않는다** — 빈 상태의 버튼(`Intent.OpenChat`, `source = empty_state`)으로만 연다.
 - **밀기는 `TodoSwipeBox`(`AnchoredDraggable`, 닫힘·열림 두 자리)를 `homeItems`가 상위 카드마다 씌운다.** 열린 카드는 `State.swipeOpenId` 하나이고 다른 카드를 밀거나 목록 빈 곳을 누르거나 스크롤하면 닫힌다. TalkBack은 밀지 못하므로 날짜 옮기기·삭제도 카드 `semantics`의 `CustomAccessibilityAction`으로 둔다. 날짜 버튼은 `State.dateSheetTodoId`를 세워 `TodoScreen`이 `core:ui`의 `DateSheet(null, null, null, …)`를 열게 한다 — 선택 모드의 일괄 옮기기는 `isSelectionDateSheetVisible`로 같은 시트를 연다. 날짜 시트가 열렸거나 선택 중이면 피드백 시트는 띄우지 않는다.
 - **옮기기·지우기는 바로 저장하고, 실행 취소는 바로 전 값을 다시 쓰는 새 저장이다.** 마지막 동작 하나만 든다(`LastAction`). 삭제가 마지막이거나 쓰는 중인 할 일의 `SwipeDelete`는 무시한다(닫히는 버튼을 다시 눌러도 앞 삭제의 실행 취소가 남는다). `undoActionId`는 쓰기 **전에** 세우고 실행 취소를 쓴 뒤 비운다. Route는 앞 실행 취소 스낵바를 `undoJob` 취소로 닫고(`SideEffect.DismissUndo`도 같다) 새로 띄운다. 쓰기가 실패하면 `undoActionId`가 여전히 그 동작일 때만 비우고 `DismissUndo`로 앞 스낵바를 닫는다(`startAction`이 `lastAction`을 먼저 비워 그 스낵바는 눌러도 되돌리지 못한다). 안내·Crashlytics 기록은 없다.
-- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 탭마다 따로 받아 지금 탭의 값만 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 홈 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 완료·수정·밀기·날짜·삭제 같은 의도는 `handleIntent`가 버린다(`isIgnoredInSelection`) — 화면이 내지 않는 것에 대한 안전망이다. 일괄 옮기기·지우기·채팅은 선택 모드를 **먼저** 끝낸 뒤 실행한다 — 옮기기·지우기의 스낵바가 돌아온 하단 바 위에 뜨고, 채팅 탭에는 하단 바가 돌아와 있다. 채팅은 `State.selectionChatIds`(목록 순서, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘기고(`source = todo_select`), 넘친 할 일은 안내 없이 버린다. 그 목록이 비면 동작 막대의 채팅은 비활성이다. 추가 시트 열기와 `SheetsDismissed`(떠날 때의 `DismissSheets`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
-- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, 홈 스냅샷에 없으면 false다.
+- **선택 모드는 `State.selectedIds`(null = 아님)다.** app에는 "선택 중인가" Boolean 하나(`onSelectionModeChange`)만 알린다 — 고른 개수·동작은 넘기지 않고, Route가 `onDispose`에서 false로 되돌려 재진입 첫 프레임에 남은 true가 하단 바를 숨기지 않게 한다(app은 탭마다 따로 받아 지금 탭의 값만 본다). **고르는 대상은 목록이 그리는 행(`State.visibleItems`)뿐이다** — 숨긴 완료 할 일이 모두 선택·일괄 지우기에 딸려 가지 않게 `pruneSelection`이 Inbox 방출·숨김 변경마다 선택을 줄이고, 그릴 행이 없으면 모드를 끝낸다. 완료·수정·밀기·날짜·삭제 같은 의도는 `handleIntent`가 버린다(`isIgnoredInSelection`) — 화면이 내지 않는 것에 대한 안전망이다. 일괄 옮기기·지우기·채팅은 선택 모드를 **먼저** 끝낸 뒤 실행한다 — 옮기기·지우기의 스낵바가 돌아온 하단 바 위에 뜨고, 채팅 탭에는 하단 바가 돌아와 있다. 채팅은 `State.selectionChatIds`(목록 순서, 샘플 제외)를 앞에서 `CHAT_TASK_LIMIT`(10)개까지 `ChatRequest.AttachTasks`로 넘기고(`source = todo_select`), 넘친 할 일은 안내 없이 버린다. 그 목록이 비면 동작 막대의 채팅은 비활성이다. 추가 시트 열기와 `SheetsDismissed`(떠날 때의 `DismissSheets`)도 선택을 끝낸다 — 계획 탭이 위에 쌓였다 돌아올 때 선택이 남지 않게.
+- **계측은 ViewModel만 호출한다** — `data/`·`domain/`·Composable은 `AnalyticsHelper`를 모른다. 파라미터에 필요한 저장 값과 실제 하위작업 ID는 usecase 반환값으로 VM에 올린다. `task_id`를 싣는 모든 이벤트는 `is_sample`도 싣는다 — 하위 작업 이벤트는 소유 Todo의 값이고, Inbox 스냅샷에 없으면 false다.
 - **하루 계산은 core:common 한 곳** — 날짜가 필요하면 `LocalDate.now()`가 아니라 `logicalToday()`/`logicalTodayKey()`를 쓴다. 따로 계산하면 `planned_for` 축과 화면 날짜가 갈라질 수 있다.
 - **`domain/`은 `com.untangle.core.*`를 import하지 않는다.** core:common 유틸이 필요한 저장 값 계산은 `data/repository/`, 화면 입력·표시용 변환(피커의 벽시계 → `Instant`, 저장 `Instant` → 표시 시각)은 presentation이 맡는다.
 - **하루가 바뀌어도 앱은 할 일 행을 고쳐 쓰지 않는다** — 지난 날의 미완료는 그 `planned_for`에 active로 남아 계획 탭의 그 날짜에 보인다.
@@ -58,9 +58,9 @@
 
 `TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프 · `nextSortOrder` gap 슬롯 · soft delete · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). 하위 작업 `planned_for`의 논리적 오늘은 이 구현이 계산하고, 조회할 날짜는 호출자가 넘긴다. `setSchedules(day, startTime, remindAts)`는 한 트랜잭션에서 행마다 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
-**홈 관찰(read)**: `observeHomeTasks(today)`가 그 날짜 0시(기기 시간대) 이후 완료분까지, 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
+**Inbox 관찰(read)**: `observeInboxTasks(doneSince)`가 그 날짜 0시(기기 시간대) 이후 완료분까지, 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
-- 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘긴다.
+- Inbox 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeInbox(doneSince)`에 넘긴다.
 - 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**.
 - 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다).
 - **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `Success.visibleItems`가 `done`을 빼는 것이고 `homeItems`와 선택 대상이 함께 쓴다 — `visible_count`·`Empty` 판정은 저장된 할 일 기준이라 숨겨도 그대로다.
@@ -71,7 +71,7 @@
 
 **importance**: 도메인이 모델링하지 않는다. 앱이 쓰는 값은 `TodoRepositoryImpl.add`의 정수 상수(LOW) insert 하나뿐이고, `updateDetails`/`updateTitle`은 컬럼을 건드리지 않는다 — AI·서버가 채운 값을 부분 업데이트가 덮지 않게 하려는 것이다.
 
-**예상 시간 표시**: 홈 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
+**예상 시간 표시**: Inbox 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).
 
 ## 관련 모듈
 `:core:designsystem`/`:core:ui`(공유 아톰·stateful — 예상 시간 표기 `estimateLabel`은 chat과, 날짜 시트 `DateSheet`, 카드 꺾쇠 `ExpandChevron`, 선택 막대 `SelectionHeader`·동작 막대 `SelectionActionBar`·⋯ 메뉴 `HeaderMenu`는 plan과 공유한다. 선택 막대 아래의 탭 제목 `HomeTitle`은 이 모듈이 그린다. 할 일 카드 꺾쇠는 24dp·`label.neutral` 한 색으로 넘긴다) · 각 feature api의 키(`ChatNavKey`·`NoticeNavKey`·`TimerNavKey`·`SettingsNavKey`) · `:app`(`todoEntry`를 start destination으로 조립).
