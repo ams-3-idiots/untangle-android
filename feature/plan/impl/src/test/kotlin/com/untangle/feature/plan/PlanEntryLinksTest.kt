@@ -24,6 +24,7 @@ class PlanEntryLinksTest {
         links.add(Source.Widget(3)),
         links.task("t1", isSample = true, source = Source.Widget(3)),
         links.task("t1", isSample = false, source = Source.Reminder("t1:1780000000000")),
+        links.today(Source.Push("plan_nudge", "c1")),
     )
 
     private val publishedRequests = listOf(
@@ -31,6 +32,7 @@ class PlanEntryLinksTest {
         PlanRequest.AddToday(id = "", source = Source.Widget(3)),
         PlanRequest.OpenTask(taskId = "t1", id = "", isSample = true, source = Source.Widget(3)),
         PlanRequest.OpenTask(taskId = "t1", id = "", isSample = false, source = Source.Reminder("t1:1780000000000")),
+        PlanRequest.ShowToday(id = "", source = Source.Push("plan_nudge", "c1")),
     )
 
     private fun requestOf(uri: Uri): PlanRequest? {
@@ -47,12 +49,13 @@ class PlanEntryLinksTest {
     private fun requestOf(link: String): PlanRequest? = requestOf(link.toUri())
 
     @Test
-    fun `위젯과 알림이 만드는 링크 넷은 untangle scheme 한 형식이고 source 가 맨 앞이다`() {
+    fun `위젯과 알림과 푸시가 만드는 링크 다섯은 untangle scheme 한 형식이고 source 가 맨 앞이다`() {
         assertThat(published().map { it.toString() }).containsExactly(
             "untangle://plan?source=widget&remaining=3&widget_kind=today",
             "untangle://plan/tasks/add?source=widget&remaining=3&widget_kind=today",
             "untangle://plan/tasks/t1?source=widget&is_sample=true&remaining=3&widget_kind=today",
             "untangle://plan/tasks/t1?source=notification&is_sample=false&reservation_id=t1%3A1780000000000",
+            "untangle://plan?source=push&campaign_id=c1&kind=plan_nudge",
         ).inOrder()
     }
 
@@ -71,7 +74,7 @@ class PlanEntryLinksTest {
     }
 
     @Test
-    fun `만든 링크 넷을 핸들러에 넘기면 같은 요청과 진입 값이 나온다`() {
+    fun `만든 링크 다섯을 핸들러에 넘기면 같은 요청과 진입 값이 나온다`() {
         assertThat(published().map(::requestOf)).containsExactlyElementsIn(publishedRequests).inOrder()
 
         val link = published().first()
@@ -94,6 +97,14 @@ class PlanEntryLinksTest {
     }
 
     @Test
+    fun `푸시 링크는 campaign_id 가 없으면 싣지 않고 해석하면 kind 만 가진 푸시 출처로 돌아온다`() {
+        assertThat(links.today(Source.Push("plan_nudge", null)).toString())
+            .isEqualTo("untangle://plan?source=push&kind=plan_nudge")
+        assertThat(requestOf(links.today(Source.Push("plan_nudge", null))))
+            .isEqualTo(PlanRequest.ShowToday(id = "", source = Source.Push("plan_nudge", null)))
+    }
+
+    @Test
     fun `종류가 없는 위젯 링크는 오늘 위젯으로 해석된다`() {
         assertThat(requestOf("untangle://plan?source=widget&remaining=3"))
             .isEqualTo(PlanRequest.ShowToday(id = "", source = Source.Widget(3, "today")))
@@ -107,7 +118,8 @@ class PlanEntryLinksTest {
             "untangle-widget://task/t1?remaining=3&is_sample=true",
             "untangle-reminder://task/t1?reservation_id=t1%3A1780000000000&is_sample=false",
         )
-        assertThat(legacy.map(::requestOf)).containsExactlyElementsIn(publishedRequests).inOrder()
+        // 푸시 링크는 옛 scheme 이 없다.
+        assertThat(legacy.map(::requestOf)).containsExactlyElementsIn(publishedRequests.take(4)).inOrder()
     }
 
     @Test
@@ -174,16 +186,20 @@ class PlanEntryLinksTest {
             "untangle://plan?source=" to today(null),
             "untangle://plan?source=notification" to today(null),
             "untangle://plan?source=widget" to today(Source.Widget(null)),
+            "untangle://plan?source=push" to today(null),
+            "untangle://plan?source=push&kind=plan_nudge" to today(Source.Push("plan_nudge", null)),
             "untangle://plan/tasks/add" to add(null),
             "untangle://plan/tasks/add?source=foo" to add(null),
             "untangle://plan/tasks/add?source=" to add(null),
             "untangle://plan/tasks/add?source=notification" to add(null),
             "untangle://plan/tasks/add?source=widget" to add(Source.Widget(null)),
+            "untangle://plan/tasks/add?source=push&kind=plan_nudge" to add(null),
             "untangle://plan/tasks/t1" to task(null),
             "untangle://plan/tasks/t1?source=foo" to task(null),
             "untangle://plan/tasks/t1?source=" to task(null),
             "untangle://plan/tasks/t1?source=notification" to task(Source.Reminder(null)),
             "untangle://plan/tasks/t1?source=widget" to task(Source.Widget(null)),
+            "untangle://plan/tasks/t1?source=push&kind=plan_nudge" to task(null),
         ).forEach { (link, expected) -> assertWithMessage(link).that(requestOf(link)).isEqualTo(expected) }
     }
 

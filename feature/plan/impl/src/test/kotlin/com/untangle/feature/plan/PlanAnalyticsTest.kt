@@ -2,6 +2,8 @@ package com.untangle.feature.plan
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.Source
+import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import org.junit.Test
@@ -101,6 +103,20 @@ class PlanAnalyticsTest {
         val cancelled = analytics.single("reminder_cancelled")
         assertThat(cancelled["reservation_id"]).isNull()
         assertThat(cancelled["previous_reservation_id"]).isEqualTo("task:${later.toEpochMilli()}")
+    }
+
+    @Test
+    fun `푸시 출처로 오늘이 열리면 push_opened 가 kind 와 campaign_id 로 한 번 기록되고 위젯 출처는 그대로 widget_opened 다`() {
+        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r1", source = Source.Push("plan_nudge", "c1")))
+        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r2", source = Source.Push("plan_nudge", null)))
+        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r3", source = Source.Widget(3)))
+        analytics.logPlanEntry(PlanRequest.AddToday(id = "r4", source = Source.Push("plan_nudge", "c1")))
+
+        assertThat(analytics.events.map { it.first }).containsExactly("push_opened", "push_opened", "widget_opened").inOrder()
+        assertThat(analytics.events[0].second).containsExactly("kind", "plan_nudge", "campaign_id", "c1")
+        assertThat(analytics.events[1].second).containsExactly("kind", "plan_nudge", "campaign_id", null)
+        assertThat(analytics.single("widget_opened"))
+            .containsExactly("target", "home", "remaining_count", 3, "widget_kind", "today")
     }
 
     @Test

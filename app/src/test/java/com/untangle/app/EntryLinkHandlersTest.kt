@@ -3,6 +3,10 @@ package com.untangle.app
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.EntryLinkHandler
+import com.untangle.core.deeplink.PlanLinks
+import com.untangle.core.deeplink.Source
+import com.untangle.feature.plan.api.PlanNavKey
+import com.untangle.feature.plan.api.PlanRequest
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import dagger.hilt.android.testing.HiltTestApplication
@@ -26,6 +30,9 @@ class EntryLinkHandlersTest {
     @Inject
     lateinit var handlers: Set<@JvmSuppressWildcards EntryLinkHandler>
 
+    @Inject
+    lateinit var planLinks: PlanLinks
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -36,6 +43,18 @@ class EntryLinkHandlersTest {
         assertThat(handlers).isNotEmpty()
 
         assertThat(overlappingOrigins(handlers)).isEmpty()
+    }
+
+    @Test
+    fun `푸시 출처로 만든 오늘 링크는 핸들러 집합에서 하나만 맞고 같은 kind 와 campaign_id 의 푸시 출처로 돌아온다`() {
+        for (campaignId in listOf("c1", null)) {
+            val link = planLinks.today(Source.Push("plan_nudge", campaignId))
+
+            val matched = handlers.mapNotNull { it.match(link) }
+
+            val request = (matched.single() as PlanNavKey).request as PlanRequest.ShowToday
+            assertThat(request.source).isEqualTo(Source.Push("plan_nudge", campaignId))
+        }
     }
 
     @Test
