@@ -126,7 +126,7 @@ internal fun PlanListView(
     }
 }
 
-// 완료됨 섹션으로의 이동은 할 일 탭 목록(HomeList)과 같은 스프링으로 움직인다. 기본 tween은 눈에 잘 띄지 않는다.
+// 완료됨 섹션으로의 이동은 할 일 탭 목록(InboxList)과 같은 스프링으로 움직인다. 기본 tween은 눈에 잘 띄지 않는다.
 private fun LazyItemScope.animateListItem(): Modifier = Modifier.animateItem(
     placementSpec = spring(
         stiffness = Spring.StiffnessMediumLow,

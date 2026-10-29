@@ -1,7 +1,7 @@
 <resources>
-    <string name="todo_home_title">保管箱</string>
-    <string name="todo_home_cd_add">タスクを追加</string>
-    <string name="todo_home_cd_menu">メニュー</string>
+    <string name="todo_inbox_title">保管箱</string>
+    <string name="todo_inbox_cd_add">タスクを追加</string>
+    <string name="todo_inbox_cd_menu">メニュー</string>
     <string name="todo_menu_hide_done">完了したタスクを非表示</string>
     <string name="todo_menu_show_done">完了したタスクを表示</string>
     <string name="todo_empty_title">今日のタスクはまだありません</string>

@@ -1,7 +1,7 @@
 <resources>
-    <string name="todo_home_title">Archiv</string>
-    <string name="todo_home_cd_add">Aufgabe hinzufügen</string>
-    <string name="todo_home_cd_menu">Menü</string>
+    <string name="todo_inbox_title">Archiv</string>
+    <string name="todo_inbox_cd_add">Aufgabe hinzufügen</string>
+    <string name="todo_inbox_cd_menu">Menü</string>
     <string name="todo_menu_hide_done">Erledigte Aufgaben ausblenden</string>
     <string name="todo_menu_show_done">Erledigte Aufgaben anzeigen</string>
     <string name="todo_empty_title">Für heute noch keine Aufgaben</string>

@@ -163,7 +163,7 @@ private fun SwipeBoxPreview(open: Boolean) {
             ) {
                 UntangleCard(modifier = Modifier.fillMaxWidth()) {
                     Text(
-                        text = stringResource(R.string.todo_home_title),
+                        text = stringResource(R.string.todo_inbox_title),
                         style = UntangleTheme.typography.body1,
                         color = UntangleTheme.colors.label.strong,
                     )
