@@ -6,12 +6,11 @@ import com.untangle.core.auth.remote.AuthRemoteDataSource
 import com.untangle.core.auth.remote.GuestRequestDto
 import com.untangle.core.auth.remote.RefreshRequestDto
 import com.untangle.core.cache.CacheCleaner
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -46,29 +45,13 @@ private const val WRITE_RETRY_DELAY_MS = 5_000L
  * 이 refresher를 쓰는 OkHttp `Authenticator`가 첫 요청에서야 생성되기 때문.
  */
 @Singleton
-class TokenManager internal constructor(
+class TokenManager @Inject internal constructor(
     private val cache: TokenMemoryCache,
     private val store: AuthTokenStore,
     private val remote: AuthRemoteDataSource,
-    private val cleaners: Set<CacheCleaner>,
-    /** 테스트가 수집 시점을 제어하려고 뚫은 seam — 바인딩은 없고 Dagger는 아래 생성자로만 들어온다. */
-    scope: CoroutineScope,
+    private val cleaners: Set<@JvmSuppressWildcards CacheCleaner>,
+    @ApplicationScope scope: CoroutineScope,
 ) {
-
-    // 생성자 파라미터가 internal이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        cache: TokenMemoryCache,
-        store: AuthTokenStore,
-        remote: AuthRemoteDataSource,
-        cleaners: Set<@JvmSuppressWildcards CacheCleaner>,
-    ) : this(
-        cache = cache,
-        store = store,
-        remote = remote,
-        cleaners = cleaners,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
 
     private val mutex = Mutex()
 

@@ -1,13 +1,12 @@
 package com.untangle.feature.notification
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Duration
@@ -23,25 +22,13 @@ import javax.inject.Singleton
  * 하고 내용은 여기 있다.
  */
 @Singleton
-internal class ReminderPublisher(
+internal class ReminderPublisher @Inject constructor(
     private val taskDao: TaskDao,
     private val notifier: ReminderNotifier,
     private val analytics: AnalyticsHelper,
-    private val scope: CoroutineScope,
-    private val clock: Clock = Clock.systemDefaultZone(),
+    @ApplicationScope private val scope: CoroutineScope,
+    private val clock: Clock,
 ) {
-
-    @Inject
-    constructor(
-        taskDao: TaskDao,
-        notifier: ReminderNotifier,
-        analytics: AnalyticsHelper,
-    ) : this(
-        taskDao = taskDao,
-        notifier = notifier,
-        analytics = analytics,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
 
     /**
      * 행을 다시 읽는 것이 취소가 누락된 알람과 계정 초기화 뒤 남은 알람의 최종 방어선이다. 삭제된
