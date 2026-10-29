@@ -2,6 +2,7 @@ package com.untangle.app.ui
 
 import androidx.navigation3.runtime.NavKey
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.deeplink.Source
 import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
@@ -29,7 +30,8 @@ class NavigationAnalyticsTest {
 
     @Test
     fun `notice route uses a stable screen name`() {
-        assertThat(NoticeNavKey.analyticsScreenName()).isEqualTo("notice")
+        assertThat(NoticeNavKey().analyticsScreenName()).isEqualTo("notice")
+        assertThat(NoticeNavKey(Source.Push("notice", "n1")).analyticsScreenName()).isEqualTo("notice")
     }
 
     @Test

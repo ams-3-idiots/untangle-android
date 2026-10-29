@@ -172,7 +172,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsNavKey -> "settings"
     PrivacyNavKey -> "privacy"
     NotificationSettingsNavKey -> "notification_settings"
-    NoticeNavKey -> "notice"
+    is NoticeNavKey -> "notice"
     is TimerNavKey -> "timer"
     is ChatNavKey -> "chat"
     else -> "unknown"
