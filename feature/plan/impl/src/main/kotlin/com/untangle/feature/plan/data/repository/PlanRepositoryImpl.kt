@@ -66,8 +66,6 @@ internal class PlanRepositoryImpl internal constructor(
         crashReporter: CrashReporter,
     ) : this(taskDao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
-    override fun today(): LocalDate = logicalToday(clock)
-
     override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
         taskDao.observePlanDay(day.toString())
             .retryOnError(crashReporter::recordException)
@@ -268,7 +266,7 @@ internal class PlanRepositoryImpl internal constructor(
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parent.isSample,
                 // 날짜 없는 부모 아래 행은 할 일 탭처럼 논리적 오늘이다.
-                plannedFor = parent.plannedFor ?: today().toString(),
+                plannedFor = parent.plannedFor ?: logicalToday(clock).toString(),
                 sortOrder = taskDao.nextSortOrder(parentId),
                 createdAt = now,
                 updatedAt = now,

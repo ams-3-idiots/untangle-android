@@ -7,6 +7,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.api.TodoRequest
@@ -78,7 +79,8 @@ internal class TodoViewModel @Inject constructor(
     private var notificationPermissionChecked = false
 
     init {
-        todoRepository.observeHomeTasks()
+        // 오늘은 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
+        todoRepository.observeHomeTasks(logicalToday())
             .map(TodoContract.Event::HomeLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)

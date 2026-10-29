@@ -97,11 +97,6 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `오늘은 시계가 가리키는 날짜다`() {
-        assertThat(repository.today()).isEqualTo(DAY)
-    }
-
-    @Test
     fun `하루를 읽을 때 그 날짜 키로 조회만 하고 어떤 쓰기도 하지 않는다`() = runTest {
         every { dao.observePlanDay("2026-10-05") } returns flowOf(listOf(PlanDayRow(row("a", estimatedMinutes = null), droppedAt = null)))
 
@@ -280,13 +275,6 @@ class PlanRepositoryImplTest {
         val written = mutableListOf<String?>()
         coVerify(exactly = 24 * 60) { dao.setPlannedDateTime(any(), "2026-10-08", captureNullable(written), NOW_ISO) }
         assertThat(written).containsExactlyElementsIn(expected).inOrder()
-    }
-
-    @Test
-    fun `새벽 2시에도 오늘은 달력상 그날이다`() {
-        val dawn = Clock.fixed(Instant.parse("2026-10-04T17:00:00Z"), ZoneId.of("Asia/Seoul"))
-
-        assertThat(PlanRepositoryImpl(dao, transactions, mockk(relaxed = true), crashReporter, dawn).today()).isEqualTo(DAY)
     }
 
     @Test

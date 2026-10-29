@@ -6,6 +6,7 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
@@ -41,7 +42,9 @@ import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.time.Instant
 import java.time.LocalDate
@@ -67,6 +70,7 @@ import org.junit.Test
 import kotlin.coroutines.cancellation.CancellationException
 
 private val DAY = LocalDate.of(2026, 10, 5)
+private const val LOGICAL_DAY = "com.untangle.core.common.time.LogicalDayKt"
 private const val TOLERANCE = 0.001f
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -94,7 +98,8 @@ class PlanViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { repository.today() } answers { today }
+        mockkStatic(LOGICAL_DAY)
+        every { logicalToday(any()) } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
         every { repository.observeViewMode() } returns viewModeFlow
@@ -106,6 +111,7 @@ class PlanViewModelTest {
     @After
     fun tearDown() {
         Dispatchers.resetMain()
+        unmockkStatic(LOGICAL_DAY)
     }
 
     private fun dayFlow(day: LocalDate) = tasksByDay.getOrPut(day) { MutableStateFlow(emptyList()) }
