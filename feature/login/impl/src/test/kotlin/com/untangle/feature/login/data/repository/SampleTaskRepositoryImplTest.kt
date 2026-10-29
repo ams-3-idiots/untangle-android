@@ -14,10 +14,7 @@ import io.mockk.coVerify
 import io.mockk.coVerifyOrder
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.mockkStatic
-import io.mockk.unmockkStatic
 import kotlinx.coroutines.test.runTest
-import org.junit.After
 import org.junit.Before
 import org.junit.Test
 import java.time.Clock
@@ -36,7 +33,7 @@ class SampleTaskRepositoryImplTest {
 
     // 서울 19:00 — 논리적 하루 경계(자정)와 멀어 날짜가 흔들리지 않는다.
     private val clock = Clock.fixed(Instant.parse("2026-09-30T10:00:00Z"), ZoneId.of("Asia/Seoul"))
-    private lateinit var repository: SampleTaskRepositoryImpl
+    private val repository = SampleTaskRepositoryImpl(taskDao, transactions, install, onboarding, context, clock)
 
     private val inserted = mutableListOf<TaskEntity>()
     private var inTransaction = false
@@ -49,9 +46,6 @@ class SampleTaskRepositoryImplTest {
 
     @Before
     fun setUp() {
-        mockkStatic(Clock::class)
-        every { Clock.systemDefaultZone() } returns clock
-        repository = SampleTaskRepositoryImpl(taskDao, transactions, install, onboarding, context)
         coEvery { transactions.run<Any?>(any()) } coAnswers {
             inTransaction = true
             try {
@@ -65,11 +59,6 @@ class SampleTaskRepositoryImplTest {
             1L
         }
         coEvery { taskDao.nextSortOrder(null) } returnsMany listOf(1024L, 2048L)
-    }
-
-    @After
-    fun tearDown() {
-        unmockkStatic(Clock::class)
     }
 
     @Test

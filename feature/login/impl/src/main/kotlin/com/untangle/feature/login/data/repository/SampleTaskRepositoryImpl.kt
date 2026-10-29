@@ -27,9 +27,8 @@ internal class SampleTaskRepositoryImpl @Inject constructor(
     private val install: InstallPreferencesDataSource,
     private val onboarding: OnboardingPreferencesDataSource,
     @ApplicationContext private val context: Context,
+    private val clock: Clock,
 ) : SampleTaskRepository {
-
-    private val clock = Clock.systemDefaultZone()
 
     override suspend fun armOnboardingCompletion() {
         // 시드한 날을 먼저 쓴다 — 사이에 죽으면 다음 시도가 대기 시각을 마저 쓰지만, 반대 순서면 대기

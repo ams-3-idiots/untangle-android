@@ -8,6 +8,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TaskFlushResult
@@ -19,8 +20,6 @@ import com.untangle.sync.data.TaskSyncEngine
 import com.untangle.sync.data.local.SyncPreferencesDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -39,34 +38,15 @@ import kotlin.time.Duration
  * [start] 하나다 — 무엇을 어떤 순서로 보내는지는 전부 이 모듈 안에 있다. 피처는 [TaskFlusher]로만 닿는다.
  */
 @Singleton
-class TaskSync internal constructor(
+class TaskSync @Inject internal constructor(
     private val engine: TaskSyncEngine,
     private val taskDao: TaskDao,
     private val tokenManager: TokenManager,
     private val prefs: SyncPreferencesDataSource,
     private val syncStateDao: TaskSyncStateDao,
-    private val context: Context,
-    private val scope: CoroutineScope,
+    @ApplicationContext private val context: Context,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
-
-    // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        engine: TaskSyncEngine,
-        taskDao: TaskDao,
-        tokenManager: TokenManager,
-        prefs: SyncPreferencesDataSource,
-        syncStateDao: TaskSyncStateDao,
-        @ApplicationContext context: Context,
-    ) : this(
-        engine = engine,
-        taskDao = taskDao,
-        tokenManager = tokenManager,
-        prefs = prefs,
-        syncStateDao = syncStateDao,
-        context = context,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
 
     private val started = AtomicBoolean(false)
     private val runLock = Mutex()
