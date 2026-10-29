@@ -37,7 +37,6 @@ import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
 import com.untangle.feature.timer.domain.model.remainingMillis
-import com.untangle.feature.timer.notification.formatClock
 import com.untangle.feature.timer.presentation.component.TimerActionButton
 import com.untangle.feature.timer.presentation.component.TimerControls
 import com.untangle.feature.timer.presentation.component.TimerFinishedContent
@@ -46,6 +45,7 @@ import com.untangle.feature.timer.presentation.component.TimerRing
 import com.untangle.feature.timer.presentation.component.TimerRingCenter
 import com.untangle.feature.timer.presentation.component.TimerSubtaskList
 import com.untangle.feature.timer.presentation.component.TimerTopBar
+import com.untangle.feature.timer.util.formatClock
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.LocalTime

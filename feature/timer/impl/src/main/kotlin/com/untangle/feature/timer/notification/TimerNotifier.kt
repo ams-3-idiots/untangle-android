@@ -14,6 +14,7 @@ import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.service.ACTION_PAUSE
 import com.untangle.feature.timer.service.ACTION_RESUME
 import com.untangle.feature.timer.service.timerCommandIntent
+import com.untangle.feature.timer.util.formatClock
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
@@ -99,6 +100,3 @@ internal class TimerNotifier @Inject constructor(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 }
-
-internal fun formatClock(context: Context, seconds: Long): String =
-    context.getString(R.string.timer_remaining_format, seconds / 60, seconds % 60)
