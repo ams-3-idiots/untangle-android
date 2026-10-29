@@ -8,6 +8,7 @@ import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import io.mockk.every
@@ -28,11 +29,14 @@ class PushNotifierTest {
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val todayLink = Uri.parse("untangle://plan?source=push")
     private val planLinks = mockk<PlanLinks> { every { today(any()) } returns todayLink }
+    private val noticeLink = Uri.parse("untangle://notice?source=push")
+    private val noticeLinks = mockk<NoticeLinks> { every { list(any()) } returns noticeLink }
     private val analytics = RecordingAnalytics()
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
-    private val notifier = PushNotifier(context, planLinks, analytics, crashReporter)
+    private val notifier = PushNotifier(context, planLinks, noticeLinks, analytics, crashReporter)
 
     private val planNudge = mapOf("kind" to "plan_nudge", "campaign_id" to "c1")
+    private val notice = mapOf("kind" to "notice", "campaign_id" to "n1", "title" to "서버 제목", "body" to "서버 본문")
 
     @Test
     fun `plan_nudge 메시지는 server_push 채널에 앱 문자열로 그린 알림 하나로 게시되고 push_shown 을 남긴다`() {
@@ -89,7 +93,7 @@ class PushNotifierTest {
 
     @Test
     fun `모르는 kind 나 kind 가 없는 메시지는 버리고 Crashlytics 에만 남긴다`() {
-        notifier.notify(mapOf("kind" to "notice", "title" to "t", "body" to "b"))
+        notifier.notify(mapOf("kind" to "unknown", "title" to "t", "body" to "b"))
         notifier.notify(mapOf("campaign_id" to "c1"))
 
         assertThat(shadowOf(manager).allNotifications).isEmpty()
@@ -104,6 +108,48 @@ class PushNotifierTest {
 
         assertThat(shadowOf(manager).allNotifications).hasSize(1)
         assertThat(analytics.events.map { it.second["campaign_id"] }).containsExactly("c1", "c2").inOrder()
+    }
+
+    @Test
+    fun `notice 메시지는 같은 채널에 서버가 실은 제목과 본문 그대로 게시되고 push_shown 을 남긴다`() {
+        notifier.notify(notice)
+
+        val posted = shadowOf(manager).allNotifications.single()
+        assertThat(posted.channelId).isEqualTo("server_push")
+        assertThat(posted.extras.getCharSequence(Notification.EXTRA_TITLE)).isEqualTo("서버 제목")
+        assertThat(posted.extras.getCharSequence(Notification.EXTRA_TEXT)).isEqualTo("서버 본문")
+        assertThat(analytics.events).containsExactly("push_shown" to mapOf("kind" to "notice", "campaign_id" to "n1"))
+    }
+
+    @Test
+    fun `소식 알림의 탭 인텐트는 푸시 출처로 만든 소식 목록 링크를 가진다`() {
+        notifier.notify(notice)
+
+        val intent = shadowOf(shadowOf(manager).allNotifications.single().contentIntent).savedIntent
+        assertThat(intent.component?.className).isEqualTo("com.untangle.app.MainActivity")
+        assertThat(intent.data).isEqualTo(noticeLink)
+        verify(exactly = 1) { noticeLinks.list(Source.Push("notice", "n1")) }
+        verify(exactly = 0) { planLinks.today(any()) }
+    }
+
+    @Test
+    fun `title 이나 body 가 빈 notice 메시지는 게시하지 않고 Crashlytics 에만 남긴다`() {
+        notifier.notify(notice - "title")
+        notifier.notify(notice + ("body" to " "))
+
+        assertThat(shadowOf(manager).allNotifications).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 2) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `소식 알림과 독려 알림은 서로 대체하지 않고 각자 앞의 알림만 대체한다`() {
+        notifier.notify(notice)
+        notifier.notify(planNudge)
+        notifier.notify(notice + ("campaign_id" to "n2"))
+
+        assertThat(shadowOf(manager).allNotifications).hasSize(2)
+        assertThat(analytics.events.map { it.second["campaign_id"] }).containsExactly("n1", "c1", "n2").inOrder()
     }
 
     private class RecordingAnalytics : AnalyticsHelper {

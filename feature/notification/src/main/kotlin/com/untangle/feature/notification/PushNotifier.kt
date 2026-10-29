@@ -5,10 +5,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -16,16 +18,17 @@ import javax.inject.Inject
 
 internal const val PUSH_CHANNEL_ID = "server_push"
 internal const val PUSH_KIND_PLAN_NUDGE = "plan_nudge"
+internal const val PUSH_KIND_NOTICE = "notice"
 
 private const val KEY_KIND = "kind"
 private const val KEY_CAMPAIGN_ID = "campaign_id"
-
-// 회차마다 쌓지 않고 앞의 독려 알림을 대체한다.
-private val PLAN_NUDGE_NOTIFICATION_ID = PUSH_KIND_PLAN_NUDGE.hashCode()
+private const val KEY_TITLE = "title"
+private const val KEY_BODY = "body"
 
 internal class PushNotifier @Inject constructor(
     @ApplicationContext private val context: Context,
     private val planLinks: PlanLinks,
+    private val noticeLinks: NoticeLinks,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) {
@@ -33,12 +36,19 @@ internal class PushNotifier @Inject constructor(
     private val manager = NotificationManagerCompat.from(context)
 
     fun notify(data: Map<String, String>) {
-        val kind = data[KEY_KIND]
-        if (kind != PUSH_KIND_PLAN_NUDGE) {
-            crashReporter.recordException(IllegalArgumentException("unsupported push kind: $kind"))
-            return
+        val source = Source.Push(kind = data[KEY_KIND].orEmpty(), campaignId = data[KEY_CAMPAIGN_ID])
+        val content = when (source.kind) {
+            PUSH_KIND_PLAN_NUDGE -> PushContent(
+                title = context.getString(R.string.notification_plan_nudge_title),
+                body = context.getString(R.string.notification_plan_nudge_body),
+                link = planLinks.today(source),
+            )
+            PUSH_KIND_NOTICE -> noticeContent(data, source) ?: return
+            else -> {
+                crashReporter.recordException(IllegalArgumentException("unsupported push kind: ${data[KEY_KIND]}"))
+                return
+            }
         }
-        val campaignId = data[KEY_CAMPAIGN_ID]
 
         manager.createNotificationChannel(
             NotificationChannel(
@@ -51,25 +61,38 @@ internal class PushNotifier @Inject constructor(
             manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
         ) return
 
+        val notificationId = source.kind.hashCode()
         val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_reminder)
-            .setContentTitle(context.getString(R.string.notification_plan_nudge_title))
-            .setContentText(context.getString(R.string.notification_plan_nudge_body))
-            .setContentIntent(openIntent(Source.Push(kind, campaignId)))
+            .setContentTitle(content.title)
+            .setContentText(content.body)
+            .setContentIntent(openIntent(notificationId, content.link))
             .setAutoCancel(true)
             .build()
-        manager.notify(PLAN_NUDGE_NOTIFICATION_ID, notification)
-        analytics.logPushShown(kind, campaignId)
+        manager.notify(notificationId, notification)
+        analytics.logPushShown(source.kind, source.campaignId)
     }
 
-    private fun openIntent(source: Source.Push): PendingIntent =
+    private fun noticeContent(data: Map<String, String>, source: Source.Push): PushContent? {
+        val title = data[KEY_TITLE]
+        val body = data[KEY_BODY]
+        if (title.isNullOrBlank() || body.isNullOrBlank()) {
+            crashReporter.recordException(IllegalArgumentException("notice push without title or body"))
+            return null
+        }
+        return PushContent(title = title, body = body, link = noticeLinks.list(source))
+    }
+
+    private fun openIntent(requestCode: Int, link: Uri): PendingIntent =
         PendingIntent.getActivity(
             context,
-            PLAN_NUDGE_NOTIFICATION_ID,
+            requestCode,
             Intent()
                 .setClassName(context, MAIN_ACTIVITY)
-                .setData(planLinks.today(source))
+                .setData(link)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
+
+    private data class PushContent(val title: String, val body: String, val link: Uri)
 }

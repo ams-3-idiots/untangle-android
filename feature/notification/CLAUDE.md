@@ -6,7 +6,7 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- 서버 푸시의 data 메시지를 **앱 문자열로 그려 리마인더와 다른 채널 `server_push`에 게시한다**(`PushNotifier`). `kind`가 `plan_nudge`면 제목·본문은 이 모듈의 문자열 리소스이고 메시지에 실린 문구는 쓰지 않는다. 모르는 `kind`나 `kind`가 없는 메시지는 띄우지 않고 `CrashReporter.recordException`에만 남긴다.
+- 서버 푸시의 data 메시지를 **리마인더와 다른 채널 `server_push`에 게시한다**(`PushNotifier`). `kind`가 `plan_nudge`면 제목·본문은 이 모듈의 문자열 리소스이고 메시지에 실린 문구는 쓰지 않는다. `kind`가 `notice`면 메시지의 `title`·`body`를 그대로 쓰고(앱 리소스 없음) 둘 중 하나라도 비면 띄우지 않는다. 모르는 `kind`나 `kind`가 없는 메시지는 띄우지 않는다. 띄우지 않는 경우는 모두 `CrashReporter.recordException`에만 남긴다.
 - 이 설치의 **FCM 토큰을 지금의 사용자 id와 알림 허용 값으로 서버에 올린다**(`FirebaseTokenRegistrar`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
 - `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink · core:network · core:auth` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()` 둘이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다. `core:auth`에서는 `TokenManager.userId`만 읽고, `core:network`는 토큰 등록 요청의 전송 요소(`Retrofit`·`checkResponse`)로만 쓴다.
 
@@ -15,8 +15,8 @@
 - `FirebaseTokenRegistrar`(보내는 때 판정·실패 삼키기) · `UntangleFirebaseMessagingService`(`@AndroidEntryPoint`, 매니페스트 `MESSAGING_EVENT` 필터 — 새 토큰을 등록기에, 받은 메시지의 `data`를 `PushNotifier`에 넘기기만 한다) · `PushNotifier`(채널 생성·권한 판정·게시·`push_shown`) · `data/remote/`(`FirebaseTokenRequestDto`·`FirebaseTokenService`(`PUT devices/push-token`)·`FirebaseTokenRemoteDataSource`) · `data/di/FirebaseTokenServiceModule`.
 - **공개 표면은 `TaskReminders`·`FirebaseTokenRegistrar` 둘** — 나머지는 전부 `internal`.
 - **알람 식별 키 `taskReminderUri()`(`untangle-reminder://task/{taskId}`)는 링크가 아니다** — 알람 예약·취소·수신만 쓰고 화면 이동에는 쓰지 않는다(탭 링크는 `PlanLinks.task`). 형식을 바꾸지 않는다: 앱 업데이트는 지난 빌드가 예약한 알람을 남기므로(Galaxy S21, Android 15 확인), 바꾸면 그 알람을 교체·취소하지 못해 한 예약 시각에 알람이 둘 남는다.
-- **리마인더 채널(`task_reminder`)과 푸시 채널(`server_push`)은 사용자가 시스템 설정에서 따로 끄는 단위다** — 서로의 채널에 게시하지 않고, 차단 판정(`areNotificationsEnabled()` 거짓 또는 그 채널의 importance `NONE`)은 각자 자기 채널로 한다. 차단되면 게시도 게시 계측도 없다. 독려 알림은 고정 id 하나라 새 회차가 앞의 알림을 대체한다. 불변식은 `PushNotifierTest`가 잠근다.
-- 독려 알림의 탭 `PendingIntent` data는 `PlanLinks.today`에 `Source.Push(kind, campaignId)`를 넘겨 만들고, `push_shown`과 `feature:plan`이 찍는 탭 이벤트 `push_opened`는 같은 `kind`·`campaign_id`를 싣는다.
+- **리마인더 채널(`task_reminder`)과 푸시 채널(`server_push`)은 사용자가 시스템 설정에서 따로 끄는 단위다** — 서로의 채널에 게시하지 않고, 차단 판정(`areNotificationsEnabled()` 거짓 또는 그 채널의 importance `NONE`)은 각자 자기 채널로 한다. 차단되면 게시도 게시 계측도 없다. 푸시 알림 id는 `kind`마다 하나라 같은 종류의 새 회차가 앞의 알림을 대체하고, 독려와 소식은 나란히 남는다. 불변식은 `PushNotifierTest`가 잠근다.
+- 푸시 알림의 탭 `PendingIntent` data는 `Source.Push(kind, campaignId)`를 넘겨 만든다 — 독려는 `PlanLinks.today`, 소식은 `NoticeLinks.list`. `push_shown`과 목적지 피처(`feature:plan`·`feature:notice`)가 찍는 탭 이벤트 `push_opened`는 같은 `kind`·`campaign_id`를 싣는다.
 - 리마인더 이벤트는 모두 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 토큰 등록
@@ -55,5 +55,5 @@
 - `:core:auth` — `TokenManager.userId`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하는 데만 쓴다.
 - `:core:network` — 토큰 등록 요청의 `Retrofit`·`checkResponse`·`HttpResponseException`.
 - `:app` — `UntangleApplication.onCreate`가 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()`를 부른다.
-- `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`)이 만든다.
+- `:core:deeplink` — `PlanLinks`·`NoticeLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`·`feature:notice`)이 만든다.
 - `:feature:todo` — `remind_at`을 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
