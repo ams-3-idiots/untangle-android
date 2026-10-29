@@ -21,23 +21,15 @@ import javax.inject.Inject
 /** `feature:todo`가 새 할 일에 주는 값과 같다(`tasks.importance` LOW). */
 private const val IMPORTANCE_LOW = 3
 
-internal class SampleTaskRepositoryImpl internal constructor(
+internal class SampleTaskRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val install: InstallPreferencesDataSource,
     private val onboarding: OnboardingPreferencesDataSource,
-    private val context: Context,
-    private val clock: Clock,
+    @ApplicationContext private val context: Context,
 ) : SampleTaskRepository {
 
-    @Inject
-    constructor(
-        taskDao: TaskDao,
-        transactionRunner: TransactionRunner,
-        install: InstallPreferencesDataSource,
-        onboarding: OnboardingPreferencesDataSource,
-        @ApplicationContext context: Context,
-    ) : this(taskDao, transactionRunner, install, onboarding, context, Clock.systemDefaultZone())
+    private val clock = Clock.systemDefaultZone()
 
     override suspend fun armOnboardingCompletion() {
         // 시드한 날을 먼저 쓴다 — 사이에 죽으면 다음 시도가 대기 시각을 마저 쓰지만, 반대 순서면 대기
