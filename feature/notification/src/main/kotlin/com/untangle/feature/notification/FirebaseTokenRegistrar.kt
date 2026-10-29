@@ -8,6 +8,8 @@ import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notification.data.local.InstallationIdStore
 import com.untangle.feature.notification.data.remote.datasource.NotificationInstallationRemoteDataSource
 import com.untangle.feature.notification.data.remote.datasource.PROBLEM_ACCOUNT_CHANGED
+import com.untangle.feature.notification.data.remote.datasource.PROBLEM_STALE_OBSERVATION
+import com.untangle.feature.notification.data.remote.dto.InstallationRequestDto
 import com.untangle.feature.notification.data.remote.datasource.conflictCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,6 +41,8 @@ class FirebaseTokenRegistrar @Inject internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
     private val tokenGeneration = MutableStateFlow(0)
+    // 서버는 최초 등록과 등록 정보 변경 때만 갱신을 받는다 — 이 프로세스에서 마지막으로 올린 (계정, 본문)과 같으면 보내지 않는다.
+    private var lastRegistered: Pair<String, InstallationRequestDto>? = null
 
     /** 사용자 id·토큰 세대 관찰을 켠다 — **컴포지션 루트가 부른다**. 두 번째 호출부터는 무시된다. */
     fun start() {
@@ -63,19 +67,32 @@ class FirebaseTokenRegistrar @Inject internal constructor(
 
     private suspend fun registerInstallation(accountId: String) {
         runCatchingCancellable {
-            // 토큰을 못 받아도 설치 상태는 올린다 — 계약이 pushAddress 없음을 허용한다.
+            // 토큰을 못 받아도 설치 상태는 올린다 — 계약이 fcmToken null 을 허용한다.
             val token = runCatchingCancellable { FirebaseMessaging.getInstance().token.await() }
                 .onFailure(crashReporter::recordException)
                 .getOrNull()
             val request = requests.create(token)
+            if (isUnchanged(accountId, request)) return@runCatchingCancellable
+            val installationId = installationIds.idFor(accountId)
             try {
-                remote.putInstallation(installationIds.idFor(accountId), accountId, request)
+                remote.putInstallation(installationId, accountId, request)
             } catch (conflict: HttpResponseException) {
-                // 다른 계정이 쓰던 설치 id 는 서버가 409 account_changed 로 거절한다 — 새 id 로 한 번만 다시 보낸다.
-                if (conflict.conflictCode() != PROBLEM_ACCOUNT_CHANGED) throw conflict
-                remote.putInstallation(installationIds.renew(accountId), accountId, request)
+                // 409 는 코드로 가른다 — 둘 다 한 번만 다시 보내고, 다른 409·4xx·5xx 는 그대로 던진다.
+                when (conflict.conflictCode()) {
+                    // 다른 계정이 쓰던 설치 id 다 — 새 id 로.
+                    PROBLEM_ACCOUNT_CHANGED -> remote.putInstallation(installationIds.renew(accountId), accountId, request)
+                    // 서버가 가진 관측보다 과거다 — 지금 상태를 새로 관측해서.
+                    PROBLEM_STALE_OBSERVATION -> remote.putInstallation(installationId, accountId, requests.create(token))
+                    else -> throw conflict
+                }
             }
+            lastRegistered = accountId to request
         }.onFailure(crashReporter::recordException)
+    }
+
+    private fun isUnchanged(accountId: String, request: InstallationRequestDto): Boolean {
+        val (account, sent) = lastRegistered ?: return false
+        return account == accountId && request.copy(observedAt = sent.observedAt) == sent
     }
 
     // 계정이 바뀌거나 사라지면 이 설치의 토큰을 FCM 에서 지워 이전 사용자의 푸시가

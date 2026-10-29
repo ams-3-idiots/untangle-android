@@ -3,12 +3,12 @@ package com.untangle.feature.notification.data.remote.datasource
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notification.data.remote.dto.InstallationRequestDto
-import com.untangle.feature.notification.data.remote.dto.PushAddressDto
 import com.untangle.feature.notification.data.remote.service.NotificationInstallationService
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -58,52 +58,51 @@ class NotificationInstallationRemoteDataSourceTest {
         assertThat(body.getValue("platform").jsonPrimitive.content).isEqualTo("android")
         assertThat(body.getValue("environment").jsonPrimitive.content).isEqualTo("dev")
         assertThat(body.getValue("timeZone").jsonPrimitive.content).isEqualTo("Asia/Seoul")
-        assertThat(body.getValue("pushAddress").jsonObject.getValue("value").jsonPrimitive.content).isEqualTo("fcm-token")
-        assertThat(body.getValue("eventSchemaVersion").jsonPrimitive.content).isEqualTo("1")
+        assertThat(body.getValue("fcmToken").jsonPrimitive.content).isEqualTo("fcm-token")
+        assertThat(body.getValue("capabilities").jsonArray).isEmpty()
+        assertThat(body.keys).containsNoneOf("appVersion", "eventSchemaVersion", "pushAddress")
         assertThat(response.installationId).isEqualTo("inst-1")
     }
 
     @Test
-    fun `토큰이 없으면 pushAddress 를 null 로 보낸다`() = runTest {
+    fun `토큰이 없으면 fcmToken 을 null 로 보낸다`() = runTest {
         server.enqueue(MockResponse().setResponseCode(200).setBody("{}"))
 
         dataSource.putInstallation("inst-1", "acct-1", request(token = null))
 
         val body = Json.parseToJsonElement(server.takeRequest().body.readUtf8()).jsonObject
-        assertThat(body.getValue("pushAddress")).isEqualTo(JsonNull)
+        assertThat(body.getValue("fcmToken")).isEqualTo(JsonNull)
     }
 
     @Test
-    fun `409 account_changed 는 conflictCode 로 읽히고 다른 실패는 null 이다`() {
-        server.enqueue(
-            MockResponse().setResponseCode(409)
-                .setHeader("Content-Type", "application/problem+json")
-                .setBody("""{"type":"about:blank","title":"Conflict","status":409,"code":"account_changed"}"""),
-        )
+    fun `409 의 code 는 conflictCode 로 읽히고 다른 실패는 null 이다`() {
+        server.enqueue(problem(409, "account_changed"))
+        server.enqueue(problem(409, "stale_installation_observation"))
         server.enqueue(MockResponse().setResponseCode(500))
 
-        val conflict = assertThrows(HttpResponseException::class.java) {
-            runBlocking { dataSource.putInstallation("inst-1", "acct-2", request(token = "t")) }
-        }
-        val serverError = assertThrows(HttpResponseException::class.java) {
-            runBlocking { dataSource.putInstallation("inst-1", "acct-2", request(token = "t")) }
+        val codes = List(3) {
+            assertThrows(HttpResponseException::class.java) {
+                runBlocking { dataSource.putInstallation("inst-1", "acct-2", request(token = "t")) }
+            }.conflictCode()
         }
 
-        assertThat(conflict.conflictCode()).isEqualTo(PROBLEM_ACCOUNT_CHANGED)
-        assertThat(serverError.conflictCode()).isNull()
+        assertThat(codes).containsExactly(PROBLEM_ACCOUNT_CHANGED, PROBLEM_STALE_OBSERVATION, null).inOrder()
     }
+
+    private fun problem(status: Int, code: String) = MockResponse().setResponseCode(status)
+        .setHeader("Content-Type", "application/problem+json")
+        .setBody("""{"type":"about:blank","title":"Conflict","status":$status,"code":"$code"}""")
 
     private fun request(token: String?) = InstallationRequestDto(
         platform = "android",
         environment = "dev",
-        appVersion = "2.2.8",
         buildNumber = "18",
         timeZone = "Asia/Seoul",
         locale = "ko-KR",
-        pushAddress = token?.let { PushAddressDto(provider = "fcm", kind = "registration_token", value = it) },
+        fcmToken = token,
         permission = "authorized",
         channelEnabled = true,
         observedAt = "2026-10-29T00:59:00Z",
-        eventSchemaVersion = 1,
+        capabilities = emptyList(),
     )
 }
