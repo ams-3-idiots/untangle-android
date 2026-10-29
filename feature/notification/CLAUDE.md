@@ -6,7 +6,7 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- 이 설치의 **FCM 토큰을 지금의 사용자 id와 알림 허용 값으로 서버에 올린다**(`FirebaseTokenRegistrar`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
+- 이 설치의 **FCM 토큰을 지금의 사용자 id와 알림 허용 값으로 서버에 올리고, 사용자가 사라지면 FCM에서 지운다**(`FirebaseTokenRegistrar`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
 - `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink · core:network · core:auth` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()` 둘이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다. `core:auth`에서는 `TokenManager.userId`만 읽고, `core:network`는 토큰 등록 요청의 전송 요소(`Retrofit`·`checkResponse`)로만 쓴다.
 
 ## 여기 두는 것
@@ -20,6 +20,7 @@
 - **보내는 때는 셋**: 사용자 id가 생기거나 바뀔 때(`TokenManager.userId`), 알림 허용 값이 바뀔 때(`SettingsPreferencesDataSource.reminderEnabled` — 리마인더 토글을 허용 값으로 그대로 쓴다), FCM이 새 토큰을 줄 때(`onNewToken`). 셋을 `combine`한 한 스트림이 판정하므로 "사용자 id가 없으면 보내지 않는다"가 빠질 자리가 없다.
 - **사용자 id가 없으면 보내지 않고 토큰을 저장하지도 않는다** — 토큰의 정본은 FCM SDK라 보낼 때마다 `FirebaseMessaging.token`을 다시 묻고, 수신 서비스가 받은 값은 쓰지 않는다. 본문은 `token`·`enabled`·`platform("android")`·`timezone(TimeZone.getDefault().id)`이고 사용자는 `Authorization` 헤더로 서버가 읽는다.
 - **허용을 꺼도 토큰을 지우지 않고 허용 값만 다시 올린다** — 서버가 꺼진 토큰에 보내지 않으려면 꺼진 상태도 알아야 한다.
+- **사용자 id가 있다가 사라지면(앱 초기화·로그아웃·강제 로그아웃) 이 설치의 토큰을 FCM에서 지운다**(`deleteToken`) — 이전 사용자의 푸시가 이 기기에 닿지 않게 한다. 서버의 토큰 행은 건드리지 않는다. 콜드스타트의 첫 null은 전이가 아니라 지우지 않는다. `CacheCleaner`로 두지 않는다 — 그 계약은 네트워크 호출과 실패 전파를 요구하는데, FCM 호출은 둘 다 맞지 않는다. 다음 세션이 오면 FCM이 새 토큰을 만들어 그것을 올린다.
 - **실패는 `CrashReporter.recordException`에만 남기고 밖으로 내지 않는다**(취소만 다시 던진다). 예외가 관찰을 끝내면 그 뒤의 변경이 올라가지 않는다. 다음 보내는 때(늦어도 다음 콜드스타트 하이드레이션)에 다시 올라간다. 같은 값의 중복 전송은 막지 않는다 — 서버가 토큰으로 덮어쓴다.
 - 등록기는 FCM SDK(`FirebaseMessaging`)와 자기 스코프를 직접 들어 JVM 유닛 테스트가 없다. 잠긴 것은 `FirebaseTokenRemoteDataSourceTest`(경로·본문·비2xx throw)뿐이고, 보내는 때 판정은 코드 리뷰로 본다.
 - 서버 계약(`PUT /api/v1/devices/push-token`, 응답 204)은 서버 담당자가 아직 확정하지 않은 제안값이다.
