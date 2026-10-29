@@ -1,4 +1,4 @@
-# :feature:notification — 알림 예약·게시
+# :feature:notification — 알림 예약·게시·푸시 토큰 등록
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈만의 제약을 적는다.
 
@@ -6,13 +6,23 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()` 하나이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다.
+- 이 설치의 **FCM 토큰을 지금의 사용자 id와 알림 허용 값으로 서버에 올린다**(`FirebaseTokenRegistrar`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
+- `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink · core:network · core:auth` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()` 둘이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다. `core:auth`에서는 `TokenManager.userId`만 읽고, `core:network`는 토큰 등록 요청의 전송 요소(`Retrofit`·`checkResponse`)로만 쓴다.
 
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents.kt`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
-- **공개 표면은 `TaskReminders`뿐** — 나머지는 전부 `internal`.
+- `FirebaseTokenRegistrar`(보내는 때 판정·실패 삼키기) · `UntangleFirebaseMessagingService`(`@AndroidEntryPoint`, 매니페스트 `MESSAGING_EVENT` 필터 — 새 토큰을 등록기에 넘기기만 한다) · `data/remote/`(`FirebaseTokenRequestDto`·`FirebaseTokenService`(`PUT devices/push-token`)·`FirebaseTokenRemoteDataSource`) · `data/di/FirebaseTokenServiceModule`.
+- **공개 표면은 `TaskReminders`·`FirebaseTokenRegistrar` 둘** — 나머지는 전부 `internal`.
 - **알람 식별 키 `taskReminderUri()`(`untangle-reminder://task/{taskId}`)는 링크가 아니다** — 알람 예약·취소·수신만 쓰고 화면 이동에는 쓰지 않는다(탭 링크는 `PlanLinks.task`). 형식을 바꾸지 않는다: 앱 업데이트는 지난 빌드가 예약한 알람을 남기므로(Galaxy S21, Android 15 확인), 바꾸면 그 알람을 교체·취소하지 못해 한 예약 시각에 알람이 둘 남는다.
 - 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
+
+## 토큰 등록
+- **보내는 때는 셋**: 사용자 id가 생기거나 바뀔 때(`TokenManager.userId`), 알림 허용 값이 바뀔 때(`SettingsPreferencesDataSource.reminderEnabled` — 리마인더 토글을 허용 값으로 그대로 쓴다), FCM이 새 토큰을 줄 때(`onNewToken`). 셋을 `combine`한 한 스트림이 판정하므로 "사용자 id가 없으면 보내지 않는다"가 빠질 자리가 없다.
+- **사용자 id가 없으면 보내지 않고 토큰을 저장하지도 않는다** — 토큰의 정본은 FCM SDK라 보낼 때마다 `FirebaseMessaging.token`을 다시 묻고, 수신 서비스가 받은 값은 쓰지 않는다. 본문은 `token`·`enabled`·`platform("android")`·`timezone(TimeZone.getDefault().id)`이고 사용자는 `Authorization` 헤더로 서버가 읽는다.
+- **허용을 꺼도 토큰을 지우지 않고 허용 값만 다시 올린다** — 서버가 꺼진 토큰에 보내지 않으려면 꺼진 상태도 알아야 한다.
+- **실패는 `CrashReporter.recordException`에만 남기고 밖으로 내지 않는다**(취소만 다시 던진다). 예외가 관찰을 끝내면 그 뒤의 변경이 올라가지 않는다. 다음 보내는 때(늦어도 다음 콜드스타트 하이드레이션)에 다시 올라간다. 같은 값의 중복 전송은 막지 않는다 — 서버가 토큰으로 덮어쓴다.
+- 불변식은 `FirebaseTokenRegistrarTest`(네 경우 + 새 토큰 재전송)·`FirebaseTokenRemoteDataSourceTest`(경로·본문·비2xx throw)가 잠근다.
+- 서버 계약(`PUT /api/v1/devices/push-token`, 응답 204)은 서버 담당자가 아직 확정하지 않은 제안값이다. 받은 메시지의 알림 게시는 후속 issue(#853·#854) 몫이라 `onMessageReceived`는 아직 없다.
 
 ## 예약 대상 판정
 - 토글이 켜져 있고 `status = 'active'` ∧ `deleted_at IS NULL` ∧ `parent_id IS NULL` ∧ `remind_at`이 미래 — **넷을 모두 만족하는 행마다 알람 하나**, 하나라도 어긋나면 취소. 토글이 꺼져 있으면 대상이 없다(`remind_at`은 지우지 않아 다시 켜면 정해 둔 시각이 살아난다. 토글은 OS 권한과 별개 상태다).
@@ -38,7 +48,9 @@
 
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(삭제된 행도 싣는 읽기 — 지워진 행의 알람을 취소하려면 필요하다)·`TaskEntity`의 정의처.
-- `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기와 그 화면.
-- `:app` — `UntangleApplication.onCreate`가 `start()`를 부른다.
+- `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기(알람 예약 판정과 푸시 토큰의 허용 값)와 그 화면.
+- `:core:auth` — `TokenManager.userId`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하는 데만 쓴다.
+- `:core:network` — 토큰 등록 요청의 `Retrofit`·`checkResponse`·`HttpResponseException`.
+- `:app` — `UntangleApplication.onCreate`가 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()`를 부른다.
 - `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`)이 만든다.
 - `:feature:todo` — `remind_at`을 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
