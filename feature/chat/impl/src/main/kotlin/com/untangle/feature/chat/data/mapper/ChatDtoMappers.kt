@@ -1,5 +1,13 @@
-package com.untangle.feature.chat.data.remote.dto
+package com.untangle.feature.chat.data.mapper
 
+import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
+import com.untangle.feature.chat.data.remote.dto.BriefingDto
+import com.untangle.feature.chat.data.remote.dto.ChatResponseDto
+import com.untangle.feature.chat.data.remote.dto.ProposalDto
+import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
+import com.untangle.feature.chat.data.remote.dto.QuestionDto
+import com.untangle.feature.chat.data.remote.dto.SubtaskDto
+import com.untangle.feature.chat.data.remote.dto.TaskDto
 import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatResponse
