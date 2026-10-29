@@ -385,7 +385,7 @@ class PlanViewModelTest {
     fun `체크하면 쓰기 뒤 계측 맵 전체가 todo와 같은 키로 나가고 from은 쓰기 전 상태다`() {
         val item = task("a", subtasks = 3, completedSubtasks = 1, estimated = 25, isSample = true)
         val viewModel = viewModel(item)
-        coEvery { repository.setDone("a", DAY, true) } answers {
+        coEvery { repository.setTaskDone("a", DAY, true) } answers {
             dayFlow(DAY).value = listOf(item.copy(isDone = true))
             true
         }
@@ -410,7 +410,7 @@ class PlanViewModelTest {
     @Test
     fun `되돌리기는 done에서 active로 쓰고 이벤트의 from이 done이다`() {
         val viewModel = viewModel(task("a", isDone = true, estimated = null))
-        coEvery { repository.setDone("a", DAY, false) } returns true
+        coEvery { repository.setTaskDone("a", DAY, false) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -425,7 +425,7 @@ class PlanViewModelTest {
     @Test
     fun `쪼갠 할 일의 size_at_creation은 하위 합이 아니라 상위 예상 시간 원본이다`() {
         val viewModel = viewModel(task("a", subtasks = 2, estimated = null, subtaskMinutes = 90))
-        coEvery { repository.setDone("a", DAY, true) } returns true
+        coEvery { repository.setTaskDone("a", DAY, true) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -436,17 +436,17 @@ class PlanViewModelTest {
     fun `전날 할 일은 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
-        coEvery { repository.setDone(any(), any(), any()) } returns true
+        coEvery { repository.setTaskDone(any(), any(), any()) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        coVerify(exactly = 1) { repository.setDone("a", yesterday, true) }
+        coVerify(exactly = 1) { repository.setTaskDone("a", yesterday, true) }
     }
 
     @Test
     fun `바뀐 행이 없으면 계측하지 않는다`() {
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone(any(), any(), any()) } returns false
+        coEvery { repository.setTaskDone(any(), any(), any()) } returns false
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
@@ -459,14 +459,14 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("ghost"))
 
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
     fun `쓰기가 실패하면 메시지를 내고 계측하지 않는다`() = kotlinx.coroutines.test.runTest {
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone(any(), any(), any()) } throws IllegalStateException("disk")
+        coEvery { repository.setTaskDone(any(), any(), any()) } throws IllegalStateException("disk")
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -480,7 +480,7 @@ class PlanViewModelTest {
     @Test
     fun `취소는 실패 메시지로 바뀌지 않고 계측도 하지 않는다`() = kotlinx.coroutines.test.runTest {
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone(any(), any(), any()) } throws CancellationException("cancelled")
+        coEvery { repository.setTaskDone(any(), any(), any()) } throws CancellationException("cancelled")
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -1066,7 +1066,7 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.Undo(1))
 
-        coVerify(exactly = 1) { repository.updateDetails("a", "고친 제목", any(), any()) }
+        coVerify(exactly = 1) { repository.updateTaskDetails("a", "고친 제목", any(), any()) }
         coVerify(exactly = 1) { repository.placeTask(any(), any(), any(), any(), any(), any()) }
     }
 
@@ -2572,14 +2572,14 @@ class PlanViewModelTest {
     @Test
     fun `시작 시각 없는 할 일을 체크하면 그 행만 쓰고 source plan으로 계측하며 남은 수가 준다`() {
         val viewModel = viewModel(task("timed", start = "09:00"), task("a"), task("b"))
-        coEvery { repository.setDone("a", DAY, true) } answers {
+        coEvery { repository.setTaskDone("a", DAY, true) } answers {
             dayFlow(DAY).value = listOf(task("timed", start = "09:00"), task("a", isDone = true), task("b"))
             true
         }
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone(viewModel.anytimeRow.tasks.first().id))
 
-        coVerify(exactly = 1) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 1) { repository.setTaskDone(any(), any(), any()) }
         val event = statusChangedEvent()
         assertThat(event).containsEntry("task_id", "a")
         assertThat(event).containsEntry("source", "plan")
@@ -3031,8 +3031,8 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.OpenToday)
 
         assertThat(viewModel.state.edit).isNull()
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
     }
 
@@ -3084,7 +3084,7 @@ class PlanViewModelTest {
 
         assertThat(viewModel.state.edit).isNull()
         assertThat(viewModel.state.add?.day).isEqualTo(DAY)
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
     }
 
     @Test
@@ -3151,8 +3151,8 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.updateDetails("p1", "p1", "준비물", 45) }
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 1) { repository.updateTaskDetails("p1", "p1", "준비물", 45) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
         coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
         val edit = single("task_edited")
@@ -3203,8 +3203,8 @@ class PlanViewModelTest {
             expectNoEvents()
         }
 
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
         coVerify(exactly = 0) { repository.addSubtask(any(), any()) }
         coVerify(exactly = 0) { repository.setSubtaskDone(any(), any()) }
@@ -3224,21 +3224,21 @@ class PlanViewModelTest {
 
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.setDone("p1", DAY.plusDays(1), true) }
-        coVerify(exactly = 0) { repository.setDone(any(), DAY, any()) }
+        coVerify(exactly = 1) { repository.setTaskDone("p1", DAY.plusDays(1), true) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), DAY, any()) }
     }
 
     @Test
     fun `완료 쓰기가 바뀐 행이 없으면 상태 변경과 수정 계측을 보내지 않는다`() {
         val viewModel = editViewModel()
-        coEvery { repository.setDone(any(), any(), any()) } returns false
+        coEvery { repository.setTaskDone(any(), any(), any()) } returns false
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
         viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
         events.clear()
 
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.setDone("p1", DAY, true) }
+        coVerify(exactly = 1) { repository.setTaskDone("p1", DAY, true) }
         assertThat(events).isEmpty()
     }
 
@@ -3415,7 +3415,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.DraftMemoChanged("메모"))
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.updateDetails("r1", "r1", "메모", null) }
+        coVerify(exactly = 1) { repository.updateTaskDetails("r1", "r1", "메모", null) }
         coVerify(exactly = 0) { repository.setSchedule(any(), any(), any(), any()) }
         assertThat(eventsOf("reminder_updated")).isEmpty()
     }
@@ -3430,7 +3430,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
         coVerifyOrder {
-            repository.setDone("p1", DAY, true)
+            repository.setTaskDone("p1", DAY, true)
             repository.setSchedule("p1", DAY.plusDays(1), null, null)
         }
     }
@@ -3503,7 +3503,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
         coVerifyOrder {
-            repository.setDone("p1", DAY, true)
+            repository.setTaskDone("p1", DAY, true)
             repository.setSchedule("p1", null, null, null)
             repository.addSubtask("p1", "단계")
         }
@@ -3578,7 +3578,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.DraftToggleDone)
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
-        coVerify(exactly = 1) { repository.setDone("o1", DAY.plusDays(1), true) }
+        coVerify(exactly = 1) { repository.setTaskDone("o1", DAY.plusDays(1), true) }
         val params = single("task_status_changed")
         assertThat(params["task_id"]).isEqualTo("o1")
         assertThat(params["is_sample"]).isEqualTo(true)
@@ -3710,7 +3710,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.SaveEdit)
 
         coVerify(exactly = 2) { repository.getTaskDetail("p1") }
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
         assertThat(events).isEmpty()
     }
 
@@ -3718,7 +3718,7 @@ class PlanViewModelTest {
     fun `VM이 지워져도 저장의 순차 쓰기를 끝낸다`() {
         val titleWritten = CompletableDeferred<Unit>()
         val viewModel = editViewModel()
-        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        coEvery { repository.updateTaskDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
         viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
         viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
         viewModel.handleIntent(PlanContract.Intent.DraftToggleSubtask("s2"))
@@ -3802,7 +3802,7 @@ class PlanViewModelTest {
     fun `쪼개기는 저장이 끝난 뒤에야 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
         val titleWritten = CompletableDeferred<Unit>()
         val viewModel = editViewModel()
-        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        coEvery { repository.updateTaskDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
@@ -3816,14 +3816,14 @@ class PlanViewModelTest {
                 PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = "p1", source = "detail_split_more"),
             )
         }
-        coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+        coVerify(exactly = 1) { repository.updateTaskDetails("p1", "고친 제목", null, 45) }
     }
 
     @Test
     fun `작업 시작은 저장이 끝난 뒤에야 타이머 키로 이동하고 시트는 바로 닫힌다`() = kotlinx.coroutines.test.runTest {
         val titleWritten = CompletableDeferred<Unit>()
         val viewModel = editViewModel()
-        coEvery { repository.updateDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
+        coEvery { repository.updateTaskDetails(any(), any(), any(), any()) } coAnswers { titleWritten.await() }
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.OpenTask("p1"))
             viewModel.handleIntent(PlanContract.Intent.DraftTitleChanged("고친 제목"))
@@ -3835,7 +3835,7 @@ class PlanViewModelTest {
             titleWritten.complete(Unit)
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.NavigateToTimer(taskId = "p1"))
         }
-        coVerify(exactly = 1) { repository.updateDetails("p1", "고친 제목", null, 45) }
+        coVerify(exactly = 1) { repository.updateTaskDetails("p1", "고친 제목", null, 45) }
     }
 
     @Test
@@ -3850,7 +3850,7 @@ class PlanViewModelTest {
             assertThat(viewModel.uiState.value.edit).isNull()
             expectNoEvents()
         }
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
     }
 
     @Test
@@ -3864,7 +3864,7 @@ class PlanViewModelTest {
 
         assertThat(viewModel.uiState.value.edit).isNull()
         coVerify(exactly = 1) { repository.getTaskDetail(any()) }
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
         assertThat(events).isEmpty()
     }
 
@@ -3883,7 +3883,7 @@ class PlanViewModelTest {
         viewModel.handleIntent(PlanContract.Intent.RequestCloseEdit)
         viewModel.handleIntent(PlanContract.Intent.ConfirmDiscard)
         assertThat(viewModel.uiState.value.edit).isNull()
-        coVerify(exactly = 0) { repository.updateDetails(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { repository.updateTaskDetails(any(), any(), any(), any()) }
     }
 
     @Test
@@ -3898,7 +3898,7 @@ class PlanViewModelTest {
 
     private fun editViewModel(stored: PlanTaskDetail = parent): PlanViewModel {
         coEvery { repository.getTaskDetail(stored.id) } returns stored
-        coEvery { repository.setDone(any(), any(), any()) } returns true
+        coEvery { repository.setTaskDone(any(), any(), any()) } returns true
         coEvery { repository.setSchedule(any(), any(), any(), any()) } returns true
         return viewModel()
     }
@@ -3965,7 +3965,7 @@ class PlanViewModelTest {
                 entity("b", plannedTime = "10:00", status = "done", completedAt = "2026-10-05T01:00:00.000Z"),
             ),
         )
-        coEvery { repository.setDone("a", DAY, true) } answers {
+        coEvery { repository.setTaskDone("a", DAY, true) } answers {
             dayFlow(DAY).value = rows(
                 entity("a", plannedTime = "09:00", status = "done", completedAt = "2026-10-05T02:00:00.000Z"),
                 entity("b", plannedTime = "10:00", status = "done", completedAt = "2026-10-05T01:00:00.000Z"),
@@ -4476,7 +4476,7 @@ class PlanViewModelTest {
 
         assertThat(viewModel.state.completingTaskIds).isEmpty()
         assertThat(viewModel.state.taskCompletionHolds).isEmpty()
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         assertThat(eventsOf("task_status_changed")).isEmpty()
     }
 
@@ -4484,7 +4484,7 @@ class PlanViewModelTest {
     fun `목록 할 일 체크 유예 중 날짜를 왕복해도 한 번 쓰고 완료 방출에서 체크 표시를 정리한다`() = runTest {
         viewModeFlow.value = PlanViewMode.LIST
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone("a", DAY, true) } answers {
+        coEvery { repository.setTaskDone("a", DAY, true) } answers {
             dayFlow(DAY).value = listOf(task("a", isDone = true))
             true
         }
@@ -4502,7 +4502,7 @@ class PlanViewModelTest {
         assertThat(viewModel.state.taskCompletionHolds).containsExactly("a")
         advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS)
 
-        coVerify(exactly = 1) { repository.setDone("a", DAY, true) }
+        coVerify(exactly = 1) { repository.setTaskDone("a", DAY, true) }
         assertThat(viewModel.state.completingTaskIds).isEmpty()
         assertThat(viewModel.state.taskCompletionHolds).isEmpty()
         assertThat(eventsOf("task_status_changed")).hasSize(1)
@@ -4512,7 +4512,7 @@ class PlanViewModelTest {
     fun `목록 할 일 체크 유예 중 다른 날짜에서 쓰기가 실패하면 돌아와 다시 체크할 수 있다`() = runTest {
         viewModeFlow.value = PlanViewMode.LIST
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone("a", DAY, true) } throws IllegalStateException("disk")
+        coEvery { repository.setTaskDone("a", DAY, true) } throws IllegalStateException("disk")
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -4538,7 +4538,7 @@ class PlanViewModelTest {
             assertThat(viewModel.state.completingTaskIds).isEmpty()
             assertThat(viewModel.state.taskCompletionHolds).isEmpty()
         }
-        coVerify(exactly = 2) { repository.setDone("a", DAY, true) }
+        coVerify(exactly = 2) { repository.setTaskDone("a", DAY, true) }
         assertThat(eventsOf("task_status_changed")).isEmpty()
     }
 
@@ -4571,7 +4571,7 @@ class PlanViewModelTest {
         coEvery { repository.setSubtaskDone("a-s0", true) } answers {
             dayFlow(DAY).value = listOf(task("a", subtasks = 1, completedSubtasks = 1, isDone = true))
         }
-        coEvery { repository.setDone("a", DAY, true) } returns false
+        coEvery { repository.setTaskDone("a", DAY, true) } returns false
 
         viewModel.handleIntent(PlanContract.Intent.CheckSubtask("a", "a-s0"))
         advanceTimeBy(400)
@@ -4582,24 +4582,24 @@ class PlanViewModelTest {
         assertThat(viewModel.state.completingTaskIds).isEmpty()
         assertThat(viewModel.state.taskCompletionHolds).isEmpty()
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
-        coVerify(exactly = 1) { repository.setDone("a", DAY, false) }
+        coVerify(exactly = 1) { repository.setTaskDone("a", DAY, false) }
     }
 
     @Test
     fun `목록에서 할 일을 체크하면 미루는 동안 제자리에 완료 모양으로 남고 그 뒤에 한 번 쓴다`() = runTest {
         viewModeFlow.value = PlanViewMode.LIST
         val viewModel = viewModel(task("a", start = "10:00"))
-        coEvery { repository.setDone("a", DAY, true) } returns true
+        coEvery { repository.setTaskDone("a", DAY, true) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
         assertThat(viewModel.list.planned.single().isCompleting).isTrue()
         assertThat(viewModel.list.done).isEmpty()
         advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS - 1)
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
 
         advanceTimeBy(2)
-        coVerify(exactly = 1) { repository.setDone("a", DAY, true) }
+        coVerify(exactly = 1) { repository.setTaskDone("a", DAY, true) }
         assertThat(eventsOf("task_status_changed")).hasSize(1)
 
         dayFlow(DAY).value = listOf(task("a", start = "10:00", isDone = true))
@@ -4619,7 +4619,7 @@ class PlanViewModelTest {
         advanceTimeBy(PlanViewModel.TASK_COMPLETION_HOLD_MS * 2)
 
         assertThat(viewModel.list.anytime.single().isCompleting).isFalse()
-        coVerify(exactly = 0) { repository.setDone(any(), any(), any()) }
+        coVerify(exactly = 0) { repository.setTaskDone(any(), any(), any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
@@ -4627,7 +4627,7 @@ class PlanViewModelTest {
     fun `목록에서 할 일 체크 쓰기가 실패하면 완료 모양을 풀고 메시지를 낸다`() = runTest {
         viewModeFlow.value = PlanViewMode.LIST
         val viewModel = viewModel(task("a"))
-        coEvery { repository.setDone(any(), any(), any()) } throws IllegalStateException("disk")
+        coEvery { repository.setTaskDone(any(), any(), any()) } throws IllegalStateException("disk")
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
@@ -4643,11 +4643,11 @@ class PlanViewModelTest {
     fun `목록에서도 완료를 되돌리는 체크는 미루지 않고 바로 쓴다`() {
         viewModeFlow.value = PlanViewMode.LIST
         val viewModel = viewModel(task("a", isDone = true))
-        coEvery { repository.setDone("a", DAY, false) } returns true
+        coEvery { repository.setTaskDone("a", DAY, false) } returns true
 
         viewModel.handleIntent(PlanContract.Intent.ToggleDone("a"))
 
-        coVerify(exactly = 1) { repository.setDone("a", DAY, false) }
+        coVerify(exactly = 1) { repository.setTaskDone("a", DAY, false) }
         assertThat(viewModel.state.completingTaskIds).isEmpty()
     }
 

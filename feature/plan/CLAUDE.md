@@ -37,7 +37,7 @@
 ## 목록 보기
 - `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(보기·목록 섹션 접힘·펼친 카드, `PreferencesLoaded` 한 이벤트로 함께 온다)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않고 헤더·주간 줄만 보인다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다. 목록은 그날 할 일을 아무 때나·계획됨·완료됨 섹션으로 나누고 할 일이 없는 섹션은 머리줄까지 숨긴다(`PlanListUiState.sections`). 빈 날 안내는 세 섹션이 모두 비었을 때만이다(`isEmptyDay`) — 섹션이 접혀 있어도 할 일이 있으면 내지 않는다.
 - 카드를 누르면 수정 시트(`OpenTask`), 체크는 상위 완료(`ToggleDone`), 꺾쇠(`core:ui` `ExpandChevron`)는 펼침(`ToggleTaskExpanded`)이다. 완료한 카드에는 꺾쇠·진행 숫자가 없다(`PlanListCard.progress`가 null).
-- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
+- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setTaskDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 펼친 카드는 남은 하위 작업만 보인다. 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 `PlanListView`가 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 id를 빼 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
 
 ## 선택 모드
@@ -52,7 +52,7 @@
 
 ## 수정 시트
 - 시트는 `core:ui`의 `EditSheet`이고 할 일 탭·채팅과 같이 쓴다. 하위 할 일 순서(미완료 → 최근 완료)는 `PlanScreen`이 정한다.
-- `SavePlanEditUseCase`는 `SaveTodoEditUseCase`의 사본이다(저장 의미를 바꾸면 양쪽을 함께 고친다). 다른 점은 저장 직전 `getTaskDetail`로 행을 다시 읽는다는 것이다(null이면 아무것도 쓰지 않는다). 그래서 부모 완료는 방금 읽은 `plannedFor`로 `setDone`을 부르고, 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 다시 읽지 않고 초안 값을 쓴다). 쓰기 순서 제약은 그 파일 주석에 있다.
+- `SavePlanEditUseCase`는 `SaveTodoEditUseCase`의 사본이다(저장 의미를 바꾸면 양쪽을 함께 고친다). 다른 점은 저장 직전 `getTaskDetail`로 행을 다시 읽는다는 것이다(null이면 아무것도 쓰지 않는다). 그래서 부모 완료는 방금 읽은 `plannedFor`로 `setTaskDone`을 부르고, 날짜·시작 시각·알림은 origin에서 바뀐 칸만 초안 값으로, 나머지는 다시 읽은 행 값으로 `setSchedule` 한 번에 쓴다(할 일 탭은 다시 읽지 않고 초안 값을 쓴다). 쓰기 순서 제약은 그 파일 주석에 있다.
 - `PlanRepository.getTaskDetail(id)`가 null이면(지워짐·보관·하위 행·날짜 없음·깨진 `planned_for`) 시트를 열지 않는다. `setSchedule`은 트랜잭션 하나로 쓰고 `edited_at`은 찍지 않는다.
 - 일정 초안 규칙은 `core:ui`의 `ScheduleDraft`이고 `presentation/util/EditSchedule.kt`는 `PlanTaskDetail`과 그 값을 오가는 어댑터다. 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다 — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 지난 시각이라 거부된다. 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아서, 거기서 알림 "없음"을 골라도 지워지지 않는다(수정 시트의 알림 줄 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 끝까지 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기가 끝난 뒤에 낸다.

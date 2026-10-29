@@ -160,7 +160,7 @@ class PlanRepositoryImplTest {
     fun `체크는 active에서 done으로 바꾸고 완료 시각과 수정 시각에 같은 now를 쓴다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a")
 
-        repository.setDone("a", DAY, isDone = true)
+        repository.setTaskDone("a", DAY, isDone = true)
 
         coVerify(exactly = 1) {
             dao.transitionStatusOfPlannedParent(
@@ -179,7 +179,7 @@ class PlanRepositoryImplTest {
     fun `되돌리기는 done에서 active로 바꾸고 완료 시각을 비운다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a", status = "done")
 
-        repository.setDone("a", DAY, isDone = false)
+        repository.setTaskDone("a", DAY, isDone = false)
 
         coVerify(exactly = 1) {
             dao.transitionStatusOfPlannedParent(
@@ -198,7 +198,7 @@ class PlanRepositoryImplTest {
     fun `날짜는 오늘이 아니라 넘긴 plannedFor로 건다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns null
 
-        repository.setDone("a", DAY.minusDays(1), isDone = true)
+        repository.setTaskDone("a", DAY.minusDays(1), isDone = true)
 
         coVerify(exactly = 1) {
             dao.transitionStatusOfPlannedParent(id = "a", day = "2026-10-04", from = any(), to = any(), completedAt = any(), updatedAt = any())
@@ -209,21 +209,21 @@ class PlanRepositoryImplTest {
     fun `바뀐 행이 없으면 false를 돌려준다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns null
 
-        assertThat(repository.setDone("a", DAY, isDone = true)).isFalse()
+        assertThat(repository.setTaskDone("a", DAY, isDone = true)).isFalse()
     }
 
     @Test
     fun `전이된 행이 있으면 true를 돌려준다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a")
 
-        assertThat(repository.setDone("a", DAY, isDone = true)).isTrue()
+        assertThat(repository.setTaskDone("a", DAY, isDone = true)).isTrue()
     }
 
     @Test
     fun `쓰기 실패는 삼키지 않고 던진다`() = runTest {
         coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
 
-        val error = runCatching { repository.setDone("a", DAY, isDone = true) }.exceptionOrNull()
+        val error = runCatching { repository.setTaskDone("a", DAY, isDone = true) }.exceptionOrNull()
 
         assertThat(error).isInstanceOf(IllegalStateException::class.java)
     }
@@ -849,7 +849,7 @@ class PlanRepositoryImplTest {
     fun `내용 수정은 편집 시각과 수정 시각에 같은 now를 쓴다`() = runTest {
         coEvery { dao.updateDetails(any(), any(), any(), any(), any(), any()) } returns Unit
 
-        repository.updateDetails("a", title = "제목", memo = null, estimatedMinutes = 25)
+        repository.updateTaskDetails("a", title = "제목", memo = null, estimatedMinutes = 25)
 
         coVerify(exactly = 1) {
             dao.updateDetails(id = "a", title = "제목", memo = null, estimatedMinutes = 25, editedAt = NOW_ISO, updatedAt = NOW_ISO)

@@ -78,7 +78,7 @@ internal class PlanRepositoryImpl internal constructor(
                 days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
             }
 
-    override suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
+    override suspend fun setTaskDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
         val now = nowStamp()
         return taskDao.transitionStatusOfPlannedParent(
             id = taskId,
@@ -224,7 +224,7 @@ internal class PlanRepositoryImpl internal constructor(
         return row.toPlanTaskDetail(taskDao.observeSubtasks(id).first())
     }
 
-    override suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?) {
+    override suspend fun updateTaskDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?) {
         val now = nowStamp()
         taskDao.updateDetails(
             id = id,
