@@ -23,7 +23,9 @@ import io.mockk.coVerifyOrder
 import io.mockk.confirmVerified
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkStatic
 import io.mockk.slot
+import io.mockk.unmockkStatic
 import io.mockk.verify
 import java.io.IOException
 import java.time.Clock
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.test.runTest
+import org.junit.After
 import org.junit.Before
 import org.junit.Test
 
@@ -52,7 +55,7 @@ class PlanRepositoryImplTest {
     private val clock = Clock.fixed(Instant.parse("2026-10-05T03:00:00Z"), ZoneId.of("Asia/Seoul"))
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val preferences: PlanPreferencesDataSource = mockk(relaxed = true)
-    private val repository = PlanRepositoryImpl(dao, transactions, preferences, crashReporter, clock)
+    private lateinit var repository: PlanRepositoryImpl
 
     private var inTransaction = false
     private val callsInTransaction = mutableMapOf<String, Boolean>()
@@ -60,6 +63,9 @@ class PlanRepositoryImplTest {
 
     @Before
     fun setUp() {
+        mockkStatic(Clock::class)
+        every { Clock.systemDefaultZone() } returns clock
+        repository = PlanRepositoryImpl(dao, transactions, preferences, crashReporter)
         coEvery { transactions.run<Any?>(any()) } coAnswers {
             inTransaction = true
             try {
@@ -94,6 +100,11 @@ class PlanRepositoryImplTest {
             callsInTransaction["getDroppedAt"] = inTransaction
             null
         }
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(Clock::class)
     }
 
     @Test

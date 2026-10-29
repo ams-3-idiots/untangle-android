@@ -50,21 +50,14 @@ private const val STATUS_DONE = "done"
 /** `feature:todo`가 새 할 일에 주는 값과 같다(`tasks.importance` LOW). */
 private const val IMPORTANCE_LOW = 3
 
-internal class PlanRepositoryImpl internal constructor(
+internal class PlanRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val preferences: PlanPreferencesDataSource,
     private val crashReporter: CrashReporter,
-    private val clock: Clock,
 ) : PlanRepository {
 
-    @Inject
-    constructor(
-        taskDao: TaskDao,
-        transactionRunner: TransactionRunner,
-        preferences: PlanPreferencesDataSource,
-        crashReporter: CrashReporter,
-    ) : this(taskDao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
+    private val clock: Clock = Clock.systemDefaultZone()
 
     override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
         taskDao.observePlanDay(day.toString())
