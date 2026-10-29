@@ -27,7 +27,7 @@ internal const val MINUTES_PER_DAY = 1440
  * Activity를 리네임하면 이 문자열을 함께 고쳐야 한다(`:baselineprofile`도 같은 이유로 `:app`의
  * 상수들을 복제하고 있다).
  */
-private const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
+internal const val MAIN_ACTIVITY = "com.untangle.app.MainActivity"
 
 internal data class ReminderStart(val time: LocalTime, val leadMinutes: Int, val isTomorrow: Boolean)
 

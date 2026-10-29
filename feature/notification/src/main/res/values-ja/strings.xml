@@ -7,4 +7,8 @@
     <string name="notification_reminder_time_tomorrow">明日 %1$s</string>
     <string name="notification_reminder_lead_day">1日</string>
 
+    <!-- TODO(#853 논의 1): 임시 문구 — Figma 확정 뒤 교체한다. -->
+    <string name="notification_push_channel_name">Untangle</string>
+    <string name="notification_plan_nudge_title">今日の計画が待っています</string>
+    <string name="notification_plan_nudge_body">1分だけ今日を整えてみましょう。小さな一歩で十分です。</string>
 </resources>

@@ -8,11 +8,14 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
  */
 
 private const val EVENT_REMINDER_SHOWN = "reminder_shown"
+private const val EVENT_PUSH_SHOWN = "push_shown"
 
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_DELAY_SECONDS = "delay_seconds"
 
 private const val PARAM_IS_SAMPLE = "is_sample"
+private const val PARAM_KIND = "kind"
+private const val PARAM_CAMPAIGN_ID = "campaign_id"
 
 /** @param delaySeconds 예약 시각 대비 실제 게시가 늦은 초 — 비정확 알람의 지연을 보는 값이다. */
 internal fun AnalyticsHelper.logReminderShown(
@@ -46,5 +49,13 @@ internal fun AnalyticsHelper.logReminderSchedule(
         PARAM_IS_SAMPLE to isSample,
         "reservation_id" to "$taskId:$at",
         "scheduled_at_ms" to at,
+    ),
+)
+
+internal fun AnalyticsHelper.logPushShown(kind: String, campaignId: String?) = logEvent(
+    type = EVENT_PUSH_SHOWN,
+    params = mapOf(
+        PARAM_KIND to kind,
+        PARAM_CAMPAIGN_ID to campaignId,
     ),
 )
