@@ -6,7 +6,7 @@
 할 일 하나를 골라 정한 시간 동안(포모) 또는 제한 없이(스톱워치) 시간을 재고, **앱을 나가거나 화면을 꺼도 계속 흐르게** 한다 — 그래서 화면이 닫혀도 사는 foreground service를 동반한다.
 
 - **`feature:todo`를 모른다.** 필요한 것은 제목·하위 작업·체크 여부뿐이고 전부 `tasks` 컬럼에 있다. `Todo`는 메모·알림 시각까지 들어 필요보다 넓고, 공유하면 todo의 편집 관심사가 타이머로 새어 들어온다.
-- **역방향 의존도 없다.** 할 일·계획 탭의 '작업 시작'은 각 impl의 entry가 timer api의 `TimerNavKey(taskId)`로 타이머를 연다. api는 키 `TimerNavKey(taskId)`(`data class : NavKey`)를 내놓는다.
+- **역방향 의존도 없다.** 할 일·계획 탭의 '작업 시작'은 각 impl의 entry가 timer api의 `TimerNavKey(taskId)`로 타이머를 연다.
 - impl의 공개 표면은 `TimerRoute.kt`의 `TimerRoute`(ViewModel 주입 · 상태·SideEffect 수집 · back 가로채기)와 `timerEntry(navigator)`(Nav3 등록, back을 `Navigator.goBack`에 잇는다) 둘이고 나머지 심볼은 전부 `internal`. `TimerScreen`은 상태와 콜백만 받는다.
 
 ## 여기 두는 것
@@ -67,7 +67,7 @@
 
 ## 관련 모듈
 - `:core:database` — `TaskDao`/`TaskEntity`(할 일 읽기·상태/누적 쓰기)·`FocusRecordDao`/`FocusRecordEntity`·`TransactionRunner`(두 쓰기를 묶는 seam)의 정의처.
-- `:feature:timer:api` — `TimerNavKey(taskId)`의 정의처. todo·plan impl의 entry가 이 함수로 타이머를 연다.
+- `:feature:timer:api` — `TimerNavKey(taskId)`(`data class : NavKey`)의 정의처. todo·plan impl의 entry가 이 키로 타이머를 연다.
 - `:app` — `entryProvider`에 `timerEntry(navigator)`를 얹는다.
-- `:feature:todo` — 같은 `tasks`를 쓰는 쪽. 이 모듈을 **모르고**, 알 필요도 없다(변경은 Room `Flow`로 전파된다).
+- `:feature:todo` — 같은 `tasks`를 쓰는 쪽. 서로 모르고 변경은 Room `Flow`로 전파된다.
 - `:feature:notification` — 같은 `tasks`를 읽는 다른 화면 없는 소비자. 채널과 알림은 서로 별개다.

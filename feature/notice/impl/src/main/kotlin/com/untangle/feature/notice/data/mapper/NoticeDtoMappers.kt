@@ -1,5 +1,7 @@
-package com.untangle.feature.notice.data.remote.dto
+package com.untangle.feature.notice.data.mapper
 
+import com.untangle.feature.notice.data.remote.dto.NoticeDto
+import com.untangle.feature.notice.data.remote.dto.NoticeResponseDto
 import com.untangle.feature.notice.domain.model.Notice
 import java.time.OffsetDateTime
 import java.time.format.DateTimeParseException

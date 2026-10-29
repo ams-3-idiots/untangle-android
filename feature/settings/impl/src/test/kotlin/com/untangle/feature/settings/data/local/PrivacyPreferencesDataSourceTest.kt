@@ -48,7 +48,7 @@ class PrivacyPreferencesDataSourceTest {
         dataStore = PreferenceDataStoreFactory.create(scope = storeScope) {
             File(tempFolder.root, "privacy.preferences_pb")
         }
-        source = PrivacyPreferencesDataSource(dataStore)
+        source = sourceOf(dataStore)
     }
 
     @After
@@ -95,16 +95,22 @@ class PrivacyPreferencesDataSourceTest {
     fun readFailure_disablesRecording_andLaterOptOutStillArrives() = runTest {
         val store = failingOnceThen(preferencesOf(SESSION_RECORDING_ENABLED to false))
 
-        assertThat(PrivacyPreferencesDataSource(store).sessionRecordingEnabled.take(2).toList())
+        assertThat(sourceOf(store).sessionRecordingEnabled.take(2).toList())
             .containsExactly(false, false).inOrder()
     }
 
     @Test
     fun readFailure_disablesRecording_untilSavedOptInIsReadable() = runTest {
         val store = failingOnceThen(preferencesOf(SESSION_RECORDING_ENABLED to true))
-        assertThat(PrivacyPreferencesDataSource(store).sessionRecordingEnabled.take(2).toList())
+        assertThat(sourceOf(store).sessionRecordingEnabled.take(2).toList())
             .containsExactly(false, true).inOrder()
     }
+}
+
+private fun sourceOf(store: DataStore<Preferences>): PrivacyPreferencesDataSource {
+    val factory = mockk<PreferencesStoreFactory>()
+    every { factory.create(any(), any(), any()) } returns store
+    return PrivacyPreferencesDataSource(factory)
 }
 
 /** 첫 수집은 읽기 실패, 다음 수집부터 [then]을 내보낸다 — 파일 기반 스토어는 원할 때 읽기를 실패시킬 수 없다. */

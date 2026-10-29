@@ -67,7 +67,9 @@
 - `InstallReferrer`는 **referrer 문자열을 해석하지 않는다** — utm 파싱·분류는 발화하는 `:app`의 것. 응답 코드 매핑은 `classifyResponse`와 `ClassifyResponseTest`.
 - **"첫 답만 유효하다"는 이 모듈이 보장하지 않는다** — referrer는 설치 후 90일 보존·재설치 전 불변이고 그 뒤 응답은 문서에 없다. 1회 마커(`:app` 소유 `untangle_entry_point`)와 재시도 상한은 `:app` `InstallAttribution`이 쥔다.
 - Firebase SDK가 **같은 API를 자동으로** 읽어 GA4 `first user source/medium`을 채운다 — 이 어댑터는 분류 축과 iOS 공통 축을 더할 뿐이라 원본 referrer를 이벤트로 따로 싣지 않는다.
-- `AttributionTracker`(Airbridge)의 `setUserId`는 `AnalyticsHelper`와 같은 값을 받는다. 토큰은 `local.properties`의 `AIRBRIDGE_APP_TOKEN`→prod `BuildConfig`뿐(비면 `preProdReleaseBuild` 실패), prod는 `core:network`가 운영 서버로 고정하므로 늘 Airbridge를 쓴다. `start()`는 `Application.onCreate` 최우선(SDK 계약)이고 자동 트래킹을 꺼 둔 채 초기화한다 — 에어브릿지 GA4 커넥션은 SDK가 `ga4_app_instance_id` 기기 alias로 `FirebaseAnalytics.appInstanceId`를 넘겨야 성립해서, id를 받은 콜백에서 alias를 건 뒤 `startTracking()`을 부른다(id를 못 얻어도 설치 귀속을 잃지 않게 `startTracking()`은 늘 부른다). 그래서 `startTracking()` 전에 부른 이벤트는 수집되지 않을 수 있다. `trackSignUp`은 `feature:login`이 새 게스트 발급 시에만(dev 계정 제외), `trackTutorialCompleted()`는 `feature:login`(`OnboardingCompletion`)이 부른다.
+- `AttributionTracker`(Airbridge)의 `setUserId`는 `AnalyticsHelper`와 같은 값을 받는다. `trackSignUp`은 `feature:login`이 새 게스트 발급 시에만(dev 계정 제외), `trackTutorialCompleted()`는 `OnboardingCompletion`이 부른다.
+  - 토큰은 `local.properties`의 `AIRBRIDGE_APP_TOKEN`→prod `BuildConfig`뿐이고 비면 `preProdReleaseBuild`가 실패한다. prod는 `core:network`가 운영 서버로 고정하므로 늘 Airbridge를 쓴다.
+  - `start()`는 `Application.onCreate` 최우선(SDK 계약)이고 자동 트래킹을 꺼 둔 채 초기화한다. 에어브릿지 GA4 커넥션은 SDK가 `ga4_app_instance_id` 기기 alias로 `FirebaseAnalytics.appInstanceId`를 넘겨야 성립하므로, id를 받은 콜백에서 alias를 건 뒤 `startTracking()`을 부른다. id를 못 얻어도 설치 귀속을 잃지 않게 `startTracking()`은 늘 부르며, 그래서 그 전에 부른 이벤트는 수집되지 않을 수 있다.
 
 ### 세션 리플레이 (`replay/` — Microsoft Clarity)
 테스트가 없어 SDK 바이트코드·에뮬 실측에 근거한 제약은 이 절이 유일한 출처다. 구현 국소 사항은 `ClaritySessionRecorder` KDoc.
