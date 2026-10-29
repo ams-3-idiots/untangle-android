@@ -57,7 +57,7 @@
 - 데이터 접근(Room/Retrofit/DataStore) → 각 `feature/*`의 `data/` Repository. 예외는 설치 수명 마커뿐이다.
 
 ## 의존성
-- 화면 있는 피처 7개의 api·impl + `notification`·`widget` + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 소유 상태 예외) + Nav3 runtime/ui·AndroidX core-splashscreen. `core:common`은 계약 §2상 허용이지만 조립에 불필요해 미선언(피처·`core:ui` 통해 transitive).
+- 화면 있는 피처 7개의 api·impl + `notification`·`widget` + `:sync` + `core:analytics`·`core:deeplink`·`core:designsystem`·`core:navigation`·`core:ui` + `core:auth`·`core:datastore`(루트 소유 상태 예외) + Nav3 runtime/ui·AndroidX core-splashscreen. `core:common`은 `ApplicationModule`이 `@ApplicationScope`를 import하려고 직접 선언한다.
 - `core:analytics`는 `core:ui`가 `api`로 노출하지만 **직접 선언한다** — `MainActivity`·`MainActivityViewModel`이 직접 주입받으므로 좌표를 빌려 쓰지 않는다.
 - 외부 좌표 중 **`libs.facebook.core`만 app이 단독 소비**한다.
 
