@@ -1,12 +1,12 @@
 package com.untangle.feature.notification
 
-import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import com.google.firebase.messaging.FirebaseMessagingService as GoogleFirebaseMessagingService
 
 @AndroidEntryPoint
-internal class UntangleFirebaseMessagingService : FirebaseMessagingService() {
+internal class FirebaseMessagingService : GoogleFirebaseMessagingService() {
 
     @Inject
     lateinit var firebaseTokenRegistrar: FirebaseTokenRegistrar
