@@ -60,7 +60,7 @@ class FirebaseTokenRegistrar internal constructor(
                 enabled.takeIf { userId != null }
             }.collect { enabled ->
                 // 순차 collect 다 — 진행 중인 PUT 을 취소해도 서버 쓰기는 멈추지 않아, 늦게 끝난 옛 값이 새 값을 덮는다.
-                if (enabled != null) register(enabled)
+                if (enabled != null) registerToken(enabled)
             }
         }
     }
@@ -70,7 +70,7 @@ class FirebaseTokenRegistrar internal constructor(
         tokenGeneration.update { it + 1 }
     }
 
-    private suspend fun register(enabled: Boolean) {
+    private suspend fun registerToken(enabled: Boolean) {
         runCatchingCancellable {
             remote.putFirebaseToken(currentToken(), enabled, TimeZone.getDefault().id)
         }.onFailure(crashReporter::recordException)
