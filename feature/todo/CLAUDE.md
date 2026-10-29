@@ -56,9 +56,9 @@
 ## 데이터 흐름
 **Write**: Intent → `TodoViewModel` → (규칙 있으면 UseCase / 얇은 write는 `TodoRepository` 직접) → `TodoRepositoryImpl` → `TaskDao` → Room. 화면 갱신은 리턴값이 아니라 **DAO Flow 재방출**로 돈다.
 
-`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프 · `nextSortOrder` gap 슬롯 · soft delete · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). **논리적 오늘은 저장·조회 키라 이 구현이 계산한다** — 날짜 인자를 받는 seam이 없다. `setSchedules(day, startTime, remindAts)`는 한 트랜잭션에서 행마다 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
+`TodoRepositoryImpl`이 지는 저장 계약: UUID id 생성 · UTC ISO-8601 밀리초 시각 스탬프 · `nextSortOrder` gap 슬롯 · soft delete · `add`의 날짜 스탬프(상위 할 일은 `planned_for`·`planned_time`·`remind_at`이 모두 null, 하위 작업은 `planned_for`에 논리적 오늘 — 하위 작업의 날짜 규칙은 아직 정해지지 않았다). 하위 작업 `planned_for`의 논리적 오늘은 이 구현이 계산하고, 조회할 날짜는 호출자가 넘긴다. `setSchedules(day, startTime, remindAts)`는 한 트랜잭션에서 행마다 `setPlannedDateTime`과 `setRemindAt`을 같은 now로 쓴다 — 나눠 쓰면 어긋난 조합이 서버로 올라간다. `Todo.isSample`은 읽기 전용 표식이고 `add`가 하위 작업에 부모 행의 값을 물려준다 — 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다.
 
-**홈 관찰(read)**: `observeHomeTasks()`가 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
+**홈 관찰(read)**: `observeHomeTasks(today)`가 그 날짜 0시(기기 시간대) 이후 완료분까지, 날짜 없는(`planned_for` null) 부모(active·done)와 그 하위작업을 **DAO 한 방출**로 받아 부모/자식으로 나눠 `Todo.subtasks`에 붙인 스트림 하나를 낸다.
 - **반드시 한 Flow여야 한다** — 부모 active/done이나 하위작업을 따로 관찰해 합치면 status 전이 때 한 행이 양쪽에 동시에 존재하는 중간 상태가 새고, id를 key로 그리는 `LazyColumn`이 중복 key로 죽는다.
 - 홈 목록은 날짜가 있는 부모를 오늘이어도 읽지 않는다(계획 탭 몫). 완료한 부모는 기기 시간대 오늘 0시 이후 `completed_at`만 읽는다 — 그 0시를 UTC ISO 밀리초로 바꿔 `observeHome(doneSince)`에 넘긴다.
 - 0시는 구독 시점에 고정된다 — **앱을 켜 둔 채 자정을 넘기면 어제 완료한 할 일이 다음 구독까지 남는다**.

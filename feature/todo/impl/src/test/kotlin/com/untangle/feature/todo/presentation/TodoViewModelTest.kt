@@ -99,7 +99,7 @@ class TodoViewModelTest {
         analyticsHelper: AnalyticsHelper = analytics,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): TodoViewModel {
-        every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeHomeTasks(any()) } returns home
         every { todoRepository.observeDoneHidden() } returns doneHidden
         return TodoViewModel(
             addTodoUseCase = addTodo,

@@ -94,7 +94,6 @@ class PlanViewModelTest {
     @Before
     fun setUp() {
         Dispatchers.setMain(UnconfinedTestDispatcher())
-        every { repository.today() } answers { today }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
         every { repository.observeViewMode() } returns viewModeFlow
@@ -116,7 +115,7 @@ class PlanViewModelTest {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
+        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle) { today }
     }
 
     private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {

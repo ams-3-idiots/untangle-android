@@ -7,6 +7,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
@@ -62,15 +63,25 @@ private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class PlanViewModel @Inject constructor(
+internal class PlanViewModel(
     private val planRepository: PlanRepository,
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
     private val savedStateHandle: SavedStateHandle,
+    private val today: () -> LocalDate,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
-    PlanContract.State(today = planRepository.today()),
+    PlanContract.State(today = today()),
 ) {
+
+    @Inject
+    constructor(
+        planRepository: PlanRepository,
+        savePlanEditUseCase: SavePlanEditUseCase,
+        analyticsHelper: AnalyticsHelper,
+        crashReporter: CrashReporter,
+        savedStateHandle: SavedStateHandle,
+    ) : this(planRepository, savePlanEditUseCase, analyticsHelper, crashReporter, savedStateHandle, { logicalToday() })
 
     private val requestedDay = MutableStateFlow(currentState.selectedDay)
     private var openJob: Job? = null
@@ -111,7 +122,7 @@ internal class PlanViewModel @Inject constructor(
     override fun handleIntent(intent: PlanContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
+            PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(today()))
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ShowWeek -> showWeek(intent.monday)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
@@ -875,7 +886,7 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
-    private fun openToday() = openDay(planRepository.today())
+    private fun openToday() = openDay(today())
 
     private fun openDay(day: LocalDate) {
         dispatch(PlanContract.Event.AddClosed)
@@ -885,7 +896,7 @@ internal class PlanViewModel @Inject constructor(
 
     private fun openAdd() {
         if (currentState.add != null) return
-        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = planRepository.today())))
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = today())))
     }
 
     private fun submitAdd(title: String, memo: String?) {
@@ -911,7 +922,7 @@ internal class PlanViewModel @Inject constructor(
                             sizeAtCreation = add.estimatedMinutes,
                             titleLength = title.trim().length,
                             memoLength = memo.orEmpty().trim().length,
-                            isToday = planRepository.today() == add.day,
+                            isToday = today() == add.day,
                             hasStartTime = add.startTime != null,
                         )
                         dispatch(PlanContract.Event.AddClosed)

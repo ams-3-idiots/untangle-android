@@ -17,7 +17,7 @@ internal interface TodoRepository {
      * 날짜 없는 상위 할 일과 그 하위 할 일만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
-    fun observeHomeTasks(): Flow<List<Todo>>
+    fun observeHomeTasks(today: LocalDate): Flow<List<Todo>>
 
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
