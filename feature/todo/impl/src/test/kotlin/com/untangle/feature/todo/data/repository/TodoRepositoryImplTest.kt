@@ -461,7 +461,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeInboxTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
-        every { dao.observeHome(any()) } returns flowOf(
+        every { dao.observeInbox(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
@@ -480,7 +480,7 @@ class TodoRepositoryImplTest {
 
     @Test
     fun observeInboxTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
-        every { dao.observeHome(any()) } returns flowOf(
+        every { dao.observeInbox(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "p1", status = "active"),
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
@@ -500,7 +500,7 @@ class TodoRepositoryImplTest {
     fun observeInboxTasks_queryFailure_isRecordedAndResubscribedWithoutBreakingTheStream() = runTest {
         val failure = IOException("disk")
         var calls = 0
-        every { dao.observeHome(any()) } returns flow {
+        every { dao.observeInbox(any()) } returns flow {
             if (calls++ == 0) throw failure
             emit(listOf(taskEntity(id = "a", status = "active")))
         }
@@ -514,20 +514,20 @@ class TodoRepositoryImplTest {
     @Test
     fun observeInboxTasks_asksForCompletionsSinceTheGivenDaysMidnight() = runTest {
         // 딱 이 값으로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
+        every { dao.observeInbox("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
 
         repository.observeInboxTasks(LocalDate.of(2026, 1, 31)).first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-31T00:00:00.000Z") }
+        verify(exactly = 1) { dao.observeInbox("2026-01-31T00:00:00.000Z") }
     }
 
     @Test
     fun observeInboxTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
         // 서울의 09-09 자정은 UTC로 09-08 15:00이다. UTC로 자정을 잡으면 09-09T00:00Z가 되어 스텁과 어긋난다.
-        every { dao.observeHome("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
+        every { dao.observeInbox("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
 
         repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).observeInboxTasks(LocalDate.of(2026, 9, 9)).first()
 
-        verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
+        verify(exactly = 1) { dao.observeInbox("2026-09-08T15:00:00.000Z") }
     }
 }

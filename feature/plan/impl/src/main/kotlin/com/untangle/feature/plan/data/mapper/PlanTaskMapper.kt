@@ -13,7 +13,7 @@ private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
 private const val NO_IMPORTANCE_RANK = 4
 
-// 순서 정본은 TaskDao.observeHome과 TodoHomeUiState.toUiState다. 한쪽이 바뀌면 같이 바꾼다.
+// 순서 정본은 TaskDao.observeInbox와 TodoInboxUiState.toUiState다. 한쪽이 바뀌면 같이 바꾼다.
 private val activeOrder = compareBy<TaskEntity, Instant?>(nullsLast()) { it.remindAt.toInstantOrNull() }
     .thenBy { it.importance ?: NO_IMPORTANCE_RANK }
     .thenBy { it.sortOrder }
