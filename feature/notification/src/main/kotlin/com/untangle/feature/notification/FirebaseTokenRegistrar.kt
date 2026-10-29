@@ -10,7 +10,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -58,7 +58,8 @@ class FirebaseTokenRegistrar internal constructor(
         scope.launch {
             combine(tokenManager.userId, settings.reminderEnabled, tokenGeneration) { userId, enabled, _ ->
                 enabled.takeIf { userId != null }
-            }.collectLatest { enabled ->
+            }.collect { enabled ->
+                // 순차 collect 다 — 진행 중인 PUT 을 취소해도 서버 쓰기는 멈추지 않아, 늦게 끝난 옛 값이 새 값을 덮는다.
                 if (enabled != null) register(enabled)
             }
         }

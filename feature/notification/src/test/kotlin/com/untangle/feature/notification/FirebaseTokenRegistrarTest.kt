@@ -6,6 +6,8 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.feature.notification.data.remote.datasource.FirebaseTokenRemoteDataSource
 import io.mockk.coEvery
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.test.advanceTimeBy
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -30,8 +32,10 @@ class FirebaseTokenRegistrarTest {
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val sent = mutableListOf<Sent>()
     private var failNext: Throwable? = null
+    private var putDelayMillis = 0L
     private val remote: FirebaseTokenRemoteDataSource = mockk {
-        coEvery { putFirebaseToken(any(), any(), any()) } answers {
+        coEvery { putFirebaseToken(any(), any(), any()) } coAnswers {
+            delay(putDelayMillis)
             failNext?.let { failNext = null; throw it }
             sent += Sent(firstArg(), secondArg(), thirdArg())
         }
@@ -68,6 +72,20 @@ class FirebaseTokenRegistrarTest {
 
         assertThat(sent.map { it.enabled }).containsExactly(true, false).inOrder()
         assertThat(sent.map { it.token }.toSet()).containsExactly("fcm-token")
+    }
+
+    @Test
+    fun `앞 전송이 끝나기 전에 허용 값이 바뀌어도 앞 전송을 취소하지 않고 차례로 보낸다`() = runTest {
+        putDelayMillis = 1_000
+        start()
+        userId.value = "u1"
+        runCurrent()
+
+        enabled.value = false
+        advanceTimeBy(2_100)
+        runCurrent()
+
+        assertThat(sent.map { it.enabled }).containsExactly(true, false).inOrder()
     }
 
     @Test
