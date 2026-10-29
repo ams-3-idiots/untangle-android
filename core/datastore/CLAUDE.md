@@ -18,6 +18,7 @@
 | `untangle_plan` | `feature:plan` | 계정 | 마지막에 본 보기·목록 섹션 접힘·펼친 카드 id | 세션 폐기(`CacheCleaner`) |
 | `untangle_onboarding` | `feature:login` | 설치 | 온보딩 완료 판정 마커 | **없음** |
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
+| `untangle_notification_installation` | `feature:notification` | 설치 | 서버 설치 id와 그 id를 만든 계정 id | **없음** — 계정이 바뀌면 새 id를 만들어 덮어쓴다 |
 | `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
@@ -33,7 +34,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
-| 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`:sync`·`:app`이 자기 파일을 만든다 | — |
+| 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`feature:notification`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 
 ## 여기 두지 않는 것
 - 엔티티/목록 데이터 → `core:database`.
