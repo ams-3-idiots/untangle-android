@@ -24,7 +24,7 @@ internal interface PlanRepository {
 
     fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>>
 
-    suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean
+    suspend fun setTaskDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean
 
     suspend fun addTask(
         title: String,
@@ -61,7 +61,7 @@ internal interface PlanRepository {
     /** 타임라인에 그려지는 부모 행(active·done)만 돌려준다 — 지워졌거나 보관된 행, 하위 행은 null이다. */
     suspend fun getTaskDetail(id: String): PlanTaskDetail?
 
-    suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
+    suspend fun updateTaskDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
 
     suspend fun updateSubtaskTitle(id: String, title: String)
 

@@ -9,5 +9,5 @@ import retrofit2.http.POST
 internal interface ReportService {
 
     @POST("report")
-    suspend fun submitReport(@Body body: ReportRequest): Response<Unit>
+    suspend fun postReport(@Body body: ReportRequest): Response<Unit>
 }

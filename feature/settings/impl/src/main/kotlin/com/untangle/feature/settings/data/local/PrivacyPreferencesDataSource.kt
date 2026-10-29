@@ -22,15 +22,12 @@ import kotlinx.coroutines.flow.retryWhen
  * "계정을 지워달라"가 곧 기록 재개가 된다.
  */
 @Singleton
-internal class PrivacyPreferencesDataSource(private val dataStore: DataStore<Preferences>) {
+internal class PrivacyPreferencesDataSource @Inject constructor(factory: PreferencesStoreFactory) {
 
-    @Inject
-    constructor(factory: PreferencesStoreFactory) : this(
-        factory.create(
-            FILE,
-            KeyHandoff(SharedStore.Settings, setOf(SESSION_RECORDING_ENABLED)),
-            corruptionReplacement = preferencesOf(SESSION_RECORDING_ENABLED to false),
-        ),
+    private val dataStore: DataStore<Preferences> = factory.create(
+        FILE,
+        KeyHandoff(SharedStore.Settings, setOf(SESSION_RECORDING_ENABLED)),
+        corruptionReplacement = preferencesOf(SESSION_RECORDING_ENABLED to false),
     )
 
     // 읽을 수 없는 선택은 수집 거부로 취급하고, 읽기가 회복되면 저장된 선택을 다시 따른다.

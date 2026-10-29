@@ -593,7 +593,7 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private suspend fun writeDone(task: PlanTask, toDone: Boolean) {
-        runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
+        runCatchingCancellable { planRepository.setTaskDone(task.id, task.plannedFor, toDone) }
             .onSuccess { changed ->
                 if (changed) {
                     analyticsHelper.logPlanTaskStatusChanged(

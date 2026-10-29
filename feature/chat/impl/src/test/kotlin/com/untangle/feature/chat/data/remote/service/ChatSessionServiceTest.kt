@@ -2,8 +2,8 @@ package com.untangle.feature.chat.data.remote.service
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.data.di.chatHttpClient
+import com.untangle.feature.chat.data.mapper.toRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
-import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import kotlinx.coroutines.test.runTest
