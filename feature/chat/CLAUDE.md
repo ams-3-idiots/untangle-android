@@ -9,7 +9,7 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 
 ## 대화 한 턴
 - **입력 진입점은 `Intent.SendTurn` 하나**다(입력바·칩·[쪼개기]). 예외는 질문 묶음 완료 `Intent.SubmitBundle`뿐이고 — 서버 계약이 평문 `message`를 금지한다 — 둘 다 `onSendTurn` 한 흐름을 탄다.
-- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**. 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만들고 읽는 곳은 `domain/model/TaskToken.kt`뿐이다. 칩과 말풍선의 토큰은 `observeTaskTitles` 한 조회로 지금 제목을 읽는다. 제목이 없는(지워진) id는 입력바에서는 칩도 토큰도 되지 않고, 말풍선에서는 "지워진 할 일" 칩이다.
+- **입력바 칩은 `SendTurn`의 `taskIds`로만 실린다**. 보내는 문자열은 `{{task:<id>}}` 토큰을 칩 순서대로 글 앞에 이은 것이고 **서버와 Room 사용자 행이 같은 문자열**이라 형식이 저장 계약이다 — 만드는 곳은 `domain/model/TaskToken.kt`, 말풍선을 글자와 칩으로 가르는 곳은 `presentation/util/TaskTokenSegments.kt`뿐이다. 칩과 말풍선의 토큰은 `observeTaskTitles` 한 조회로 지금 제목을 읽는다. 제목이 없는(지워진) id는 입력바에서는 칩도 토큰도 되지 않고, 말풍선에서는 "지워진 할 일" 칩이다.
 - **서버 v3 응답은 `chat`·`question`·`proposal`뿐이다** — 응답만으로는 할 일을 바꾸지 않는다. 제안 카드(`ProposalCard`)는 AI 행 뒤에 카드마다 한 행(AI 행과 한 트랜잭션)이다. 추가 카드(before 없음)만 받는 즉시 `applyProposal`로 저장해 결정이 든 채 착지하고(AI 행·카드 행(`APPLIED`)을 먼저 쓰고 반영하며 실패하면 `FAILED`로 고친다 — 두 DB라 순서가 고아 할 일을 막는다), 변경·삭제·이동 카드는 수락할 때만 반영한다.
 - 변경 카드는 카드에서 빠진 하위 작업도 제안을 받은 뒤 사용자가 제목을 고쳤으면 지우지 않는다. 결정 전 변경 카드만 연필이 `ProposalEditSheet`를 열고(`Intent.EditProposal`은 카드의 제안 값만 바꾼다), 시트에서 체크한 단계는 수락이 반영 뒤 완료로 돌려 실제로 돌린 id를 `completedIds`에 남긴다.
 - **되돌리기(`undoProposal`)** 는 반영한 카드 모두에 있다. 추가는 만든 항목을 소프트 삭제하고, 삭제는 그 삭제가 찍은 `deleted_at`의 행만 되살린다. 변경은 카드가 지운 하위 작업을 스탬프(`deletedAt`)로 되살린 뒤, 반영이 실제로 남긴 값(`asApplied`)을 기준선으로 원래 값을 다시 반영하므로 반영 뒤 사용자가 고친 축은 남는다. 그 전에 `completedIds` 중 아직 완료인 행만 다시 연다. 원래 값의 소요 시간 없음은 60분 기본값 없이 되돌린다. 스탬프 없는 옛 변경 카드는 되돌리기를 열지 않는다(`canUndo`).
@@ -60,7 +60,8 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 - **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. UseCase는 없다 — ViewModel이 Repository를 직접 부른다. `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 번역하지 않고 던지며(잔여 실패 보고만 `callAi`가 한다), 문구·`chat_ai_failed` 값은 `ChatViewModel.failTurn`이 고른다. 신고는 `ReportRepositoryImpl`.
   - 제안 반영은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **제안의 `before`가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 받은 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석). 기존 행의 `sort_order`는 쓰지 않으며 값이 그대로인 쓰기는 생략한다.
-- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 카드마다 따로 둔 변경 맵에 CREATED로 넣는다. 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
+- `data/mapper/` — Entity·DTO와 domain 사이의 변환은 전부 여기 둔다(repository에 private 확장을 두지 않는다).
+- `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`data/mapper/ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 카드마다 따로 둔 변경 맵에 CREATED로 넣는다. 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 
 ## 여기 두지 않는 것
 - 탭을 바꿀지·쌓을지의 판정 — `Navigator`. 이 피처는 다른 탭으로 이동하지 않는다.
