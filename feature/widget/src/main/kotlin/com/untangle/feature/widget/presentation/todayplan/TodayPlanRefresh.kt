@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation.calendarday
+package com.untangle.feature.widget.presentation.todayplan
 
 import android.app.AlarmManager
 import android.app.PendingIntent
@@ -13,7 +13,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
 /** 플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다. */
-internal interface CalendarDayRefreshAlarm {
+internal interface TodayPlanRefreshAlarm {
 
     /** Glance 의 수신기 목록이 아니라 플랫폼에 묻는다 — 첫 부착 신호 시점에도 붙은 위젯이 보인다. */
     fun isWidgetPlaced(): Boolean
@@ -23,15 +23,15 @@ internal interface CalendarDayRefreshAlarm {
     fun cancel()
 }
 
-internal class SystemCalendarDayRefreshAlarm @Inject constructor(
+internal class SystemTodayPlanRefreshAlarm @Inject constructor(
     @param:ApplicationContext private val context: Context,
-) : CalendarDayRefreshAlarm {
+) : TodayPlanRefreshAlarm {
 
     private val alarmManager = context.getSystemService(AlarmManager::class.java)
 
     override fun isWidgetPlaced(): Boolean =
         AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, CalendarDayWidgetReceiver::class.java))
+            .getAppWidgetIds(ComponentName(context, TodayPlanWidgetReceiver::class.java))
             .isNotEmpty()
 
     // 기기를 깨우지 않는다(`RTC`) — 화면이 꺼져 있으면 아무도 위젯을 보지 않고, 켜지는 순간 전달된다.
@@ -56,7 +56,7 @@ internal class SystemCalendarDayRefreshAlarm @Inject constructor(
     private fun pendingIntent(flag: Int): PendingIntent? = PendingIntent.getBroadcast(
         context,
         0,
-        Intent(context, CalendarDayRefreshReceiver::class.java),
+        Intent(context, TodayPlanRefreshReceiver::class.java),
         flag or PendingIntent.FLAG_IMMUTABLE,
     )
 
@@ -69,15 +69,15 @@ internal class SystemCalendarDayRefreshAlarm @Inject constructor(
  * 가장 이른 끝 시각(또는 자정)의 알람과 시간대 변경에 다시 그리고 다음 시각을 건다. 정확 알람 권한이 바뀌면
  * 남은 알람을 그 권한으로 다시 건다.
  */
-internal class CalendarDayRefreshReceiver : BroadcastReceiver() {
+internal class TodayPlanRefreshReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         val updates = context.widgetEntryPoint().widgetUpdates()
         val job = if (intent.action == AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED) {
-            updates.onCalendarDayWidgetsChanged()
+            updates.onTodayPlanWidgetsChanged()
         } else {
-            updates.onCalendarDayRefresh()
+            updates.onTodayPlanRefresh()
         }
         job.invokeOnCompletion { pending.finish() }
     }

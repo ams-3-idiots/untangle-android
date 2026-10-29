@@ -82,8 +82,8 @@ class PlanEntryLinksTest {
 
     @Test
     fun `위젯 링크는 그 위젯의 종류를 싣고 해석하면 같은 종류로 돌아온다`() {
-        assertThat(links.today(Source.Widget(3, "calendar_day")).toString())
-            .isEqualTo("untangle://plan?source=widget&remaining=3&widget_kind=calendar_day")
+        assertThat(links.today(Source.Widget(3, "today_plan")).toString())
+            .isEqualTo("untangle://plan?source=widget&remaining=3&widget_kind=today_plan")
         assertThat(requestOf(links.add(Source.Widget(null, "inbox"))))
             .isEqualTo(PlanRequest.AddToday(id = "", source = Source.Widget(null, "inbox")))
         // + 위젯은 오늘 위젯의 + 와 같은 진입이고 종류로만 갈린다. 날짜와 남은 개수는 싣지 않는다.

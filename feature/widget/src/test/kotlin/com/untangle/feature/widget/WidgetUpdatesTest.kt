@@ -5,6 +5,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.presentation.WidgetSurface
 import io.mockk.every
 import io.mockk.mockk
@@ -18,10 +19,11 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshAlarm
+import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class TodayTasksWidgetUpdatesTest {
+class WidgetUpdatesTest {
 
     // 버퍼가 없으면 `emit` 이 수집을 기다리며 멈춰 테스트가 수집 순서에 얽힌다. 끝 시각을 재는 한 번 읽기가
     // 마지막 값을 받도록 하나를 다시 준다.
@@ -30,56 +32,56 @@ class TodayTasksWidgetUpdatesTest {
         every { observeActiveParents(any()) } returns rows
     }
     private val analytics = mockk<AnalyticsHelper>(relaxed = true)
-    private val calendarDayRefresh = mockk<CalendarDayRefreshAlarm>(relaxed = true)
+    private val todayPlanRefresh = mockk<TodayPlanRefreshAlarm>(relaxed = true)
 
     @Test
-    fun taskChange_reschedulesTheCalendarDayRefresh_atTheEarliestBlockEnd() = runTest {
-        calendarDayWidgetPlaced(rows = emptyList())
+    fun taskChange_reschedulesTheTodayPlanRefresh_atTheEarliestBlockEnd() = runTest {
+        todayPlanWidgetPlaced(rows = emptyList())
 
-        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
+        updates(FakeWidgetSurface(WidgetKind.TodayPlan to 1)).start()
         runCurrent()
         rows.emit(listOf(entity(id = "t1200", plannedTime = "12:00", estimatedMinutes = 60)))
         runCurrent()
 
-        verify(exactly = 1) { calendarDayRefresh.schedule(Instant.parse("2026-06-02T13:00:00Z").toEpochMilli()) }
+        verify(exactly = 1) { todayPlanRefresh.schedule(Instant.parse("2026-06-02T13:00:00Z").toEpochMilli()) }
     }
 
     @Test
-    fun taskChange_cancelsTheCalendarDayRefresh_whenNoCalendarDayWidgetIsPlaced() = runTest {
-        every { calendarDayRefresh.isWidgetPlaced() } returns false
+    fun taskChange_cancelsTheTodayPlanRefresh_whenNoTodayPlanWidgetIsPlaced() = runTest {
+        every { todayPlanRefresh.isWidgetPlaced() } returns false
 
-        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
+        updates(FakeWidgetSurface(WidgetKind.TodayPlan to 1)).start()
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
 
-        verify(exactly = 0) { calendarDayRefresh.schedule(any()) }
-        verify(exactly = 1) { calendarDayRefresh.cancel() }
+        verify(exactly = 0) { todayPlanRefresh.schedule(any()) }
+        verify(exactly = 1) { todayPlanRefresh.cancel() }
         // 관찰의 구독 하나뿐이다 — 끝 시각을 재는 읽기를 하지 않는다.
         verify(exactly = 1) { taskDao.observeActiveParents(any()) }
     }
 
     @Test
-    fun calendarDayRefresh_redrawsWithoutAWrite_andSchedulesTheNextEnd() = runTest {
-        calendarDayWidgetPlaced(rows = emptyList())
-        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
+    fun todayPlanRefresh_redrawsWithoutAWrite_andSchedulesTheNextEnd() = runTest {
+        todayPlanWidgetPlaced(rows = emptyList())
+        val surface = FakeWidgetSurface(WidgetKind.TodayPlan to 1)
 
-        updates(surface).onCalendarDayRefresh()
+        updates(surface).onTodayPlanRefresh()
         runCurrent()
 
         assertThat(surface.updates).isEqualTo(1)
         // 끝 시각이 있는 행이 남지 않으면 다음 자정에 건다 — 그때 다음 날의 할 일로 다시 그린다.
-        verify(exactly = 1) { calendarDayRefresh.schedule(Instant.parse("2026-06-03T00:00:00Z").toEpochMilli()) }
+        verify(exactly = 1) { todayPlanRefresh.schedule(Instant.parse("2026-06-03T00:00:00Z").toEpochMilli()) }
     }
 
     @Test
-    fun calendarDayWidgetsChanged_cancels_afterTheLastCalendarDayWidgetIsRemoved() = runTest {
-        every { calendarDayRefresh.isWidgetPlaced() } returns false
+    fun todayPlanWidgetsChanged_cancels_afterTheLastTodayPlanWidgetIsRemoved() = runTest {
+        every { todayPlanRefresh.isWidgetPlaced() } returns false
 
-        updates(FakeWidgetSurface()).onCalendarDayWidgetsChanged()
+        updates(FakeWidgetSurface()).onTodayPlanWidgetsChanged()
         runCurrent()
 
-        verify(exactly = 1) { calendarDayRefresh.cancel() }
+        verify(exactly = 1) { todayPlanRefresh.cancel() }
     }
 
     @Test
@@ -95,8 +97,8 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun start_updatesOnEveryEmission_whenAWidgetIsAttached() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
+    fun start_redrawsOnRepeatedSameRows_soInboxOnlyWritesReachTheInboxWidget() = runTest {
+        val surface = FakeWidgetSurface(WidgetKind.Inbox to 1)
 
         updates(surface).start()
         runCurrent()
@@ -125,7 +127,7 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_logsNoPlaced_forWidgetsAttachedBeforeTheUpdate() = runTest {
-        updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1)).start()
+        updates(FakeWidgetSurface(WidgetKind.TodayPlan to 1)).start()
         runCurrent()
 
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
@@ -138,7 +140,7 @@ class TodayTasksWidgetUpdatesTest {
 
         updates.start()
         runCurrent()
-        updates.onFirstAttached(WidgetKind.CalendarDay)
+        updates.onFirstAttached(WidgetKind.TodayPlan)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -156,8 +158,8 @@ class TodayTasksWidgetUpdatesTest {
     }
 
     @Test
-    fun attachingAnInboxWidgetNextToCalendarDay_logsPlacedOnceForInboxOnly() = runTest {
-        val updates = updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1, WidgetKind.Inbox to 1))
+    fun attachingAnInboxWidgetNextToTodayPlan_logsPlacedOnceForInboxOnly() = runTest {
+        val updates = updates(FakeWidgetSurface(WidgetKind.TodayPlan to 1, WidgetKind.Inbox to 1))
 
         updates.start()
         runCurrent()
@@ -187,11 +189,11 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun observing_isNotDuplicated_whenStartedTwice() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1)
+        val surface = FakeWidgetSurface(WidgetKind.TodayPlan to 1)
         val updates = updates(surface)
 
         updates.start()
-        updates.onFirstAttached(WidgetKind.CalendarDay)
+        updates.onFirstAttached(WidgetKind.TodayPlan)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -203,13 +205,13 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun onLastDetached_releasesTheSubscription_whenNoTaskWidgetIsLeft() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.CalendarDay to 1, WidgetKind.Add to 1)
+        val surface = FakeWidgetSurface(WidgetKind.TodayPlan to 1, WidgetKind.Add to 1)
         val updates = updates(surface)
 
         updates.start()
         runCurrent()
-        surface.counts.remove(WidgetKind.CalendarDay)
-        updates.onLastDetached(WidgetKind.CalendarDay)
+        surface.counts.remove(WidgetKind.TodayPlan)
+        updates.onLastDetached(WidgetKind.TodayPlan)
         runCurrent()
         rows.emit(emptyList())
         runCurrent()
@@ -220,7 +222,7 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun onLastDetached_ofOneKind_keepsObserving_whileAnotherTaskKindIsAttached() = runTest {
-        val surface = FakeWidgetSurface(WidgetKind.Inbox to 1, WidgetKind.CalendarDay to 1)
+        val surface = FakeWidgetSurface(WidgetKind.Inbox to 1, WidgetKind.TodayPlan to 1)
         val updates = updates(surface)
 
         updates.start()
@@ -241,10 +243,10 @@ class TodayTasksWidgetUpdatesTest {
         val surface = FakeWidgetSurface()
         val updates = updates(surface)
 
-        updates.onFirstAttached(WidgetKind.CalendarDay)
+        updates.onFirstAttached(WidgetKind.TodayPlan)
         runCurrent()
-        updates.onLastDetached(WidgetKind.CalendarDay)
-        updates.onFirstAttached(WidgetKind.CalendarDay)
+        updates.onLastDetached(WidgetKind.TodayPlan)
+        updates.onFirstAttached(WidgetKind.TodayPlan)
         runCurrent()
 
         assertThat(rows.subscriptionCount.value).isEqualTo(1)
@@ -252,29 +254,33 @@ class TodayTasksWidgetUpdatesTest {
 
     @Test
     fun start_clearsWidgetCount_andAttachingOrDetachingNeverSetsIt() = runTest {
-        val updates = updates(FakeWidgetSurface(WidgetKind.CalendarDay to 1))
+        val updates = updates(FakeWidgetSurface(WidgetKind.TodayPlan to 1))
 
         updates.start()
         updates.onFirstAttached(WidgetKind.Inbox)
         updates.onDetached(WidgetKind.Inbox)
-        updates.onLastDetached(WidgetKind.CalendarDay)
+        updates.onLastDetached(WidgetKind.TodayPlan)
         runCurrent()
 
         verify(exactly = 1) { analytics.setUserProperty("widget_count", null) }
         verify(exactly = 1) { analytics.setUserProperty(any(), any()) }
     }
 
-    private fun TestScope.updates(surface: WidgetSurface) = TodayTasksWidgetUpdates(
-        tasks = WidgetTasksRepository(taskDao, CLOCK, mockk(relaxed = true)),
-        surface = surface,
-        analytics = analytics,
-        calendarDayRefresh = calendarDayRefresh,
-        // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
-        scope = backgroundScope,
-    )
+    private fun TestScope.updates(surface: WidgetSurface): WidgetUpdates {
+        val tasks = WidgetTasksRepository(taskDao, mockk(relaxed = true))
+        return WidgetUpdates(
+            tasks = tasks,
+            timeline = TodayPlanTimeline(tasks, CLOCK),
+            surface = surface,
+            analytics = analytics,
+            todayPlanRefresh = todayPlanRefresh,
+            // 관찰은 끝나지 않는다 — `runTest` 가 기다리지 않는 스코프여야 한다.
+            scope = backgroundScope,
+        )
+    }
 
-    private fun calendarDayWidgetPlaced(rows: List<TaskEntity>) {
-        every { calendarDayRefresh.isWidgetPlaced() } returns true
+    private fun todayPlanWidgetPlaced(rows: List<TaskEntity>) {
+        every { todayPlanRefresh.isWidgetPlaced() } returns true
         this.rows.tryEmit(rows)
     }
 

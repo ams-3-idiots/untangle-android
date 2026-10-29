@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation.calendarday
+package com.untangle.feature.widget.presentation.todayplan
 
 import android.content.Context
 import android.graphics.Paint
@@ -30,7 +30,7 @@ import com.untangle.core.common.time.appLocale
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.widget.R
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalDate
 import java.time.LocalTime
@@ -38,26 +38,26 @@ import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.ceil
-import com.untangle.feature.widget.presentation.WIDGET_MAX_ROWS
-import com.untangle.feature.widget.presentation.WIDGET_SPACE2
-import com.untangle.feature.widget.presentation.WIDGET_SPACE3
-import com.untangle.feature.widget.presentation.WIDGET_SPACE4
-import com.untangle.feature.widget.presentation.WidgetEmptyList
-import com.untangle.feature.widget.presentation.WidgetLayout
-import com.untangle.feature.widget.presentation.WidgetMetrics
-import com.untangle.feature.widget.presentation.fittingRowCount
-import com.untangle.feature.widget.presentation.WIDGET_CORNER_RADIUS
-import com.untangle.feature.widget.presentation.WidgetAddButton
-import com.untangle.feature.widget.presentation.WidgetCheckbox
+import com.untangle.feature.widget.presentation.util.WIDGET_MAX_ROWS
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE2
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE3
+import com.untangle.feature.widget.presentation.util.WIDGET_SPACE4
+import com.untangle.feature.widget.presentation.component.WidgetEmptyList
+import com.untangle.feature.widget.presentation.util.WidgetLayout
+import com.untangle.feature.widget.presentation.util.WidgetMetrics
+import com.untangle.feature.widget.presentation.util.fittingRowCount
+import com.untangle.feature.widget.presentation.component.WIDGET_CORNER_RADIUS
+import com.untangle.feature.widget.presentation.component.WidgetAddButton
+import com.untangle.feature.widget.presentation.component.WidgetCheckbox
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
 import com.untangle.feature.widget.presentation.designsystem.WidgetTypography
-import com.untangle.feature.widget.presentation.openApp
+import com.untangle.feature.widget.presentation.util.openApp
 
 /**
  * 2셀(168dp)과 3셀(256dp) 시안 폭의 가운데. 5열 런처의 3셀(약 204dp)은 넓은 배치의 제목이 잘려
  * 좁은 배치로 그린다.
  */
-private val CALENDAR_DAY_WIDE_MIN_WIDTH = 212.dp
+private val TODAY_PLAN_WIDE_MIN_WIDTH = 212.dp
 
 private val BLOCK_GAP = 6.dp
 private val BLOCK_CORNER_RADIUS = 6.dp
@@ -65,18 +65,18 @@ private val BLOCK_MARKER_WIDTH = 3.dp
 private val BLOCK_CHECK_WIDTH = 28.dp
 private val TIME_GAP = WIDGET_SPACE2
 
-internal fun calendarDayLayoutFor(width: Dp): WidgetLayout =
-    if (width >= CALENDAR_DAY_WIDE_MIN_WIDTH) WidgetLayout.Wide else WidgetLayout.Compact
+internal fun todayPlanLayoutFor(width: Dp): WidgetLayout =
+    if (width >= TODAY_PLAN_WIDE_MIN_WIDTH) WidgetLayout.Wide else WidgetLayout.Compact
 
 /** 앱 언어와 기기의 12시간 설정에 관계없이 24시간 표기다. */
-internal fun calendarDayTimeLabel(time: LocalTime): String =
+internal fun todayPlanTimeLabel(time: LocalTime): String =
     time.format(DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT))
 
 /**
  * 그리는 치수와 줄 수를 세는 치수가 같은 자리에서 나온다. 글자에서 나온 높이(`RemoteViews` 실측 12sp 19dp ·
  * 14sp 22dp · 24sp 38dp의 비율로 13sp 21dp · 26sp 41dp)에만 글꼴 배율을 곱한다.
  */
-internal class CalendarDayMetrics(private val fontScale: Float) {
+internal class TodayPlanMetrics(private val fontScale: Float) {
     val blockHeight: Dp = maxOf(28.dp, 21.dp * fontScale + 6.dp)
     val dateHeight: Dp = (19.dp + 41.dp) * fontScale
 
@@ -96,7 +96,7 @@ internal class CalendarDayMetrics(private val fontScale: Float) {
 }
 
 @Composable
-internal fun CalendarDayWidgetContent(
+internal fun TodayPlanWidgetContent(
     day: LocalDate,
     tasks: List<WidgetTask>,
     checkFrames: Map<String, Int>,
@@ -104,18 +104,18 @@ internal fun CalendarDayWidgetContent(
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val size = LocalSize.current
-    val layout = calendarDayLayoutFor(size.width)
+    val layout = todayPlanLayoutFor(size.width)
     val fontScale = LocalContext.current.resources.configuration.fontScale
-    val metrics = CalendarDayMetrics(fontScale)
+    val metrics = TodayPlanMetrics(fontScale)
     val listHeight = metrics.listHeight(layout, size.height)
-    val source = Source.Widget(tasks.size, WidgetKind.CalendarDay.wire)
+    val source = Source.Widget(tasks.size, WidgetKind.TodayPlan.wire)
     val visible = tasks.take(metrics.fittingRowCount(listHeight, tasks.size))
 
     val list = @Composable {
         if (tasks.isEmpty()) {
             WidgetEmptyList(layout = layout, metrics = WidgetMetrics.of(layout, fontScale), listHeight = listHeight)
         } else {
-            CalendarDayList(
+            TodayPlanList(
                 layout = layout,
                 metrics = metrics,
                 rows = visible,
@@ -173,15 +173,15 @@ private fun CalendarDate(day: LocalDate) {
 
 /** 자식은 줄 하나당 하나다 — 행 사이 여백은 행이 품는다. */
 @Composable
-private fun CalendarDayList(
+private fun TodayPlanList(
     layout: WidgetLayout,
-    metrics: CalendarDayMetrics,
+    metrics: TodayPlanMetrics,
     rows: List<WidgetTask>,
     checkFrames: Map<String, Int>,
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val context = LocalContext.current
-    val anytime = context.getString(R.string.widget_calendar_day_anytime)
+    val anytime = context.getString(R.string.widget_today_plan_anytime)
     val timeWidth = metrics.timeWidth(anytimeWidth = if (rows.any { it.startTime == null }) context.calendarTimeWidth(anytime) else null)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         rows.forEachIndexed { index, task ->
@@ -193,14 +193,14 @@ private fun CalendarDayList(
             ) {
                 if (layout == WidgetLayout.Wide) {
                     Text(
-                        text = task.startTime?.let(::calendarDayTimeLabel) ?: anytime,
+                        text = task.startTime?.let(::todayPlanTimeLabel) ?: anytime,
                         maxLines = 1,
                         style = WidgetTypography.calendarTime,
                         modifier = GlanceModifier.width(timeWidth),
                     )
                     Spacer(GlanceModifier.width(TIME_GAP))
                 }
-                CalendarDayBlock(
+                TodayPlanBlock(
                     task = task,
                     height = metrics.blockHeight,
                     checkFrame = checkFrames[task.id],
@@ -225,7 +225,7 @@ private fun Context.calendarTimeWidth(text: String): Dp {
 
 /** 진행 중인 할 일도 같은 색이다. 막대의 길이·높이로 소요시간을 나타내지 않는다. */
 @Composable
-private fun RowScope.CalendarDayBlock(task: WidgetTask, height: Dp, checkFrame: Int?, onCheck: () -> Unit) {
+private fun RowScope.TodayPlanBlock(task: WidgetTask, height: Dp, checkFrame: Int?, onCheck: () -> Unit) {
     Row(
         modifier = GlanceModifier
             .defaultWeight()

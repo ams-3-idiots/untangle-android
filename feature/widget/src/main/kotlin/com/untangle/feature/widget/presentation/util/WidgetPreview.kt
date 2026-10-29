@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.util
 
 import android.content.Context
 import androidx.compose.ui.unit.DpSize

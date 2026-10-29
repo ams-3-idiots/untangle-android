@@ -1,4 +1,4 @@
-package com.untangle.feature.widget.presentation
+package com.untangle.feature.widget.presentation.util
 
 import android.content.ComponentName
 import android.content.Intent

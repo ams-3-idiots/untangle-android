@@ -11,7 +11,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshReceiver
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshReceiver
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -36,7 +36,7 @@ class WidgetManifestTest {
     }
 
     @Test
-    fun calendarDayRefreshReceiver_receivesTimeZoneAndExactAlarmPermissionChanges() {
+    fun todayPlanRefreshReceiver_receivesTimeZoneAndExactAlarmPermissionChanges() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         listOf(
             Intent.ACTION_TIMEZONE_CHANGED,
@@ -46,7 +46,7 @@ class WidgetManifestTest {
                 .queryBroadcastReceivers(Intent(action).setPackage(context.packageName), 0)
                 .map { it.activityInfo.name }
 
-            assertThat(receivers).contains(CalendarDayRefreshReceiver::class.java.name)
+            assertThat(receivers).contains(TodayPlanRefreshReceiver::class.java.name)
         }
     }
 }

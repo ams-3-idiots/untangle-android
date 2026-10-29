@@ -3,6 +3,7 @@ package com.untangle.feature.widget
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
+import com.untangle.feature.widget.domain.model.WidgetKind
 
 /**
  * 이 모듈 이벤트 택소노미의 단일 출처. 이름·키·wire 값은 **BigQuery 컬럼 계약**이라 호출부마다

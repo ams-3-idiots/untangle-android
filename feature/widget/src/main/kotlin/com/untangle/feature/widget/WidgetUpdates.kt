@@ -3,6 +3,7 @@ package com.untangle.feature.widget
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.presentation.WidgetSurface
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -11,24 +12,27 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayRefreshAlarm
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshAlarm
+import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
 
 /**
- * 일반 `tasks` 변경은 Room 관찰로 갱신한다. 동작 콜백의 직접 갱신은 콜드 프로세스에서 관찰자보다
- * 먼저 결과를 보여 주기 위한 예외다. 논리적 하루 경계는 위젯 정보 XML의 주기 갱신이 받는다.
+ * 할 일을 그리는 위젯([WidgetKind.drawsTasks])을 `tasks` 쓰기마다 모두 다시 그린다. 세션이 열린 위젯은
+ * 스스로 관찰하므로, 이 관찰자가 맡는 것은 세션이 닫힌 위젯이다. 논리적 하루 경계는 위젯 정보 XML의 주기
+ * 갱신이 받는다.
  *
- * 캘린더 하루 위젯은 쓰기가 없어도 끝 시각이 지나면 목록이 바뀐다 — 그 시각에 [CalendarDayRefreshAlarm]
+ * 캘린더 하루 위젯은 쓰기가 없어도 끝 시각이 지나면 목록이 바뀐다 — 그 시각에 [TodayPlanRefreshAlarm]
  * 을 건다. 할 일이 바뀔 때·알람이 울릴 때·그 위젯이 붙고 떨어질 때 다시 정하고, 그 위젯이 없으면 걸지 않는다.
  *
  * 위젯 생성·삭제 이벤트는 개수를 세어 누적하지 않고 종류마다 수신기의 첫 부착·분리 신호로 보낸다 — 플랫폼은
  * "인스턴스 하나가 새로 추가됨"을 알리는 콜백을 주지 않고, 갱신 콜백은 추가·복원·주기 갱신에 모두 불린다.
  */
 @Singleton
-class TodayTasksWidgetUpdates internal constructor(
+class WidgetUpdates internal constructor(
     private val tasks: WidgetTasksRepository,
+    private val timeline: TodayPlanTimeline,
     private val surface: WidgetSurface,
     private val analytics: AnalyticsHelper,
-    private val calendarDayRefresh: CalendarDayRefreshAlarm,
+    private val todayPlanRefresh: TodayPlanRefreshAlarm,
     private val scope: CoroutineScope,
 ) {
 
@@ -36,10 +40,14 @@ class TodayTasksWidgetUpdates internal constructor(
     @Inject
     internal constructor(
         tasks: WidgetTasksRepository,
+        timeline: TodayPlanTimeline,
         surface: WidgetSurface,
         analytics: AnalyticsHelper,
-        calendarDayRefresh: CalendarDayRefreshAlarm,
-    ) : this(tasks, surface, analytics, calendarDayRefresh, CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        todayPlanRefresh: TodayPlanRefreshAlarm,
+    ) : this(
+        tasks, timeline, surface, analytics, todayPlanRefresh,
+        CoroutineScope(SupervisorJob() + Dispatchers.Default),
+    )
 
     private val lock = Any()
     private var observing: Job? = null
@@ -90,20 +98,20 @@ class TodayTasksWidgetUpdates internal constructor(
     }
 
     /** 캘린더 하루 위젯이 붙거나 떨어지거나 시스템이 갱신을 요청했거나 정확 알람 권한이 바뀌었다. */
-    internal fun onCalendarDayWidgetsChanged(): Job = scope.launch { rescheduleCalendarDay() }
+    internal fun onTodayPlanWidgetsChanged(): Job = scope.launch { rescheduleTodayPlan() }
 
     /** 끝 시각 알람이 울렸거나 시간대가 바뀌었다 — 할 일 쓰기가 없어 Room 관찰은 방출하지 않는다. */
-    internal fun onCalendarDayRefresh(): Job = scope.launch {
-        tasks.recalculateCalendarDay()
+    internal fun onTodayPlanRefresh(): Job = scope.launch {
+        timeline.recalculate()
         runCatchingCancellable { surface.updateAll() }
-        rescheduleCalendarDay()
+        rescheduleTodayPlan()
     }
 
     /** 읽기가 실패해도 관찰을 끝내지 않는다 — 다음 할 일 쓰기나 주기 갱신이 다시 정한다. */
-    private suspend fun rescheduleCalendarDay() {
+    private suspend fun rescheduleTodayPlan() {
         runCatchingCancellable {
-            val next = if (calendarDayRefresh.isWidgetPlaced()) tasks.nextCalendarDayChangeMillis() else null
-            if (next != null) calendarDayRefresh.schedule(next) else calendarDayRefresh.cancel()
+            val next = if (todayPlanRefresh.isWidgetPlaced()) timeline.nextChangeMillis() else null
+            if (next != null) todayPlanRefresh.schedule(next) else todayPlanRefresh.cancel()
         }
     }
 
@@ -114,9 +122,11 @@ class TodayTasksWidgetUpdates internal constructor(
     private fun observe() = synchronized(lock) {
         if (observing == null) {
             observing = scope.launch {
-                tasks.observe().collect {
+                // 보관함 위젯도 이 방출로 다시 그려진다 — Room 은 표 단위로 무효화해 날짜 없는 행만 바뀌어도
+                // 같은 목록을 다시 방출한다. 같은 값을 거르면 보관함 쓰기가 닫힌 보관함 위젯에 닿지 않는다.
+                tasks.observeDayPlan(timeline.today()).collect {
                     surface.updateAll()
-                    rescheduleCalendarDay()
+                    rescheduleTodayPlan()
                 }
             }
         }

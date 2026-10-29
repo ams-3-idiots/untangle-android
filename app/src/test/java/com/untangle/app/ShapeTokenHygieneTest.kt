@@ -71,13 +71,14 @@ class ShapeTokenHygieneTest {
     @Test
     fun `위젯 바깥 모서리는 Rounding 25를 사용한다`() {
         val root = repoRoot()
-        val widgetContent = File(root, WIDGET_CONTENT_FILE).readText()
+        val widgetComponents = File(root, WIDGET_COMPONENTS_FILE).readText()
+        val inboxContent = File(root, WIDGET_INBOX_CONTENT_FILE).readText()
         val widgetSources = File(root, WIDGET_SOURCE_ROOT).walkTopDown()
             .filter { it.isFile && it.extension == "kt" }
             .toList()
 
-        assertThat(widgetCornerRadiusDeclaration.findAll(widgetContent).toList()).hasSize(1)
-        assertThat(widgetCornerRadiusUsage.findAll(widgetContent).toList()).hasSize(1)
+        assertThat(widgetCornerRadiusDeclaration.findAll(widgetComponents).toList()).hasSize(1)
+        assertThat(widgetCornerRadiusUsage.findAll(inboxContent).toList()).hasSize(1)
         assertThat(widgetSources).isNotEmpty()
 
         val numericCornerRadii = widgetSources.flatMap { file ->
@@ -131,8 +132,10 @@ class ShapeTokenHygieneTest {
             "feature/chat/impl/src/main/kotlin/com/untangle/feature/chat/presentation/component/ChatBottomBar.kt" to
                 "RoundedCornerShape(1.dp)",
         )
-        const val WIDGET_CONTENT_FILE =
-            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/WidgetContent.kt"
+        const val WIDGET_COMPONENTS_FILE =
+            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/component/WidgetComponents.kt"
+        const val WIDGET_INBOX_CONTENT_FILE =
+            "feature/widget/src/main/kotlin/com/untangle/feature/widget/presentation/inbox/component/InboxWidgetContent.kt"
         const val WIDGET_SOURCE_ROOT = "feature/widget/src/main"
         val widgetCornerRadiusDeclaration =
             Regex("""(?m)^internal val WIDGET_CORNER_RADIUS = 25\.dp$""")
