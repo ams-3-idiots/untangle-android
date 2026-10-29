@@ -47,6 +47,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.ExpandChevron
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
+import com.untangle.core.ui.component.focusLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.state.SubtaskProgress
 import com.untangle.feature.todo.presentation.contract.state.SubtaskUiState

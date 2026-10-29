@@ -29,7 +29,7 @@
 
 ### 패키지
 - 구조는 피처 표준 패키지(`.claude/rules/module-dependencies.md`)를 따른다. 이 모듈만의 점: `TodoAnalytics.kt`(패키지 루트)가 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처이고 enum `.name`을 싣지 않고 `when`으로 명시 변환한다 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `domain/model/`은 서브패키지 없이 평탄하고, `data/mapper/TaskMapper.kt`가 `TaskEntity` ↔ 도메인 ACL을, `data/remote/`가 피드백 전송 한 경로를 맡는다.
-- **`presentation/component/FocusLabel.kt`(집중 시간 문구)는 공유 core로 올리지 않는다** — 집중 시간을 어떻게 적는지는 이 피처의 표시 정책이다(`feature:timer`와 `core:ui` `EditSheet`가 같은 표기를 따로 갖는다. 표기를 바꾸면 셋을 함께 고친다).
+- **집중 시간 문구는 `core:ui`의 `focusLabel(seconds)`(`LocaleFormatting.kt`)를 쓴다** — todo 카드·timer 하위 작업 행·`EditSheet`가 모두 같은 문구를 쓰므로 한 곳에 둔다.
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다(피처는 서로를 모른다).
 
 ## 여기 두지 않는 것

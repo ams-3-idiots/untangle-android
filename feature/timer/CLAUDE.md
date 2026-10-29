@@ -39,8 +39,8 @@
 - `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
 ### 그 밖
-- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다. 1분 미만을 버리는 환산은 이 모듈이 갖는다.
-- `presentation/component/FocusLabel.kt`의 `focusLabel()` — 누적 집중 초를 배지 문구로. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
+- 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다.
+- 누적 집중 초를 배지 문구로 바꾸는 것도 `core:ui`의 `focusLabel(seconds)`다. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).
 
 ## 여기 두지 않는 것
 - **`POST_NOTIFICATIONS` 선언** → `app`, **자동 요청 UI** → `feature:todo`. 이 권한이 거부된 상태에서도 **세션은 정상으로 시작하고 돈다**(알림만 뜨지 않는다) — 권한으로 타이머를 막으면 사용자가 할 일을 시작할 수 없다.
