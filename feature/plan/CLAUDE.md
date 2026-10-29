@@ -20,7 +20,7 @@
 - 체크는 `transitionStatusOfPlannedParent`로 쓴다. 날짜 인자는 화면의 `day`가 아니라 그 할 일의 `plannedFor`다 — 전날 행에 `day`를 넘기면 WHERE에 걸리지 않아 체크가 무시된다.
 - 생성은 `PlanRepository.addTask` 한 번이다. `TransactionRunner` 안에서 `nextSortOrder`·`upsert`(`plannedFor`·`plannedTime`은 null로 넣는다) 뒤 `TaskDao.setPlannedDateTime`으로 날짜·시각을 쓴다 — 날짜·시각을 쓰는 길이 둘이 되면 한쪽이 날짜만 바꿔 옛 시각이 새 날짜와 함께 서버로 간다. 지난 `remindAt`은 null로 쓰고 `AddedPlanTask.isReminderRejected`로 거절을 돌려주며 할 일은 만든다.
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각(`setPlannedDateTime`)·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라가고, 끌어 놓은 시각을 따로 쓰면 하루 목록이 두 번 방출한다.
-- 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지우며 `PlacedPlanTask.isReminderDropped`로 알린다. 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
+- 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지운다(놓기 결과로 알리지 않는다). 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드는 `untangle_plan`의 할 일 id 집합(`planExpandedTaskIds`)이다. `observeExpandedTaskIds`가 저장된 id를 `TaskDao.observeActiveIdsAmong`으로 관찰해 active이고 지워지지 않은 id만 내고, 나머지는 그 자리에서 저장에서 뺀다 — 지우고 완료하는 쓰기가 plan·todo·chat·timer·widget·`:sync`에 흩어져 있어 경로마다 빼면 하나를 놓친다. 빼기(`removeExpandedTaskIds`)는 키가 없으면 쓰지 않는다: 세션 폐기가 파일을 비운 뒤 늦게 온 관찰 결과가 옛 계정의 id를 되살리지 않는다. 관찰은 `PlanViewModel`이 살아 있는 동안만 돌고, 꺼져 있던 사이의 변화는 다음 구독의 첫 방출에서 걸러진다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 `setEstimatedMinutes`를 부르지 않아 끌고 있는 사이 동기화가 바꾼 값을 호출자의 옛 값이 덮지 않는다. `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰고 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`이고, 소요시간·하위 합이 없어 기본 길이로 그려지는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 

@@ -494,7 +494,7 @@ class PlanViewModelTest {
     @Test
     fun `놓으면 새 시각으로 쓰고 예상 시간은 두고 알림은 옮기고 놓은 시각을 찍는다`() {
         val viewModel = viewModel(task("a", start = "10:05"))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
 
@@ -513,7 +513,7 @@ class PlanViewModelTest {
     @Test
     fun `하위 합으로 그려지는 할 일을 놓으면 소요시간을 쓰지 않는다`() {
         val viewModel = viewModel(task("a", estimated = null, subtaskMinutes = 30))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(14, 0)))
 
@@ -523,7 +523,7 @@ class PlanViewModelTest {
     @Test
     fun `소요시간 없는 할 일을 언제든지 줄에 놓으면 소요시간을 쓰지 않는다`() {
         val viewModel = viewModel(task("a", start = "10:00", estimated = null))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
 
@@ -534,7 +534,7 @@ class PlanViewModelTest {
     fun `놓기는 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(22, 0)))
 
@@ -546,7 +546,7 @@ class PlanViewModelTest {
     @Test
     fun `아래쪽 점을 놓으면 새 길이로 쓰고 알림은 옮기고 놓은 시각은 건드리지 않는다`() {
         val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(10, 0), 90))
 
@@ -565,7 +565,7 @@ class PlanViewModelTest {
     @Test
     fun `위쪽 점을 놓으면 바뀐 시작 시각과 새 길이로 쓴다`() {
         val viewModel = viewModel(task("a", start = "10:00", estimated = 60))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(9, 30), 90))
 
@@ -585,7 +585,7 @@ class PlanViewModelTest {
     fun `길이 조절은 그 행의 plannedFor로 쓴다`() {
         val yesterday = DAY.minusDays(1)
         val viewModel = viewModel(task("a", start = "23:00", estimated = 120, plannedFor = yesterday))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
 
         viewModel.handleIntent(PlanContract.Intent.ResizeTask("a", LocalTime.of(23, 0), 90))
 
@@ -608,21 +608,6 @@ class PlanViewModelTest {
     fun `놓기 의도 하나는 실행 취소 효과 하나만 낸다`() = runTest {
         val viewModel = viewModel(task("a", start = "10:05"))
         stubPlace(placedBefore(start = "10:05"))
-
-        viewModel.sideEffect.test {
-            viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
-
-            assertThat(awaitItem())
-                .isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.Moved(LocalTime.of(11, 15))))
-            expectNoEvents()
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
-    fun `알림이 지난 시각이라 지워져도 실행 취소 효과 하나만 낸다`() = runTest {
-        val viewModel = viewModel(task("a", start = "10:05"))
-        stubPlace(placedBefore(start = "10:05", isReminderDropped = true))
 
         viewModel.sideEffect.test {
             viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(11, 15)))
@@ -697,8 +682,7 @@ class PlanViewModelTest {
         estimated: Int? = null,
         remindAt: Instant? = null,
         droppedAt: String? = null,
-        isReminderDropped: Boolean = false,
-    ) = PlacedPlanTask(isReminderDropped, start?.let(LocalTime::parse), estimated, remindAt, droppedAt)
+    ) = PlacedPlanTask(start?.let(LocalTime::parse), estimated, remindAt, droppedAt)
 
     @Test
     fun `되돌리기는 놓기 전 넷으로 쓰기를 한 번 부른다`() {
@@ -1963,7 +1947,7 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         val lastWednesday = DAY.minusDays(5)
         dayFlow(lastWednesday).value = listOf(task("a", start = "10:05", plannedFor = lastWednesday))
-        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask(false)
+        coEvery { repository.placeTask(any(), any(), any(), any(), any(), any()) } returns PlacedPlanTask()
         viewModel.handleIntent(PlanContract.Intent.ShowWeek(DAY.minusWeeks(1)))
         viewModel.handleIntent(PlanContract.Intent.SelectDay(lastWednesday))
 

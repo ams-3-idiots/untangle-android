@@ -136,12 +136,9 @@ internal class PlanRepositoryImpl internal constructor(
             val row = taskDao.getTask(id) ?: return@run null
             val droppedAtBefore = taskDao.getDroppedAt(id)
             taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
-            val isReminderDropped = when (reminder) {
+            when (reminder) {
                 ReminderMove.Shift -> shiftReminder(row, day, start, now)
-                is ReminderMove.Restore -> {
-                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
-                    false
-                }
+                is ReminderMove.Restore -> taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
             }
             if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
                 taskDao.setEstimatedMinutes(id, estimatedMinutes.minutes, editedAt = now, updatedAt = now)
@@ -155,7 +152,6 @@ internal class PlanRepositoryImpl internal constructor(
                 }
             }
             PlacedPlanTask(
-                isReminderDropped = isReminderDropped,
                 startTimeBefore = row.plannedTime.toLocalTimeOrNull(),
                 estimatedMinutesBefore = row.estimatedMinutes,
                 remindAtBefore = row.remindAt.toInstantOrNull(),
@@ -169,15 +165,13 @@ internal class PlanRepositoryImpl internal constructor(
         day: LocalDate,
         startTime: LocalTime?,
         now: String,
-    ): Boolean {
-        val oldStart = row.startInstant() ?: return false
-        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return false
-        val remindAt = row.remindAt.toInstantOrNull() ?: return false
-        if (oldStart == newStart) return false
+    ) {
+        val oldStart = row.startInstant() ?: return
+        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return
+        val remindAt = row.remindAt.toInstantOrNull() ?: return
+        if (oldStart == newStart) return
         val moved = remindAt.plus(Duration.between(oldStart, newStart))
-        val isPast = moved.isBefore(clock.instant())
-        taskDao.setRemindAt(row.id, moved.takeUnless { isPast }?.toUtcIsoMillis(), now)
-        return isPast
+        taskDao.setRemindAt(row.id, moved.takeUnless { it.isBefore(clock.instant()) }?.toUtcIsoMillis(), now)
     }
 
     private fun TaskEntity.startInstant(): Instant? {
