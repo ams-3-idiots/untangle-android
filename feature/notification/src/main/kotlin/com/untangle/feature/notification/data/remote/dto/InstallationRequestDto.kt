@@ -6,13 +6,12 @@ import kotlinx.serialization.Serializable
 internal data class InstallationRequestDto(
     val platform: String,
     val environment: String,
-    val appVersion: String,
     val buildNumber: String,
     val timeZone: String,
     val locale: String,
-    val pushAddress: PushAddressDto?,
+    val fcmToken: String?,
     val permission: String,
     val channelEnabled: Boolean,
     val observedAt: String,
-    val eventSchemaVersion: Int,
+    val capabilities: List<String>,
 )
