@@ -10,6 +10,7 @@ Untangle Android 저장소의 구조·계약·제품 결정 이력. 루트 `CLAU
 
 | 날짜 | 변경 내용 | 대상 | 사유 |
 |------|----------|------|------|
+| 2026-10-29 | **`TtiTracker`·`SampleTaskRepositoryImpl`의 테스트용 시계 생성자를 지운다** — 둘 다 `SystemClock.elapsedRealtime()`·`Clock.systemDefaultZone()`을 바로 쓰고 테스트가 `mockkStatic`으로 바꿔 끼운다. 인스턴스 `CoroutineScope`·DataStore가 보조 생성자로 들어오는 자리와 가상 시계가 전진해야 하는 `TodayPlanTimeline`은 `mockkStatic`으로 표현할 수 없어 그대로 둔다 | `core:analytics`, `feature:login` | 테스트에서만 다른 값이 들어가는 시계는 운영 코드에 보조 생성자를 둘 이유가 없다 |
 | 2026-10-29 | **todo 홈 관찰과 plan 화면의 오늘을 ViewModel이 정한다** — `TodoRepository.observeHomeTasks(today)`는 받은 날짜의 0시부터 완료분을 읽고 `TodoViewModel`이 `logicalToday()`를 넘긴다. `PlanRepository.today()`를 지우고 `PlanViewModel`은 `logicalToday()`를 바로 부르고 테스트는 `mockkStatic`으로 바꿔 끼운다. 저장 값(하위 작업 `planned_for` 기본값)은 그대로 repository가 계산한다. | feature:todo · feature:plan | 조회 조건은 화면이 정하고 data는 받은 날짜로 읽는다(widget `TodayPlanTimeline`과 같은 분담). repository가 시계를 들면 ViewModel 테스트가 repository mock으로 오늘을 흉내 내야 했고, 테스트만을 위한 생성자는 운영 코드에 두지 않는다. |
 | 2026-10-29 | **위젯 공용 그리기·앱 열기·종류 목록의 패키지를 정한다** — `WidgetComponents`를 `presentation.component`로, `openApp`·`WidgetMetrics`를 `presentation.util`로, `WidgetKind`를 `domain.model`로 옮긴다 | `feature:widget` | 공용 컴포저블은 component, 그리기 밖 보조는 util, 종류 목록은 계측·갱신·그리기가 함께 쓰는 도메인 값이다(사용자 지시) |
 | 2026-10-29 | **위젯 갱신 관찰자 `TodayTasksWidgetUpdates`를 `WidgetUpdates`로 바꾼다** — 보관함·캘린더 하루 위젯을 모두 다시 그리고 생성·삭제 계측과 미리보기 게시도 맡아 "오늘 할 일"에 한정되지 않는다. 보관함 갱신이 오늘 행 관찰의 표 단위 무효화 방출에 기대는 의존을 주석·테스트로 잠근다 | `feature:widget`·`app` | 이름이 역할과 어긋나 보관함 갱신 경로를 찾기 어려웠다 |
