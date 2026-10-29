@@ -106,15 +106,15 @@ class PlanAnalyticsTest {
     }
 
     @Test
-    fun `푸시 출처로 오늘이 열리면 push_opened 가 kind 와 campaign_id 로 한 번 기록되고 위젯 출처는 그대로 widget_opened 다`() {
-        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r1", source = Source.Push("plan_nudge", "c1")))
-        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r2", source = Source.Push("plan_nudge", null)))
+    fun `푸시 출처로 오늘이나 오늘 할 일 추가가 열리면 push_opened 가 campaign_type 과 notification_id 로 기록되고 위젯 출처는 그대로 widget_opened 다`() {
+        analytics.logPlanEntry(PlanRequest.ShowToday(id = "r1", source = Source.Push("daily_return", "n1")))
+        analytics.logPlanEntry(PlanRequest.AddToday(id = "r2", source = Source.Push("today_completion", "n2")))
         analytics.logPlanEntry(PlanRequest.ShowToday(id = "r3", source = Source.Widget(3)))
-        analytics.logPlanEntry(PlanRequest.AddToday(id = "r4", source = Source.Push("plan_nudge", "c1")))
+        analytics.logPlanEntry(PlanRequest.OpenTask(taskId = "t1", id = "r4", isSample = false, source = Source.Push("daily_return", "n1")))
 
         assertThat(analytics.events.map { it.first }).containsExactly("push_opened", "push_opened", "widget_opened").inOrder()
-        assertThat(analytics.events[0].second).containsExactly("kind", "plan_nudge", "campaign_id", "c1")
-        assertThat(analytics.events[1].second).containsExactly("kind", "plan_nudge", "campaign_id", null)
+        assertThat(analytics.events[0].second).containsExactly("campaign_type", "daily_return", "notification_id", "n1")
+        assertThat(analytics.events[1].second).containsExactly("campaign_type", "today_completion", "notification_id", "n2")
         assertThat(analytics.single("widget_opened"))
             .containsExactly("target", "home", "remaining_count", 3, "widget_kind", "today")
     }

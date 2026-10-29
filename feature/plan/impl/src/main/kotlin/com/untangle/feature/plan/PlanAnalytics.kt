@@ -44,8 +44,8 @@ private const val PARAM_REMAINING_COUNT = "remaining_count"
 private const val PARAM_WIDGET_KIND = "widget_kind"
 private const val PARAM_ADD_TARGET = "add_target"
 private const val PARAM_RESERVATION_ID = "reservation_id"
-private const val PARAM_KIND = "kind"
-private const val PARAM_CAMPAIGN_ID = "campaign_id"
+private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
+private const val PARAM_NOTIFICATION_ID = "notification_id"
 
 private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
@@ -102,14 +102,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                 ),
             )
 
-            is Source.Push -> logEvent(
-                type = EVENT_PUSH_OPENED,
-                params = mapOf(
-                    PARAM_KIND to source.kind,
-                    PARAM_CAMPAIGN_ID to source.campaignId,
-                ),
-            )
-
+            is Source.Push -> logPushOpened(source)
             is Source.Reminder, null -> Unit
         }
 
@@ -123,7 +116,8 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                 ),
             )
 
-            is Source.Reminder, is Source.Push, null -> Unit
+            is Source.Push -> logPushOpened(source)
+            is Source.Reminder, null -> Unit
         }
 
         is PlanRequest.OpenTask -> when (source) {
@@ -153,6 +147,14 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.ShowDay -> Unit
     }
 }
+
+private fun AnalyticsHelper.logPushOpened(source: Source.Push) = logEvent(
+    type = EVENT_PUSH_OPENED,
+    params = mapOf(
+        PARAM_CAMPAIGN_TYPE to source.campaignType,
+        PARAM_NOTIFICATION_ID to source.notificationId,
+    ),
+)
 
 internal fun AnalyticsHelper.logPlanTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,

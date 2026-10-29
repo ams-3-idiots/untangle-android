@@ -31,7 +31,7 @@ class NavigationAnalyticsTest {
     @Test
     fun `notice route uses a stable screen name`() {
         assertThat(NoticeNavKey().analyticsScreenName()).isEqualTo("notice")
-        assertThat(NoticeNavKey(Source.Push("notice", "n1")).analyticsScreenName()).isEqualTo("notice")
+        assertThat(NoticeNavKey(Source.Push("personal_notice", "n1")).analyticsScreenName()).isEqualTo("notice")
     }
 
     @Test

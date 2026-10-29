@@ -338,15 +338,15 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `푸시로 열리면 push_opened 를 kind 와 campaign_id 로 한 번만 찍고 같은 entry 의 재진입은 찍지 않는다`() = runTest {
+    fun `푸시로 열리면 push_opened 를 campaign_type 과 notification_id 로 한 번만 찍고 같은 entry 의 재진입은 찍지 않는다`() = runTest {
         val savedStateHandle = SavedStateHandle()
         val vm = viewModel(savedStateHandle)
 
-        vm.onOpenedByPush(Source.Push("notice", "n1"))
-        vm.onOpenedByPush(Source.Push("notice", "n1"))
-        viewModel(savedStateHandle).onOpenedByPush(Source.Push("notice", "n1"))
+        vm.onOpenedByPush(Source.Push("personal_notice", "n1"))
+        vm.onOpenedByPush(Source.Push("personal_notice", "n1"))
+        viewModel(savedStateHandle).onOpenedByPush(Source.Push("personal_notice", "n1"))
 
-        verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("kind" to "notice", "campaign_id" to "n1")) }
+        verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
     }
 
     @Test

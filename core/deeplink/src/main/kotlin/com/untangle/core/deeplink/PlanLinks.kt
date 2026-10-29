@@ -6,7 +6,7 @@ import android.net.Uri
 interface PlanLinks {
     fun today(source: Source): Uri
 
-    fun add(source: Source.Widget): Uri
+    fun add(source: Source): Uri
 
     fun task(taskId: String, isSample: Boolean, source: Source): Uri
 }

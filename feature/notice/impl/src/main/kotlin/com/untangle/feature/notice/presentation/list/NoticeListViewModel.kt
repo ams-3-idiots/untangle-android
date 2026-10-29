@@ -36,7 +36,7 @@ internal class NoticeListViewModel @Inject constructor(
         savedStateHandle[KEY_PUSH_OPENED_LOGGED] = true
         analyticsHelper.logEvent(
             type = EVENT_PUSH_OPENED,
-            params = mapOf(PARAM_KIND to source.kind, PARAM_CAMPAIGN_ID to source.campaignId),
+            params = mapOf(PARAM_CAMPAIGN_TYPE to source.campaignType, PARAM_NOTIFICATION_ID to source.notificationId),
         )
     }
 
@@ -136,5 +136,5 @@ internal class NoticeListViewModel @Inject constructor(
 
 private const val KEY_PUSH_OPENED_LOGGED = "push_opened_logged"
 private const val EVENT_PUSH_OPENED = "push_opened"
-private const val PARAM_KIND = "kind"
-private const val PARAM_CAMPAIGN_ID = "campaign_id"
+private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
+private const val PARAM_NOTIFICATION_ID = "notification_id"

@@ -6,9 +6,9 @@
 - 알림·위젯(출처)이 링크를 만들고 목적지 피처가 그 링크를 탭 키로 바꾸는 **인터페이스만** 둔다. 구현은 목적지 피처가 갖는다(`feature:plan:impl`의 `PlanEntryLinks`, `feature:todo:impl`의 `TodoEntryLinks`, `feature:chat:impl`의 `ChatEntryLinks`, `feature:notice:impl`의 `NoticeEntryLinks`).
 - 출처는 링크 문자열도 탭 키도 모르고(탭 키를 만들려면 `core:navigation`과 목적지 api에 의존해야 하는데 계약이 금지한다), app은 링크 형식·출처 이름·요청 타입을 모른다. 링크 형식을 바꾸거나 진입을 더하는 일이 목적지 피처 안에서 끝나게 하는 것이 이 모듈의 존재 이유다.
 - 핸들러끼리 패턴의 scheme·host가 겹치면 안 된다. app의 `EntryLinkHandlersTest`가 잠근다.
-- **출처 이름과 진입 값은 `Source` 하나가 갖는다**(`value`가 링크에 싣는 출처 이름). `PlanLinks.today`는 모든 `Source`를 받고(푸시가 오늘을 연다), `NoticeLinks.list`는 `Source.Push`만 받으며(키가 푸시 출처만 싣는다), `PlanLinks.add`와 `TodoLinks.home`·`add`, `ChatLinks.voice`는 `Source.Widget`만 받는다.
+- **출처 이름과 진입 값은 `Source` 하나가 갖는다**(`value`가 링크에 싣는 출처 이름). `PlanLinks.today`·`add`는 모든 `Source`를 받고(푸시가 오늘과 오늘 할 일 추가를 연다), `TodoLinks.home`·`add`, `ChatLinks.voice`는 `Source.Widget`만, `NoticeLinks.list`는 `Source.Push`만 받는다.
 - **`Source.Widget.kind`는 위젯이 정한 계측 문자열을 그대로 나른다** — 종류 목록은 `feature:widget`이 소유하고, 이 모듈과 목적지 피처는 값을 해석하지 않는다. 기본값 `"today"`는 종류가 없던 저장 백스택·링크를 오늘 위젯으로 읽기 위한 것이다.
-- **`Source.Push.kind`·`campaignId`는 서버 data 메시지의 값을 그대로 나른다** — 이 모듈과 목적지 피처는 값을 해석하지 않는다.
+- **`Source.Push.campaignType`·`notificationId`는 서버 data 메시지의 값을 그대로 나른다** — 이 모듈과 목적지 피처는 값을 해석하지 않는다.
 - plan api의 `PlanRequest.source`(`Source?`)와 todo api의 `TodoRequest.source`(`Source.Widget?`), notice api의 `NoticeNavKey.source`(`Source.Push?`)가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
 
 ## 여기 두지 않는 것

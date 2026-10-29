@@ -32,8 +32,8 @@ internal class NoticeEntryLinks @Inject constructor() : NoticeLinks, EntryLinkHa
     override fun list(source: Source.Push): Uri =
         LIST.toUri().buildUpon().apply {
             appendQueryParameter(SOURCE, source.value)
-            source.campaignId?.let { appendQueryParameter(CAMPAIGN_ID, it) }
-            appendQueryParameter(KIND, source.kind)
+            appendQueryParameter(CAMPAIGN_TYPE, source.campaignType)
+            appendQueryParameter(NOTIFICATION_ID, source.notificationId)
         }.build()
 
     override fun match(uri: Uri): NavKey? {
@@ -41,10 +41,11 @@ internal class NoticeEntryLinks @Inject constructor() : NoticeLinks, EntryLinkHa
         return NoticeNavKey(pushSourceOf(uri))
     }
 
-    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다. kind 가 빠지면 출처를 모르는 링크로 읽어 목록만 연다.
+    // MainActivity 가 외부 앱에도 열려 있어 source 에 임의 값이 온다. 캠페인 종류나 알림 id 가 빠지면 출처를 모르는 링크로 읽어 목록만 연다.
     private fun pushSourceOf(uri: Uri): Source.Push? {
-        val kind = uri.getQueryParameter(KIND) ?: return null
-        return Source.Push(kind, uri.getQueryParameter(CAMPAIGN_ID))
+        val campaignType = uri.getQueryParameter(CAMPAIGN_TYPE) ?: return null
+        val notificationId = uri.getQueryParameter(NOTIFICATION_ID) ?: return null
+        return Source.Push(campaignType, notificationId)
             .takeIf { it.value == uri.getQueryParameter(SOURCE) }
     }
 }
@@ -60,8 +61,8 @@ internal interface NoticeEntryLinkModule {
     fun noticeEntryLinkHandler(impl: NoticeEntryLinks): EntryLinkHandler
 }
 
-private const val LIST = "untangle://notice"
+private const val LIST = "untangle://notices"
 
 private const val SOURCE = "source"
-private const val KIND = "kind"
-private const val CAMPAIGN_ID = "campaign_id"
+private const val CAMPAIGN_TYPE = "campaign_type"
+private const val NOTIFICATION_ID = "notification_id"

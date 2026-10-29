@@ -7,8 +7,6 @@
     <string name="notification_reminder_time_tomorrow">Morgen %1$s</string>
     <string name="notification_reminder_lead_day">1 Tag</string>
 
-    <!-- TODO(#853 논의 1): 임시 문구 — Figma 확정 뒤 교체한다. -->
+    <!-- TODO(#853 논의 1): 채널 이름은 임시 문구 — Figma 확정 뒤 교체한다. -->
     <string name="notification_push_channel_name">Untangle</string>
-    <string name="notification_plan_nudge_title">Dein Plan für heute wartet</string>
-    <string name="notification_plan_nudge_body">Nimm dir eine Minute für heute. Ein kleiner Schritt genügt.</string>
 </resources>

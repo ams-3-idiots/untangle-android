@@ -13,41 +13,83 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
+import com.untangle.feature.notification.data.local.InstallationIdStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.time.Clock
+import java.time.Instant
+import java.time.OffsetDateTime
 import javax.inject.Inject
 
 internal const val PUSH_CHANNEL_ID = "server_push"
-internal const val PUSH_KIND_PLAN_NUDGE = "plan_nudge"
-internal const val PUSH_KIND_NOTICE = "notice"
 
-private const val KEY_KIND = "kind"
-private const val KEY_CAMPAIGN_ID = "campaign_id"
+private const val SCHEMA_VERSION = "1"
+private const val KEY_SCHEMA_VERSION = "schemaVersion"
+private const val KEY_NOTIFICATION_ID = "notificationId"
+private const val KEY_INSTALLATION_ID = "installationId"
+private const val KEY_CAMPAIGN_TYPE = "campaignType"
+private const val KEY_EXPIRES_AT = "expiresAt"
+private const val KEY_DESTINATION = "destination"
+private const val KEY_NOTICE_ID = "noticeId"
 private const val KEY_TITLE = "title"
 private const val KEY_BODY = "body"
 
-internal class PushNotifier @Inject constructor(
-    @ApplicationContext private val context: Context,
+private const val CAMPAIGN_PERSONAL_NOTICE = "personal_notice"
+private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_completion_return", CAMPAIGN_PERSONAL_NOTICE)
+
+internal enum class PushDestination(val value: String) {
+    TODAY_TASKS("today_tasks"),
+    TODAY_ENTRY("today_entry"),
+    NOTICES("notices"),
+    ;
+
+    companion object {
+        fun of(value: String?): PushDestination? = entries.firstOrNull { it.value == value }
+    }
+}
+
+internal class PushMessage(
+    val notificationId: String,
+    val installationId: String,
+    val campaignType: String,
+    val expiresAt: Instant,
+    val destination: PushDestination,
+    val title: String,
+    val body: String,
+    val noticeId: String?,
+)
+
+internal class PushNotifier(
+    private val context: Context,
     private val planLinks: PlanLinks,
     private val noticeLinks: NoticeLinks,
+    private val installationIdStore: InstallationIdStore,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val clock: Clock,
 ) {
+
+    @Inject
+    constructor(
+        @ApplicationContext context: Context,
+        planLinks: PlanLinks,
+        noticeLinks: NoticeLinks,
+        installationIdStore: InstallationIdStore,
+        analytics: AnalyticsHelper,
+        crashReporter: CrashReporter,
+    ) : this(context, planLinks, noticeLinks, installationIdStore, analytics, crashReporter, Clock.systemUTC())
 
     private val manager = NotificationManagerCompat.from(context)
 
-    fun notify(data: Map<String, String>) {
-        val source = Source.Push(kind = data[KEY_KIND].orEmpty(), campaignId = data[KEY_CAMPAIGN_ID])
-        val content = when (source.kind) {
-            PUSH_KIND_PLAN_NUDGE -> PushContent(
-                title = context.getString(R.string.notification_plan_nudge_title),
-                body = context.getString(R.string.notification_plan_nudge_body),
-                link = planLinks.today(source),
-            )
-            PUSH_KIND_NOTICE -> noticeContent(data, source) ?: return
-            else -> {
-                crashReporter.recordException(IllegalArgumentException("unsupported push kind: ${data[KEY_KIND]}"))
-                return
-            }
+    suspend fun notify(data: Map<String, String>) {
+        val message = parse(data) ?: return
+        if (!clock.instant().isBefore(message.expiresAt)) return
+        if (message.installationId != installationIdStore.currentId()) return
+
+        val source = Source.Push(message.campaignType, message.notificationId)
+        val link = when (message.destination) {
+            PushDestination.TODAY_TASKS -> planLinks.today(source)
+            PushDestination.TODAY_ENTRY -> planLinks.add(source)
+            PushDestination.NOTICES -> noticeLinks.list(source)
         }
 
         manager.createNotificationChannel(
@@ -61,26 +103,42 @@ internal class PushNotifier @Inject constructor(
             manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
         ) return
 
-        val notificationId = source.kind.hashCode()
+        // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 소식마다 쌓인다.
+        val notificationId = (message.noticeId ?: message.campaignType).hashCode()
         val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notification_reminder)
-            .setContentTitle(content.title)
-            .setContentText(content.body)
-            .setContentIntent(openIntent(notificationId, content.link))
+            .setContentTitle(message.title)
+            .setContentText(message.body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
+            .setContentIntent(openIntent(notificationId, link))
             .setAutoCancel(true)
             .build()
         manager.notify(notificationId, notification)
-        analytics.logPushShown(source.kind, source.campaignId)
+        analytics.logPushShown(message.campaignType, message.notificationId)
     }
 
-    private fun noticeContent(data: Map<String, String>, source: Source.Push): PushContent? {
-        val title = data[KEY_TITLE]
-        val body = data[KEY_BODY]
-        if (title.isNullOrBlank() || body.isNullOrBlank()) {
-            crashReporter.recordException(IllegalArgumentException("notice push without title or body"))
-            return null
-        }
-        return PushContent(title = title, body = body, link = noticeLinks.list(source))
+    private fun parse(data: Map<String, String>): PushMessage? {
+        val schemaVersion = data[KEY_SCHEMA_VERSION]
+        if (schemaVersion != SCHEMA_VERSION) return reject("unsupported push schemaVersion: $schemaVersion")
+        val campaignType = data[KEY_CAMPAIGN_TYPE]?.takeIf { it in CAMPAIGN_TYPES }
+            ?: return reject("unsupported push campaignType: ${data[KEY_CAMPAIGN_TYPE]}")
+        val destination = PushDestination.of(data[KEY_DESTINATION])
+            ?: return reject("unsupported push destination: ${data[KEY_DESTINATION]}")
+        val notificationId = data[KEY_NOTIFICATION_ID]?.takeIf { it.isNotBlank() }
+            ?: return reject("push without notificationId")
+        val installationId = data[KEY_INSTALLATION_ID]?.takeIf { it.isNotBlank() }
+            ?: return reject("push without installationId")
+        val expiresAt = data[KEY_EXPIRES_AT]?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
+            ?: return reject("unreadable push expiresAt: ${data[KEY_EXPIRES_AT]}")
+        val title = data[KEY_TITLE]?.takeIf { it.isNotBlank() } ?: return reject("push without title")
+        val body = data[KEY_BODY]?.takeIf { it.isNotBlank() } ?: return reject("push without body")
+        val noticeId = if (campaignType == CAMPAIGN_PERSONAL_NOTICE) data[KEY_NOTICE_ID]?.takeIf { it.isNotBlank() } ?: notificationId else null
+        return PushMessage(notificationId, installationId, campaignType, expiresAt, destination, title, body, noticeId)
+    }
+
+    private fun reject(reason: String): Nothing? {
+        crashReporter.recordException(IllegalArgumentException(reason))
+        return null
     }
 
     private fun openIntent(requestCode: Int, link: Uri): PendingIntent =
@@ -93,6 +151,4 @@ internal class PushNotifier @Inject constructor(
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
-    private data class PushContent(val title: String, val body: String, val link: Uri)
 }

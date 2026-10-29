@@ -24,6 +24,8 @@ internal class InstallationIdStore(private val dataStore: DataStore<Preferences>
         return if (id != null && prefs[ACCOUNT_ID] == accountId) id else renew(accountId)
     }
 
+    suspend fun currentId(): String? = dataStore.dataOrEmpty().first()[INSTALLATION_ID]
+
     suspend fun renew(accountId: String): String {
         val id = UUID.randomUUID().toString()
         dataStore.edit { prefs ->

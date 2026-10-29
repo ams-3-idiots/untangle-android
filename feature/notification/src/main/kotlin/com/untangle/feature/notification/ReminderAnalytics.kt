@@ -14,8 +14,8 @@ private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_DELAY_SECONDS = "delay_seconds"
 
 private const val PARAM_IS_SAMPLE = "is_sample"
-private const val PARAM_KIND = "kind"
-private const val PARAM_CAMPAIGN_ID = "campaign_id"
+private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
+private const val PARAM_NOTIFICATION_ID = "notification_id"
 
 /** @param delaySeconds 예약 시각 대비 실제 게시가 늦은 초 — 비정확 알람의 지연을 보는 값이다. */
 internal fun AnalyticsHelper.logReminderShown(
@@ -52,10 +52,10 @@ internal fun AnalyticsHelper.logReminderSchedule(
     ),
 )
 
-internal fun AnalyticsHelper.logPushShown(kind: String, campaignId: String?) = logEvent(
+internal fun AnalyticsHelper.logPushShown(campaignType: String, notificationId: String) = logEvent(
     type = EVENT_PUSH_SHOWN,
     params = mapOf(
-        PARAM_KIND to kind,
-        PARAM_CAMPAIGN_ID to campaignId,
+        PARAM_CAMPAIGN_TYPE to campaignType,
+        PARAM_NOTIFICATION_ID to notificationId,
     ),
 )
