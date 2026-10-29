@@ -16,12 +16,7 @@ import com.untangle.feature.widget.data.di.WidgetEntryPoint
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.domain.model.WidgetTask
-import com.untangle.feature.widget.logWidgetTaskStatusChanged
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.async
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.launch
 
 /** 목록 위젯 종류마다 다른 것 — 머리 제목과 누르는 자리마다 여는 링크. 인자는 머리 숫자다. */
 internal class TaskListWidgetSpec(
@@ -76,33 +71,6 @@ internal abstract class TaskListWidget(private val kind: WidgetKind) : GlanceApp
                     actionScope.checkWidgetTask(entryPoint, checkAnimation, task, index, kind) { repository.complete(it) }
                 },
             )
-        }
-    }
-}
-
-/** 저장은 탭과 동시에 시작한다. 200ms는 Room 쓰기 대기가 아니라 RemoteViews에 체크 글리프의 크기 프레임을 보내는 시간이다. */
-internal fun CoroutineScope.checkWidgetTask(
-    entryPoint: WidgetEntryPoint,
-    checkAnimation: WidgetCheckAnimationState,
-    task: WidgetTask,
-    index: Int,
-    kind: WidgetKind,
-    complete: suspend (id: String) -> Boolean,
-) {
-    if (!checkAnimation.begin(task, index)) return
-    launch {
-        val write = async { runCatching { complete(task.id) } }
-        try {
-            repeat(CHECK_ANIMATION_FRAME_COUNT - 1) {
-                delay(CHECK_ANIMATION_FRAME_MILLIS)
-                checkAnimation.advance(task.id)
-            }
-            delay(CHECK_ANIMATION_FRAME_MILLIS)
-            if (write.await().getOrThrow()) {
-                entryPoint.analytics().logWidgetTaskStatusChanged(task.id, task.estimatedMinutes, task.isSample, kind)
-            }
-        } finally {
-            checkAnimation.finish(task.id)
         }
     }
 }
