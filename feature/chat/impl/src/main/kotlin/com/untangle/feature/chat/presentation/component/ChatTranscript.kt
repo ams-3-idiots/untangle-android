@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CornerSize
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -174,7 +175,9 @@ private fun AiBubble(text: String) {
             .background(colors.background.basic)
             .padding(UntangleTheme.dimens.space3),
     ) {
-        Text(text = text, style = UntangleTheme.typography.body4, color = colors.label.neutral)
+        SelectionContainer {
+            Text(text = text, style = UntangleTheme.typography.body4, color = colors.label.neutral)
+        }
     }
 }
 
@@ -233,35 +236,37 @@ internal fun UserMessage(text: String, taskTitles: Map<String, String?>) {
                 .background(colors.primary.normal)
                 .padding(UntangleTheme.dimens.space3),
         ) {
-            if (segments.none { it is MessageSegment.TaskRef }) {
-                Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
-            } else {
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
-                    verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
-                ) {
-                    segments.forEach { segment ->
-                        when (segment) {
-                            is MessageSegment.Text -> Text(
-                                text = segment.text,
-                                style = UntangleTheme.typography.body4,
-                                color = colors.staticWhite,
-                                // 여러 줄 글 옆의 칩이 글 높이의 가운데로 내려가지 않게 줄 위에 맞춘다.
-                                modifier = Modifier.align(Alignment.Top),
-                            )
-                            is MessageSegment.TaskRef -> ChatTaskChip(
-                                // 읽기 전에는 빈 칩으로 자리만 잡는다 — 지워진 할 일로 잠깐 보였다가 바뀌지 않게 한다.
-                                title = when {
-                                    segment.taskId !in taskTitles -> ""
-                                    else -> taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted)
-                                },
-                                surface = ChatTaskChipSurface.Bubble,
-                                modifier = Modifier.align(Alignment.Top),
-                                dimmed = segment.taskId in taskTitles && taskTitles[segment.taskId] == null,
-                            )
+            SelectionContainer {
+                    if (segments.none { it is MessageSegment.TaskRef }) {
+                        Text(text = text, style = UntangleTheme.typography.body4, color = colors.staticWhite)
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space1),
+                        ) {
+                            segments.forEach { segment ->
+                                when (segment) {
+                                    is MessageSegment.Text -> Text(
+                                        text = segment.text,
+                                        style = UntangleTheme.typography.body4,
+                                        color = colors.staticWhite,
+                                        // 여러 줄 글 옆의 칩이 글 높이의 가운데로 내려가지 않게 줄 위에 맞춘다.
+                                        modifier = Modifier.align(Alignment.Top),
+                                    )
+                                    is MessageSegment.TaskRef -> ChatTaskChip(
+                                        // 읽기 전에는 빈 칩으로 자리만 잡는다 — 지워진 할 일로 잠깐 보였다가 바뀌지 않게 한다.
+                                        title = when {
+                                            segment.taskId !in taskTitles -> ""
+                                            else -> taskTitles[segment.taskId] ?: stringResource(R.string.chat_task_chip_deleted)
+                                        },
+                                        surface = ChatTaskChipSurface.Bubble,
+                                        modifier = Modifier.align(Alignment.Top),
+                                        dimmed = segment.taskId in taskTitles && taskTitles[segment.taskId] == null,
+                                    )
+                                }
+                            }
                         }
                     }
-                }
             }
         }
     }
@@ -276,24 +281,26 @@ private fun BundleAnswerMessage(answers: List<Pair<String, String>>) {
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.End,
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(AnswerBlockGap),
-            modifier = Modifier
-                .widthIn(max = UserBubbleMaxWidth)
-                .clip(shape)
-                .background(colors.primary.normal)
-                .padding(UntangleTheme.dimens.space3),
-        ) {
-            answers.forEach { (question, answer) ->
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        text = question,
-                        style = UntangleTheme.typography.caption2,
-                        color = colors.staticWhite.copy(alpha = QUESTION_ALPHA),
-                    )
-                    Text(text = bundleAnswerDisplay(answer).asString(), style = UntangleTheme.typography.body3, color = colors.staticWhite)
+        SelectionContainer {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(AnswerBlockGap),
+                    modifier = Modifier
+                        .widthIn(max = UserBubbleMaxWidth)
+                        .clip(shape)
+                        .background(colors.primary.normal)
+                        .padding(UntangleTheme.dimens.space3),
+                ) {
+                    answers.forEach { (question, answer) ->
+                        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(
+                                text = question,
+                                style = UntangleTheme.typography.caption2,
+                                color = colors.staticWhite.copy(alpha = QUESTION_ALPHA),
+                            )
+                            Text(text = bundleAnswerDisplay(answer).asString(), style = UntangleTheme.typography.body3, color = colors.staticWhite)
+                        }
+                    }
                 }
-            }
         }
     }
 }
