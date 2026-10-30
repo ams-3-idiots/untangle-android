@@ -367,6 +367,22 @@ class NoticeListViewModelTest {
     }
 
     @Test
+    fun `가져오는 중에 다시 가져오면 앞 요청은 취소되고 마지막 응답만 반영된다`() = runTest {
+        val vm = viewModel()
+        val first = fetchResult
+        fetchResult = CompletableDeferred()
+
+        vm.onExternalRequest(NoticeRequest("r1", Source.Push("personal_notice", "n1")))
+        first.completeExceptionally(IllegalStateException("network"))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.content).isEqualTo(NoticeListContract.Content.Loading)
+
+        fetchResult.complete(emptyList())
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.content).isEqualTo(NoticeListContract.Content.Empty)
+    }
+
+    @Test
     fun `푸시가 아닌 경로로 열리면 push_opened 를 찍지 않는다`() = runTest {
         viewModel()
 

@@ -255,6 +255,18 @@ class PushNotifierTest {
     }
 
     @Test
+    fun `모든 푸시 알림은 tag 를 가져 리마인더와 id 가 같아도 서로 교체하지 않는다`() = runTest {
+        notifier.notify(dailyReturn)
+        notifier.notify(personalNotice)
+        val pushIds = shadowOf(manager).activeNotifications.map { it.id }.distinct()
+        manager.createNotificationChannel(NotificationChannel("task_reminder", "x", NotificationManager.IMPORTANCE_HIGH))
+        manager.notify(pushIds.single(), androidx.core.app.NotificationCompat.Builder(context, "task_reminder").setSmallIcon(R.drawable.ic_notification_reminder).build())
+
+        assertThat(shadowOf(manager).activeNotifications.map { it.tag to it.notification.channelId })
+            .containsExactly("push:daily_return" to "server_push", "push:notice-a" to "server_push", null to "task_reminder")
+    }
+
+    @Test
     fun `cancelAll 은 server_push 알림만 지우고 리마인더 채널 알림은 남긴다`() = runTest {
         notifier.notify(dailyReturn)
         notifier.notify(dailyReturn + mapOf("campaignType" to "today_completion", "notificationId" to "n2"))

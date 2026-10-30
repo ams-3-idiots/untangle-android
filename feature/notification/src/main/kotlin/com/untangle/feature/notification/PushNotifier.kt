@@ -43,6 +43,9 @@ private const val TITLE_MAX_LENGTH = 80
 private const val BODY_MAX_LENGTH = 300
 
 private const val CAMPAIGN_PERSONAL_NOTICE = "personal_notice"
+
+// 리마인더(tag 없음, id = taskId.hashCode())와 id 공간이 겹치므로 푸시는 전부 tag 로 가르고 id 는 하나다.
+private const val PUSH_NOTIFICATION_ID = 0
 private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_completion_return", CAMPAIGN_PERSONAL_NOTICE)
 
 internal enum class PushDestination(val value: String) {
@@ -134,17 +137,17 @@ internal class PushNotifier(
                 manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
             ) return
 
-            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 noticeId 를 tag 로 실어 소식마다 쌓인다 — 문자열 hashCode 는 충돌한다.
-            val notificationId = message.campaignType.hashCode()
+            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 소식마다 쌓인다.
+            val tag = "push:" + (message.noticeId ?: message.campaignType)
             val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_reminder)
                 .setContentTitle(message.title)
                 .setContentText(message.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
-                .setContentIntent(openIntent(notificationId, link))
+                .setContentIntent(openIntent(tag.hashCode(), link))
                 .setAutoCancel(true)
                 .build()
-            manager.notify(message.noticeId, notificationId, notification)
+            manager.notify(tag, PUSH_NOTIFICATION_ID, notification)
             analytics.logPushShown(message.campaignType, message.notificationId)
         }
     }

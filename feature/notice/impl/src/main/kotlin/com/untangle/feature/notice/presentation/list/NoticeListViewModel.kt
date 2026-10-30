@@ -9,6 +9,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -111,9 +112,13 @@ internal class NoticeListViewModel @Inject constructor(
         }
     }
 
+    private var fetchJob: Job? = null
+
     private fun fetchNotices() {
+        // 두 응답이 각각 전체 목록을 교체하므로 늦게 끝난 앞 응답이 새 소식을 지우지 않게 하나만 살린다.
+        fetchJob?.cancel()
         dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Loading))
-        viewModelScope.launch {
+        fetchJob = viewModelScope.launch {
             runCatchingCancellable { noticeRepository.fetchNotices() }.fold(
                 onSuccess = {
                     dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Success))
