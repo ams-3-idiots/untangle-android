@@ -69,11 +69,13 @@ class TokenManagerTest {
 
     private fun TestScope.tokenManager(
         cleaners: Set<CacheCleaner> = emptySet(),
+        preparers: Set<AccountDeletionPreparer> = emptySet(),
     ): TokenManager = TokenManager(
         cache = cache,
         store = store,
         remote = remote,
         cleaners = cleaners,
+        preparers = preparers,
         scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
     ).apply { start() }
 
@@ -412,6 +414,7 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
+            preparers = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -501,6 +504,7 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
+            preparers = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
         // start()를 부르지 않아 하이드레이션이 걸리지 않은 상태 — 캐시는 비어 있다.
@@ -520,6 +524,7 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = emptySet(),
+            preparers = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
 
@@ -736,6 +741,7 @@ class TokenManagerTest {
             store = store,
             remote = remote,
             cleaners = setOf(cleaner),
+            preparers = emptySet(),
             scope = backgroundScope + UnconfinedTestDispatcher(testScheduler),
         )
         restarted.start()
@@ -1224,6 +1230,30 @@ class TokenManagerTest {
         coEvery { store.clear() } throws IOException("disk full again")
         assertThat(runCatching { manager.forgetSession() }.isFailure).isTrue()
         assertThat(manager.retryDeletedAccountCleanup()).isFalse()
+    }
+
+    @Test
+    fun `prepareAccountDeletion - 구현의 실패는 호출자에게 전파되지 않고 나머지 구현은 그대로 돈다`() = runTest {
+        persisted.value = storedSession(userId = USER_ID)
+        val seen = mutableListOf<String>()
+        val failing = AccountDeletionPreparer { throw IOException("offline") }
+        val recording = AccountDeletionPreparer { seen += it }
+        val manager = tokenManager(preparers = setOf(failing, recording))
+
+        manager.prepareAccountDeletion()
+
+        assertThat(seen).containsExactly(USER_ID)
+        assertThat(manager.authState.value).isEqualTo(AuthState.Authenticated)
+    }
+
+    @Test
+    fun `prepareAccountDeletion - 세션이 없으면 아무 구현도 부르지 않는다`() = runTest {
+        val calls = AtomicInteger(0)
+        val manager = tokenManager(preparers = setOf(AccountDeletionPreparer { calls.incrementAndGet() }))
+
+        manager.prepareAccountDeletion()
+
+        assertThat(calls.get()).isEqualTo(0)
     }
 
     /** 실 스레드 테스트에서도 셀 수 있게 원자 카운터를 쓴다. */
