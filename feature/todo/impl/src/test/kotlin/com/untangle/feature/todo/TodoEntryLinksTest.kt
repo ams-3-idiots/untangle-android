@@ -22,7 +22,7 @@ class TodoEntryLinksTest {
         val request = (links.match(uri) as TodoNavKey?)?.request ?: return null
         assertThat(request.id).isNotEmpty()
         return when (request) {
-            is TodoRequest.ShowHome -> request.copy(id = "")
+            is TodoRequest.ShowInbox -> request.copy(id = "")
             is TodoRequest.Add -> request.copy(id = "")
         }
     }
@@ -31,14 +31,14 @@ class TodoEntryLinksTest {
 
     @Test
     fun `위젯이 만드는 할 일 탭 링크 둘은 untangle scheme 의 todo host 이고 source 가 맨 앞이다`() {
-        assertThat(links.home(inbox).toString()).isEqualTo("untangle://todo?source=widget&remaining=2&widget_kind=inbox")
+        assertThat(links.inbox(inbox).toString()).isEqualTo("untangle://todo?source=widget&remaining=2&widget_kind=inbox")
         assertThat(links.add(Source.Widget(null, "inbox")).toString())
             .isEqualTo("untangle://todo/tasks/add?source=widget&widget_kind=inbox")
     }
 
     @Test
     fun `만든 링크를 해석하면 같은 요청과 진입 값이 나오고 해석마다 새 id 를 갖는다`() {
-        assertThat(requestOf(links.home(inbox))).isEqualTo(TodoRequest.ShowHome(id = "", source = inbox))
+        assertThat(requestOf(links.inbox(inbox))).isEqualTo(TodoRequest.ShowInbox(id = "", source = inbox))
         assertThat(requestOf(links.add(inbox))).isEqualTo(TodoRequest.Add(id = "", source = inbox))
 
         val first = requireNotNull((links.match(links.add(inbox)) as TodoNavKey).request).id
@@ -53,7 +53,7 @@ class TodoEntryLinksTest {
             "untangle://todo/tasks/add?source=notification&widget_kind=inbox",
             "untangle://todo/tasks/add?source=widget",
         ).forEach { assertThat(requestOf(it)).isEqualTo(TodoRequest.Add(id = "", source = null)) }
-        assertThat(requestOf("untangle://todo?source=other")).isEqualTo(TodoRequest.ShowHome(id = "", source = null))
+        assertThat(requestOf("untangle://todo?source=other")).isEqualTo(TodoRequest.ShowInbox(id = "", source = null))
     }
 
     @Test

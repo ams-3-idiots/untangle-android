@@ -72,7 +72,7 @@ internal fun AnalyticsHelper.updateNotificationPermissionProperty(granted: Boole
 internal fun AnalyticsHelper.logTodoEntry(request: TodoRequest) {
     val source = request.source ?: return
     when (request) {
-        is TodoRequest.ShowHome -> logEvent(
+        is TodoRequest.ShowInbox -> logEvent(
             type = EVENT_WIDGET_OPENED,
             params = mapOf(
                 PARAM_TARGET to TARGET_HOME,
@@ -156,7 +156,7 @@ internal fun AnalyticsHelper.logTaskEdited(origin: Todo, saved: Todo, elapsedMs:
     )
 }
 
-internal fun AnalyticsHelper.logHomeFeedbackSent(textLength: Int) = logEvent(
+internal fun AnalyticsHelper.logInboxFeedbackSent(textLength: Int) = logEvent(
     type = EVENT_FEEDBACK_SENT,
     params = mapOf(
         PARAM_SOURCE to "home_prompt",
@@ -215,7 +215,7 @@ internal fun AnalyticsHelper.logTaskListViewed(
     ),
 )
 
-/** [isSplit] `null` = 대상을 홈 스냅샷에서 찾지 못함(모름). */
+/** [isSplit] `null` = 대상을 Inbox 스냅샷에서 찾지 못함(모름). */
 internal fun AnalyticsHelper.logTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean?) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,
     params = mapOf(

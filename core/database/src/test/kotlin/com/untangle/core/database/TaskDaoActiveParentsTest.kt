@@ -65,14 +65,14 @@ class TaskDaoActiveParentsTest {
     }
 
     @Test
-    fun observeActiveParents_ordersByImportanceNullLastThenSortOrder_likeTheHomeActiveBlock() = runTest {
+    fun observeActiveParents_ordersByImportanceNullLastThenSortOrder_likeTheInboxActiveBlock() = runTest {
         seed(
             task(id = "iNull", importance = null, sortOrder = 1024),
             task(id = "i3", importance = 3, sortOrder = 1024),
             task(id = "i2b", importance = 2, sortOrder = 2048),
             task(id = "i2a", importance = 2, sortOrder = 1024),
             task(id = "i1", importance = 1, sortOrder = 1024),
-            // 같은 모양의 행을 홈이 읽는 날짜 없는 쪽에도 한 벌 더 둔다.
+            // 같은 모양의 행을 Inbox가 읽는 날짜 없는 쪽에도 한 벌 더 둔다.
             task(id = "h-iNull", importance = null, plannedFor = null, sortOrder = 1024),
             task(id = "h-i3", importance = 3, plannedFor = null, sortOrder = 1024),
             task(id = "h-i2b", importance = 2, plannedFor = null, sortOrder = 2048),
@@ -83,8 +83,8 @@ class TaskDaoActiveParentsTest {
         val order = dao.observeActiveParents(DAY).first().map { it.id }
 
         assertThat(order).containsExactly("i1", "i2a", "i2b", "i3", "iNull").inOrder()
-        // 홈과 근거가 갈리면 같은 할 일이 앱과 위젯에서 다른 자리에 놓인다.
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id.removePrefix("h-") })
+        // Inbox와 근거가 갈리면 같은 할 일이 앱과 위젯에서 다른 자리에 놓인다.
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id.removePrefix("h-") })
             .isEqualTo(order)
     }
 

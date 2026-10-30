@@ -9,15 +9,15 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * 홈이 읽는 스트림 — [TaskDao.observeHome] 의 정렬·날짜 없는 부모와 완료 하한 이후의 done 선택·부모 경유
+ * Inbox가 읽는 스트림 — [TaskDao.observeInbox] 의 정렬·날짜 없는 부모와 완료 하한 이후의 done 선택·부모 경유
  * 자식 선택과 [TaskDao.observeSubtasks].
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
+internal class TaskDaoInboxStreamTest : TaskDaoTestBase() {
 
     @Test
-    fun observeHome_ordersActiveByImportanceNullLastThenSortOrder_thenDoneBySortOrderOnly() = runTest {
+    fun observeInbox_ordersActiveByImportanceNullLastThenSortOrder_thenDoneBySortOrderOnly() = runTest {
         seed(
             task(id = "iNull", importance = null, plannedFor = null, sortOrder = 1024),
             task(id = "i3", importance = 3, plannedFor = null, sortOrder = 1024),
@@ -52,13 +52,13 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             ),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("i1", "i2a", "i2b", "i3", "iNull", "dLow", "dHigh", "dNull")
             .inOrder()
     }
 
     @Test
-    fun observeHome_appendsChildrenAfterAllParents_inSortOrderOnly() = runTest {
+    fun observeInbox_appendsChildrenAfterAllParents_inSortOrderOnly() = runTest {
         // 자식의 날짜를 일부러 섞는다 — 자식에 날짜 필터가 있으면 여기서 빠진다.
         seed(
             task(id = "pA", importance = 2, plannedFor = null, sortOrder = 1024),
@@ -90,13 +90,13 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             ),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("pB", "pA", "pD", "cA2", "cB1", "cA1", "cD1")
             .inOrder()
     }
 
     @Test
-    fun observeHome_excludesDeletedChildren_andChildrenOfParentsOutsideTheFilter() = runTest {
+    fun observeInbox_excludesDeletedChildren_andChildrenOfParentsOutsideTheFilter() = runTest {
         seed(
             task(id = "live", plannedFor = null, sortOrder = 1024),
             task(id = "dated", plannedFor = TODAY, sortOrder = 2048),
@@ -129,7 +129,7 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             task(id = "staleDoneChild", parentId = "staleDone", plannedFor = null, sortOrder = 1024),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("live", "liveChild")
             .inOrder()
     }
@@ -137,7 +137,7 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
     /** 이 쿼리가 막는 결함의 직접 표현 — 한 행이 active·done 두 리스트에 동시에 나타날 수 없다. */
 
     @Test
-    fun observeHome_yieldsEveryRowExactlyOnce() = runTest {
+    fun observeInbox_yieldsEveryRowExactlyOnce() = runTest {
         seed(
             task(id = "a1", importance = 1, plannedFor = null, sortOrder = 1024),
             task(id = "a2", importance = null, plannedFor = null, sortOrder = 2048),
@@ -158,14 +158,14 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             ),
         )
 
-        val ids = dao.observeHome(TODAY_START).first().map { it.id }
+        val ids = dao.observeInbox(TODAY_START).first().map { it.id }
 
         assertThat(ids).hasSize(ids.toSet().size)
         assertThat(ids).containsExactly("a1", "a2", "d1", "d2")
     }
 
     @Test
-    fun observeHome_readsUndatedParents_notDatedOnesEvenForToday() = runTest {
+    fun observeInbox_readsUndatedParents_notDatedOnesEvenForToday() = runTest {
         seed(
             task(id = "undated", plannedFor = null, status = "active", sortOrder = 1024),
             task(id = "todayA", plannedFor = TODAY, status = "active", sortOrder = 2048),
@@ -202,11 +202,11 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             ),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id }).containsExactly("undated")
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id }).containsExactly("undated")
     }
 
     @Test
-    fun observeHome_readsDoneParentsCompletedSinceTheLowerBound_withoutAnUpperBound() = runTest {
+    fun observeInbox_readsDoneParentsCompletedSinceTheLowerBound_withoutAnUpperBound() = runTest {
         seed(
             task(
                 id = "atBound",
@@ -238,13 +238,13 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             task(id = "c-noStamp", parentId = "noStamp", plannedFor = null, sortOrder = 4096),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("atBound", "nextDay", "c-atBound", "c-nextDay")
             .inOrder()
     }
 
     @Test
-    fun observeHome_activeParentsSurviveTheNextDay_doneParentsDoNot() = runTest {
+    fun observeInbox_activeParentsSurviveTheNextDay_doneParentsDoNot() = runTest {
         seed(
             task(id = "active", plannedFor = null, sortOrder = 1024),
             task(
@@ -256,24 +256,24 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
             ),
         )
 
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("active", "doneToday")
             .inOrder()
-        assertThat(dao.observeHome(NEXT_DAY_START).first().map { it.id }).containsExactly("active")
+        assertThat(dao.observeInbox(NEXT_DAY_START).first().map { it.id }).containsExactly("active")
     }
 
     @Test
-    fun observeHome_afterStatusFlip_stillYieldsTheRowExactlyOnce() = runTest {
+    fun observeInbox_afterStatusFlip_stillYieldsTheRowExactlyOnce() = runTest {
         seed(
             task(id = "flipped", importance = 1, plannedFor = null, sortOrder = 1024),
             task(id = "stays", importance = 2, plannedFor = null, sortOrder = 2048),
         )
-        assertThat(dao.observeHome(TODAY_START).first().map { it.id })
+        assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
             .containsExactly("flipped", "stays").inOrder()
 
         dao.setStatus("flipped", status = "done", completedAt = TODAY_DONE_AT, updatedAt = T1)
 
-        val rows = dao.observeHome(TODAY_START).first()
+        val rows = dao.observeInbox(TODAY_START).first()
         assertThat(rows.filter { it.id == "flipped" }).hasSize(1)
         assertThat(rows.first { it.id == "flipped" }.status).isEqualTo("done")
         // 뒤집힌 행은 done 블록으로 옮겨간다 — importance 1 이어도 활성 뒤다.
@@ -281,7 +281,7 @@ internal class TaskDaoHomeStreamTest : TaskDaoTestBase() {
 
         dao.setStatus("flipped", status = "active", completedAt = null, updatedAt = T1)
 
-        val reverted = dao.observeHome(TODAY_START).first()
+        val reverted = dao.observeInbox(TODAY_START).first()
         assertThat(reverted.filter { it.id == "flipped" }).hasSize(1)
         assertThat(reverted.map { it.id }).containsExactly("flipped", "stays").inOrder()
     }

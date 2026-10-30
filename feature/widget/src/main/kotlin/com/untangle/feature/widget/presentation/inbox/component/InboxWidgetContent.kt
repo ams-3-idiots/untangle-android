@@ -43,9 +43,9 @@ import com.untangle.feature.widget.presentation.util.widgetLayoutFor
 import java.text.NumberFormat
 import java.time.LocalTime
 
-/** 보관함 위젯이 여는 링크. 인자는 머리 숫자다. `+` 만 [add] 이고 머리·빈 상태·여백·행 제목은 모두 [home] 이다. */
+/** 보관함 위젯이 여는 링크. 인자는 머리 숫자다. `+` 만 [add] 이고 머리·빈 상태·여백·행 제목은 모두 [inbox] 이다. */
 internal class InboxWidgetLinks(
-    val home: (remainingCount: Int) -> Uri,
+    val inbox: (remainingCount: Int) -> Uri,
     val add: (remainingCount: Int) -> Uri,
 )
 
@@ -67,7 +67,7 @@ internal fun InboxWidgetContent(
             .appWidgetBackground()
             .background(WidgetColors.surface)
             .cornerRadius(WIDGET_CORNER_RADIUS)
-            .clickable(openApp(links.home(tasks.size)))
+            .clickable(openApp(links.inbox(tasks.size)))
             .padding(metrics.padding),
     ) {
         InboxHeader(layout = layout, remainingCount = tasks.size, links = links)
@@ -132,7 +132,7 @@ private fun InboxTaskList(
     onCheckTask: (WidgetTask, Int) -> Unit,
 ) {
     val visible = metrics.fittingRowCount(listHeight, rows)
-    val rowLink = links.home(rows.size)
+    val rowLink = links.inbox(rows.size)
     Column(modifier = GlanceModifier.fillMaxWidth()) {
         rows.take(visible).forEachIndexed { index, task ->
             InboxTaskRow(

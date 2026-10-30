@@ -27,7 +27,7 @@ import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import com.untangle.feature.todo.presentation.TodoScreen
 import com.untangle.feature.todo.presentation.TodoViewModel
 import kotlinx.coroutines.Job
@@ -95,8 +95,8 @@ fun TodoRoute(
     // 챗 브레인덤프로 저장된 할 일도 대상이라, 채팅 탭에서 돌아와 할 일 탭이 다시 그려질 때 판정한다. 전환·예측 뒤로 가기
     // 중에는 뒤에 깔린 할 일 탭도 컴포즈되므로, 전환이 끝나 RESUMED가 된 뒤에 묻는다.
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(viewModel, state.home is TodoHomeUiState.Loading) {
-        if (state.home is TodoHomeUiState.Loading) return@LaunchedEffect
+    LaunchedEffect(viewModel, state.inbox is TodoInboxUiState.Loading) {
+        if (state.inbox is TodoInboxUiState.Loading) return@LaunchedEffect
         lifecycle.withResumed { viewModel.handleIntent(TodoContract.Intent.CheckFeedbackDue) }
     }
 
@@ -110,7 +110,7 @@ fun TodoRoute(
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                // 안내가 커밋 결과라 시트가 아니라 홈 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
+                // 안내가 커밋 결과라 시트가 아니라 Inbox 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
                 // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->
                     launch { onShowSnackbar(effect.message.resolve(context), null) }

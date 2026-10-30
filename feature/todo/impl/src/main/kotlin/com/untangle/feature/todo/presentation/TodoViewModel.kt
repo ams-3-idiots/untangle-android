@@ -20,7 +20,7 @@ import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
-import com.untangle.feature.todo.logHomeFeedbackSent
+import com.untangle.feature.todo.logInboxFeedbackSent
 import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
@@ -34,7 +34,7 @@ import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import com.untangle.feature.todo.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -79,9 +79,9 @@ internal class TodoViewModel @Inject constructor(
     private var notificationPermissionChecked = false
 
     init {
-        // 오늘은 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
-        todoRepository.observeHomeTasks(logicalToday())
-            .map(TodoContract.Event::HomeLoaded)
+        // 완료 행을 남기는 기준 날짜는 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
+        todoRepository.observeInboxTasks(logicalToday())
+            .map(TodoContract.Event::InboxLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
         todoRepository.observeDoneHidden()
@@ -95,7 +95,7 @@ internal class TodoViewModel @Inject constructor(
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         handleIntent(TodoContract.Intent.DismissSheets)
         when (request) {
-            is TodoRequest.ShowHome -> Unit
+            is TodoRequest.ShowInbox -> Unit
             is TodoRequest.Add -> handleIntent(TodoContract.Intent.OpenAddSheet)
         }
         savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
@@ -122,8 +122,8 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.Enter -> viewModelScope.launch {
-                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                val success = loaded.home as? TodoHomeUiState.Success
+                val loaded = uiState.first { it.inbox !is TodoInboxUiState.Loading }
+                val success = loaded.inbox as? TodoInboxUiState.Success
                 analyticsHelper.logTaskListViewed(
                     visibleCount = success?.totalCount ?: 0,
                     activeCount = success?.active?.size ?: 0,
@@ -177,7 +177,7 @@ internal class TodoViewModel @Inject constructor(
                         )
                         uiState.first { state -> state.items.any { it.id == id } }
                         dispatch(TodoContract.Event.AddSheetClosed)
-                        // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
+                        // 삽입이 Inbox 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
                         askFeedbackIfIdle()
                     } finally {
                         addTodoInFlight = false
@@ -316,7 +316,7 @@ internal class TodoViewModel @Inject constructor(
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
                 val sent = runCatchingCancellable { reportRepository.send(intent.text) }.isSuccess
                 if (sent) {
-                    analyticsHelper.logHomeFeedbackSent(
+                    analyticsHelper.logInboxFeedbackSent(
                         textLength = intent.text.trim().take(ReportRepository.MAX_INPUT_LENGTH).length,
                     )
                 }
@@ -640,7 +640,7 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 홈 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
+    /** Inbox 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
     private fun isSampleTodo(todoId: String): Boolean =
         currentState.items.firstOrNull { it.id == todoId }?.isSample ?: false
 
@@ -744,11 +744,11 @@ internal class TodoViewModel @Inject constructor(
 
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
-            is TodoContract.Event.HomeLoaded -> {
+            is TodoContract.Event.InboxLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
-                val previous = state.home as? TodoHomeUiState.Success
+                val previous = state.inbox as? TodoInboxUiState.Success
                 state.copy(
-                    home = event.todos.toUiState(
+                    inbox = event.todos.toUiState(
                         collapsedIds = previous?.collapsedIds.orEmpty(),
                         // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
                         completingIds = previous?.completingIds.orEmpty().intersect(event.todos.incompleteIds()),
@@ -906,9 +906,9 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun TodoContract.State.updateSuccess(
-        transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
+        transform: (TodoInboxUiState.Success) -> TodoInboxUiState.Success,
     ): TodoContract.State =
-        (home as? TodoHomeUiState.Success)?.let { copy(home = transform(it)) } ?: this
+        (inbox as? TodoInboxUiState.Success)?.let { copy(inbox = transform(it)) } ?: this
 
     /** 지연 커밋 마크는 id가 여기 있는 동안만 산다. */
     private fun List<Todo>.incompleteIds(): Set<String> {
