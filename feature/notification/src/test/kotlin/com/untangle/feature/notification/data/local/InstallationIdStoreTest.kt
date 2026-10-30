@@ -62,6 +62,16 @@ class InstallationIdStoreTest {
     }
 
     @Test
+    fun `currentId 는 그 계정이 만든 설치 id 만 돌려주고 만들지 않는다`() = runTest {
+        assertThat(store.currentId("acct-1")).isNull()
+        val id = store.idFor("acct-1")
+
+        assertThat(store.currentId("acct-1")).isEqualTo(id)
+        assertThat(store.currentId("acct-2")).isNull()
+        assertThat(store.idFor("acct-1")).isEqualTo(id)
+    }
+
+    @Test
     fun `토큰 소유 계정은 적은 값이 남고 null 로 지운다`() = runTest {
         assertThat(store.tokenOwner()).isNull()
 
@@ -90,6 +100,7 @@ class InstallationIdStoreTest {
 
         assertThat(runCatching { store.idFor("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.currentId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
 
         coVerify(exactly = 0) { failing.updateData(any()) }
     }

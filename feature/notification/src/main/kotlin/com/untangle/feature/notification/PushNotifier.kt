@@ -10,10 +10,14 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.notification.data.local.InstallationIdStore
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.flow.first
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.OffsetDateTime
@@ -30,6 +34,8 @@ private const val KEY_EXPIRES_AT = "expiresAt"
 private const val KEY_DESTINATION = "destination"
 private const val KEY_TITLE = "title"
 private const val KEY_BODY = "body"
+private const val TITLE_MAX_LENGTH = 80
+private const val BODY_MAX_LENGTH = 300
 
 private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_completion_return", "personal_notice")
 
@@ -57,6 +63,7 @@ internal class PushMessage(
 internal class PushNotifier(
     private val context: Context,
     private val planLinks: PlanLinks,
+    private val tokenManager: TokenManager,
     private val installationIdStore: InstallationIdStore,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
@@ -67,17 +74,27 @@ internal class PushNotifier(
     constructor(
         @ApplicationContext context: Context,
         planLinks: PlanLinks,
+        tokenManager: TokenManager,
         installationIdStore: InstallationIdStore,
         analytics: AnalyticsHelper,
         crashReporter: CrashReporter,
-    ) : this(context, planLinks, installationIdStore, analytics, crashReporter, Clock.systemUTC())
+    ) : this(context, planLinks, tokenManager, installationIdStore, analytics, crashReporter, Clock.systemUTC())
 
     private val manager = NotificationManagerCompat.from(context)
 
     suspend fun notify(data: Map<String, String>) {
         val message = parse(data) ?: return
         if (!clock.instant().isBefore(message.expiresAt)) return
-        if (message.installationId != installationIdStore.currentId()) return
+        // 하이드레이션 전의 null 은 "아직 모른다"다 — 수신 서비스가 프로세스를 띄운 직후에도 저장된 세션을 읽을 때까지 기다린다.
+        tokenManager.authState.first { it != AuthState.Loading }
+        val accountId = tokenManager.userId.value ?: return
+        val installationId = try {
+            installationIdStore.currentId(accountId)
+        } catch (e: IOException) {
+            crashReporter.recordException(e)
+            return
+        }
+        if (message.installationId != installationId) return
 
         val source = Source.Push(message.campaignType, message.notificationId)
         val link = when (message.destination) {
@@ -115,6 +132,13 @@ internal class PushNotifier(
         analytics.logPushShown(message.campaignType, message.notificationId)
     }
 
+    /** `server_push` 채널의 알림을 모두 지운다 — 계정이 바뀌면 앞 계정의 문구가 트레이에 남지 않게. 리마인더 채널은 건드리지 않는다. */
+    fun cancelAll() {
+        context.getSystemService(NotificationManager::class.java).activeNotifications
+            .filter { it.notification.channelId == PUSH_CHANNEL_ID }
+            .forEach { manager.cancel(it.id) }
+    }
+
     private fun parse(data: Map<String, String>): PushMessage? {
         val schemaVersion = data[KEY_SCHEMA_VERSION]
         if (schemaVersion != SCHEMA_VERSION) return reject("unsupported push schemaVersion: $schemaVersion")
@@ -128,8 +152,10 @@ internal class PushNotifier(
             ?: return reject("push without installationId")
         val expiresAt = data[KEY_EXPIRES_AT]?.let { runCatching { OffsetDateTime.parse(it).toInstant() }.getOrNull() }
             ?: return reject("unreadable push expiresAt: ${data[KEY_EXPIRES_AT]}")
-        val title = data[KEY_TITLE]?.takeIf { it.isNotBlank() } ?: return reject("push without title")
-        val body = data[KEY_BODY]?.takeIf { it.isNotBlank() } ?: return reject("push without body")
+        val title = data[KEY_TITLE]?.takeIf { it.isNotBlank() && it.length <= TITLE_MAX_LENGTH }
+            ?: return reject("push title outside 1..$TITLE_MAX_LENGTH chars: ${data[KEY_TITLE]?.length}")
+        val body = data[KEY_BODY]?.takeIf { it.isNotBlank() && it.length <= BODY_MAX_LENGTH }
+            ?: return reject("push body outside 1..$BODY_MAX_LENGTH chars: ${data[KEY_BODY]?.length}")
         return PushMessage(notificationId, installationId, campaignType, expiresAt, destination, title, body)
     }
 

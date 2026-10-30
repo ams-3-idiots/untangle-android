@@ -28,7 +28,11 @@ internal class InstallationIdStore(private val dataStore: DataStore<Preferences>
         return if (id != null && prefs[ACCOUNT_ID] == accountId) id else renew(accountId)
     }
 
-    suspend fun currentId(): String? = dataStore.dataOrEmpty().first()[INSTALLATION_ID]
+    /** [accountId] 가 만든 설치 id. 다른 계정의 id 는 돌려주지 않는다 — 계정이 바뀐 뒤 옛 설치로 온 푸시를 가른다. */
+    suspend fun currentId(accountId: String): String? {
+        val prefs = dataStore.data.first()
+        return prefs[INSTALLATION_ID]?.takeIf { prefs[ACCOUNT_ID] == accountId }
+    }
 
     suspend fun renew(accountId: String): String {
         val id = UUID.randomUUID().toString()

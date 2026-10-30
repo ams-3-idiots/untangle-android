@@ -37,6 +37,7 @@ class FirebaseTokenRegistrar @Inject internal constructor(
     private val installationIds: InstallationIdStore,
     private val requests: InstallationRequestFactory,
     private val remote: NotificationInstallationRemoteDataSource,
+    private val pushNotifier: PushNotifier,
     private val crashReporter: CrashReporter,
 ) {
 
@@ -59,7 +60,11 @@ class FirebaseTokenRegistrar @Inject internal constructor(
                     runCatchingCancellable {
                         // 저장된 소유 계정과 비교한다 — StateFlow 는 중간 null 을 접고, 프로세스가 바뀌면 메모리 비교는 처음부터다.
                         val owner = installationIds.tokenOwner()
-                        if (owner != null && owner != userId) deleteToken()
+                        if (owner != null && owner != userId) {
+                            // 토큰 삭제보다 먼저 — 삭제가 실패해도 앞 계정의 알림은 트레이에서 사라져야 한다.
+                            pushNotifier.cancelAll()
+                            deleteToken()
+                        }
                         if (userId != null) registerInstallation(userId)
                     }.onFailure(crashReporter::recordException)
                 }
