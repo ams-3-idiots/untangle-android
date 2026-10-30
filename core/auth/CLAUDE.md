@@ -8,7 +8,7 @@
 |---|---|
 | 엔드포인트 | `POST auth/guest` · `POST auth/refresh` — 둘 다 **토큰 수명주기**다. 익명 발급엔 교환할 자격 증명이 없어 로그인 프로토콜이 아니고, 호출 조건(저장된 세션이 있으면 금지 · single-flight)이 토큰 캐시와 원자적이어야 해 그 mutex를 쥔 쪽만 지킬 수 있다 |
 | 토큰 파일 | 세션 토큰 세 키(`accessToken`·`refreshToken`·`userId`)는 이 모듈의 `untangle_auth` 파일에 산다. 마이그레이션 경로를 빼면 토큰 문자열을 읽고 쓰는 곳이 여기뿐이다 |
-| public | `TokenManager`(구체 클래스) · `AuthTokens` · `AuthState` |
+| public | `TokenManager`(구체 클래스) · `AuthTokens` · `AuthState` · `AccountDeletionPreparer`(서버 계정 삭제 직전 서버 쪽 정리 계약 — `CacheCleaner`처럼 `@IntoSet` 등록, 빈 집합 선언은 `AuthModule`) |
 | internal | `TokenMemoryCache`(=`TokenProvider` 구현) · `AuthTokenRefresher` · `local/`(`AuthTokenStore` · `authDataStore()` · `LegacyTokenMigration`) · `remote/` · `di/AuthModule.kt`(`AuthTokenStoreModule` 포함) |
 
 토큰 파일의 DataStore와 키는 `local/`이 소유한다 — `TokenManager`는 `AuthTokenStore`만 쓰고, 파일을 여는 곳은 `AuthTokenStoreModule`뿐이다. 그 밖에는 api/impl로 가르지 않는다(구현 하나 · buildType 변형 0).
@@ -31,6 +31,7 @@
 - **한정자 없는 `DataStore<Preferences>`를 Hilt 그래프에 올리지 않는다** — `AuthTokenStoreModule`은 `AuthTokenStore`만 바인딩한다. 올리면 어느 모듈이든 토큰 파일을 주입받는다.
 - **토큰 파일의 읽기 `IOException`은 세션 없음이 아니다** — 세션 없음으로 판정되면 채팅 기록이 지워지고 게스트가 새로 발급된다. 읽기가 실패하는 동안 `authState`는 `Loading`에 머물고, 빈 값으로 바꾸는 것은 손상된 파일뿐이다.
 - **`forgetSession()`은 토큰 파일 → 인증 상태 → 등록된 삭제 순이고, 삭제가 모두 끝나야 돌아온다.** 발급·갱신·새 세션의 커밋과 같은 mutex로 직렬화한다. 삭제 실패는 호출자에게 전달하고 미완료 상태에서는 새 세션을 허용하지 않는다. `forgetSession(accountDeleted = true)`는 서버 계정 삭제 성공이 확인된 호출만 사용한다. `retryDeletedAccountCleanup()`은 이 확인이 있는 미완료 삭제만 서버 요청 없이 재시도한다. 강제 로그아웃의 미완료 삭제는 인증 실패·로그인 시작 경로에서 재시도한다. 토큰 파일 비우기가 실패하면 인증 상태와 저장소는 유지한다.
+- **`prepareAccountDeletion()`은 세션 mutex 밖에서 돈다** — 등록된 `AccountDeletionPreparer`가 인증된 요청을 보내고, 그 401 갱신이 같은 mutex를 기다린다. 세션이 없으면 아무것도 부르지 않고, 구현의 실패는 버린다(기록은 구현 몫 — 이 모듈은 계측을 모른다). 호출자는 `DELETE me`를 보내기 전의 `feature:settings`뿐이다.
 - **첫 하이드레이션이 세션 없음이면 등록된 삭제를 실행한다.** 토큰 파일을 비운 뒤 프로세스가 종료돼도 다음 시작이 남은 데이터를 정리한다. 로컬 삭제 실패 시 로그인 화면은 열되 새 세션은 차단하고 다음 로그인 시도에서 정리를 재시도한다. 토큰 파일 읽기 실패는 세션 없음으로 취급하지 않는다.
 - 등록하지 않은 저장소는 세션이 사라져도 남는다. 등록은 그 저장소를 소유한 모듈 몫이다(`core/cache/CLAUDE.md`).
 
@@ -39,10 +40,10 @@
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(app 시작 조립의 초기 목적지·복원된 제품 스택 접근·세션 소실 이동 판정) |
 | `:feature:notice` | `authState` — `Authenticated`가 아닐 때는 저장을 건너뛴다 |
-| `:feature:notification` | `authState`(`Loading`을 벗어난 뒤에만 판정) · `userId` — FCM 토큰을 사용자 id가 있을 때만, 바뀔 때마다 서버에 다시 올리고, 토큰이 다른 계정 이름으로 살아 있으면 먼저 지운다 |
+| `:feature:notification` | `authState`(`Loading`을 벗어난 뒤에만 판정) · `userId` — FCM 토큰을 사용자 id가 있을 때만, 바뀔 때마다 서버에 다시 올리고, 토큰이 다른 계정 이름으로 살아 있으면 먼저 지운다 · `AccountDeletionPreparer` 구현 — 계정 삭제 직전 서버의 설치 등록을 해제한다 |
 | `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화, 서버 행을 쓰는 트랜잭션 안에서 다시 확인)·`userId` — 계정 전환 감지 |
 | `:feature:login` | `ensureGuestSession(beforeCommit)` — 로컬 정리·게스트 응답 검증 뒤, 토큰 공개·저장 전에 로그인 소유의 샘플 시드를 실행한다. 훅은 세션 mutex 안에서 실행되므로 토큰 변이·인증 요청으로 재진입하지 않는다. 취소는 커밋 전에 전파하고, 발급·토큰 파일 읽기 실패는 결과의 실패로 돌려주며 로그인 ViewModel이 원인을 분류한다 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
-| `:feature:settings` | 계정 삭제(`DELETE me`) 성공 뒤 `forgetSession(accountDeleted = true)`, 로컬 삭제 재시도는 `retryDeletedAccountCleanup()` |
+| `:feature:settings` | 계정 삭제(`DELETE me`) 직전 `prepareAccountDeletion()`, 성공 뒤 `forgetSession(accountDeleted = true)`, 로컬 삭제 재시도는 `retryDeletedAccountCleanup()` |
 | `:core:cache` | `CacheCleaner` — 세션 폐기와 세션 없는 콜드스타트에서 등록된 구현을 모두 실행한다 |
 | `:core:network` | `TokenProvider`/`TokenRefresher`/`AUTH_SKIP_HEADER` 정의처 — 실 바인딩은 이 모듈이 채운다 |
 | `:core:datastore` | `UserPreferencesDataSource.legacySession()`·`clearLegacySession()` — `LegacyTokenMigration`이 옛 계정 파일(`untangle_user`)의 토큰을 `untangle_auth`로 옮길 때만 쓴다. 두 API와 이 의존은 마이그레이션과 함께 사라진다 |
