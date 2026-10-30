@@ -45,31 +45,22 @@ class NotificationDataStoreTest {
     }
 
     @Test
-    fun `같은 계정은 같은 설치 id 를 돌려준다`() = runTest {
-        val first = store.installationId("acct-1")
+    fun `설치 id 는 한 번 만들면 그대로다`() = runTest {
+        val first = store.installationId()
 
-        assertThat(store.installationId("acct-1")).isEqualTo(first)
+        assertThat(store.installationId()).isEqualTo(first)
     }
 
     @Test
-    fun `다른 계정이 오면 새 설치 id 를 만든다`() = runTest {
-        val first = store.installationId("acct-1")
-
-        val second = store.installationId("acct-2")
-
-        assertThat(second).isNotEqualTo(first)
-        assertThat(store.installationId("acct-2")).isEqualTo(second)
-    }
-
-    @Test
-    fun `토큰 소유 계정은 적은 값이 남고 null 로 지운다`() = runTest {
-        assertThat(store.tokenOwner()).isNull()
-
+    fun `clear 는 토큰 소유 계정과 설치 id 를 함께 비워 다음 id 가 새로 만들어진다`() = runTest {
+        val first = store.installationId()
         store.setTokenOwner("acct-1")
         assertThat(store.tokenOwner()).isEqualTo("acct-1")
 
-        store.setTokenOwner(null)
+        store.clear()
+
         assertThat(store.tokenOwner()).isNull()
+        assertThat(store.installationId()).isNotEqualTo(first)
     }
 
     @Test
@@ -78,7 +69,7 @@ class NotificationDataStoreTest {
         every { failing.data } returns flow { throw IOException("disk") }
         val store = NotificationDataStore(failing)
 
-        assertThat(runCatching { store.installationId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.installationId() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
 
         coVerify(exactly = 0) { failing.updateData(any()) }
