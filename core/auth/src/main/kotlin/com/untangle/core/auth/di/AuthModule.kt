@@ -2,7 +2,6 @@ package com.untangle.core.auth.di
 
 import android.content.Context
 import androidx.datastore.preferences.preferencesDataStoreFile
-import com.untangle.core.auth.AccountDeletionPreparer
 import com.untangle.core.auth.AuthTokenRefresher
 import com.untangle.core.auth.TokenMemoryCache
 import com.untangle.core.auth.local.AUTH_FILE_NAME
@@ -43,9 +42,6 @@ internal abstract class AuthModule {
     // 삭제 집합의 유일한 빈 집합 선언 — 다른 모듈은 더 두지 않는다(core/cache/CLAUDE.md).
     @Multibinds
     abstract fun cacheCleaners(): Set<CacheCleaner>
-
-    @Multibinds
-    abstract fun accountDeletionPreparers(): Set<AccountDeletionPreparer>
 }
 
 @Module

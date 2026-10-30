@@ -23,9 +23,6 @@ internal class NotificationDataStore(private val dataStore: DataStore<Preference
         return created
     }
 
-    /** 저장된 설치 id. 없으면 만들지 않고 null — 받은 푸시의 설치 id 를 대조할 때 쓴다. */
-    suspend fun currentId(): String? = dataStore.data.first()[INSTALLATION_ID]
-
     suspend fun tokenOwner(): String? = dataStore.data.first()[TOKEN_OWNER]
 
     suspend fun setTokenOwner(accountId: String) {

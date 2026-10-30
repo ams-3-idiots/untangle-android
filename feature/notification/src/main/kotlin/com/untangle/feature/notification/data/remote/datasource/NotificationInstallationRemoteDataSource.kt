@@ -24,10 +24,6 @@ internal class NotificationInstallationRemoteDataSource @Inject constructor(
         body: InstallationRequestDto,
     ): InstallationResponseDto =
         checkResponse(notificationInstallationService.putInstallation(installationId, accountId, body))
-
-    suspend fun deleteInstallation(installationId: String, accountId: String) {
-        checkResponse(notificationInstallationService.deleteInstallation(installationId, accountId))
-    }
 }
 
 internal fun HttpResponseException.errorCode(): String? {
