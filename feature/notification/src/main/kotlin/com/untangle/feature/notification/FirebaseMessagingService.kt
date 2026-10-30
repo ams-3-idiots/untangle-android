@@ -8,9 +8,9 @@ import com.google.firebase.messaging.FirebaseMessagingService as GoogleFirebaseM
 internal class FirebaseMessagingService : GoogleFirebaseMessagingService() {
 
     @Inject
-    lateinit var firebaseTokenRegistrar: FirebaseTokenRegistrar
+    lateinit var pushRegistration: PushRegistration
 
     override fun onNewToken(token: String) {
-        firebaseTokenRegistrar.onNewToken()
+        pushRegistration.onNewToken()
     }
 }

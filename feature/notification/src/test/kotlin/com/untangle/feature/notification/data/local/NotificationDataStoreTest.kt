@@ -28,7 +28,7 @@ class NotificationStoreTest {
 
     private lateinit var storeScope: CoroutineScope
     private lateinit var dataStore: DataStore<Preferences>
-    private lateinit var store: NotificationStore
+    private lateinit var store: NotificationDataStore
 
     @Before
     fun setUp() {
@@ -36,7 +36,7 @@ class NotificationStoreTest {
         dataStore = PreferenceDataStoreFactory.create(scope = storeScope) {
             File(tempFolder.root, "untangle_notification_installation.preferences_pb")
         }
-        store = NotificationStore(dataStore)
+        store = NotificationDataStore(dataStore)
     }
 
     @After
@@ -76,7 +76,7 @@ class NotificationStoreTest {
     fun `읽기가 실패하면 예외를 던지고 설치 id 를 새로 쓰지 않는다`() = runTest {
         val failing = mockk<DataStore<Preferences>>()
         every { failing.data } returns flow { throw IOException("disk") }
-        val store = NotificationStore(failing)
+        val store = NotificationDataStore(failing)
 
         assertThat(runCatching { store.installationId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)

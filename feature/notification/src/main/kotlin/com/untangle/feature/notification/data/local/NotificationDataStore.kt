@@ -17,7 +17,7 @@ import javax.inject.Singleton
  * 토큰 소유 계정을 없는 것으로 읽어 지우기를 건너뛴다. 실패는 호출자가 기록하고 다음 보내는 때에 다시 읽는다.
  */
 @Singleton
-internal class NotificationStore(private val dataStore: DataStore<Preferences>) {
+internal class NotificationDataStore(private val dataStore: DataStore<Preferences>) {
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
