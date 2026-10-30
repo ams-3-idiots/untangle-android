@@ -9,10 +9,10 @@
 - **출처 이름과 진입 값은 `Source` 하나가 갖는다**(`value`가 링크에 싣는 출처 이름). `PlanLinks.today`·`add`는 모든 `Source`를 받고(푸시가 오늘과 오늘 할 일 추가를 연다), `TodoLinks.home`·`add`, `ChatLinks.voice`는 `Source.Widget`만, `NoticeLinks.list`는 `Source.Push`만 받는다.
 - **`Source.Widget.kind`는 위젯이 정한 계측 문자열을 그대로 나른다** — 종류 목록은 `feature:widget`이 소유하고, 이 모듈과 목적지 피처는 값을 해석하지 않는다. 기본값 `"today"`는 종류가 없던 저장 백스택·링크를 오늘 위젯으로 읽기 위한 것이다.
 - **`Source.Push.campaignType`·`notificationId`는 서버 data 메시지의 값을 그대로 나른다** — 이 모듈과 목적지 피처는 값을 해석하지 않는다.
-- plan api의 `PlanRequest.source`(`Source?`)와 todo api의 `TodoRequest.source`(`Source.Widget?`), notice api의 `NoticeNavKey.source`(`Source.Push?`)가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
+- plan api의 `PlanRequest.source`(`Source?`)와 todo api의 `TodoRequest.source`(`Source.Widget?`), notice api의 `NoticeRequest.source`(`Source.Push`)가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
 
 ## 여기 두지 않는 것
-- 패턴·링크 타입·해석·진입 값 파라미터 이름 → 목적지 피처(`feature:plan:impl`·`feature:todo:impl`·`feature:chat:impl`·`feature:notice:impl`). 탭 키·요청 타입 → 목적지 api(`PlanNavKey`·`PlanRequest`는 plan api, `TodoNavKey`·`TodoRequest`는 todo api, `NoticeNavKey`는 notice api).
+- 패턴·링크 타입·해석·진입 값 파라미터 이름 → 목적지 피처(`feature:plan:impl`·`feature:todo:impl`·`feature:chat:impl`·`feature:notice:impl`). 탭 키·요청 타입 → 목적지 api(`PlanNavKey`·`PlanRequest`는 plan api, `TodoNavKey`·`TodoRequest`는 todo api, `NoticeNavKey`·`NoticeRequest`는 notice api).
 
 ## 의존성
 - 내부 모듈 의존 **0**. 외부는 `api(androidx.navigation3.runtime)` 하나다 — `EntryLinkHandler.match`가 `NavKey`를 돌려줘 시그니처에 뜬다.

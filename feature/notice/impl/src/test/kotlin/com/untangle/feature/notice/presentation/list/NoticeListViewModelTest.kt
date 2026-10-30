@@ -5,6 +5,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.Source
+import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import io.mockk.Runs
@@ -338,15 +339,18 @@ class NoticeListViewModelTest {
     }
 
     @Test
-    fun `푸시로 열리면 push_opened 를 campaign_type 과 notification_id 로 한 번만 찍고 같은 entry 의 재진입은 찍지 않는다`() = runTest {
+    fun `푸시 요청은 id 당 한 번만 push_opened 를 campaign_type 과 notification_id 로 찍고 새 id 는 다시 찍는다`() = runTest {
         val savedStateHandle = SavedStateHandle()
         val vm = viewModel(savedStateHandle)
+        val request = NoticeRequest("r1", Source.Push("personal_notice", "n1"))
 
-        vm.onExternalRequest(Source.Push("personal_notice", "n1"))
-        vm.onExternalRequest(Source.Push("personal_notice", "n1"))
-        viewModel(savedStateHandle).onExternalRequest(Source.Push("personal_notice", "n1"))
-
+        vm.onExternalRequest(request)
+        vm.onExternalRequest(request)
+        viewModel(savedStateHandle).onExternalRequest(request)
         verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
+
+        vm.onExternalRequest(request.copy(id = "r2"))
+        verify(exactly = 2) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
     }
 
     @Test

@@ -6,7 +6,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.deeplink.Source
+import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
@@ -30,13 +30,15 @@ internal class NoticeListViewModel @Inject constructor(
         fetchNotices()
     }
 
-    // 키는 처리 뒤에도 백스택에 남아 재구성·복원마다 출처가 다시 들어온다 — 한 entry 에서 한 번만 찍는다.
-    fun onExternalRequest(source: Source.Push) {
-        if (savedStateHandle.get<Boolean>(KEY_PUSH_OPENED_LOGGED) == true) return
-        savedStateHandle[KEY_PUSH_OPENED_LOGGED] = true
+    fun onExternalRequest(request: NoticeRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
         analyticsHelper.logEvent(
             type = EVENT_PUSH_OPENED,
-            params = mapOf(PARAM_CAMPAIGN_TYPE to source.campaignType, PARAM_NOTIFICATION_ID to source.notificationId),
+            params = mapOf(
+                PARAM_CAMPAIGN_TYPE to request.source.campaignType,
+                PARAM_NOTIFICATION_ID to request.source.notificationId,
+            ),
         )
     }
 
@@ -134,7 +136,7 @@ internal class NoticeListViewModel @Inject constructor(
     }
 }
 
-private const val KEY_PUSH_OPENED_LOGGED = "push_opened_logged"
+private const val KEY_LAST_REQUEST_ID = "notice.lastRequestId"
 private const val EVENT_PUSH_OPENED = "push_opened"
 private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
 private const val PARAM_NOTIFICATION_ID = "notification_id"

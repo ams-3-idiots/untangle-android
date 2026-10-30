@@ -22,9 +22,17 @@ class NoticeEntryLinksTest {
     }
 
     @Test
-    fun `만든 링크를 핸들러에 넘기면 같은 푸시 출처를 실은 소식 키가 나온다`() {
-        assertThat(links.match(links.list(Source.Push("personal_notice", "n1"))))
-            .isEqualTo(NoticeNavKey(Source.Push("personal_notice", "n1")))
+    fun `만든 링크를 핸들러에 넘기면 같은 푸시 출처와 매번 새 id 를 실은 요청의 소식 키가 나온다`() {
+        val source = Source.Push("personal_notice", "n1")
+        val link = links.list(source)
+
+        val first = (links.match(link) as NoticeNavKey).request
+        val second = (links.match(link) as NoticeNavKey).request
+
+        assertThat(first?.source).isEqualTo(source)
+        assertThat(second?.source).isEqualTo(source)
+        assertThat(first?.id).isNotEmpty()
+        assertThat(first?.id).isNotEqualTo(second?.id)
     }
 
     @Test

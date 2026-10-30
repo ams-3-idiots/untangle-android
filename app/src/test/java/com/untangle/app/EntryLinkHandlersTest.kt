@@ -70,7 +70,7 @@ class EntryLinkHandlersTest {
 
         val matched = handlers.mapNotNull { it.match(link) }
 
-        assertThat(matched.single()).isEqualTo(NoticeNavKey(source))
+        assertThat((matched.single() as NoticeNavKey).request?.source).isEqualTo(source)
     }
 
     @Test

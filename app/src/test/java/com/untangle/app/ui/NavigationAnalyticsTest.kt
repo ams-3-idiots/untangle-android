@@ -7,6 +7,7 @@ import com.untangle.feature.chat.api.ChatNavKey
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.login.api.LoginNavKey
 import com.untangle.feature.notice.api.NoticeNavKey
+import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.todo.api.TodoNavKey
 import org.junit.Test
 
@@ -31,7 +32,7 @@ class NavigationAnalyticsTest {
     @Test
     fun `notice route uses a stable screen name`() {
         assertThat(NoticeNavKey().analyticsScreenName()).isEqualTo("notice")
-        assertThat(NoticeNavKey(Source.Push("personal_notice", "n1")).analyticsScreenName()).isEqualTo("notice")
+        assertThat(NoticeNavKey(NoticeRequest("r1", Source.Push("personal_notice", "n1"))).analyticsScreenName()).isEqualTo("notice")
     }
 
     @Test
