@@ -6,7 +6,7 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
-- 서버 푸시의 data 메시지를 **서버가 실은 `title`·`body` 그대로 리마인더와 다른 채널 `server_push`에 게시한다**(`PushNotifier`). 계약(`schemaVersion` `1` · `campaignType` 넷 · `destination` 셋 · 빈 문구 금지 · `expiresAt` ISO 8601)을 어긴 메시지는 띄우지 않고 `CrashReporter.recordException`에만 남기며, 만료됐거나 `installationId`가 `InstallationIdStore`의 현재 id와 다른 메시지(계정 전환 뒤 옛 설치로 온 푸시)는 기록 없이 버린다. 버린 메시지는 `push_shown`도 없다. 탭이 클릭 시점의 최신 목적지를 묻는 `GET notification-intents/{id}`는 쓰지 않고 data의 `destination`으로 바로 연다.
+- 서버 푸시의 data 메시지를 **서버가 실은 `title`·`body` 그대로 리마인더와 다른 채널 `server_push`에 게시한다**(`PushNotifier`). 계약(`schemaVersion` `1` · `campaignType` 넷 · `destination` 셋 · `title` 1~80자 · `body` 1~300자 · `expiresAt` ISO 8601)을 어긴 메시지는 띄우지 않고 `CrashReporter.recordException`에만 남기며, 만료됐거나 로그아웃 상태거나 `installationId`가 지금 계정의 설치 id(`InstallationIdStore.currentId(accountId)`)와 다른 메시지(계정 전환 뒤 옛 설치로 온 푸시)는 기록 없이 버린다. 계정은 `TokenManager.authState`가 `Loading`을 벗어난 뒤의 `userId`다 — 수신 서비스가 띄운 프로세스에서도 `UntangleApplication`이 `TokenManager.start()`를 불러 하이드레이션이 돈다. 버린 메시지는 `push_shown`도 없다. 토큰 소유 계정이 바뀌거나 사라지면 `FirebaseTokenRegistrar`가 토큰을 지우기 전에 `PushNotifier.cancelAll()`로 `server_push` 알림을 모두 지운다. 탭이 클릭 시점의 최신 목적지를 묻는 `GET notification-intents/{id}`는 쓰지 않고 data의 `destination`으로 바로 연다.
 - 이 설치를 **지금의 사용자 이름으로 서버에 등록하고(설치 id·FCM 토큰·알림 권한·채널 상태), 사용자가 사라지면 FCM 토큰을 지운다**(`FirebaseTokenRegistrar`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
 - `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink · core:network · core:auth` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()` 둘이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다. `core:auth`에서는 `TokenManager.userId`와 `authState`(하이드레이션이 끝났는지)만 읽고, `core:network`는 설치 등록 요청의 전송 요소(`Retrofit`·`checkResponse`)와 `BuildConfig.BASE_URL`(서버 `environment` 판정)로만 쓴다. `core:datastore`는 리마인더 토글 읽기와 설치 id 파일 생성(`PreferencesStoreFactory`)에 쓴다.
 
@@ -53,7 +53,7 @@
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(삭제된 행도 싣는 읽기 — 지워진 행의 알람을 취소하려면 필요하다)·`TaskEntity`의 정의처.
 - `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기(알람 예약 판정과 푸시 토큰의 허용 값)와 그 화면.
-- `:core:auth` — `TokenManager.userId`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하는 데만 쓴다.
+- `:core:auth` — `TokenManager.userId`·`authState`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하고, 푸시 게시기가 받은 메시지를 지금 계정으로 판정하는 데만 쓴다.
 - `:core:network` — 토큰 등록 요청의 `Retrofit`·`checkResponse`·`HttpResponseException`.
 - `:app` — `UntangleApplication.onCreate`가 `TaskReminders.start()`·`FirebaseTokenRegistrar.start()`를 부른다.
 - `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`)이 만든다.
