@@ -75,7 +75,11 @@ class PushRegistration @Inject internal constructor(
     }
 
     private suspend fun sendPushToken(accountId: String) {
-        val token = fcmTokenOrNull()
+        val token = runCatchingCancellable { FirebaseMessaging.getInstance().token.await() }
+            .getOrElse { error ->
+                crashReporter.recordException(error)
+                return
+            }
         store.setTokenOwner(accountId)
         val installationId = store.installationId()
         try {
@@ -85,11 +89,6 @@ class PushRegistration @Inject internal constructor(
             remote.putInstallation(installationId, accountId, installationRequest(token))
         }
     }
-
-    private suspend fun fcmTokenOrNull(): String? =
-        runCatchingCancellable { FirebaseMessaging.getInstance().token.await() }
-            .onFailure(crashReporter::recordException)
-            .getOrNull()
 
     private fun installationRequest(token: String?): InstallationRequestDto {
         val manager = NotificationManagerCompat.from(context)
