@@ -17,6 +17,8 @@ import com.untangle.core.deeplink.Source
 import com.untangle.feature.notification.data.local.InstallationIdStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.io.IOException
 import java.time.Clock
 import java.time.Instant
@@ -81,6 +83,8 @@ internal class PushNotifier(
     ) : this(context, planLinks, tokenManager, installationIdStore, analytics, crashReporter, Clock.systemUTC())
 
     private val manager = NotificationManagerCompat.from(context)
+    // 게시와 계정 변경 취소는 한 경계 안에서 번갈아 돈다 — 취소가 먼저 지나간 뒤 재개된 게시가 앞 계정의 알림을 다시 남기지 않게.
+    private val mutex = Mutex()
 
     suspend fun notify(data: Map<String, String>) {
         val message = parse(data) ?: return
@@ -107,33 +111,38 @@ internal class PushNotifier(
             }
         }
 
-        manager.createNotificationChannel(
-            NotificationChannel(
-                PUSH_CHANNEL_ID,
-                context.getString(R.string.notification_push_channel_name),
-                NotificationManager.IMPORTANCE_DEFAULT,
-            ),
-        )
-        if (!manager.areNotificationsEnabled() ||
-            manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
-        ) return
+        mutex.withLock {
+            // 설치 id 를 읽는 동안 계정이 바뀌었을 수 있다 — 캡처한 계정이 지금도 들어와 있을 때만 게시한다.
+            if (tokenManager.userId.value != accountId) return
 
-        // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다.
-        val notificationId = message.campaignType.hashCode()
-        val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_notification_reminder)
-            .setContentTitle(message.title)
-            .setContentText(message.body)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
-            .setContentIntent(openIntent(notificationId, link))
-            .setAutoCancel(true)
-            .build()
-        manager.notify(notificationId, notification)
-        analytics.logPushShown(message.campaignType, message.notificationId)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    PUSH_CHANNEL_ID,
+                    context.getString(R.string.notification_push_channel_name),
+                    NotificationManager.IMPORTANCE_DEFAULT,
+                ),
+            )
+            if (!manager.areNotificationsEnabled() ||
+                manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+            ) return
+
+            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다.
+            val notificationId = message.campaignType.hashCode()
+            val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_notification_reminder)
+                .setContentTitle(message.title)
+                .setContentText(message.body)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
+                .setContentIntent(openIntent(notificationId, link))
+                .setAutoCancel(true)
+                .build()
+            manager.notify(notificationId, notification)
+            analytics.logPushShown(message.campaignType, message.notificationId)
+        }
     }
 
     /** `server_push` 채널의 알림을 모두 지운다 — 계정이 바뀌면 앞 계정의 문구가 트레이에 남지 않게. 리마인더 채널은 건드리지 않는다. */
-    fun cancelAll() {
+    suspend fun cancelAll() = mutex.withLock {
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .filter { it.notification.channelId == PUSH_CHANNEL_ID }
             .forEach { manager.cancel(it.id) }

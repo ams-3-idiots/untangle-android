@@ -14,6 +14,7 @@ import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.notification.data.local.InstallationIdStore
 import io.mockk.coEvery
+import kotlinx.coroutines.CompletableDeferred
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -170,6 +171,23 @@ class PushNotifierTest {
         assertThat(posted()).isEmpty()
         assertThat(analytics.events).isEmpty()
         verify(exactly = 1) { crashReporter.recordException(ofType(IOException::class)) }
+    }
+
+    @Test
+    fun `설치 id 를 읽는 동안 계정이 바뀌어 취소가 먼저 지나가면 재개된 게시는 버린다`() = runTest {
+        val storeRead = CompletableDeferred<Unit>()
+        coEvery { installationIdStore.currentId("acct-1") } coAnswers { storeRead.await(); "inst-1" }
+        val job = launch { notifier.notify(dailyReturn) }
+        runCurrent()
+
+        userId.value = "acct-2"
+        notifier.cancelAll()
+        storeRead.complete(Unit)
+        job.join()
+
+        assertThat(posted()).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test
