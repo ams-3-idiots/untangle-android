@@ -44,10 +44,10 @@ interface TaskDao {
                  sort_order
         """,
     )
-    fun observeHome(doneSince: String): Flow<List<TaskEntity>>
+    fun observeInbox(doneSince: String): Flow<List<TaskEntity>>
 
     /**
-     * [observeHome]과 같은 한 스트림 구조로 [day] 와, 자정을 넘는 블록용 전날에 배정된 행을 읽는다.
+     * [observeInbox]과 같은 한 스트림 구조로 [day] 와, 자정을 넘는 블록용 전날에 배정된 행을 읽는다.
      * 바깥 부모 조건과 서브쿼리의 부모 조건은 항상 같아야 하고, 자식에는 status·날짜 필터가 없다.
      * 전날 행이 자정을 넘어 [day] 로 이어지는지는 이 쿼리가 가르지 않고 소비자(placeBlocks)가 거른다.
      */
@@ -67,7 +67,7 @@ interface TaskDao {
     )
     fun observePlanDay(day: String): Flow<List<PlanDayRow>>
 
-    /** 완료만 있는 날도 점이라 status 조건은 [observeHome] 의 부모 조건과 같다. */
+    /** 완료만 있는 날도 점이라 status 조건은 [observeInbox] 의 부모 조건과 같다. */
     @Query(
         """
         SELECT DISTINCT planned_for FROM tasks
@@ -98,14 +98,14 @@ interface TaskDao {
     fun observeTasksAmong(ids: List<String>): Flow<List<TaskEntity>>
 
     /**
-     * 그 날짜에 배정된 **남은 상위 할 일** 전부. [observeHome] 과 달리 자식 행도 완료한 행도 싣지
+     * 그 날짜에 배정된 **남은 상위 할 일** 전부. [observeInbox] 과 달리 자식 행도 완료한 행도 싣지
      * 않아, 오늘의 목록을 화면 밖(위젯)에서 읽는 소비자가 걸러 내지 않아도 된다.
      *
      * **상한을 두지 않는다** — 몇 줄을 그릴지는 소비자가 정하고, 그 소비자가 헤더에 적는 "남은
      * 개수"도 이 결과의 길이다. 상한을 두면 그 둘이 갈려 개수가 상한에서 멈춘다.
      *
      * 시작 시각 오름차순이고 시각 없는 행은 맨 뒤다(`HH:mm` 이라 사전순 = 시간순). 같은 시각끼리는
-     * [observeHome] 의 active 블록과 같은 근거(중요도 오름차순, 값이 없으면 맨 뒤 → `sort_order`)로 가른다.
+     * [observeInbox] 의 active 블록과 같은 근거(중요도 오름차순, 값이 없으면 맨 뒤 → `sort_order`)로 가른다.
      */
     @Query(
         """
@@ -119,7 +119,7 @@ interface TaskDao {
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
 
     /**
-     * 날짜 없는 **남은 상위 할 일**에서 샘플을 뺀 전부(보관함 위젯). [observeHome] 의 active 블록과
+     * 날짜 없는 **남은 상위 할 일**에서 샘플을 뺀 전부(보관함 위젯). [observeInbox] 의 active 블록과
      * 같은 순서이고, [observeActiveParents] 와 같은 이유로 상한을 두지 않는다.
      */
     @Query(
@@ -432,7 +432,7 @@ interface TaskDao {
      * `tasks` 행의 하드 DELETE 금지 — 유일한 예외는 [deleteAll].
      *
      * 부모와 자식을 한 문장으로 지우는 것은 화면에서 보이지 않는 것과 기기에서 지워진 것을 같게
-     * 두기 위해서다 — 홈 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
+     * 두기 위해서다 — Inbox 쿼리가 부모를 통해 자식을 고르므로 부모만 지워도 화면에서는 사라지지만,
      * 서버는 자식이 지워졌다는 사실을 자식 행에서 읽는다. 하위 작업 자신을 지울 때는
      * `parent_id = :id`가 아무 행도 고르지 않아 한 행만 지워진다.
      *

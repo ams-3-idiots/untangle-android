@@ -23,7 +23,7 @@ internal object WidgetColors {
     val onAddButton = ColorProvider(colors.label.neutral)
 
     /**
-     * 헤더 숫자·시각·빈 상태 안내가 쓰는 보조 색. 홈 카드의 알림 시각도 같은 슬롯을 쓴다 — 같은
+     * 헤더 숫자·시각·빈 상태 안내가 쓰는 보조 색. Inbox 카드의 알림 시각도 같은 슬롯을 쓴다 — 같은
      * 할 일의 시각이 두 자리에서 다른 색으로 읽히지 않는다.
      */
     val secondary = ColorProvider(colors.label.neutral)

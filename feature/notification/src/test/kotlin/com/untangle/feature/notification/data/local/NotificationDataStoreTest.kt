@@ -21,14 +21,14 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 
-class NotificationStoreTest {
+class NotificationDataStoreTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     private lateinit var storeScope: CoroutineScope
     private lateinit var dataStore: DataStore<Preferences>
-    private lateinit var store: NotificationStore
+    private lateinit var store: NotificationDataStore
 
     @Before
     fun setUp() {
@@ -36,7 +36,7 @@ class NotificationStoreTest {
         dataStore = PreferenceDataStoreFactory.create(scope = storeScope) {
             File(tempFolder.root, "untangle_notification_installation.preferences_pb")
         }
-        store = NotificationStore(dataStore)
+        store = NotificationDataStore(dataStore)
     }
 
     @After
@@ -45,52 +45,43 @@ class NotificationStoreTest {
     }
 
     @Test
-    fun `같은 계정은 같은 설치 id 를 돌려준다`() = runTest {
-        val first = store.installationId("acct-1")
+    fun `설치 id 는 한 번 만들면 그대로다`() = runTest {
+        val first = store.installationId()
 
-        assertThat(store.installationId("acct-1")).isEqualTo(first)
+        assertThat(store.installationId()).isEqualTo(first)
     }
 
     @Test
-    fun `다른 계정이 오면 새 설치 id 를 만든다`() = runTest {
-        val first = store.installationId("acct-1")
+    fun `currentId 는 저장된 설치 id 만 돌려주고 만들지 않으며 clear 뒤에는 null 이다`() = runTest {
+        assertThat(store.currentId()).isNull()
+        val id = store.installationId()
 
-        val second = store.installationId("acct-2")
-
-        assertThat(second).isNotEqualTo(first)
-        assertThat(store.installationId("acct-2")).isEqualTo(second)
+        assertThat(store.currentId()).isEqualTo(id)
+        store.clear()
+        assertThat(store.currentId()).isNull()
     }
 
     @Test
-    fun `currentId 는 그 계정이 만든 설치 id 만 돌려주고 만들지 않는다`() = runTest {
-        assertThat(store.currentId("acct-1")).isNull()
-        val id = store.installationId("acct-1")
-
-        assertThat(store.currentId("acct-1")).isEqualTo(id)
-        assertThat(store.currentId("acct-2")).isNull()
-        assertThat(store.installationId("acct-1")).isEqualTo(id)
-    }
-
-    @Test
-    fun `토큰 소유 계정은 적은 값이 남고 null 로 지운다`() = runTest {
-        assertThat(store.tokenOwner()).isNull()
-
+    fun `clear 는 토큰 소유 계정과 설치 id 를 함께 비워 다음 id 가 새로 만들어진다`() = runTest {
+        val first = store.installationId()
         store.setTokenOwner("acct-1")
         assertThat(store.tokenOwner()).isEqualTo("acct-1")
 
-        store.setTokenOwner(null)
+        store.clear()
+
         assertThat(store.tokenOwner()).isNull()
+        assertThat(store.installationId()).isNotEqualTo(first)
     }
 
     @Test
     fun `읽기가 실패하면 예외를 던지고 설치 id 를 새로 쓰지 않는다`() = runTest {
         val failing = mockk<DataStore<Preferences>>()
         every { failing.data } returns flow { throw IOException("disk") }
-        val store = NotificationStore(failing)
+        val store = NotificationDataStore(failing)
 
-        assertThat(runCatching { store.installationId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.installationId() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
-        assertThat(runCatching { store.currentId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.currentId() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
 
         coVerify(exactly = 0) { failing.updateData(any()) }
     }

@@ -12,7 +12,7 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.notification.data.local.NotificationStore
+import com.untangle.feature.notification.data.local.NotificationDataStore
 import io.mockk.coEvery
 import kotlinx.coroutines.CompletableDeferred
 import io.mockk.every
@@ -51,9 +51,8 @@ class PushNotifierTest {
         every { authState } returns this@PushNotifierTest.authState
         every { userId } returns this@PushNotifierTest.userId
     }
-    private val store = mockk<NotificationStore> {
-        coEvery { currentId("acct-1") } returns "inst-1"
-        coEvery { currentId(neq("acct-1")) } returns null
+    private val store = mockk<NotificationDataStore> {
+        coEvery { currentId() } returns "inst-1"
     }
     private val analytics = RecordingAnalytics()
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
@@ -143,8 +142,10 @@ class PushNotifierTest {
     }
 
     @Test
-    fun `저장된 설치 id 와 다른 설치로 온 메시지는 기록 없이 버린다`() = runTest {
+    fun `저장된 설치 id 와 다르거나 저장된 id 가 없는 설치로 온 메시지는 기록 없이 버린다`() = runTest {
         notifier.notify(dailyReturn + mapOf("installationId" to "inst-old"))
+        coEvery { store.currentId() } returns null
+        notifier.notify(dailyReturn)
 
         assertThat(posted()).isEmpty()
         assertThat(analytics.events).isEmpty()
@@ -152,10 +153,8 @@ class PushNotifierTest {
     }
 
     @Test
-    fun `로그아웃됐거나 다른 계정이 들어와 있으면 설치 id 가 맞아도 기록 없이 버린다`() = runTest {
+    fun `로그아웃 상태면 설치 id 가 맞아도 기록 없이 버린다`() = runTest {
         userId.value = null
-        notifier.notify(dailyReturn)
-        userId.value = "acct-2"
         notifier.notify(dailyReturn)
 
         assertThat(posted()).isEmpty()
@@ -178,7 +177,7 @@ class PushNotifierTest {
 
     @Test
     fun `설치 id 를 읽지 못하면 Crashlytics 에 남기고 버린다`() = runTest {
-        coEvery { store.currentId(any()) } throws IOException("disk")
+        coEvery { store.currentId() } throws IOException("disk")
 
         notifier.notify(dailyReturn)
 
@@ -190,7 +189,7 @@ class PushNotifierTest {
     @Test
     fun `설치 id 를 읽는 동안 계정이 바뀌어 취소가 먼저 지나가면 재개된 게시는 버린다`() = runTest {
         val storeRead = CompletableDeferred<Unit>()
-        coEvery { store.currentId("acct-1") } coAnswers { storeRead.await(); "inst-1" }
+        coEvery { store.currentId() } coAnswers { storeRead.await(); "inst-1" }
         val job = launch { notifier.notify(dailyReturn) }
         runCurrent()
 

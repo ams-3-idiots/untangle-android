@@ -14,7 +14,7 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.notification.data.local.NotificationStore
+import com.untangle.feature.notification.data.local.NotificationDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +24,7 @@ import java.time.Clock
 import java.time.Instant
 import java.time.OffsetDateTime
 import javax.inject.Inject
+import javax.inject.Singleton
 
 internal const val PUSH_CHANNEL_ID = "server_push"
 
@@ -62,11 +63,13 @@ internal class PushMessage(
     val body: String,
 )
 
+// 싱글턴이어야 수신 서비스의 게시와 등록기의 취소가 같은 Mutex 를 지난다.
+@Singleton
 internal class PushNotifier(
     private val context: Context,
     private val planLinks: PlanLinks,
     private val tokenManager: TokenManager,
-    private val store: NotificationStore,
+    private val store: NotificationDataStore,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
     private val clock: Clock,
@@ -77,7 +80,7 @@ internal class PushNotifier(
         @ApplicationContext context: Context,
         planLinks: PlanLinks,
         tokenManager: TokenManager,
-        store: NotificationStore,
+        store: NotificationDataStore,
         analytics: AnalyticsHelper,
         crashReporter: CrashReporter,
     ) : this(context, planLinks, tokenManager, store, analytics, crashReporter, Clock.systemUTC())
@@ -93,12 +96,13 @@ internal class PushNotifier(
         tokenManager.authState.first { it != AuthState.Loading }
         val accountId = tokenManager.userId.value ?: return
         val installationId = try {
-            store.currentId(accountId)
+            store.currentId()
         } catch (e: IOException) {
             crashReporter.recordException(e)
             return
         }
-        if (message.installationId != installationId) return
+        // 저장된 id 가 없으면(계정이 바뀌어 비웠다) 옛 설치로 온 푸시다.
+        if (installationId == null || message.installationId != installationId) return
 
         val source = Source.Push(message.campaignType, message.notificationId)
         val link = when (message.destination) {

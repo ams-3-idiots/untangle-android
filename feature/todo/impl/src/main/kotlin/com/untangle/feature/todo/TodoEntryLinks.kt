@@ -25,7 +25,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 internal sealed interface TodoLink {
     @Serializable
-    data object Home : TodoLink
+    data object Inbox : TodoLink
 
     @Serializable
     data object Add : TodoLink
@@ -35,13 +35,13 @@ internal sealed interface TodoLink {
 internal class TodoEntryLinks @Inject constructor() : TodoLinks, EntryLinkHandler {
 
     private val routes: List<Pair<String, UriDeepLinkMatcher<TodoLink>>> = listOf(
-        route(HOME, TodoLink.Home.serializer()),
+        route(INBOX, TodoLink.Inbox.serializer()),
         route(ADD, TodoLink.Add.serializer()),
     )
 
     override val patterns: List<String> = routes.map { it.first }
 
-    override fun home(source: Source.Widget): Uri = link(HOME, source)
+    override fun inbox(source: Source.Widget): Uri = link(INBOX, source)
 
     override fun add(source: Source.Widget): Uri = link(ADD, source)
 
@@ -53,7 +53,7 @@ internal class TodoEntryLinks @Inject constructor() : TodoLinks, EntryLinkHandle
         val source = widgetSourceOf(uri)
         return TodoNavKey(
             when (link) {
-                TodoLink.Home -> TodoRequest.ShowHome(id = newRequestId(), source = source)
+                TodoLink.Inbox -> TodoRequest.ShowInbox(id = newRequestId(), source = source)
                 TodoLink.Add -> TodoRequest.Add(id = newRequestId(), source = source)
             },
         )
@@ -89,7 +89,7 @@ internal interface TodoEntryLinkModule {
 }
 
 private const val SCHEME = "untangle"
-private const val HOME = "$SCHEME://todo"
+private const val INBOX = "$SCHEME://todo"
 private const val ADD = "$SCHEME://todo/tasks/add"
 
 // source 와 진입 값은 패턴에 적지 않고 URI 원문에서 읽는다 — 패턴에 적은 파라미터는 링크 타입의 필드가 되고, 기본값 없는 필드는 빠진 링크가 맞지 않는다.

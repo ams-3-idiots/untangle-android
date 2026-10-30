@@ -7,7 +7,7 @@ import com.untangle.feature.todo.todo
 import org.junit.Test
 import java.time.Instant
 
-class TodoHomeUiStateTest {
+class TodoInboxUiStateTest {
 
     @Test
     fun `미완료가 완료보다 먼저 온다`() {
@@ -43,7 +43,7 @@ class TodoHomeUiStateTest {
 
     private fun uiState(vararg todos: Todo) =
         todos.toList().toUiState(collapsedIds = emptySet(), completingIds = emptySet())
-            as TodoHomeUiState.Success
+            as TodoInboxUiState.Success
 
     private fun done(id: String, at: String?) =
         todo(id = id, status = TaskStatus.DONE, completedAt = at?.let(Instant::parse))
