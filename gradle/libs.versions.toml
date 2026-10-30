@@ -171,6 +171,8 @@ okhttp-logging-interceptor = { group = "com.squareup.okhttp3", name = "logging-i
 # Serialization / Coroutines
 kotlinx-serialization-json = { group = "org.jetbrains.kotlinx", name = "kotlinx-serialization-json", version.ref = "kotlinxSerializationJson" }
 kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "kotlinxCoroutines" }
+# Task.await() for the FCM token — :feature:notification only.
+kotlinx-coroutines-play-services = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-play-services", version.ref = "kotlinxCoroutines" }
 
 # DataStore
 androidx-datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
@@ -184,11 +186,13 @@ androidx-work-runtime = { group = "androidx.work", name = "work-runtime", versio
 
 # Firebase — Analytics + Crashlytics + Performance. Encapsulated as `implementation` inside
 # core:analytics (not api), so firebase never leaks transitively to features. Versions managed by
-# firebase-bom.
+# firebase-bom. The one exception is firebase-messaging, which only :feature:notification links
+# (as `implementation`, so its types stay inside that module).
 firebase-bom = { group = "com.google.firebase", name = "firebase-bom", version.ref = "firebaseBom" }
 firebase-analytics = { group = "com.google.firebase", name = "firebase-analytics" }
 firebase-crashlytics = { group = "com.google.firebase", name = "firebase-crashlytics" }
 firebase-perf = { group = "com.google.firebase", name = "firebase-perf" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging" }
 
 # Microsoft Clarity session replay — encapsulated as `implementation` inside core:analytics
 # (not api), like firebase, so it never leaks transitively to features.
