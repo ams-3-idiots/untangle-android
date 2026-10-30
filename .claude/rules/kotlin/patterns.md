@@ -11,7 +11,7 @@ paths:
 
 **코루틴·Flow:** 부수효과는 `viewModelScope.launch`. Repository의 `Flow`는 `init`에서 구독한다:
 ```kotlin
-todoRepository.observeHomeTasks()
+todoRepository.observeHomeTasks(logicalToday())
     .map(TodoContract.Event::HomeLoaded)
     .onEach(::dispatch)
     .launchIn(viewModelScope)
