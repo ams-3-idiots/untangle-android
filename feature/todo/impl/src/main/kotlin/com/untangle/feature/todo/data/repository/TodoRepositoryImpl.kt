@@ -1,7 +1,6 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
-import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.common.time.toUtcIsoMillis
@@ -49,12 +48,8 @@ internal class TodoRepositoryImpl internal constructor(
         crashReporter: CrashReporter,
     ) : this(dao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
-    /**
-     * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
-     * 넘기면 어제 완료한 할 일이 다음 진입(구독 재생성)까지 남는다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
-     */
-    override fun observeHomeTasks(): Flow<List<Todo>> =
-        dao.observeHome(logicalToday(clock).atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
+    override fun observeHomeTasks(today: LocalDate): Flow<List<Todo>> =
+        dao.observeHome(today.atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
             .retryOnError(crashReporter::recordException)
             .map { rows ->
                 val (parents, children) = rows.partition { it.parentId == null }
@@ -140,7 +135,7 @@ internal class TodoRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setStatus(id: String, status: TaskStatus): String? {
+    override suspend fun setStatus(id: String, status: TaskStatus): Boolean {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
         dao.setStatus(
@@ -149,10 +144,9 @@ internal class TodoRepositoryImpl internal constructor(
             completedAt = if (status == TaskStatus.DONE) now else null,
             updatedAt = now,
         )
-        if (status != TaskStatus.DONE) return null
+        if (status != TaskStatus.DONE) return false
         // 마지막 하위를 끝내면 부모도 같은 스탬프로 done 이다. 부모 행이면 대상이 없어 0 이다.
-        val cascaded = dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
-        return if (cascaded) dao.parentIdOf(id) else null
+        return dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
     }
 
     override suspend fun delete(id: String): String {

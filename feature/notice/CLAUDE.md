@@ -16,7 +16,7 @@
 
 ## 경계
 
-DTO와 매퍼는 `data/remote/dto`가 소유한다. RemoteDataSource는 service 호출과 `checkResponse` 언랩만 한다. Repository는 실패를 감싸지 않고 그대로 던지며, 매퍼는 해석할 수 없는 응답에 `IllegalStateException`을 던진다. 실패를 잡아 오류 상태로 바꾸는 일은 `NoticeListViewModel`이 한다.
+DTO는 `data/remote/dto`가, DTO·Entity와 도메인 사이의 변환은 `data/mapper`가 소유한다. RemoteDataSource는 service 호출과 `checkResponse` 언랩만 한다. Repository는 실패를 감싸지 않고 그대로 던지며, 매퍼는 해석할 수 없는 응답에 `IllegalStateException`을 던진다. 실패를 잡아 오류 상태로 바꾸는 일은 `NoticeListViewModel`이 한다.
 
 Room이 화면 목록의 정본이다. 수신 이력은 저장하지 않으며, 요청 상태는 화면의 메모리에만 둔다. 성공적으로 해석한 응답만 저장 목록 전체를 교체한다. 인증 상태가 `Authenticated`가 아니면 응답을 저장하지 않는다.
 

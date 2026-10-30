@@ -99,7 +99,7 @@ class TodoViewModelTest {
         analyticsHelper: AnalyticsHelper = analytics,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): TodoViewModel {
-        every { todoRepository.observeHomeTasks() } returns home
+        every { todoRepository.observeHomeTasks(any()) } returns home
         every { todoRepository.observeDoneHidden() } returns doneHidden
         return TodoViewModel(
             addTodoUseCase = addTodo,
@@ -280,7 +280,7 @@ class TodoViewModelTest {
         coEvery { todoRepository.add(any(), any(), any(), any()) } returns "persisted"
         coEvery { todoRepository.setStatus("persisted", TaskStatus.DONE) } coAnswers {
             statusWritten.await()
-            null
+            false
         }
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.EditTodo("p1"))
@@ -440,7 +440,7 @@ class TodoViewModelTest {
         coEvery { todoRepository.setStatus("p1", TaskStatus.DONE) } coAnswers {
             written.await()
             home.value = listOf(parent.copy(status = TaskStatus.DONE))
-            null
+            false
         }
         val vm = viewModel(home)
 
@@ -486,7 +486,7 @@ class TodoViewModelTest {
                 ),
             )
             yield()
-            "p1"
+            true
         }
         val vm = viewModel(home)
 
