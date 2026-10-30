@@ -8,7 +8,7 @@
 - 핸들러끼리 패턴의 scheme·host가 겹치면 안 된다. app의 `EntryLinkHandlersTest`가 잠근다.
 - **출처 이름과 진입 값은 `Source` 하나가 갖는다**(`value`가 링크에 싣는 출처 이름). `PlanLinks.today`·`add`와 `TodoLinks.inbox`·`add`, `ChatLinks.voice`는 `Source.Widget`만 받는다.
 - **`Source.Widget.kind`는 위젯이 정한 계측 문자열을 그대로 나른다** — 종류 목록은 `feature:widget`이 소유하고, 이 모듈과 목적지 피처는 값을 해석하지 않는다. 기본값 `"today"`는 종류가 없던 저장 백스택·링크를 오늘 위젯으로 읽기 위한 것이다.
-- plan api의 `PlanRequest.source`와 todo api의 `TodoRequest.source`(`Source.Widget`)가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
+- plan api의 `PlanRequest.source`(`Source?`)와 todo api의 `TodoRequest.source`(`Source.Widget?`)가 같은 `Source`를 싣는다. 타입 이름이 저장되는 백스택에 남으므로(`@SerialName` 없음), 릴리스에 실린 뒤에는 이름·패키지를 바꾸면 저장된 백스택을 읽지 못한다.
 
 ## 여기 두지 않는 것
 - 패턴·링크 타입·해석·진입 값 파라미터 이름 → 목적지 피처(`feature:plan:impl`·`feature:todo:impl`·`feature:chat:impl`). 탭 키·요청 타입 → 목적지 api(`PlanNavKey`·`PlanRequest`는 plan api, `TodoNavKey`·`TodoRequest`는 todo api).

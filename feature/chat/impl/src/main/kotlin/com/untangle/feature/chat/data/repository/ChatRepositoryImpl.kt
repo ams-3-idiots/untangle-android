@@ -16,12 +16,13 @@ import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatMessageEntity
 import com.untangle.feature.chat.data.local.ChatPointerEntity
 import com.untangle.feature.chat.data.local.ChatProposalResultEntity
+import com.untangle.feature.chat.data.mapper.toChatResponse
 import com.untangle.feature.chat.data.mapper.toCode
+import com.untangle.feature.chat.data.mapper.toRequestDto
+import com.untangle.feature.chat.data.mapper.toWindow
 import com.untangle.feature.chat.data.remote.datasource.ChatRemoteDataSource
 import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
 import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
-import com.untangle.feature.chat.data.remote.dto.toChatResponse
-import com.untangle.feature.chat.data.remote.dto.toRequestDto
 import com.untangle.feature.chat.domain.model.CreatedTask
 import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ProposalApplication
@@ -30,7 +31,6 @@ import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.domain.model.StoredMessage
-import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.TaskStatus
@@ -504,10 +504,3 @@ private fun isSameInstant(a: String?, b: String?): Boolean {
 // 기기에 저장된 대화 포인터가 이 kind 값으로 찾아진다 — 바꾸면 기존 대화를 잃는다.
 private const val CHAT_POINTER_KIND = 1
 private const val TITLE_QUERY_CHUNK = 900
-
-private fun ChatPointerEntity.toWindow(newestFirst: List<ChatMessageEntity>) = SessionHistoryWindow(
-    conversationId = conversationId,
-    serverSessionId = serverSessionId,
-    turnSeq = turnSeq,
-    messages = newestFirst.reversed().map { StoredRow(it.seq, StoredMessage(it.messageId, it.payload)) },
-)

@@ -1,6 +1,7 @@
 package com.untangle.feature.widget
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.feature.widget.data.repository.WidgetTasksRepository
 import com.untangle.feature.widget.domain.model.WidgetKind
@@ -8,9 +9,7 @@ import com.untangle.feature.widget.presentation.WidgetSurface
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import com.untangle.feature.widget.presentation.todayplan.TodayPlanRefreshAlarm
 import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
@@ -27,27 +26,14 @@ import com.untangle.feature.widget.presentation.util.TodayPlanTimeline
  * "인스턴스 하나가 새로 추가됨"을 알리는 콜백을 주지 않고, 갱신 콜백은 추가·복원·주기 갱신에 모두 불린다.
  */
 @Singleton
-class WidgetUpdates internal constructor(
+class WidgetUpdates @Inject internal constructor(
     private val tasks: WidgetTasksRepository,
     private val timeline: TodayPlanTimeline,
     private val surface: WidgetSurface,
     private val analytics: AnalyticsHelper,
     private val todayPlanRefresh: TodayPlanRefreshAlarm,
-    private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
-
-    // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        tasks: WidgetTasksRepository,
-        timeline: TodayPlanTimeline,
-        surface: WidgetSurface,
-        analytics: AnalyticsHelper,
-        todayPlanRefresh: TodayPlanRefreshAlarm,
-    ) : this(
-        tasks, timeline, surface, analytics, todayPlanRefresh,
-        CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
 
     private val lock = Any()
     private var observing: Job? = null
