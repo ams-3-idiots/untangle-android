@@ -129,6 +129,20 @@ class PushNotifierTest {
     }
 
     @Test
+    fun `대기 중에 만료되면 잠금 안의 재판정이 게시도 push_shown 도 막는다`() = runTest {
+        val clock = mockk<Clock> {
+            every { instant() } returnsMany listOf(now, Instant.parse("2026-10-29T06:00:00Z"))
+        }
+        val lateNotifier = PushNotifier(context, planLinks, tokenManager, store, analytics, crashReporter, clock)
+
+        lateNotifier.notify(dailyReturn)
+
+        assertThat(posted()).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
     fun `저장된 설치 id 와 다른 설치로 온 메시지는 기록 없이 버린다`() = runTest {
         notifier.notify(dailyReturn + mapOf("installationId" to "inst-old"))
 

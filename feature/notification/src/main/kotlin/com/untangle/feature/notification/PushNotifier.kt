@@ -114,6 +114,8 @@ internal class PushNotifier(
         mutex.withLock {
             // 설치 id 를 읽는 동안 계정이 바뀌었을 수 있다 — 캡처한 계정이 지금도 들어와 있을 때만 게시한다.
             if (tokenManager.userId.value != accountId) return
+            // 세션 읽기·설치 id 읽기·잠금 대기가 expiresAt 을 넘겼을 수 있다 — 앞의 검사는 비용 절약용이고 판정은 여기다.
+            if (!clock.instant().isBefore(message.expiresAt)) return
 
             manager.createNotificationChannel(
                 NotificationChannel(
