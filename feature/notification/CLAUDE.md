@@ -15,8 +15,8 @@
 - 설치 등록: 보내는 때·토큰 지우기·409 재시도·실패 삼키기는 `FirebaseTokenRegistrar` 한 곳이 판정하고, 본문은 `InstallationRequestFactory`, 설치 id와 토큰 소유 계정은 `data/local/NotificationStore`, HTTP는 `data/remote/`의 datasource만 한다. `FirebaseMessagingService`는 새 토큰을 등록기에 넘기기만 하고 서버에 직접 보내지 않는다. 받은 data 메시지는 `PushNotifier`(계약 검사·만료·계정·설치 id 판정·채널 생성·권한 판정·게시·`push_shown`, 계정이 바뀌면 `server_push` 알림 취소)에 넘긴다.
 - **공개 표면은 `TaskReminders`·`FirebaseTokenRegistrar` 둘** — 나머지는 전부 `internal`.
 - **알람 식별 키 `taskReminderUri()`(`untangle-reminder://task/{taskId}`)는 링크가 아니다** — 알람 예약·취소·수신만 쓰고 화면 이동에는 쓰지 않는다(탭 링크는 `PlanLinks.task`). 형식을 바꾸지 않는다: 앱 업데이트는 지난 빌드가 예약한 알람을 남기므로(Galaxy S21, Android 15 확인), 바꾸면 그 알람을 교체·취소하지 못해 한 예약 시각에 알람이 둘 남는다.
-- **리마인더 채널(`task_reminder`)과 푸시 채널(`server_push`)은 사용자가 시스템 설정에서 따로 끄는 단위다** — 서로의 채널에 게시하지 않고, 차단 판정(`areNotificationsEnabled()` 거짓 또는 그 채널의 importance `NONE`)은 각자 자기 채널로 한다. 차단되면 게시도 게시 계측도 없다. 푸시 알림 id는 `campaignType`별 하나라 같은 종류의 새 회차는 앞의 알림을 대체하고 다른 종류끼리는 쌓이며, `personal_notice`만 `noticeId`(없으면 `notificationId`)별이라 서로 다른 소식이 쌓이고 같은 소식은 대체된다. 불변식은 `PushNotifierTest`가 잠근다.
-- 푸시 알림의 탭 `PendingIntent` data는 `destination`으로 고른다 — `today_tasks`는 `PlanLinks.today`, `today_entry`는 `PlanLinks.add`, `notices`는 `NoticeLinks.list`에 `Source.Push(campaignType, notificationId)`를 넘겨 만든다. `push_shown`과 `feature:plan`·`feature:notice`가 찍는 탭 이벤트 `push_opened`는 같은 `campaign_type`·`notification_id`를 싣는다.
+- **리마인더 채널(`task_reminder`)과 푸시 채널(`server_push`)은 사용자가 시스템 설정에서 따로 끄는 단위다** — 서로의 채널에 게시하지 않고, 차단 판정(`areNotificationsEnabled()` 거짓 또는 그 채널의 importance `NONE`)은 각자 자기 채널로 한다. 차단되면 게시도 게시 계측도 없다.
+- 푸시 알림의 탭 `PendingIntent` data는 `destination`으로 `PlanLinks`·`NoticeLinks`를 고르며 `Source.Push`를 싣는다.
 - 리마인더 이벤트는 모두 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 토큰 등록

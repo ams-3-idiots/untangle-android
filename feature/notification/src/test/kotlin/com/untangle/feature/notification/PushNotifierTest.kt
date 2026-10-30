@@ -121,9 +121,10 @@ class PushNotifierTest {
 
     @Test
     fun `personal_notice 는 noticeId 마다 쌓이고 같은 noticeId 는 대체하며 noticeId 가 없으면 notificationId 로 가른다`() = runTest {
-        notifier.notify(personalNotice)
-        notifier.notify(personalNotice + mapOf("notificationId" to "p2", "noticeId" to "notice-b"))
-        notifier.notify(personalNotice + mapOf("notificationId" to "p3"))
+        assertThat("Aa".hashCode()).isEqualTo("BB".hashCode())
+        notifier.notify(personalNotice + mapOf("noticeId" to "Aa"))
+        notifier.notify(personalNotice + mapOf("notificationId" to "p2", "noticeId" to "BB"))
+        notifier.notify(personalNotice + mapOf("notificationId" to "p3", "noticeId" to "Aa"))
         notifier.notify(personalNotice - "noticeId" + mapOf("notificationId" to "p4"))
         notifier.notify(personalNotice - "noticeId" + mapOf("notificationId" to "p4"))
         notifier.notify(dailyReturn)

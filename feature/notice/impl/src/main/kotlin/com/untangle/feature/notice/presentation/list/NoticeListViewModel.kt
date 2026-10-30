@@ -33,6 +33,8 @@ internal class NoticeListViewModel @Inject constructor(
     fun onExternalRequest(request: NoticeRequest) {
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
+        // 화면이 백스택에 살아 있는 동안 도착한 소식은 로컬 DB 에 없다.
+        fetchNotices()
         analyticsHelper.logEvent(
             type = EVENT_PUSH_OPENED,
             params = mapOf(

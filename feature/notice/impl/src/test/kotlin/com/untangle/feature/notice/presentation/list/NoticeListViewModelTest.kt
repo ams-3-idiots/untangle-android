@@ -354,6 +354,19 @@ class NoticeListViewModelTest {
     }
 
     @Test
+    fun `새 푸시 요청 id 는 소식을 다시 가져오고 같은 id 는 다시 가져오지 않는다`() = runTest {
+        val vm = viewModel()
+        val request = NoticeRequest("r1", Source.Push("personal_notice", "n1"))
+        coVerify(exactly = 1) { noticeRepository.fetchNotices() }
+
+        vm.onExternalRequest(request)
+        coVerify(exactly = 2) { noticeRepository.fetchNotices() }
+
+        vm.onExternalRequest(request)
+        coVerify(exactly = 2) { noticeRepository.fetchNotices() }
+    }
+
+    @Test
     fun `푸시가 아닌 경로로 열리면 push_opened 를 찍지 않는다`() = runTest {
         viewModel()
 

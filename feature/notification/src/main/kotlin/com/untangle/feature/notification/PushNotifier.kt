@@ -128,8 +128,8 @@ internal class PushNotifier(
                 manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
             ) return
 
-            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 소식마다 쌓인다.
-            val notificationId = (message.noticeId ?: message.campaignType).hashCode()
+            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 noticeId 를 tag 로 실어 소식마다 쌓인다 — 문자열 hashCode 는 충돌한다.
+            val notificationId = message.campaignType.hashCode()
             val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_reminder)
                 .setContentTitle(message.title)
@@ -138,7 +138,7 @@ internal class PushNotifier(
                 .setContentIntent(openIntent(notificationId, link))
                 .setAutoCancel(true)
                 .build()
-            manager.notify(notificationId, notification)
+            manager.notify(message.noticeId, notificationId, notification)
             analytics.logPushShown(message.campaignType, message.notificationId)
         }
     }
@@ -147,7 +147,7 @@ internal class PushNotifier(
     suspend fun cancelAll() = mutex.withLock {
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .filter { it.notification.channelId == PUSH_CHANNEL_ID }
-            .forEach { manager.cancel(it.id) }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     private fun parse(data: Map<String, String>): PushMessage? {
