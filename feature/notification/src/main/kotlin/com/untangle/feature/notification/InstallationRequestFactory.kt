@@ -37,6 +37,7 @@ internal class InstallationRequestFactory @Inject constructor(
             locale = Locale.getDefault().toLanguageTag().take(MAX_FIELD_LENGTH),
             fcmToken = token,
             permission = if (notificationsEnabled) "authorized" else "denied",
+            // 채널이 없으면(게시기가 첫 게시 때 만든다) 아직 생성 전이라 받을 수 있는 상태다 — 차단은 importance NONE 뿐이다.
             channelEnabled = notificationsEnabled &&
                 manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE,
             observedAt = Instant.now().toString(),
