@@ -31,7 +31,7 @@ internal class NoticeListViewModel @Inject constructor(
     }
 
     // 키는 처리 뒤에도 백스택에 남아 재구성·복원마다 출처가 다시 들어온다 — 한 entry 에서 한 번만 찍는다.
-    fun onOpenedByPush(source: Source.Push) {
+    fun onExternalRequest(source: Source.Push) {
         if (savedStateHandle.get<Boolean>(KEY_PUSH_OPENED_LOGGED) == true) return
         savedStateHandle[KEY_PUSH_OPENED_LOGGED] = true
         analyticsHelper.logEvent(

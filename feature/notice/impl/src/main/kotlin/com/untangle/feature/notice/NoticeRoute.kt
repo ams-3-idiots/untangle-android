@@ -18,7 +18,7 @@ fun NoticeRoute(
     val viewModel: NoticeListViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(source) { source?.let(viewModel::onOpenedByPush) }
+    LaunchedEffect(source) { source?.let(viewModel::onExternalRequest) }
 
     LaunchedEffect(viewModel) {
         viewModel.sideEffect.collect { effect ->

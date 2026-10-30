@@ -342,9 +342,9 @@ class NoticeListViewModelTest {
         val savedStateHandle = SavedStateHandle()
         val vm = viewModel(savedStateHandle)
 
-        vm.onOpenedByPush(Source.Push("personal_notice", "n1"))
-        vm.onOpenedByPush(Source.Push("personal_notice", "n1"))
-        viewModel(savedStateHandle).onOpenedByPush(Source.Push("personal_notice", "n1"))
+        vm.onExternalRequest(Source.Push("personal_notice", "n1"))
+        vm.onExternalRequest(Source.Push("personal_notice", "n1"))
+        viewModel(savedStateHandle).onExternalRequest(Source.Push("personal_notice", "n1"))
 
         verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
     }
