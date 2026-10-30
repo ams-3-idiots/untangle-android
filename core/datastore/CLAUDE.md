@@ -18,7 +18,7 @@
 | `untangle_plan` | `feature:plan` | 계정 | 마지막에 본 보기·목록 섹션 접힘·펼친 카드 id | 세션 폐기(`CacheCleaner`) |
 | `untangle_onboarding` | `feature:login` | 설치 | 온보딩 완료 판정 마커 | **없음** |
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
-| `untangle_notification_installation` | `feature:notification` | 설치 | 서버 설치 id와 그 id를 만든 계정 id, FCM 토큰 삭제 미완료 표지 | **없음** — 계정이 바뀌면 새 id를 만들어 덮어쓴다 |
+| `untangle_notification_installation` | `feature:notification` | 설치 | 서버 설치 id와 그 id를 만든 계정 id, FCM 토큰이 살아 있는 계정 id(토큰 소유자) | **없음** — 계정이 바뀌면 새 id를 만들어 덮어쓴다 |
 | `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
