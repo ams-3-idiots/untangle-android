@@ -6,12 +6,10 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.network.error.HttpResponseException
-import com.untangle.feature.notification.data.local.InstallationIdStore
+import com.untangle.feature.notification.data.local.NotificationStore
 import com.untangle.feature.notification.data.remote.datasource.NotificationInstallationRemoteDataSource
-import com.untangle.feature.notification.data.remote.datasource.PROBLEM_ACCOUNT_CHANGED
 import com.untangle.feature.notification.data.remote.datasource.PROBLEM_STALE_OBSERVATION
-import com.untangle.feature.notification.data.remote.dto.InstallationRequestDto
-import com.untangle.feature.notification.data.remote.datasource.conflictCode
+import com.untangle.feature.notification.data.remote.datasource.errorCode
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,7 +32,7 @@ import javax.inject.Singleton
 @Singleton
 class FirebaseTokenRegistrar @Inject internal constructor(
     private val tokenManager: TokenManager,
-    private val installationIds: InstallationIdStore,
+    private val store: NotificationStore,
     private val requests: InstallationRequestFactory,
     private val remote: NotificationInstallationRemoteDataSource,
     private val pushNotifier: PushNotifier,
@@ -44,8 +42,6 @@ class FirebaseTokenRegistrar @Inject internal constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
     private val tokenGeneration = MutableStateFlow(0)
-    // 서버는 최초 등록과 등록 정보 변경 때만 갱신을 받는다 — 이 프로세스에서 마지막으로 올린 (계정, 본문)과 같으면 보내지 않는다.
-    private var lastRegistered: Pair<String, InstallationRequestDto>? = null
 
     /** 사용자 id·토큰 세대 관찰을 켠다 — **컴포지션 루트가 부른다**. 두 번째 호출부터는 무시된다. */
     fun start() {
@@ -59,7 +55,7 @@ class FirebaseTokenRegistrar @Inject internal constructor(
                     // 한 방출의 실패는 여기서 끝낸다 — 밖으로 나가면 유일한 수집이 죽어 그 뒤의 계정·토큰 변경이 전부 버려진다.
                     runCatchingCancellable {
                         // 저장된 소유 계정과 비교한다 — StateFlow 는 중간 null 을 접고, 프로세스가 바뀌면 메모리 비교는 처음부터다.
-                        val owner = installationIds.tokenOwner()
+                        val owner = store.tokenOwner()
                         if (owner != null && owner != userId) {
                             // 토큰 삭제보다 먼저 — 삭제가 실패해도 앞 계정의 알림은 트레이에서 사라져야 한다.
                             pushNotifier.cancelAll()
@@ -81,29 +77,16 @@ class FirebaseTokenRegistrar @Inject internal constructor(
         val token = runCatchingCancellable { FirebaseMessaging.getInstance().token.await() }
             .onFailure(crashReporter::recordException)
             .getOrNull()
-        val request = requests.create(token)
-        if (isUnchanged(accountId, request)) return
         // 서버 등록보다 먼저 적는다 — 등록이 실패해도 토큰은 이 계정 이름으로 FCM 에 살아 있다.
-        installationIds.setTokenOwner(accountId)
-        val installationId = installationIds.idFor(accountId)
+        store.setTokenOwner(accountId)
+        val installationId = store.installationId(accountId)
         try {
-            remote.putInstallation(installationId, accountId, request)
-        } catch (conflict: HttpResponseException) {
-            // 409 는 코드로 가른다 — 둘 다 한 번만 다시 보내고, 다른 409·4xx·5xx 는 그대로 던진다.
-            when (conflict.conflictCode()) {
-                // 다른 계정이 쓰던 설치 id 다 — 새 id 로.
-                PROBLEM_ACCOUNT_CHANGED -> remote.putInstallation(installationIds.renew(accountId), accountId, request)
-                // 서버가 가진 관측보다 과거다 — 지금 상태를 새로 관측해서.
-                PROBLEM_STALE_OBSERVATION -> remote.putInstallation(installationId, accountId, requests.create(token))
-                else -> throw conflict
-            }
+            remote.putInstallation(installationId, accountId, requests.create(token))
+        } catch (error: HttpResponseException) {
+            // 서버가 가진 관측보다 과거일 때만 지금 상태를 새로 관측해 한 번 다시 보낸다 — 다른 409·4xx·5xx 는 그대로 던진다.
+            if (error.errorCode() != PROBLEM_STALE_OBSERVATION) throw error
+            remote.putInstallation(installationId, accountId, requests.create(token))
         }
-        lastRegistered = accountId to request
-    }
-
-    private fun isUnchanged(accountId: String, request: InstallationRequestDto): Boolean {
-        val (account, sent) = lastRegistered ?: return false
-        return account == accountId && request.copy(observedAt = sent.observedAt) == sent
     }
 
     // 다른 계정 이름으로 살아 있는 토큰을 FCM 에서 지워 이전 사용자의 푸시가 이 기기에 닿지 않게 하고, 같은 토큰이
@@ -111,6 +94,6 @@ class FirebaseTokenRegistrar @Inject internal constructor(
     // CacheCleaner 로 두지 않는다 — 그 계약은 네트워크 호출을 금지한다.
     private suspend fun deleteToken() {
         FirebaseMessaging.getInstance().deleteToken().await()
-        installationIds.setTokenOwner(null)
+        store.setTokenOwner(null)
     }
 }
