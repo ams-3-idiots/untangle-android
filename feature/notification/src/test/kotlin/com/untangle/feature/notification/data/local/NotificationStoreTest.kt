@@ -21,14 +21,14 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 
-class InstallationIdStoreTest {
+class NotificationStoreTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
 
     private lateinit var storeScope: CoroutineScope
     private lateinit var dataStore: DataStore<Preferences>
-    private lateinit var store: InstallationIdStore
+    private lateinit var store: NotificationStore
 
     @Before
     fun setUp() {
@@ -36,7 +36,7 @@ class InstallationIdStoreTest {
         dataStore = PreferenceDataStoreFactory.create(scope = storeScope) {
             File(tempFolder.root, "untangle_notification_installation.preferences_pb")
         }
-        store = InstallationIdStore(dataStore)
+        store = NotificationStore(dataStore)
     }
 
     @After
@@ -46,19 +46,19 @@ class InstallationIdStoreTest {
 
     @Test
     fun `같은 계정은 같은 설치 id 를 돌려준다`() = runTest {
-        val first = store.idFor("acct-1")
+        val first = store.installationId("acct-1")
 
-        assertThat(store.idFor("acct-1")).isEqualTo(first)
+        assertThat(store.installationId("acct-1")).isEqualTo(first)
     }
 
     @Test
     fun `다른 계정이 오면 새 설치 id 를 만든다`() = runTest {
-        val first = store.idFor("acct-1")
+        val first = store.installationId("acct-1")
 
-        val second = store.idFor("acct-2")
+        val second = store.installationId("acct-2")
 
         assertThat(second).isNotEqualTo(first)
-        assertThat(store.idFor("acct-2")).isEqualTo(second)
+        assertThat(store.installationId("acct-2")).isEqualTo(second)
     }
 
     @Test
@@ -73,22 +73,12 @@ class InstallationIdStoreTest {
     }
 
     @Test
-    fun `renew 는 같은 계정이라도 새 id 를 만들어 저장한다`() = runTest {
-        val first = store.idFor("acct-1")
-
-        val renewed = store.renew("acct-1")
-
-        assertThat(renewed).isNotEqualTo(first)
-        assertThat(store.idFor("acct-1")).isEqualTo(renewed)
-    }
-
-    @Test
     fun `읽기가 실패하면 예외를 던지고 설치 id 를 새로 쓰지 않는다`() = runTest {
         val failing = mockk<DataStore<Preferences>>()
         every { failing.data } returns flow { throw IOException("disk") }
-        val store = InstallationIdStore(failing)
+        val store = NotificationStore(failing)
 
-        assertThat(runCatching { store.idFor("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.installationId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
 
         coVerify(exactly = 0) { failing.updateData(any()) }

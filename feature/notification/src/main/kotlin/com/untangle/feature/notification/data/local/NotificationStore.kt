@@ -17,24 +17,21 @@ import javax.inject.Singleton
  * 토큰 소유 계정을 없는 것으로 읽어 지우기를 건너뛴다. 실패는 호출자가 기록하고 다음 보내는 때에 다시 읽는다.
  */
 @Singleton
-internal class InstallationIdStore(private val dataStore: DataStore<Preferences>) {
+internal class NotificationStore(private val dataStore: DataStore<Preferences>) {
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
 
-    suspend fun idFor(accountId: String): String {
+    suspend fun installationId(accountId: String): String {
         val prefs = dataStore.data.first()
         val id = prefs[INSTALLATION_ID]
-        return if (id != null && prefs[ACCOUNT_ID] == accountId) id else renew(accountId)
-    }
-
-    suspend fun renew(accountId: String): String {
-        val id = UUID.randomUUID().toString()
-        dataStore.edit { prefs ->
-            prefs[INSTALLATION_ID] = id
-            prefs[ACCOUNT_ID] = accountId
+        if (id != null && prefs[ACCOUNT_ID] == accountId) return id
+        val renewed = UUID.randomUUID().toString()
+        dataStore.edit {
+            it[INSTALLATION_ID] = renewed
+            it[ACCOUNT_ID] = accountId
         }
-        return id
+        return renewed
     }
 
     /** 이 설치의 FCM 토큰이 살아 있는 계정 id. 없으면 토큰을 지웠거나 아직 만든 적이 없다. */
