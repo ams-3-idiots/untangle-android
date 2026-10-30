@@ -4,10 +4,14 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
 import com.google.common.truth.Truth.assertThat
+import io.mockk.coVerify
+import io.mockk.every
+import io.mockk.mockk
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Before
@@ -15,6 +19,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.io.IOException
 
 class InstallationIdStoreTest {
 
@@ -57,14 +62,24 @@ class InstallationIdStoreTest {
     }
 
     @Test
-    fun `토큰 삭제 미완료 표지는 켜고 끈 값이 남는다`() = runTest {
-        assertThat(store.isTokenDeletePending()).isFalse()
+    fun `currentId 는 그 계정이 만든 설치 id 만 돌려주고 만들지 않는다`() = runTest {
+        assertThat(store.currentId("acct-1")).isNull()
+        val id = store.idFor("acct-1")
 
-        store.setTokenDeletePending(true)
-        assertThat(store.isTokenDeletePending()).isTrue()
+        assertThat(store.currentId("acct-1")).isEqualTo(id)
+        assertThat(store.currentId("acct-2")).isNull()
+        assertThat(store.idFor("acct-1")).isEqualTo(id)
+    }
 
-        store.setTokenDeletePending(false)
-        assertThat(store.isTokenDeletePending()).isFalse()
+    @Test
+    fun `토큰 소유 계정은 적은 값이 남고 null 로 지운다`() = runTest {
+        assertThat(store.tokenOwner()).isNull()
+
+        store.setTokenOwner("acct-1")
+        assertThat(store.tokenOwner()).isEqualTo("acct-1")
+
+        store.setTokenOwner(null)
+        assertThat(store.tokenOwner()).isNull()
     }
 
     @Test
@@ -75,5 +90,18 @@ class InstallationIdStoreTest {
 
         assertThat(renewed).isNotEqualTo(first)
         assertThat(store.idFor("acct-1")).isEqualTo(renewed)
+    }
+
+    @Test
+    fun `읽기가 실패하면 예외를 던지고 설치 id 를 새로 쓰지 않는다`() = runTest {
+        val failing = mockk<DataStore<Preferences>>()
+        every { failing.data } returns flow { throw IOException("disk") }
+        val store = InstallationIdStore(failing)
+
+        assertThat(runCatching { store.idFor("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.currentId("acct-1") }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+
+        coVerify(exactly = 0) { failing.updateData(any()) }
     }
 }

@@ -39,7 +39,7 @@
 |---|---|
 | `:app` | `start()`(하이드레이션 기동, 멱등) · `userId`(계측 신원 배선) · `authState`(app 시작 조립의 초기 목적지·복원된 제품 스택 접근·세션 소실 이동 판정) |
 | `:feature:notice` | `authState` — `Authenticated`가 아닐 때는 저장을 건너뛴다 |
-| `:feature:notification` | `userId` — FCM 토큰을 사용자 id가 있을 때만, 바뀔 때마다 서버에 다시 올린다 |
+| `:feature:notification` | `authState`(`Loading`을 벗어난 뒤에만 판정) · `userId` — FCM 토큰을 사용자 id가 있을 때만, 바뀔 때마다 서버에 다시 올리고, 토큰이 다른 계정 이름으로 살아 있으면 먼저 지운다 |
 | `:sync` | `authState`(`Loading`을 넘긴 첫 값이 `Authenticated`일 때만 동기화, 서버 행을 쓰는 트랜잭션 안에서 다시 확인)·`userId` — 계정 전환 감지 |
 | `:feature:login` | `ensureGuestSession(beforeCommit)` — 로컬 정리·게스트 응답 검증 뒤, 토큰 공개·저장 전에 로그인 소유의 샘플 시드를 실행한다. 훅은 세션 mutex 안에서 실행되므로 토큰 변이·인증 요청으로 재진입하지 않는다. 취소는 커밋 전에 전파하고, 발급·토큰 파일 읽기 실패는 결과의 실패로 돌려주며 로그인 ViewModel이 원인을 분류한다 · `persist(AuthTokens)` — 개발 세션의 토큰 커밋 |
 | `:feature:settings` | 계정 삭제(`DELETE me`) 성공 뒤 `forgetSession(accountDeleted = true)`, 로컬 삭제 재시도는 `retryDeletedAccountCleanup()` |

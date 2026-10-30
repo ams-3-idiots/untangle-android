@@ -9,6 +9,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.deeplink.NoticeLinks
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.feature.notification.data.local.InstallationIdStore
@@ -16,6 +18,9 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -23,6 +28,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneOffset
@@ -41,7 +47,16 @@ class PushNotifierTest {
     }
     private val noticesLink = Uri.parse("untangle://notices?source=push")
     private val noticeLinks = mockk<NoticeLinks> { every { list(any()) } returns noticesLink }
-    private val installationIdStore = mockk<InstallationIdStore> { coEvery { currentId() } returns "inst-1" }
+    private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
+    private val userId = MutableStateFlow<String?>("acct-1")
+    private val tokenManager = mockk<TokenManager> {
+        every { authState } returns this@PushNotifierTest.authState
+        every { userId } returns this@PushNotifierTest.userId
+    }
+    private val installationIdStore = mockk<InstallationIdStore> {
+        coEvery { currentId("acct-1") } returns "inst-1"
+        coEvery { currentId(neq("acct-1")) } returns null
+    }
     private val analytics = RecordingAnalytics()
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
     private val now = Instant.parse("2026-10-29T05:00:00Z")
@@ -49,6 +64,7 @@ class PushNotifierTest {
         context,
         planLinks,
         noticeLinks,
+        tokenManager,
         installationIdStore,
         analytics,
         crashReporter,
@@ -171,18 +187,69 @@ class PushNotifierTest {
     }
 
     @Test
+    fun `로그아웃됐거나 다른 계정이 들어와 있으면 설치 id 가 맞아도 기록 없이 버린다`() = runTest {
+        userId.value = null
+        notifier.notify(dailyReturn)
+        userId.value = "acct-2"
+        notifier.notify(dailyReturn)
+
+        assertThat(posted()).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `세션을 아직 읽는 중이면 읽기가 끝난 뒤 판정한다`() = runTest {
+        authState.value = AuthState.Loading
+        val job = launch { notifier.notify(dailyReturn) }
+        runCurrent()
+        assertThat(posted()).isEmpty()
+
+        authState.value = AuthState.Authenticated
+        job.join()
+
+        assertThat(posted()).hasSize(1)
+    }
+
+    @Test
+    fun `설치 id 를 읽지 못하면 Crashlytics 에 남기고 버린다`() = runTest {
+        coEvery { installationIdStore.currentId(any()) } throws IOException("disk")
+
+        notifier.notify(dailyReturn)
+
+        assertThat(posted()).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 1) { crashReporter.recordException(ofType(IOException::class)) }
+    }
+
+    @Test
+    fun `cancelAll 은 server_push 알림만 지우고 리마인더 채널 알림은 남긴다`() = runTest {
+        notifier.notify(dailyReturn)
+        notifier.notify(dailyReturn + mapOf("campaignType" to "today_completion", "notificationId" to "n2"))
+        manager.createNotificationChannel(NotificationChannel("task_reminder", "x", NotificationManager.IMPORTANCE_HIGH))
+        manager.notify(7, androidx.core.app.NotificationCompat.Builder(context, "task_reminder").setSmallIcon(R.drawable.ic_notification_reminder).build())
+        assertThat(posted()).hasSize(3)
+
+        notifier.cancelAll()
+
+        assertThat(posted().map { it.channelId }).containsExactly("task_reminder")
+    }
+
+    @Test
     fun `계약을 어긴 메시지는 버리고 Crashlytics 에만 남긴다`() = runTest {
         notifier.notify(dailyReturn + mapOf("schemaVersion" to "2"))
         notifier.notify(dailyReturn + mapOf("campaignType" to "weekly_digest"))
         notifier.notify(dailyReturn + mapOf("destination" to "settings"))
         notifier.notify(dailyReturn + mapOf("title" to " "))
         notifier.notify(dailyReturn - "body")
+        notifier.notify(dailyReturn + mapOf("title" to "가".repeat(81)))
+        notifier.notify(dailyReturn + mapOf("body" to "나".repeat(301)))
         notifier.notify(dailyReturn + mapOf("expiresAt" to "tomorrow"))
         notifier.notify(dailyReturn - "notificationId")
 
         assertThat(posted()).isEmpty()
         assertThat(analytics.events).isEmpty()
-        verify(exactly = 7) { crashReporter.recordException(any()) }
+        verify(exactly = 9) { crashReporter.recordException(any()) }
     }
 
     @Test
