@@ -16,7 +16,7 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 - 거절·되돌리기는 같은 `proposalId`에 `rejected`를 덮어쓴다(카드는 `REJECTED`/`UNDONE`). 결과는 카드를 받은 서버 세션의 다음 채팅 요청에만 싣고(다른 세션 결과는 지운다) 성공하면 **보낸 값 그대로인 행만** 지운다 — 대기 중 덮어쓴 되돌리기가 다음 요청에 실려야 한다. 거절한 카드만 [다시 보기]로 결정 전 상태로 돌아간다. 저장 키는 `proposalType`이다 — `type`은 payload 클래스 판별자와 부딪힌다.
 - 결정·되돌리기·편집은 `launchWrite`(한 번에 하나, 근거는 `writeInFlight` 주석)를 거친다.
 - **턴 요청 직전에 미전송 할 일을 올린다**(`ChatRepositoryImpl.chat`의 `TaskFlusher`, 예산 2초). 결과는 `X-Task-Flush` 헤더로만 알리고 전송을 막지 않는다.
-- **턴 요청은 v3(`X-Ai-Chat-Version: 3`) + `X-Time-Zone`(기기 IANA) + `X-App-Language`(화면 표시 언어 BCP 47, `supportedAppLocale`)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓴다. **앱은 재시도하지 않는다** — 503·타임아웃도 첫 실패를 그대로 던진다.
+- **턴 요청은 v3(`X-Ai-Chat-Version: 3`) + `X-Time-Zone`(기기 IANA) + `X-App-Language`(화면 표시 언어 BCP 47, `Context.appLocale` — 앱별 언어 설정 우선)이다** — 한 턴이 최대 100초라 `ChatSessionService`만 read 110초·call 115초 파생 클라이언트를 쓴다. **앱은 재시도하지 않는다** — 503·타임아웃도 첫 실패를 그대로 던진다.
 - **요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다**(섞으면 422). 묶음 턴은 최상위 `options`를 버리고, 도입 문장이 비어도 묶음으로 받아 패널만 그린다. 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다.
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
 
