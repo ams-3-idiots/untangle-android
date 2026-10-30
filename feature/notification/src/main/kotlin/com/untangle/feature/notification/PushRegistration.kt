@@ -9,6 +9,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.time.appLocale
 import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notification.data.local.NotificationDataStore
@@ -28,7 +29,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.net.URI
 import java.time.Instant
-import java.util.Locale
 import java.util.TimeZone
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -103,7 +103,7 @@ class PushRegistration @Inject internal constructor(
             environment = ENVIRONMENT,
             buildNumber = PackageInfoCompat.getLongVersionCode(info).toString(),
             timeZone = TimeZone.getDefault().id,
-            locale = Locale.getDefault().toLanguageTag().take(MAX_FIELD_LENGTH),
+            locale = context.appLocale().stripExtensions().toLanguageTag().take(MAX_FIELD_LENGTH),
             fcmToken = token,
             permission = if (notificationsEnabled) "authorized" else "denied",
             channelEnabled = notificationsEnabled &&
