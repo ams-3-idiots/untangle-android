@@ -137,6 +137,8 @@ dependencies {
     implementation(projects.core.datastore)
 
     implementation(projects.core.analytics)
+    // `@ApplicationScope` 한정자 — `ApplicationModule`이 바인딩한다.
+    implementation(projects.core.common)
     implementation(projects.core.deeplink)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)

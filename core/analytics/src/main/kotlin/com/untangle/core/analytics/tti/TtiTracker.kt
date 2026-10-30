@@ -11,13 +11,7 @@ import javax.inject.Singleton
  * interaction reclaims them just as well.
  */
 @Singleton
-class TtiTracker internal constructor(
-    private val ttiReport: TtiReport,
-    private val clock: () -> Long,
-) {
-
-    @Inject
-    constructor(ttiReport: TtiReport) : this(ttiReport, { SystemClock.elapsedRealtime() })
+class TtiTracker @Inject constructor(private val ttiReport: TtiReport) {
 
     private val traces = LinkedHashMap<String, OpenTrace>()
 
@@ -60,7 +54,7 @@ class TtiTracker internal constructor(
     }
 
     private fun sweep(): Long {
-        val now = clock()
+        val now = SystemClock.elapsedRealtime()
         if (traces.isEmpty()) return now
         val expired = traces.filterValues { now - it.startedAt >= TIMEOUT_MS }
         for (trace in expired.keys) traces.remove(trace)

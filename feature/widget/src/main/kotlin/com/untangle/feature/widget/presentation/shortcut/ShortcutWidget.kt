@@ -27,10 +27,10 @@ import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
 import com.untangle.core.designsystem.R as DesignSystemR
 import com.untangle.feature.widget.R
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import com.untangle.feature.widget.data.di.widgetEntryPoint
 import com.untangle.feature.widget.presentation.designsystem.WidgetColors
-import com.untangle.feature.widget.presentation.openApp
+import com.untangle.feature.widget.presentation.util.openApp
 
 internal sealed class ShortcutWidget(
     val kind: WidgetKind,

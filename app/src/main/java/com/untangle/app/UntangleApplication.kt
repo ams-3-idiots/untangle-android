@@ -5,7 +5,7 @@ import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.feature.login.OnboardingCompletion
 import com.untangle.feature.notification.FirebaseTokenRegistrar
 import com.untangle.feature.notification.TaskReminders
-import com.untangle.feature.widget.TodayTasksWidgetUpdates
+import com.untangle.feature.widget.WidgetUpdates
 import com.untangle.sync.TaskSync
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -23,7 +23,7 @@ class UntangleApplication : Application() {
     lateinit var firebaseTokenRegistrar: FirebaseTokenRegistrar
 
     @Inject
-    lateinit var todayTasksWidgetUpdates: TodayTasksWidgetUpdates
+    lateinit var widgetUpdates: WidgetUpdates
 
     @Inject
     lateinit var taskSync: TaskSync
@@ -38,7 +38,7 @@ class UntangleApplication : Application() {
         // 조건 판정·조회는 전부 :notification 안에 있다 — 루트는 시작 시점만 정한다.
         taskReminders.start()
         firebaseTokenRegistrar.start()
-        todayTasksWidgetUpdates.start()
+        widgetUpdates.start()
         // 실행 시점 판정과 계정 귀속은 전부 :sync 안에 있다 — 루트는 신호를 켜기만 한다.
         taskSync.start()
         onboardingCompletion.start()

@@ -17,7 +17,7 @@ internal interface TodoRepository {
      * 날짜 없는 상위 할 일과 그 하위 할 일만 담는다. 순서는 active 블록(중요도 high→low) 뒤에
      * done 블록. 각 [Todo.subtasks]는 이미 채워져 방출된다.
      */
-    fun observeHomeTasks(): Flow<List<Todo>>
+    fun observeHomeTasks(today: LocalDate): Flow<List<Todo>>
 
     /**
      * 항상 [TaskStatus.ACTIVE] + **고정 importance 코드 3(LOW)** — 지정 UI가 없다(컬럼은 공동
@@ -42,9 +42,9 @@ internal interface TodoRepository {
 
     /**
      * 하위 작업 행을 [TaskStatus.DONE] 으로 쓰면 형제가 전부 done 일 때 부모도 done 이 된다 — 하위를 다
-     * 끝내면 할 일이 끝난 것이다. 그렇게 완료된 부모의 id 를 돌려주고, 그 밖에는 null 이다.
+     * 끝내면 할 일이 끝난 것이다. 그렇게 부모가 함께 완료됐으면 true 를 돌려준다.
      */
-    suspend fun setStatus(id: String, status: TaskStatus): String?
+    suspend fun setStatus(id: String, status: TaskStatus): Boolean
 
     /**
      * 여러 행에 같은 날짜·시작 시각을, 알림은 행마다([remindAts] 키가 대상 id, `null`은 해제) 한 트랜잭션·한 시각으로

@@ -6,12 +6,12 @@ import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetManager
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.updateAll
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayWidget
-import com.untangle.feature.widget.presentation.calendarday.CalendarDayWidgetReceiver
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanWidget
+import com.untangle.feature.widget.presentation.todayplan.TodayPlanWidgetReceiver
 import com.untangle.feature.widget.presentation.inbox.InboxTasksWidget
 import com.untangle.feature.widget.presentation.inbox.InboxTasksWidgetReceiver
 import com.untangle.feature.widget.presentation.shortcut.AddShortcutWidget
@@ -52,20 +52,19 @@ internal class GlanceWidgetSurface @Inject constructor(
     override suspend fun publishPreviews() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) return
         val manager = GlanceAppWidgetManager(context)
-        // ponytail: 실행마다 다시 올리고 플랫폼의 호출 제한에 걸리면 버린다 — 미리보기는 언어가 바뀔 때만 달라진다.
         WidgetKind.entries.forEach { manager.setWidgetPreviews(receiver(it)) }
     }
 
     private fun receiver(kind: WidgetKind): KClass<out GlanceAppWidgetReceiver> = when (kind) {
         WidgetKind.Inbox -> InboxTasksWidgetReceiver::class
-        WidgetKind.CalendarDay -> CalendarDayWidgetReceiver::class
+        WidgetKind.TodayPlan -> TodayPlanWidgetReceiver::class
         WidgetKind.Add -> AddShortcutWidgetReceiver::class
         WidgetKind.Voice -> VoiceShortcutWidgetReceiver::class
     }
 
     private fun glanceWidget(kind: WidgetKind): GlanceAppWidget = when (kind) {
         WidgetKind.Inbox -> InboxTasksWidget()
-        WidgetKind.CalendarDay -> CalendarDayWidget()
+        WidgetKind.TodayPlan -> TodayPlanWidget()
         WidgetKind.Add -> AddShortcutWidget()
         WidgetKind.Voice -> VoiceShortcutWidget()
     }

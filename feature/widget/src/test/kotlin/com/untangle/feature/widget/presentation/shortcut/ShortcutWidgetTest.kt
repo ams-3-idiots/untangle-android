@@ -3,7 +3,7 @@ package com.untangle.feature.widget.presentation.shortcut
 import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.widget.WidgetKind
+import com.untangle.feature.widget.domain.model.WidgetKind
 import io.mockk.mockk
 import io.mockk.verify
 import org.junit.Test

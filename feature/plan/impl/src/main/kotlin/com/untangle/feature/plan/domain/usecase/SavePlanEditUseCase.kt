@@ -69,7 +69,7 @@ internal class SavePlanEditUseCase @Inject constructor(
         val detailsChanged = title != origin.title || memo != origin.memo.normalizedMemo() ||
             draft.estimatedMinutes != origin.estimatedMinutes
         if (detailsChanged) {
-            repository.updateDetails(
+            repository.updateTaskDetails(
                 id = origin.id,
                 title = title,
                 memo = memo,
@@ -79,7 +79,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
         // 날짜 조건은 방금 읽은 배정일이다 — 시트가 열려 있는 사이 옮겨진 행도 전이가 걸린다.
         val isDoneWritten = draft.isDone != origin.isDone &&
-            current.plannedFor?.let { repository.setDone(origin.id, it, draft.isDone) } == true
+            current.plannedFor?.let { repository.setTaskDone(origin.id, it, draft.isDone) } == true
         return origin.copy(
             title = if (detailsChanged) title else origin.title,
             memo = if (detailsChanged) memo else origin.memo,
