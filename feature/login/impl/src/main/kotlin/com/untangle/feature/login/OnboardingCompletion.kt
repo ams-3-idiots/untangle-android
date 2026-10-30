@@ -3,12 +3,11 @@ package com.untangle.feature.login
 import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.feature.login.domain.repository.OnboardingRepository
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -20,32 +19,15 @@ import javax.inject.Singleton
 
 /** 생성 경로를 보지 않는다 — 어느 피처가 행을 쓰든 첫 자기 할 일로 센다. */
 @Singleton
-class OnboardingCompletion internal constructor(
+class OnboardingCompletion @Inject internal constructor(
     private val onboarding: OnboardingRepository,
     private val taskDao: TaskDao,
     private val analytics: AnalyticsHelper,
     private val attributionTracker: AttributionTracker,
     private val crashReporter: CrashReporter,
-    private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
     private val clock: Clock,
 ) {
-
-    @Inject
-    internal constructor(
-        onboarding: OnboardingRepository,
-        taskDao: TaskDao,
-        analytics: AnalyticsHelper,
-        attributionTracker: AttributionTracker,
-        crashReporter: CrashReporter,
-    ) : this(
-        onboarding = onboarding,
-        taskDao = taskDao,
-        analytics = analytics,
-        attributionTracker = attributionTracker,
-        crashReporter = crashReporter,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        clock = Clock.systemDefaultZone(),
-    )
 
     private val started = AtomicBoolean(false)
 

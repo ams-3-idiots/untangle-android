@@ -221,7 +221,7 @@ class TodoRepositoryImplTest {
 
         val cascaded = repository.setStatus("id1", TaskStatus.DONE)
 
-        assertThat(cascaded).isNull()
+        assertThat(cascaded).isFalse()
         coVerify(exactly = 1) {
             dao.setStatus(id = "id1", status = "done", completedAt = any(), updatedAt = any())
         }
@@ -233,12 +233,11 @@ class TodoRepositoryImplTest {
         val stamps = mutableListOf<String>()
         coEvery { dao.setStatus(any(), any(), any(), capture(stamps)) } returns Unit
         coEvery { dao.completeParentIfSubtasksDone("s2", any(), capture(stamps)) } returns 1
-        coEvery { dao.parentIdOf("s2") } returns "p1"
 
         val cascaded = repository.setStatus("s2", TaskStatus.DONE)
 
         // 하위를 다 끝내면 할 일이 끝난 것이다 — 부모의 완료 스탬프는 하위와 같다.
-        assertThat(cascaded).isEqualTo("p1")
+        assertThat(cascaded).isTrue()
         assertThat(stamps.toSet()).hasSize(1)
     }
 
@@ -246,7 +245,7 @@ class TodoRepositoryImplTest {
     fun setStatus_doesNotTouchParent_whenUnchecking() = runTest {
         coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
 
-        assertThat(repository.setStatus("s2", TaskStatus.ACTIVE)).isNull()
+        assertThat(repository.setStatus("s2", TaskStatus.ACTIVE)).isFalse()
 
         coVerify(exactly = 0) { dao.completeParentIfSubtasksDone(any(), any(), any()) }
     }
@@ -469,7 +468,7 @@ class TodoRepositoryImplTest {
             ),
         )
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeHomeTasks(dayStart.toLocalDate()).first()
 
         // 홈은 status를 보고 두 블록으로 가르므로 매핑이 그 축을 정확히 옮겨야 한다.
         assertThat(mapped.map { it.id }).containsExactly("a", "d").inOrder()
@@ -490,7 +489,7 @@ class TodoRepositoryImplTest {
             ),
         )
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeHomeTasks(dayStart.toLocalDate()).first()
 
         assertThat(mapped.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(mapped.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
@@ -506,28 +505,28 @@ class TodoRepositoryImplTest {
             emit(listOf(taskEntity(id = "a", status = "active")))
         }
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeHomeTasks(dayStart.toLocalDate()).first()
 
         assertThat(mapped.map { it.id }).containsExactly("a")
         verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
-    fun observeHomeTasks_asksForCompletionsSinceTodaysMidnight_atTheLastMinute() = runTest {
+    fun observeHomeTasks_asksForCompletionsSinceTheGivenDaysMidnight() = runTest {
         // 딱 이 값으로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
         every { dao.observeHome("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
 
-        repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
+        repository.observeHomeTasks(LocalDate.of(2026, 1, 31)).first()
 
         verify(exactly = 1) { dao.observeHome("2026-01-31T00:00:00.000Z") }
     }
 
     @Test
     fun observeHomeTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
-        // 서울 09-09 03:00은 UTC로 09-08 18:00이다. UTC 날짜로 자정을 잡으면 09-08T00:00Z가 되어 스텁과 어긋난다.
+        // 서울의 09-09 자정은 UTC로 09-08 15:00이다. UTC로 자정을 잡으면 09-09T00:00Z가 되어 스텁과 어긋난다.
         every { dao.observeHome("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
 
-        repositoryAt(LocalDateTime.of(2026, 9, 9, 3, 0), ZoneId.of("Asia/Seoul")).observeHomeTasks().first()
+        repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).observeHomeTasks(LocalDate.of(2026, 9, 9)).first()
 
         verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
     }

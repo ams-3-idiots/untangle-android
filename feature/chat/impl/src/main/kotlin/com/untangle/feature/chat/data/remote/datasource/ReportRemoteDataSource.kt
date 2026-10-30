@@ -9,6 +9,6 @@ internal class ReportRemoteDataSource @Inject constructor(
     private val service: ReportService,
 ) {
     suspend fun submitReport(request: ReportRequest) {
-        checkResponse(service.submitReport(request))
+        checkResponse(service.postReport(request))
     }
 }

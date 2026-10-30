@@ -11,9 +11,9 @@
     <string name="widget_empty_title_compact">まだタスクは\nありません</string>
     <string name="widget_empty_message">思いついたタスクを気軽に話してみてください</string>
 
-    <string name="widget_calendar_day_name">今日の計画</string>
-    <string name="widget_calendar_day_description">今日の残りのタスクを開始時刻の順に表示し、その場で完了できます。</string>
-    <string name="widget_calendar_day_anytime">いつでも</string>
+    <string name="widget_today_plan_name">今日の計画</string>
+    <string name="widget_today_plan_description">今日の残りのタスクを開始時刻の順に表示し、その場で完了できます。</string>
+    <string name="widget_today_plan_anytime">いつでも</string>
 
     <string name="widget_preview_task_assignment">課題を提出する</string>
     <string name="widget_preview_task_hospital">病院に予約の電話</string>

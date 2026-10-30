@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 크기와 리사이즈는 보관함 위젯(inbox_tasks_widget_info.xml)과 같은 근거로 같은 값을 쓴다. 주기 갱신 30분은
+     논리적 하루 경계(자정)를 따라잡는다. 날짜가 바뀌는 것은 행 변경이 아니라 Room 무효화가 발화하지 않는다.
+     끝 시각은 TodayPlanRefreshAlarm 이 받는다. -->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_today_plan_description"
+    android:initialLayout="@layout/glance_default_loading_layout"
+    android:maxResizeWidth="408dp"
+    android:minHeight="110dp"
+    android:minResizeWidth="110dp"
+    android:minWidth="150dp"
+    android:resizeMode="horizontal"
+    android:targetCellHeight="2"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="1800000"
+    android:widgetCategory="home_screen" />

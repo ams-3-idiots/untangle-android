@@ -19,7 +19,6 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.domain.model.ChatResponse
-import com.untangle.feature.chat.domain.model.MessageSegment
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
@@ -27,7 +26,6 @@ import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.taskTokenMessage
-import com.untangle.feature.chat.domain.model.taskTokenSegments
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
 import com.untangle.feature.chat.logChatAiFailed
@@ -73,6 +71,8 @@ import com.untangle.feature.chat.presentation.contract.state.toProposal
 import com.untangle.feature.chat.presentation.contract.state.toStored
 import com.untangle.feature.chat.presentation.contract.state.toUiState
 import com.untangle.feature.chat.presentation.contract.state.turnIndex
+import com.untangle.feature.chat.presentation.util.MessageSegment
+import com.untangle.feature.chat.presentation.util.taskTokenSegments
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -115,26 +115,18 @@ private val BUNDLE_CLOSING_STATUSES = setOf(HttpResponseStatus.Conflict, HttpRes
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class ChatViewModel(
+internal class ChatViewModel @Inject constructor(
     private val chatRepository: ChatRepository,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
-    private val clock: Clock,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
 
-    @Inject constructor(
-        chatRepository: ChatRepository,
-        reportRepository: ReportRepository,
-        analyticsHelper: AnalyticsHelper,
-        tti: TtiTracker,
-        savedStateHandle: SavedStateHandle,
-        speechRecognizer: SpeechRecognizer,
-    ) : this(chatRepository, reportRepository, analyticsHelper, tti, savedStateHandle, speechRecognizer, Clock.systemUTC())
+    private val clock = Clock.systemUTC()
 
     private var listenJob: Job? = null
     private var sendVoiceRequested = false

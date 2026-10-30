@@ -1,16 +1,13 @@
 package com.untangle.feature.timer.data.repository
 
-import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logFocusRecordSaved
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.FocusRecordEntity
+import com.untangle.feature.timer.data.mapper.toEntity
 import com.untangle.feature.timer.domain.model.FocusRecord
-import com.untangle.feature.timer.domain.model.TimerMode
-import java.util.UUID
 import javax.inject.Inject
 
 internal class FocusRecordRepository @Inject constructor(
@@ -35,22 +32,4 @@ internal class FocusRecordRepository @Inject constructor(
         }
         analytics.logFocusRecordSaved(entity, record.isSample)
     }
-}
-
-private fun FocusRecord.toEntity(createdAt: String) = FocusRecordEntity(
-    id = UUID.randomUUID().toString(),
-    taskId = taskId,
-    rootTaskId = rootTaskId,
-    startedAt = startedAt.toUtcIsoMillis(),
-    endedAt = endedAt.toUtcIsoMillis(),
-    seconds = seconds,
-    mode = mode.toCode(),
-    sessionId = sessionId,
-    createdAt = createdAt,
-)
-
-private fun TimerMode.toCode(): String = when (this) {
-    TimerMode.POMODORO -> "pomodoro"
-    TimerMode.STOPWATCH -> "stopwatch"
-    TimerMode.BREAK -> error("휴식 구간은 저장하지 않는다")
 }

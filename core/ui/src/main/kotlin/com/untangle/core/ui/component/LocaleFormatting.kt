@@ -31,4 +31,15 @@ fun focusDurationLabel(minutes: Int): String =
         durationLabel(minutes)
     }
 
+/**
+ * 누적 집중 초의 표시 문구. 나머지 초는 버린다 — 아직 채우지 않은 1분을 채웠다고 말하지 않기 위해서다.
+ * `null`은 1분을 채우지 못해 표시할 값이 없다는 뜻이라, 호출자는 그 자리에 아무것도 그리지 않는다.
+ */
+@Composable
+fun focusLabel(seconds: Int): String? {
+    val minutes = (seconds / SECONDS_PER_MINUTE).takeIf { it > 0 } ?: return null
+    return focusDurationLabel(minutes)
+}
+
 private const val MINUTES_PER_HOUR = 60
+private const val SECONDS_PER_MINUTE = 60
