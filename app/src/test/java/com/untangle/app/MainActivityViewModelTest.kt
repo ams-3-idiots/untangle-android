@@ -9,7 +9,6 @@ import com.untangle.core.auth.TokenManager
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
-import io.mockk.verify
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -25,7 +24,7 @@ import org.junit.Test
 class MainActivityViewModelTest {
     private val store = ViewModelStore()
     private val savedStateHandle = SavedStateHandle()
-    private val tokenManager = mockk<TokenManager>(relaxed = true)
+    private val tokenManager = mockk<TokenManager>()
     private val authState = MutableStateFlow<AuthState>(AuthState.Loading)
     private val installAttribution = mockk<InstallAttribution>(relaxed = true)
     private lateinit var viewModel: MainActivityViewModel
@@ -50,7 +49,6 @@ class MainActivityViewModelTest {
 
     @Test
     fun `초기화 작업과 세션 소실 신호 노출은 화면 상태를 만들지 않는다`() = runTest {
-        verify(exactly = 1) { tokenManager.start() }
         assertThat(viewModel.authState).isSameInstanceAs(authState)
         coVerify(exactly = 1) { installAttribution.captureOnce() }
     }
