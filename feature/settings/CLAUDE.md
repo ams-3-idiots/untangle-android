@@ -20,7 +20,7 @@
 ## 앱 초기화 (`DELETE me`)
 불변식은 `AccountRepositoryImplTest`가 잠근다(실패 시 세션 유지·취소·폐기 실패). 코드·테스트가 말하지 않는 것만:
 - 사용자가 읽는 라벨은 **"앱 초기화하기"** — 계정을 만든 적 없는 게스트에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약(`DELETE me` + `TokenManager.forgetSession(accountDeleted = true)`)은 그대로다.
-- **지우는 일은 이 피처가 하지 않는다** — 서버 삭제가 성공하면 `forgetSession(accountDeleted = true)`를 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 로컬 삭제 실패도 실패로 던진다. 재시도는 `retryDeletedAccountCleanup()`으로 서버 삭제가 확인된 미완료 로컬 삭제만 먼저 마친다. 강제 로그아웃의 정리 대기를 서버 계정 삭제 성공으로 취급하지 않는다.
+- **지우는 일은 이 피처가 하지 않는다** — `DELETE me` 직전에 `tokenManager.prepareAccountDeletion()`으로 등록된 서버 쪽 정리(푸시 설치 등록 해제)를 돌리고(실패해도 삭제는 진행), 서버 삭제가 성공하면 `forgetSession(accountDeleted = true)`를 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 로컬 삭제 실패도 실패로 던진다. 재시도는 `retryDeletedAccountCleanup()`으로 서버 삭제가 확인된 미완료 로컬 삭제만 먼저 마친다. 강제 로그아웃의 정리 대기를 서버 계정 삭제 성공으로 취급하지 않는다.
 - 설정은 세션만 지우며 Activity·Intent·Navigation을 모른다. 세션이 지워지면 app 조립이 현재 인증 상태와 백스택으로 Login 이동을 판정한다.
 - 성공 스낵바·상태 리셋 없음(세션 clear가 이 화면을 걷어낸다). 진행 중엔 삭제 행 **+ 헤더 뒤로가기**를 막는다 — 이탈은 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.
 
