@@ -88,6 +88,29 @@ class NotificationInstallationRemoteDataSourceTest {
         assertThat(codes).containsExactly(PROBLEM_STALE_OBSERVATION, null).inOrder()
     }
 
+    @Test
+    fun `설치 id 경로와 계정 헤더로 DELETE 하고 204 를 성공으로 받는다`() = runTest {
+        server.enqueue(MockResponse().setResponseCode(204))
+
+        dataSource.deleteInstallation("inst-1", "acct-1")
+
+        val recorded = server.takeRequest()
+        assertThat(recorded.method).isEqualTo("DELETE")
+        assertThat(recorded.path).isEqualTo("/api/v1/notification-installations/inst-1")
+        assertThat(recorded.getHeader("X-Expected-Account")).isEqualTo("acct-1")
+    }
+
+    @Test
+    fun `DELETE 가 problem+json 으로 실패하면 HttpResponseException 을 던진다`() {
+        server.enqueue(problem(404, "installation_not_found"))
+
+        val thrown = assertThrows(HttpResponseException::class.java) {
+            runBlocking { dataSource.deleteInstallation("inst-1", "acct-1") }
+        }
+
+        assertThat(thrown.rawCode).isEqualTo(404)
+    }
+
     private fun problem(status: Int, code: String) = MockResponse().setResponseCode(status)
         .setHeader("Content-Type", "application/problem+json")
         .setBody("""{"type":"about:blank","title":"Conflict","status":$status,"code":"$code"}""")
