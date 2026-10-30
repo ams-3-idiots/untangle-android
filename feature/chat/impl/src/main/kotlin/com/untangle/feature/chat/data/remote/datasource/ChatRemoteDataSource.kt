@@ -1,5 +1,7 @@
 package com.untangle.feature.chat.data.remote.datasource
 
+import android.os.LocaleList
+import com.untangle.core.common.time.supportedAppLocale
 import com.untangle.core.network.checkResponse
 import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
 import com.untangle.feature.chat.data.remote.dto.ChatResponseDto
@@ -15,5 +17,10 @@ internal class ChatRemoteDataSource @Inject constructor(
         checkResponse(service.createSession(key))
 
     suspend fun chat(sessionId: String, body: ChatRequestDto, key: String, taskFlush: String): ChatResponseDto =
-        checkResponse(service.chat(sessionId, key, ZoneId.systemDefault().id, taskFlush, body))
+        checkResponse(service.chat(sessionId, key, ZoneId.systemDefault().id, appLanguage(), taskFlush, body))
+
+    /** 리소스가 고르는 것과 같은 지원 언어 — 앱별 언어 설정도 기본 LocaleList에 반영된다. */
+    private fun appLanguage(): String = LocaleList.getDefault().let { locales ->
+        supportedAppLocale(List(locales.size()) { locales[it] }).toLanguageTag()
+    }
 }
