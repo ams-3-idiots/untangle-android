@@ -12,7 +12,7 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.notification.data.local.InstallationIdStore
+import com.untangle.feature.notification.data.local.NotificationStore
 import io.mockk.coEvery
 import kotlinx.coroutines.CompletableDeferred
 import io.mockk.every
@@ -51,7 +51,7 @@ class PushNotifierTest {
         every { authState } returns this@PushNotifierTest.authState
         every { userId } returns this@PushNotifierTest.userId
     }
-    private val installationIdStore = mockk<InstallationIdStore> {
+    private val store = mockk<NotificationStore> {
         coEvery { currentId("acct-1") } returns "inst-1"
         coEvery { currentId(neq("acct-1")) } returns null
     }
@@ -62,7 +62,7 @@ class PushNotifierTest {
         context,
         planLinks,
         tokenManager,
-        installationIdStore,
+        store,
         analytics,
         crashReporter,
         Clock.fixed(now, ZoneOffset.UTC),
@@ -164,7 +164,7 @@ class PushNotifierTest {
 
     @Test
     fun `설치 id 를 읽지 못하면 Crashlytics 에 남기고 버린다`() = runTest {
-        coEvery { installationIdStore.currentId(any()) } throws IOException("disk")
+        coEvery { store.currentId(any()) } throws IOException("disk")
 
         notifier.notify(dailyReturn)
 
@@ -176,7 +176,7 @@ class PushNotifierTest {
     @Test
     fun `설치 id 를 읽는 동안 계정이 바뀌어 취소가 먼저 지나가면 재개된 게시는 버린다`() = runTest {
         val storeRead = CompletableDeferred<Unit>()
-        coEvery { installationIdStore.currentId("acct-1") } coAnswers { storeRead.await(); "inst-1" }
+        coEvery { store.currentId("acct-1") } coAnswers { storeRead.await(); "inst-1" }
         val job = launch { notifier.notify(dailyReturn) }
         runCurrent()
 

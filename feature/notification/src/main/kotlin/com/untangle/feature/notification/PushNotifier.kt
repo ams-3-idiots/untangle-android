@@ -14,7 +14,7 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
-import com.untangle.feature.notification.data.local.InstallationIdStore
+import com.untangle.feature.notification.data.local.NotificationStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -66,7 +66,7 @@ internal class PushNotifier(
     private val context: Context,
     private val planLinks: PlanLinks,
     private val tokenManager: TokenManager,
-    private val installationIdStore: InstallationIdStore,
+    private val store: NotificationStore,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
     private val clock: Clock,
@@ -77,10 +77,10 @@ internal class PushNotifier(
         @ApplicationContext context: Context,
         planLinks: PlanLinks,
         tokenManager: TokenManager,
-        installationIdStore: InstallationIdStore,
+        store: NotificationStore,
         analytics: AnalyticsHelper,
         crashReporter: CrashReporter,
-    ) : this(context, planLinks, tokenManager, installationIdStore, analytics, crashReporter, Clock.systemUTC())
+    ) : this(context, planLinks, tokenManager, store, analytics, crashReporter, Clock.systemUTC())
 
     private val manager = NotificationManagerCompat.from(context)
     // 게시와 계정 변경 취소는 한 경계 안에서 번갈아 돈다 — 취소가 먼저 지나간 뒤 재개된 게시가 앞 계정의 알림을 다시 남기지 않게.
@@ -93,7 +93,7 @@ internal class PushNotifier(
         tokenManager.authState.first { it != AuthState.Loading }
         val accountId = tokenManager.userId.value ?: return
         val installationId = try {
-            installationIdStore.currentId(accountId)
+            store.currentId(accountId)
         } catch (e: IOException) {
             crashReporter.recordException(e)
             return

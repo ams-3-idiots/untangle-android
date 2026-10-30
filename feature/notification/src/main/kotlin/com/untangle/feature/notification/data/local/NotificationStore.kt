@@ -17,30 +17,27 @@ import javax.inject.Singleton
  * 토큰 소유 계정을 없는 것으로 읽어 지우기를 건너뛴다. 실패는 호출자가 기록하고 다음 보내는 때에 다시 읽는다.
  */
 @Singleton
-internal class InstallationIdStore(private val dataStore: DataStore<Preferences>) {
+internal class NotificationStore(private val dataStore: DataStore<Preferences>) {
 
     @Inject
     constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
 
-    suspend fun idFor(accountId: String): String {
+    suspend fun installationId(accountId: String): String {
         val prefs = dataStore.data.first()
         val id = prefs[INSTALLATION_ID]
-        return if (id != null && prefs[ACCOUNT_ID] == accountId) id else renew(accountId)
+        if (id != null && prefs[ACCOUNT_ID] == accountId) return id
+        val renewed = UUID.randomUUID().toString()
+        dataStore.edit {
+            it[INSTALLATION_ID] = renewed
+            it[ACCOUNT_ID] = accountId
+        }
+        return renewed
     }
 
-    /** [accountId] 가 만든 설치 id. 다른 계정의 id 는 돌려주지 않는다 — 계정이 바뀐 뒤 옛 설치로 온 푸시를 가른다. */
+    /** [accountId] 가 만든 설치 id. 다른 계정의 id 는 돌려주지 않고 만들지도 않는다 — 계정이 바뀐 뒤 옛 설치로 온 푸시를 가른다. */
     suspend fun currentId(accountId: String): String? {
         val prefs = dataStore.data.first()
         return prefs[INSTALLATION_ID]?.takeIf { prefs[ACCOUNT_ID] == accountId }
-    }
-
-    suspend fun renew(accountId: String): String {
-        val id = UUID.randomUUID().toString()
-        dataStore.edit { prefs ->
-            prefs[INSTALLATION_ID] = id
-            prefs[ACCOUNT_ID] = accountId
-        }
-        return id
     }
 
     /** 이 설치의 FCM 토큰이 살아 있는 계정 id. 없으면 토큰을 지웠거나 아직 만든 적이 없다. */

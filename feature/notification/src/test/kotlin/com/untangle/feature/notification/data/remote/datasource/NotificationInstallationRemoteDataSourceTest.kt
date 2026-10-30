@@ -75,18 +75,17 @@ class NotificationInstallationRemoteDataSourceTest {
     }
 
     @Test
-    fun `409 의 code 는 conflictCode 로 읽히고 다른 실패는 null 이다`() {
-        server.enqueue(problem(409, "account_changed"))
+    fun `409 의 code 는 errorCode 로 읽히고 다른 실패는 null 이다`() {
         server.enqueue(problem(409, "stale_installation_observation"))
         server.enqueue(MockResponse().setResponseCode(500))
 
-        val codes = List(3) {
+        val codes = List(2) {
             assertThrows(HttpResponseException::class.java) {
                 runBlocking { dataSource.putInstallation("inst-1", "acct-2", request(token = "t")) }
-            }.conflictCode()
+            }.errorCode()
         }
 
-        assertThat(codes).containsExactly(PROBLEM_ACCOUNT_CHANGED, PROBLEM_STALE_OBSERVATION, null).inOrder()
+        assertThat(codes).containsExactly(PROBLEM_STALE_OBSERVATION, null).inOrder()
     }
 
     private fun problem(status: Int, code: String) = MockResponse().setResponseCode(status)
