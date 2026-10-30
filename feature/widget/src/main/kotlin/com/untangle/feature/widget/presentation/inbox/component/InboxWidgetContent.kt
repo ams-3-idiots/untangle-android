@@ -43,7 +43,7 @@ import com.untangle.feature.widget.presentation.util.widgetLayoutFor
 import java.text.NumberFormat
 import java.time.LocalTime
 
-/** 보관함 위젯이 여는 링크. 인자는 머리 숫자다. `+` 만 [add] 이고 머리·빈 상태·여백·행 제목은 모두 [home] 이다. */
+/** 보관함 위젯이 여는 링크. 인자는 머리 숫자다. `+` 만 [add] 이고 머리·빈 상태·여백·행 제목은 모두 [inbox] 이다. */
 internal class InboxWidgetLinks(
     val inbox: (remainingCount: Int) -> Uri,
     val add: (remainingCount: Int) -> Uri,
