@@ -10,6 +10,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
@@ -35,12 +36,17 @@ private const val KEY_INSTALLATION_ID = "installationId"
 private const val KEY_CAMPAIGN_TYPE = "campaignType"
 private const val KEY_EXPIRES_AT = "expiresAt"
 private const val KEY_DESTINATION = "destination"
+private const val KEY_NOTICE_ID = "noticeId"
 private const val KEY_TITLE = "title"
 private const val KEY_BODY = "body"
 private const val TITLE_MAX_LENGTH = 80
 private const val BODY_MAX_LENGTH = 300
 
-private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_completion_return", "personal_notice")
+private const val CAMPAIGN_PERSONAL_NOTICE = "personal_notice"
+
+// 리마인더(tag 없음, id = taskId.hashCode())와 id 공간이 겹치므로 푸시는 전부 tag 로 가르고 id 는 하나다.
+private const val PUSH_NOTIFICATION_ID = 0
+private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_completion_return", CAMPAIGN_PERSONAL_NOTICE)
 
 internal enum class PushDestination(val value: String) {
     TODAY_TASKS("today_tasks"),
@@ -61,6 +67,7 @@ internal class PushMessage(
     val destination: PushDestination,
     val title: String,
     val body: String,
+    val noticeId: String?,
 )
 
 // 싱글턴이어야 수신 서비스의 게시와 등록기의 취소가 같은 Mutex 를 지난다.
@@ -68,6 +75,7 @@ internal class PushMessage(
 internal class PushNotifier(
     private val context: Context,
     private val planLinks: PlanLinks,
+    private val noticeLinks: NoticeLinks,
     private val tokenManager: TokenManager,
     private val store: NotificationDataStore,
     private val analytics: AnalyticsHelper,
@@ -79,11 +87,12 @@ internal class PushNotifier(
     constructor(
         @ApplicationContext context: Context,
         planLinks: PlanLinks,
+        noticeLinks: NoticeLinks,
         tokenManager: TokenManager,
         store: NotificationDataStore,
         analytics: AnalyticsHelper,
         crashReporter: CrashReporter,
-    ) : this(context, planLinks, tokenManager, store, analytics, crashReporter, Clock.systemUTC())
+    ) : this(context, planLinks, noticeLinks, tokenManager, store, analytics, crashReporter, Clock.systemUTC())
 
     private val manager = NotificationManagerCompat.from(context)
     // 게시와 계정 변경 취소는 한 경계 안에서 번갈아 돈다 — 취소가 먼저 지나간 뒤 재개된 게시가 앞 계정의 알림을 다시 남기지 않게.
@@ -108,11 +117,7 @@ internal class PushNotifier(
         val link = when (message.destination) {
             PushDestination.TODAY_TASKS -> planLinks.today(source)
             PushDestination.TODAY_ENTRY -> planLinks.add(source)
-            // TODO(#854): 소식 목록 링크로 연다.
-            PushDestination.NOTICES -> {
-                reject("unsupported push destination: ${message.destination.value}")
-                return
-            }
+            PushDestination.NOTICES -> noticeLinks.list(source)
         }
 
         mutex.withLock {
@@ -132,17 +137,17 @@ internal class PushNotifier(
                 manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
             ) return
 
-            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다.
-            val notificationId = message.campaignType.hashCode()
+            // 같은 종류의 새 회차는 앞의 알림을 대체하고, 다른 종류끼리는 쌓인다. 개인 소식은 소식마다 쌓인다.
+            val tag = "push:" + (message.noticeId ?: message.campaignType)
             val notification = NotificationCompat.Builder(context, PUSH_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_notification_reminder)
                 .setContentTitle(message.title)
                 .setContentText(message.body)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(message.body))
-                .setContentIntent(openIntent(notificationId, link))
+                .setContentIntent(openIntent(tag.hashCode(), link))
                 .setAutoCancel(true)
                 .build()
-            manager.notify(notificationId, notification)
+            manager.notify(tag, PUSH_NOTIFICATION_ID, notification)
             analytics.logPushShown(message.campaignType, message.notificationId)
         }
     }
@@ -151,7 +156,7 @@ internal class PushNotifier(
     suspend fun cancelAll() = mutex.withLock {
         context.getSystemService(NotificationManager::class.java).activeNotifications
             .filter { it.notification.channelId == PUSH_CHANNEL_ID }
-            .forEach { manager.cancel(it.id) }
+            .forEach { manager.cancel(it.tag, it.id) }
     }
 
     private fun parse(data: Map<String, String>): PushMessage? {
@@ -171,7 +176,8 @@ internal class PushNotifier(
             ?: return reject("push title outside 1..$TITLE_MAX_LENGTH chars: ${data[KEY_TITLE]?.length}")
         val body = data[KEY_BODY]?.takeIf { it.isNotBlank() && it.length <= BODY_MAX_LENGTH }
             ?: return reject("push body outside 1..$BODY_MAX_LENGTH chars: ${data[KEY_BODY]?.length}")
-        return PushMessage(notificationId, installationId, campaignType, expiresAt, destination, title, body)
+        val noticeId = if (campaignType == CAMPAIGN_PERSONAL_NOTICE) data[KEY_NOTICE_ID]?.takeIf { it.isNotBlank() } ?: notificationId else null
+        return PushMessage(notificationId, installationId, campaignType, expiresAt, destination, title, body, noticeId)
     }
 
     private fun reject(reason: String): Nothing? {

@@ -36,7 +36,8 @@ import javax.inject.Singleton
 
 private val ENVIRONMENT = if (URI(BuildConfig.BASE_URL).host.orEmpty().startsWith("dev-")) "dev" else "prod"
 
-private val CAPABILITIES: List<String> = emptyList()
+// 이 설치가 받을 수 있는 서버 푸시 종류 — 서버는 여기 없는 종류를 이 설치에 보내지 않는다.
+private val CAPABILITIES = listOf("personal_notice_v1")
 
 private const val MAX_FIELD_LENGTH = 40
 

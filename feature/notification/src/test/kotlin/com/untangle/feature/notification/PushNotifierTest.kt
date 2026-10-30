@@ -8,6 +8,7 @@ import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.deeplink.PlanLinks
@@ -45,6 +46,8 @@ class PushNotifierTest {
         every { today(any()) } returns todayLink
         every { add(any()) } returns addLink
     }
+    private val noticesLink = Uri.parse("untangle://notices?source=push")
+    private val noticeLinks = mockk<NoticeLinks> { every { list(any()) } returns noticesLink }
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val userId = MutableStateFlow<String?>("acct-1")
     private val tokenManager = mockk<TokenManager> {
@@ -60,6 +63,7 @@ class PushNotifierTest {
     private val notifier = PushNotifier(
         context,
         planLinks,
+        noticeLinks,
         tokenManager,
         store,
         analytics,
@@ -79,7 +83,54 @@ class PushNotifierTest {
         "body" to "지금 필요한 일을 확인해 보세요.",
     )
 
+    private val personalNotice = dailyReturn + mapOf(
+        "notificationId" to "p1",
+        "campaignType" to "personal_notice",
+        "destination" to "notices",
+        "noticeId" to "notice-a",
+        "title" to "새 소식이 있어요",
+        "body" to "언탱글이 전하는 이야기를 확인해 보세요.",
+    )
+
     private fun posted() = shadowOf(manager).allNotifications
+
+    @Test
+    fun `personal_notice 는 서버 제목·본문 그대로 게시되고 탭 인텐트는 noticeLinks 의 소식 목록 링크다`() = runTest {
+        notifier.notify(personalNotice)
+
+        val notification = posted().single()
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TITLE)).isEqualTo("새 소식이 있어요")
+        assertThat(notification.extras.getCharSequence(Notification.EXTRA_TEXT)).isEqualTo("언탱글이 전하는 이야기를 확인해 보세요.")
+        assertThat(shadowOf(notification.contentIntent).savedIntent.data).isEqualTo(noticesLink)
+        verify(exactly = 1) { noticeLinks.list(Source.Push("personal_notice", "p1")) }
+        verify(exactly = 0) { planLinks.today(any()) }
+        assertThat(analytics.events)
+            .containsExactly("push_shown" to mapOf("campaign_type" to "personal_notice", "notification_id" to "p1"))
+    }
+
+    @Test
+    fun `personal_notice 의 빈 문구는 버리고 Crashlytics 에만 남긴다`() = runTest {
+        notifier.notify(personalNotice + mapOf("title" to " "))
+        notifier.notify(personalNotice - "body")
+
+        assertThat(posted()).isEmpty()
+        assertThat(analytics.events).isEmpty()
+        verify(exactly = 2) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `personal_notice 는 noticeId 마다 쌓이고 같은 noticeId 는 대체하며 noticeId 가 없으면 notificationId 로 가른다`() = runTest {
+        assertThat("Aa".hashCode()).isEqualTo("BB".hashCode())
+        notifier.notify(personalNotice + mapOf("noticeId" to "Aa"))
+        notifier.notify(personalNotice + mapOf("notificationId" to "p2", "noticeId" to "BB"))
+        notifier.notify(personalNotice + mapOf("notificationId" to "p3", "noticeId" to "Aa"))
+        notifier.notify(personalNotice - "noticeId" + mapOf("notificationId" to "p4"))
+        notifier.notify(personalNotice - "noticeId" + mapOf("notificationId" to "p4"))
+        notifier.notify(dailyReturn)
+
+        assertThat(posted()).hasSize(4)
+        assertThat(analytics.events.map { it.second["notification_id"] }).containsExactly("p1", "p2", "p3", "p4", "p4", "n1").inOrder()
+    }
 
     @Test
     fun `계약에 맞는 메시지는 server_push 채널에 서버 제목·본문으로 게시되고 push_shown 을 남긴다`() = runTest {
@@ -132,7 +183,7 @@ class PushNotifierTest {
         val clock = mockk<Clock> {
             every { instant() } returnsMany listOf(now, Instant.parse("2026-10-29T06:00:00Z"))
         }
-        val lateNotifier = PushNotifier(context, planLinks, tokenManager, store, analytics, crashReporter, clock)
+        val lateNotifier = PushNotifier(context, planLinks, noticeLinks, tokenManager, store, analytics, crashReporter, clock)
 
         lateNotifier.notify(dailyReturn)
 
@@ -204,6 +255,18 @@ class PushNotifierTest {
     }
 
     @Test
+    fun `모든 푸시 알림은 tag 를 가져 리마인더와 id 가 같아도 서로 교체하지 않는다`() = runTest {
+        notifier.notify(dailyReturn)
+        notifier.notify(personalNotice)
+        val pushIds = shadowOf(manager).activeNotifications.map { it.id }.distinct()
+        manager.createNotificationChannel(NotificationChannel("task_reminder", "x", NotificationManager.IMPORTANCE_HIGH))
+        manager.notify(pushIds.single(), androidx.core.app.NotificationCompat.Builder(context, "task_reminder").setSmallIcon(R.drawable.ic_notification_reminder).build())
+
+        assertThat(shadowOf(manager).activeNotifications.map { it.tag to it.notification.channelId })
+            .containsExactly("push:daily_return" to "server_push", "push:notice-a" to "server_push", null to "task_reminder")
+    }
+
+    @Test
     fun `cancelAll 은 server_push 알림만 지우고 리마인더 채널 알림은 남긴다`() = runTest {
         notifier.notify(dailyReturn)
         notifier.notify(dailyReturn + mapOf("campaignType" to "today_completion", "notificationId" to "n2"))
@@ -221,7 +284,6 @@ class PushNotifierTest {
         notifier.notify(dailyReturn + mapOf("schemaVersion" to "2"))
         notifier.notify(dailyReturn + mapOf("campaignType" to "weekly_digest"))
         notifier.notify(dailyReturn + mapOf("destination" to "settings"))
-        notifier.notify(dailyReturn + mapOf("destination" to "notices"))
         notifier.notify(dailyReturn + mapOf("title" to " "))
         notifier.notify(dailyReturn - "body")
         notifier.notify(dailyReturn + mapOf("title" to "가".repeat(81)))
@@ -231,7 +293,7 @@ class PushNotifierTest {
 
         assertThat(posted()).isEmpty()
         assertThat(analytics.events).isEmpty()
-        verify(exactly = 10) { crashReporter.recordException(any()) }
+        verify(exactly = 9) { crashReporter.recordException(any()) }
     }
 
     @Test

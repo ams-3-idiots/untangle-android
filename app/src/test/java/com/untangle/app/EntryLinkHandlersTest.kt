@@ -3,8 +3,10 @@ package com.untangle.app
 import android.net.Uri
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.deeplink.EntryLinkHandler
+import com.untangle.core.deeplink.NoticeLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.Source
+import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.plan.api.PlanRequest
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -33,6 +35,9 @@ class EntryLinkHandlersTest {
     @Inject
     lateinit var planLinks: PlanLinks
 
+    @Inject
+    lateinit var noticeLinks: NoticeLinks
+
     @Before
     fun setUp() {
         hiltRule.inject()
@@ -56,6 +61,16 @@ class EntryLinkHandlersTest {
         val addRequest = (add.single() as PlanNavKey).request as PlanRequest.AddToday
         assertThat(todayRequest.source).isEqualTo(source)
         assertThat(addRequest.source).isEqualTo(source)
+    }
+
+    @Test
+    fun `푸시 출처로 만든 소식 링크는 핸들러 집합에서 하나만 맞고 같은 푸시 출처를 실은 소식 키로 돌아온다`() {
+        val source = Source.Push("personal_notice", "n1")
+        val link = noticeLinks.list(source)
+
+        val matched = handlers.mapNotNull { it.match(link) }
+
+        assertThat((matched.single() as NoticeNavKey).request?.source).isEqualTo(source)
     }
 
     @Test

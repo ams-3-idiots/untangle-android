@@ -2,10 +2,13 @@
 
 ## 책임
 
-서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 목록 진입점(`NoticeRoute`·`noticeEntry`)만 공개한다. api는 키 `NoticeNavKey`(`data object : NavKey`)를 내놓는다.
+서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 목록 진입점(`NoticeRoute`·`noticeEntry`)만 공개한다. api는 키 `NoticeNavKey(request: NoticeRequest? = null)`(`RequestKey`)와 `NoticeRequest(id, source: Source.Push)`를 내놓는다 — 요청은 푸시가 연 목록만 싣고, `navigateToNotice()`를 비롯한 앱 안 이동은 요청 없음이다. 키의 동등성은 요청을 보지 않고(`equals`는 클래스만), entry는 contentKey를 클래스 이름에 고정한다 — 탭 키처럼 소식 목록은 스택에 하나만 남고 요청이 바뀌어도 ViewModel이 살아남는다. `data class`로 되돌리면 설정에서 연 목록 위에 푸시가 같은 목록을 한 장 더 쌓는다.
+
+푸시가 소식 목록을 여는 링크는 impl의 `NoticeEntryLinks`가 만들고(`core:deeplink`의 `NoticeLinks` 구현) 해석한다(`EntryLinkHandler`, Hilt 집합에 `@IntoSet`). 링크 형식·출처 복원 규칙·키 동등성은 `NoticeEntryLinksTest`가, `push_opened`(`campaign_type`·`notification_id`, `feature:plan`과 같은 이름)를 요청 `id` 당 한 번 찍는 계약은 `NoticeListViewModelTest`가 정본이다.
 
 ## 의존성
 
+- api·impl 모두 `core:deeplink`를 의존한다 — api는 키에 싣는 `Source.Push`, impl은 `NoticeLinks`·`EntryLinkHandler` 구현. 링크 형식은 이 피처 밖으로 나가지 않는다.
 - `core:auth`에서는 저장 직전의 인증 상태만 읽는다. 토큰 문자열은 읽지 않는다.
 - 세션이 사라지면 자기 DB를 비우도록 `NoticeStorageCleaner`를 `core:cache`의 `CacheCleaner`로 등록한다. 언제 부를지는 `core:auth`가 정한다.
 - `core:database`에서는 무한 DAO Flow의 `retryOnError`만 사용한다. 소식 데이터와 DB는 이 피처가 계속 소유한다.
