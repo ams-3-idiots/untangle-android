@@ -8,7 +8,6 @@ import com.untangle.feature.settings.data.remote.datasource.AccountRemoteDataSou
 import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.coVerifyOrder
 import io.mockk.just
 import io.mockk.mockk
 import kotlinx.coroutines.test.runTest
@@ -33,19 +32,6 @@ class AccountRepositoryImplTest {
         repo.deleteAccount()
 
         coVerify(exactly = 1) { tokenManager.forgetSession(accountDeleted = true) }
-    }
-
-    @Test
-    fun `deleteAccount runs the server-side preparation before the server deletes the account`() = runTest {
-        coEvery { remote.deleteAccount() } just Runs
-
-        repo.deleteAccount()
-
-        coVerifyOrder {
-            tokenManager.prepareAccountDeletion()
-            remote.deleteAccount()
-            tokenManager.forgetSession(accountDeleted = true)
-        }
     }
 
     @Test

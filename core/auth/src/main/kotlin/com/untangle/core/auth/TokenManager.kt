@@ -50,7 +50,6 @@ class TokenManager @Inject internal constructor(
     private val store: AuthTokenStore,
     private val remote: AuthRemoteDataSource,
     private val cleaners: Set<@JvmSuppressWildcards CacheCleaner>,
-    private val preparers: Set<@JvmSuppressWildcards AccountDeletionPreparer>,
     @ApplicationScope scope: CoroutineScope,
 ) {
 
@@ -167,17 +166,6 @@ class TokenManager @Inject internal constructor(
                     pending.compareAndSet(session, null)
                 } catch (e: IOException) {}
             }
-        }
-    }
-
-    /**
-     * `DELETE me` 직전, 세션이 유효할 때 등록된 서버 쪽 정리를 돌린다. 세션 mutex 밖이다 — 정리가 보내는
-     * 요청의 401 갱신이 그 mutex를 기다린다. 실패는 돌려주지 않는다(계정 삭제를 막지 않는다).
-     */
-    suspend fun prepareAccountDeletion() {
-        val accountId = cache.userId() ?: return
-        coroutineScope {
-            preparers.map { preparer -> async { runCatchingCancellable { preparer.prepare(accountId) } } }.awaitAll()
         }
     }
 
