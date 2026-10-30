@@ -14,6 +14,7 @@ internal class AccountRepositoryImpl @Inject constructor(
 
     override suspend fun deleteAccount() {
         if (tokenManager.retryDeletedAccountCleanup()) return
+        tokenManager.prepareAccountDeletion()
         remote.deleteAccount()
         withContext(NonCancellable) { tokenManager.forgetSession(accountDeleted = true) }
     }
