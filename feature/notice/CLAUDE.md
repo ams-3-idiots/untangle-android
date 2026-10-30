@@ -2,9 +2,9 @@
 
 ## 책임
 
-서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 목록 진입점(`NoticeRoute`·`noticeEntry`)만 공개한다. api는 키 `NoticeNavKey(request: NoticeRequest? = null)`(`RequestKey`)와 `NoticeRequest(id, source: Source.Push)`를 내놓는다 — 요청은 푸시가 연 목록만 싣고, `navigateToNotice()`를 비롯한 앱 안 이동은 요청 없음이다. 요청 `id`는 진입마다 새로 만들어지므로 같은 푸시를 다시 탭해도 다른 키로 보아 스택에 함께 쌓인다.
+서버 소식의 전송·도메인 해석, 피처 전용 Room DB의 마지막 수신 목록·읽음 상태, 소식 목록 화면을 소유한다. impl은 app에 목록 진입점(`NoticeRoute`·`noticeEntry`)만 공개한다. api는 키 `NoticeNavKey(request: NoticeRequest? = null)`(`RequestKey`)와 `NoticeRequest(id, source: Source.Push)`를 내놓는다 — 요청은 푸시가 연 목록만 싣고, `navigateToNotice()`를 비롯한 앱 안 이동은 요청 없음이다. 키의 동등성은 요청을 보지 않고(`equals`는 클래스만), entry는 contentKey를 클래스 이름에 고정한다 — 탭 키처럼 소식 목록은 스택에 하나만 남고 요청이 바뀌어도 ViewModel이 살아남는다. `data class`로 되돌리면 설정에서 연 목록 위에 푸시가 같은 목록을 한 장 더 쌓는다.
 
-푸시가 소식 목록을 여는 링크(`untangle://notices?source=push&campaign_type=…&notification_id=…`)는 impl의 `NoticeEntryLinks`가 만들고(`core:deeplink`의 `NoticeLinks`) 해석한다(`EntryLinkHandler`, Hilt 집합에 `@IntoSet`). `campaign_type`이나 `notification_id`가 없거나 `source`가 `push`가 아닌 링크는 출처 없이 목록만 연다. 푸시 요청으로 열린 목록은 `NoticeListViewModel.onExternalRequest`가 `push_opened`(`campaign_type`·`notification_id`, `feature:plan`과 같은 이름)를 요청 `id` 당 한 번 찍는다 — 키가 백스택에 남아 재구성·복원마다 요청이 다시 들어오므로 마지막 처리 `id`를 `SavedStateHandle`에 기록해 거른다(plan·todo와 같은 계약). 탭마다 새 `id`라 같은 푸시를 다시 탭하면 새 entry가 쌓이고 다시 찍힌다. 불변식은 `NoticeEntryLinksTest`·`NoticeListViewModelTest`가 잠근다.
+푸시가 소식 목록을 여는 링크는 impl의 `NoticeEntryLinks`가 만들고(`core:deeplink`의 `NoticeLinks` 구현) 해석한다(`EntryLinkHandler`, Hilt 집합에 `@IntoSet`). 링크 형식·출처 복원 규칙·키 동등성은 `NoticeEntryLinksTest`가, `push_opened`(`campaign_type`·`notification_id`, `feature:plan`과 같은 이름)를 요청 `id` 당 한 번 찍는 계약은 `NoticeListViewModelTest`가 정본이다.
 
 ## 의존성
 

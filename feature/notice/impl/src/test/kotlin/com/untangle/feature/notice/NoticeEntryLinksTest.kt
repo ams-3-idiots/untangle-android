@@ -36,6 +36,15 @@ class NoticeEntryLinksTest {
     }
 
     @Test
+    fun `요청이 다르거나 없어도 소식 키는 같은 목적지다`() {
+        val link = links.list(Source.Push("personal_notice", "n1"))
+
+        assertThat(links.match(link)).isEqualTo(NoticeNavKey())
+        assertThat(links.match(link)).isEqualTo(links.match(link))
+        assertThat(links.match(link).hashCode()).isEqualTo(NoticeNavKey().hashCode())
+    }
+
+    @Test
     fun `source 가 push 가 아니거나 campaign_type 이나 notification_id 가 없는 소식 링크는 출처 없이 목록만 연다`() {
         assertThat(links.match("untangle://notices".toUri())).isEqualTo(NoticeNavKey())
         assertThat(links.match("untangle://notices?source=push".toUri())).isEqualTo(NoticeNavKey())
