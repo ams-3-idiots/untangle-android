@@ -10,7 +10,7 @@ sealed interface TodoRequest : NavRequest {
     val source: Source.Widget?
 
     @Serializable
-    data class ShowHome(
+    data class ShowInbox(
         override val id: String,
         override val source: Source.Widget? = null,
     ) : TodoRequest

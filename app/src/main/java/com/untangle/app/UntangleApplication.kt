@@ -4,7 +4,7 @@ import android.app.Application
 import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.auth.TokenManager
 import com.untangle.feature.login.OnboardingCompletion
-import com.untangle.feature.notification.FirebaseTokenRegistrar
+import com.untangle.feature.notification.PushRegistration
 import com.untangle.feature.notification.TaskReminders
 import com.untangle.feature.widget.WidgetUpdates
 import com.untangle.sync.TaskSync
@@ -24,7 +24,7 @@ class UntangleApplication : Application() {
     lateinit var taskReminders: TaskReminders
 
     @Inject
-    lateinit var firebaseTokenRegistrar: FirebaseTokenRegistrar
+    lateinit var pushRegistration: PushRegistration
 
     @Inject
     lateinit var widgetUpdates: WidgetUpdates
@@ -39,14 +39,15 @@ class UntangleApplication : Application() {
         super.onCreate()
         // SDK 계약상 메인 스레드의 Application.onCreate에서 가장 먼저 — AttributionTracker KDoc 참조.
         attributionTracker.start()
-        // 세션 하이드레이션은 Activity 없이 뜬 프로세스(FCM 토큰 갱신 서비스)에도 필요하다 — 아래 관찰들이 사용자 id 를 기다린다.
         tokenManager.start()
         // 조건 판정·조회는 전부 :notification 안에 있다 — 루트는 시작 시점만 정한다.
         taskReminders.start()
-        firebaseTokenRegistrar.start()
+        sendPushTokenToServer()
         widgetUpdates.start()
         // 실행 시점 판정과 계정 귀속은 전부 :sync 안에 있다 — 루트는 신호를 켜기만 한다.
         taskSync.start()
         onboardingCompletion.start()
     }
+
+    private fun sendPushTokenToServer() = pushRegistration.start()
 }

@@ -66,7 +66,7 @@ class InboxWidgetRenderingTest {
                 startTime = if (index <= timedCount) LocalTime.of(14, 0) else null,
             )
         }
-        val links = InboxWidgetLinks(home = { Uri.EMPTY }, add = { Uri.EMPTY })
+        val links = InboxWidgetLinks(inbox = { Uri.EMPTY }, add = { Uri.EMPTY })
         val size = DpSize(width.dp, 276.dp)
         val widget = object : GlanceAppWidget() {
             override val previewSizeMode = SizeMode.Responsive(setOf(size))

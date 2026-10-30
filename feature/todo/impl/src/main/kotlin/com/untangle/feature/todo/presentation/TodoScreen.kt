@@ -45,12 +45,12 @@ import com.untangle.feature.todo.R
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
-import com.untangle.feature.todo.presentation.component.HomeHeader
+import com.untangle.feature.todo.presentation.component.InboxHeader
 import com.untangle.feature.todo.presentation.component.HeaderHeight
-import com.untangle.feature.todo.presentation.component.HomeTitle
-import com.untangle.feature.todo.presentation.component.homeItems
+import com.untangle.feature.todo.presentation.component.InboxTitle
+import com.untangle.feature.todo.presentation.component.inboxItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFirst
 import com.untangle.feature.todo.presentation.util.dayLabel
 import com.untangle.feature.todo.presentation.util.schedule
@@ -90,13 +90,13 @@ internal fun TodoScreen(
                 onClose = { onIntent(TodoContract.Intent.EndSelection) },
                 onToggleSelectAll = { onIntent(TodoContract.Intent.ToggleSelectAll) },
             )
-            HomeTitle(
+            InboxTitle(
                 modifier = Modifier
                     .height(HeaderHeight)
                     .padding(start = UntangleTheme.dimens.space6, top = UntangleTheme.dimens.space3),
             )
         } else {
-            HomeHeader(
+            InboxHeader(
                 state = state,
                 onIntent = onIntent,
             )
@@ -104,22 +104,22 @@ internal fun TodoScreen(
 
         // contentKey = 변형 종류다 — 같은 Success 안에서 데이터만 바뀌어도(체크 토글 등)
         // 본문이 통째로 교차 페이드되지 않는다.
-        val transition = updateTransition(state.home, label = "todo_body")
+        val transition = updateTransition(state.inbox, label = "todo_body")
         transition.Crossfade(
             contentKey = { it::class },
             animationSpec = tween(durationMillis = 250),
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f),
-        ) { home ->
-            when (home) {
-                is TodoHomeUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
-                is TodoHomeUiState.Empty -> TodoEmptyBody(
+        ) { inbox ->
+            when (inbox) {
+                is TodoInboxUiState.Loading -> TodoLoadingBody(modifier = Modifier.fillMaxSize())
+                is TodoInboxUiState.Empty -> TodoEmptyBody(
                     onOpenChat = { onIntent(TodoContract.Intent.OpenChat) },
                     modifier = Modifier.fillMaxSize(),
                 )
-                is TodoHomeUiState.Success -> TodoListBody(
-                    home = home,
+                is TodoInboxUiState.Success -> TodoListBody(
+                    inbox = inbox,
                     swipeOpenId = state.swipeOpenId,
                     selectedIds = selectedIds,
                     doneHidden = state.isDoneHidden,
@@ -245,7 +245,7 @@ private fun TodoEmptyBody(onOpenChat: () -> Unit, modifier: Modifier = Modifier)
 
 @Composable
 private fun TodoListBody(
-    home: TodoHomeUiState.Success,
+    inbox: TodoInboxUiState.Success,
     swipeOpenId: String?,
     selectedIds: Set<String>?,
     doneHidden: Boolean,
@@ -262,7 +262,7 @@ private fun TodoListBody(
     }
     // LazyColumn은 보이던 첫 카드를 붙잡아 그 위에 들어온 카드를 화면 밖에 둔다 — 맨 위를 보던 중
     // 되돌린 할 일이 맨 위로 돌아오면 보이게 한다. 효과로 미루면 이미 측정이 끝나 늦으므로 컴포지션에서 요청한다.
-    val firstId = home.items.firstOrNull()?.id
+    val firstId = inbox.items.firstOrNull()?.id
     val shownFirst = remember { arrayOf(firstId) }
     if (shownFirst[0] != firstId) {
         shownFirst[0] = firstId
@@ -285,8 +285,8 @@ private fun TodoListBody(
             bottom = dimens.space5,
         ),
     ) {
-        homeItems(
-            home = home,
+        inboxItems(
+            inbox = inbox,
             swipeOpenId = swipeOpenId,
             selectedIds = selectedIds,
             doneHidden = doneHidden,

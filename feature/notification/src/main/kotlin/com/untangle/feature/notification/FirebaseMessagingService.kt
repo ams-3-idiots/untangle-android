@@ -10,13 +10,13 @@ import com.google.firebase.messaging.FirebaseMessagingService as GoogleFirebaseM
 internal class FirebaseMessagingService : GoogleFirebaseMessagingService() {
 
     @Inject
-    lateinit var firebaseTokenRegistrar: FirebaseTokenRegistrar
+    lateinit var pushRegistration: PushRegistration
 
     @Inject
     lateinit var pushNotifier: PushNotifier
 
     override fun onNewToken(token: String) {
-        firebaseTokenRegistrar.onNewToken()
+        pushRegistration.onNewToken()
     }
 
     // onMessageReceived 는 작업 스레드에서 불리고 반환 전까지 메시지가 살아 있다.
