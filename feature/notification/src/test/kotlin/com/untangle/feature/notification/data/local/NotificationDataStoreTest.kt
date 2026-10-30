@@ -21,7 +21,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 
-class NotificationStoreTest {
+class NotificationDataStoreTest {
 
     @get:Rule
     val tempFolder = TemporaryFolder()
