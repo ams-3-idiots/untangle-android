@@ -26,7 +26,6 @@ internal class NotificationInstallationRemoteDataSource @Inject constructor(
         checkResponse(notificationInstallationService.putInstallation(installationId, accountId, body))
 }
 
-/** 409 의 `problem+json` `code`. 본문이 없거나 그 형식이 아니면 null 이다. */
 internal fun HttpResponseException.errorCode(): String? {
     if (status != HttpResponseStatus.Conflict) return null
     val body = cause?.message ?: return null

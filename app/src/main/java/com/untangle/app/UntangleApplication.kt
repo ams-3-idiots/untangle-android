@@ -39,7 +39,6 @@ class UntangleApplication : Application() {
         super.onCreate()
         // SDK 계약상 메인 스레드의 Application.onCreate에서 가장 먼저 — AttributionTracker KDoc 참조.
         attributionTracker.start()
-        // 세션 하이드레이션은 Activity 없이 뜬 프로세스(FCM 토큰 갱신 서비스)에도 필요하다 — 아래 관찰들이 사용자 id 를 기다린다.
         tokenManager.start()
         // 조건 판정·조회는 전부 :notification 안에 있다 — 루트는 시작 시점만 정한다.
         taskReminders.start()
