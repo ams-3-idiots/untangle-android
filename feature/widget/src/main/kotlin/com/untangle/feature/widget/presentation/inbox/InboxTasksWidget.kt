@@ -66,7 +66,7 @@ internal class InboxTasksWidget : GlanceAppWidget() {
     private fun inboxLinks(entryPoint: WidgetEntryPoint): InboxWidgetLinks {
         val links = entryPoint.todoLinks()
         return InboxWidgetLinks(
-            home = { links.home(Source.Widget(it, WidgetKind.Inbox.wire)) },
+            inbox = { links.inbox(Source.Widget(it, WidgetKind.Inbox.wire)) },
             add = { links.add(Source.Widget(it, WidgetKind.Inbox.wire)) },
         )
     }

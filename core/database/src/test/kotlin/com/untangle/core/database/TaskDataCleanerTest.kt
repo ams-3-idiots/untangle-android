@@ -32,7 +32,7 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
 
         TaskDataCleaner(db).clear()
 
-        assertThat(dao.observeHome(TODAY_START).first()).isEmpty()
+        assertThat(dao.observeInbox(TODAY_START).first()).isEmpty()
         assertThat(dao.getAllIds()).isEmpty()
         assertThat(db.focusRecordDao().getByTask("c1")).isEmpty()
     }

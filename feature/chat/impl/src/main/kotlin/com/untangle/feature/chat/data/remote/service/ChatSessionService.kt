@@ -28,6 +28,8 @@ internal interface ChatSessionService {
         @Header("Idempotency-Key") key: String,
         /** IANA 이름(`Asia/Seoul`) — 서버가 알림 시각을 이 기준으로 계산한다. 오프셋(`+09:00`)은 422. */
         @Header("X-Time-Zone") timeZone: String,
+        /** 화면 표시 언어의 BCP 47 태그(`en-US`) — AI가 답할 언어를 정할 때 참고한다. 모양이 틀리면 서버가 버린다. */
+        @Header("X-App-Language") language: String,
         /** 이 요청 직전 미전송 할 일을 올린 결과(`TaskFlushResult.wire`). 서버는 기록만 하고 거절하지 않는다. */
         @Header("X-Task-Flush") taskFlush: String,
         @Body body: ChatRequestDto,

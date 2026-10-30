@@ -1,15 +1,15 @@
 <resources>
-    <!-- 홈(오늘 할 일) -->
-    <string name="todo_home_title">Archive</string>
-    <string name="todo_home_cd_add">Add task</string>
-    <string name="todo_home_cd_menu">Menu</string>
+    <!-- Inbox(날짜 없는 할 일) -->
+    <string name="todo_inbox_title">Archive</string>
+    <string name="todo_inbox_cd_add">Add task</string>
+    <string name="todo_inbox_cd_menu">Menu</string>
     <string name="todo_menu_hide_done">Hide completed tasks</string>
     <string name="todo_menu_show_done">Show completed tasks</string>
     <string name="todo_empty_title">No tasks for today yet</string>
     <string name="todo_empty_description">Tell Tangle what’s on your mind.\nI’ll turn it into today’s tasks.</string>
     <string name="todo_empty_open_chat">Plan today with Tangle</string>
 
-    <!-- 홈 카드 -->
+    <!-- Inbox 카드 -->
     <string name="todo_card_cd_collapse_subtasks">Hide subtasks</string>
     <string name="todo_card_cd_expand_subtasks">Show subtasks</string>
     <string name="todo_card_cd_move_date">Date</string>

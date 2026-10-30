@@ -48,8 +48,8 @@ internal class TodoRepositoryImpl internal constructor(
         crashReporter: CrashReporter,
     ) : this(dao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
-    override fun observeHomeTasks(today: LocalDate): Flow<List<Todo>> =
-        dao.observeHome(today.atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
+    override fun observeInboxTasks(doneSince: LocalDate): Flow<List<Todo>> =
+        dao.observeInbox(doneSince.atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
             .retryOnError(crashReporter::recordException)
             .map { rows ->
                 val (parents, children) = rows.partition { it.parentId == null }

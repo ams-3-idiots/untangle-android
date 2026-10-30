@@ -18,14 +18,14 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.TODO_ITEM_TEST_TAG
 import com.untangle.feature.todo.presentation.contract.TodoContract
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 
 /**
  * 완료 자리로의 하단 이동은 지연 커밋의 결실이라 명시 스프링 `placementSpec`으로 애니메이트한다 —
  * `animateItem` 기본 tween은 눈에 잘 안 띈다.
  */
-internal fun LazyListScope.homeItems(
-    home: TodoHomeUiState.Success,
+internal fun LazyListScope.inboxItems(
+    inbox: TodoInboxUiState.Success,
     swipeOpenId: String?,
     selectedIds: Set<String>?,
     doneHidden: Boolean,
@@ -33,7 +33,7 @@ internal fun LazyListScope.homeItems(
 ) {
     // 체크 지연 중인 행은 아직 active라 숨김 중에도 보인다 — 커밋 재방출로 done이 되면 사라진다.
     // 람다는 id만 붙잡는다 — 재방출마다 새로 생기는 도메인 객체를 붙잡으면 카드가 매번 다시 그려진다.
-    items(items = home.visibleCards(doneHidden), key = { it.id }) { card ->
+    items(items = inbox.visibleCards(doneHidden), key = { it.id }) { card ->
         val todoId = card.id
         val active = card.active
         val selected = selectedIds?.let { todoId in it }
@@ -80,7 +80,7 @@ internal fun LazyListScope.homeItems(
                     )
                 },
                 selected = selected,
-                expanded = todoId !in home.collapsedIds,
+                expanded = todoId !in inbox.collapsedIds,
                 onToggleExpand = if (active && selected == null) {
                     { onIntent(TodoContract.Intent.ToggleExpand(todoId)) }
                 } else {

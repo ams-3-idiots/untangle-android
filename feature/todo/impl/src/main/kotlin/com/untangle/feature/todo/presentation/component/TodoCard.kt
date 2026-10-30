@@ -376,7 +376,7 @@ private fun SubtaskDivider() {
     )
 }
 
-/** 커밋 전에도 완료 룩([SubtaskUiState.completing]) — 홈은 미완료 행만 나열해, 유예 없이는 행이 손가락 아래에서 사라진다. */
+/** 커밋 전에도 완료 룩([SubtaskUiState.completing]) — Inbox는 미완료 행만 나열해, 유예 없이는 행이 손가락 아래에서 사라진다. */
 @Composable
 private fun SubtaskRow(
     subtask: SubtaskUiState,

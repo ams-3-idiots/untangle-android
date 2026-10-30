@@ -25,7 +25,7 @@ import com.untangle.feature.todo.presentation.contract.TodoContract
 internal val HeaderHeight = 66.dp
 
 @Composable
-internal fun HomeHeader(
+internal fun InboxHeader(
     state: TodoContract.State,
     onIntent: (TodoContract.Intent) -> Unit,
 ) {
@@ -36,7 +36,7 @@ internal fun HomeHeader(
             modifier = Modifier.fillMaxWidth().padding(end = dimens.space5),
             verticalAlignment = Alignment.Top,
         ) {
-            HomeTitle(
+            InboxTitle(
                 modifier = Modifier
                     .weight(1f)
                     .padding(start = dimens.space6, top = dimens.space3),
@@ -50,7 +50,7 @@ internal fun HomeHeader(
                 Box {
                     UntangleHeaderActionButton(
                         icon = UntangleIcons.MeatballHorizontal,
-                        contentDescription = stringResource(R.string.todo_home_cd_menu),
+                        contentDescription = stringResource(R.string.todo_inbox_cd_menu),
                         onClick = { onIntent(TodoContract.Intent.OpenMenu) },
                     )
                     HeaderMenu(
@@ -62,7 +62,7 @@ internal fun HomeHeader(
 
                 UntangleHeaderActionButton(
                     icon = UntangleIcons.Plus,
-                    contentDescription = stringResource(R.string.todo_home_cd_add),
+                    contentDescription = stringResource(R.string.todo_inbox_cd_add),
                     onClick = { onIntent(TodoContract.Intent.OpenAddSheet) },
                 )
             }
@@ -71,9 +71,9 @@ internal fun HomeHeader(
 }
 
 @Composable
-internal fun HomeTitle(modifier: Modifier = Modifier) {
+internal fun InboxTitle(modifier: Modifier = Modifier) {
     Text(
-        text = stringResource(R.string.todo_home_title),
+        text = stringResource(R.string.todo_inbox_title),
         style = UntangleTheme.typography.title1,
         color = UntangleTheme.colors.label.strong,
         modifier = modifier,
