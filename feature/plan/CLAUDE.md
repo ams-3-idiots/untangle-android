@@ -60,12 +60,12 @@
 ## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현한다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
 - 옛 넷(`untangle-widget`·`untangle-reminder` scheme)은 게시된 알림과 위젯이 들고 있어 받기만 한다.
-- `source`와 진입 값(`remaining`·`widget_kind`·`reservation_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다. `widget_kind`가 없으면 오늘 위젯이다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
+- `source`와 진입 값(`remaining`·`widget_kind`·`reservation_id`·`campaign_type`·`notification_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다. 출처는 그 출처가 만드는 링크에서만 복원한다 — 위젯은 셋 모두, 알림(`notification`)은 할 일 링크, 푸시(`push`)는 오늘·오늘 할 일 추가 링크이고 `campaign_type`·`notification_id` 중 하나라도 없으면 출처 없음이다. `widget_kind`가 없으면 오늘 위젯이다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
 
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. `is_today`는 저장 시점의 논리적 오늘과 비교한다.
 - `task_status_changed`·`task_detail_viewed`·`todo_edit_opened`·`task_edited`는 `source="plan"`을 싣는다. `reminder_*`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.
-- 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`)만 예외로 `logPlanEntry`가 요청당 한 번 기록하고, 할 일 열기에서는 `task_detail_viewed`보다 앞이다.
+- 호출은 `PlanViewModel`이 쓰기를 부른 자리에서만 한다. 진입 이벤트(`widget_opened`·`widget_add_opened`·`reminder_opened`·`push_opened`(`campaign_type`·`notification_id`))만 예외로 `logPlanEntry`가 요청당 한 번 기록하고, 할 일 열기에서는 `task_detail_viewed`보다 앞이다.
 
 ## Route·화면 상태
 - 마지막에 본 보기·목록 섹션 접힘·펼친 카드는 `untangle_plan`에 저장하고(서버로 보내지 않는다) 화면 상태는 스토어 관찰로만 바뀐다 — 토글은 쓰기만 한다. 목록 아무 때나 섹션의 접힘(`planListAnytimeCollapsed`, 저장)은 타임라인 언제든지 줄의 접힘(메모리)과 다른 값이다.

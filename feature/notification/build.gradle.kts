@@ -33,7 +33,7 @@ dependencies {
     // 알림 탭 링크를 만든다(PlanLinks).
     implementation(projects.core.deeplink)
 
-    // FCM 토큰 등록 — `FirebaseTokenRegistrar`가 사용자 id를 관찰하고 피처 소유 service로 서버에 올린다.
+    // FCM 토큰 등록 — `PushRegistration`이 사용자 id를 관찰하고 피처 소유 service로 서버에 올린다.
     implementation(projects.core.auth)
     implementation(projects.core.network)
     implementation(libs.retrofit.core)

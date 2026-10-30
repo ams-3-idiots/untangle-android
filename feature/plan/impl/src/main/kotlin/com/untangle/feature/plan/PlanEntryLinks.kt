@@ -50,9 +50,9 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
 
     override val patterns: List<String> = routes.map { it.first }
 
-    override fun today(source: Source.Widget): Uri = link(TODAY, source)
+    override fun today(source: Source): Uri = link(TODAY, source)
 
-    override fun add(source: Source.Widget): Uri = link(ADD, source)
+    override fun add(source: Source): Uri = link(ADD, source)
 
     override fun task(taskId: String, isSample: Boolean, source: Source): Uri =
         link(TASK.replace("{taskId}", Uri.encode(taskId)), source, isSample)
@@ -88,6 +88,10 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
                     appendQueryParameter(WIDGET_KIND, source.kind)
                 }
                 is Source.Reminder -> source.reservationId?.let { appendQueryParameter(RESERVATION_ID, it) }
+                is Source.Push -> {
+                    appendQueryParameter(CAMPAIGN_TYPE, source.campaignType)
+                    appendQueryParameter(NOTIFICATION_ID, source.notificationId)
+                }
             }
         }.build()
 
@@ -96,14 +100,23 @@ internal class PlanEntryLinks @Inject constructor() : PlanLinks, EntryLinkHandle
         val remaining = uri.getQueryParameter(REMAINING)?.toIntOrNull()
         val widget = uri.getQueryParameter(WIDGET_KIND)?.let { Source.Widget(remaining, it) } ?: Source.Widget(remaining)
         val reminder = Source.Reminder(uri.getQueryParameter(RESERVATION_ID))
+        val push = uri.getQueryParameter(CAMPAIGN_TYPE)?.let { campaignType ->
+            uri.getQueryParameter(NOTIFICATION_ID)?.let { Source.Push(campaignType, it) }
+        }
         val source = when {
             uri.scheme.equals(SCHEME, ignoreCase = true) ->
-                listOfNotNull(widget, reminder).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
+                listOfNotNull(widget, reminder, push).firstOrNull { it.value == uri.getQueryParameter(SOURCE) }
             uri.scheme.equals(LEGACY_WIDGET_SCHEME, ignoreCase = true) -> widget
             uri.scheme.equals(LEGACY_REMINDER_SCHEME, ignoreCase = true) -> reminder
             else -> null
         }
-        return source?.takeIf { it is Source.Widget || link is PlanLink.Task }
+        return source?.takeIf {
+            when (it) {
+                is Source.Widget -> true
+                is Source.Reminder -> link is PlanLink.Task
+                is Source.Push -> link is PlanLink.Today || link is PlanLink.Add
+            }
+        }
     }
 
     private fun <T : PlanLink> route(pattern: String, serializer: KSerializer<T>) =
@@ -142,3 +155,5 @@ private const val REMAINING = "remaining"
 private const val WIDGET_KIND = "widget_kind"
 private const val RESERVATION_ID = "reservation_id"
 private const val IS_SAMPLE = "is_sample"
+private const val CAMPAIGN_TYPE = "campaign_type"
+private const val NOTIFICATION_ID = "notification_id"

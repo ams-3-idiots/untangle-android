@@ -1,4 +1,4 @@
-# :feature:notification — 알림 예약·게시·푸시 토큰 등록
+# :feature:notification — 알림 예약·게시·푸시 토큰 등록·푸시 수신
 
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈만의 제약을 적는다.
 
@@ -6,15 +6,18 @@
 - 저장된 알림 시각(`tasks.remind_at`)과 리마인더 토글을 **시스템 알람 예약표에 맞춘다.** 쓰기 경로는 알람을 모르고, 이 모듈이 저장된 상태에서 매번 다시 계산한다.
 - 알람이 울리면 **게시 직전에 그 행을 다시 읽어** 판정을 통과하는 것만 띄운다 — 취소 누락 알람·계정 초기화 뒤 남은 알람의 최종 방어선이다.
 - **`feature:todo`를 모른다** — 판정 입력은 `TaskEntity`의 컬럼 값**뿐**이다. 그 피처의 도메인 모델을 거치면 알림이 todo 화면 코드의 변경에 끌려간다.
+- 서버 푸시의 data 메시지를 **서버가 실은 `title`·`body` 그대로 리마인더와 다른 채널 `server_push`에 게시한다**(`PushNotifier`, 싱글턴). 계약(`schemaVersion` `1` · `campaignType` 넷 · `destination` 셋 · `title` 1~80자 · `body` 1~300자 · `expiresAt` ISO 8601)을 어긴 메시지는 띄우지 않고 `CrashReporter.recordException`에만 남기며, 만료됐거나 로그아웃 상태거나 `installationId`가 저장된 설치 id(`NotificationDataStore.currentId()` — 만들지 않는 읽기)와 다르거나 저장된 id가 없는 메시지는 기록 없이 버린다 — 계정이 바뀌면 등록기가 `clear()`로 비우므로 옛 설치로 온 푸시가 여기서 걸러진다. 계정은 `TokenManager.authState`가 `Loading`을 벗어난 뒤의 `userId`다 — 수신 서비스가 띄운 프로세스에서도 `UntangleApplication`이 `TokenManager.start()`를 불러 하이드레이션이 돈다. 버린 메시지는 `push_shown`도 없다. 토큰 소유 계정이 바뀌거나 사라지면 `PushRegistration`이 토큰을 지우기 전에 `PushNotifier.cancelAll()`로 `server_push` 알림을 모두 지운다. 게시와 취소는 `PushNotifier`의 Mutex 하나로 직렬화하고, 게시는 그 경계 안에서 캡처한 계정이 지금 계정과 같고 아직 만료되지 않았을 때만 한다. 탭이 클릭 시점의 최신 목적지를 묻는 `GET notification-intents/{id}`는 쓰지 않고 data의 `destination`으로 바로 연다.
 - 이 설치를 **지금의 사용자 이름으로 서버에 등록하고(설치 id·FCM 토큰·알림 권한·채널 상태), 사용자가 사라지면 FCM 토큰을 지운다**(`PushRegistration`). 푸시 SDK(`firebase-messaging`)는 이 모듈만 링크한다 — Firebase를 `core:analytics` 안에 가두는 캡슐화의 유일한 예외이고, Firebase Messaging 타입은 공개 표면에 드러내지 않는다.
 - `app → feature:notification → core:database · core:datastore · core:common · core:analytics · core:deeplink · core:network · core:auth` — **화면 없는 피처**다. 진입점은 Route가 아니라 `app`이 부르는 `TaskReminders.start()`·`PushRegistration.start()` 둘이고, 화면·NavKey가 없어 `untangle.android.feature`가 아니라 `untangle.android.library` 플러그인을 쓴다. `core:auth`에서는 `TokenManager.userId`와 `authState`(하이드레이션이 끝났는지)만 읽고, `core:network`는 설치 등록 요청의 전송 요소(`Retrofit`·`checkResponse`)와 `BuildConfig.BASE_URL`(서버 `environment` 판정)로만 쓴다. `core:datastore`는 리마인더 토글 읽기와 설치 id 파일 생성(`PreferencesStoreFactory`)에 쓴다.
 
 ## 여기 두는 것
 - `TaskReminders`(예약 재동기화) · `TaskAlarmScheduler`·`ReminderNotifier`(플랫폼 seam — 사는 이유는 유닛 테스트의 대역 교체 하나다) · `TaskAlarmReceiver`·`ReminderSystemEventReceiver`(부팅·업데이트·정확 알람 권한 변경) · `ReminderPublisher`(게시 직전 재검사·게시·본문이 말할 시작 시각 계산) · `ReminderAnalytics`(이 모듈 이벤트 택소노미의 단일 출처) · `TaskReminderIntents.kt`(알림 인텐트의 식별 축) · 알림 아이콘·문구·매니페스트 수신자 선언.
-- 설치 등록: 보내는 때·토큰 지우기·409 재시도·실패 삼키기는 `PushRegistration` 한 곳이 판정하고 본문도 조립하며, 설치 id와 토큰 소유 계정은 `data/local/NotificationDataStore`, HTTP는 `data/remote/`의 datasource만 한다. `FirebaseMessagingService`는 새 토큰을 등록기에 넘기기만 하고 서버에 직접 보내지 않는다.
+- 설치 등록: 보내는 때·토큰 지우기·409 재시도·실패 삼키기는 `PushRegistration` 한 곳이 판정하고 본문도 조립하며, 설치 id와 토큰 소유 계정은 `data/local/NotificationDataStore`, HTTP는 `data/remote/`의 datasource만 한다. `FirebaseMessagingService`는 새 토큰을 등록기에 넘기기만 하고 서버에 직접 보내지 않는다. 받은 data 메시지는 `PushNotifier`(계약 검사·만료·계정·설치 id 판정·채널 생성·권한 판정·게시·`push_shown`, 계정이 바뀌면 `server_push` 알림 취소)에 넘긴다.
 - **공개 표면은 `TaskReminders`·`PushRegistration` 둘** — 나머지는 전부 `internal`.
 - **알람 식별 키 `taskReminderUri()`(`untangle-reminder://task/{taskId}`)는 링크가 아니다** — 알람 예약·취소·수신만 쓰고 화면 이동에는 쓰지 않는다(탭 링크는 `PlanLinks.task`). 형식을 바꾸지 않는다: 앱 업데이트는 지난 빌드가 예약한 알람을 남기므로(Galaxy S21, Android 15 확인), 바꾸면 그 알람을 교체·취소하지 못해 한 예약 시각에 알람이 둘 남는다.
-- 이 모듈의 모든 이벤트는 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
+- **리마인더 채널(`task_reminder`)과 푸시 채널(`server_push`)은 사용자가 시스템 설정에서 따로 끄는 단위다** — 서로의 채널에 게시하지 않고, 차단 판정(`areNotificationsEnabled()` 거짓 또는 그 채널의 importance `NONE`)은 각자 자기 채널로 한다. 차단되면 게시도 게시 계측도 없다. 푸시 알림 id는 `campaignType`별 하나라 같은 종류의 새 회차는 앞의 알림을 대체하고 다른 종류끼리는 쌓인다. 불변식은 `PushNotifierTest`가 잠근다.
+- 푸시 알림의 탭 `PendingIntent` data는 `destination`으로 고른다 — `today_tasks`는 `PlanLinks.today`, `today_entry`는 `PlanLinks.add`에 `Source.Push(campaignType, notificationId)`를 넘겨 만들고, `notices`는 아직 열지 않는다(`PushDestination.NOTICES` 분기 하나가 자리다). `push_shown`과 `feature:plan`이 찍는 탭 이벤트 `push_opened`는 같은 `campaign_type`·`notification_id`를 싣는다.
+- 리마인더 이벤트는 모두 `is_sample`을 싣는다. 탭 `PendingIntent`의 data는 `PlanLinks.task`에 `Source.Reminder(reservationId)`를 넘겨 만든다 — 게시 시점의 `is_sample`과 `reservation_id`를 싣는다. 탭 이벤트 `reminder_opened`는 `feature:plan`이 그 값과 `reservation_id`로 기록한다. `taskReminderUri()`는 알람 식별 전용이라 이 값들을 싣지 않는다. `TaskReminders`의 예약 표는 예약 시점의 표식을 함께 들어, 행이 사라진 뒤의 취소 이벤트도 값을 싣는다.
 
 ## 토큰 등록
 - **보내는 때는 둘**: 사용자 id가 생기거나 바뀔 때(`TokenManager.userId` — 콜드스타트 하이드레이션·게스트 발급·로그인이 모두 이 전이다), FCM이 새 토큰을 줄 때(`onNewToken`). 관찰은 `authState`가 `Loading`을 벗어난 뒤 시작한다 — 하이드레이션 전의 null은 "아직 모른다"라 그 값으로 지우거나 건너뛰지 않는다. 둘을 `combine`한 한 스트림이 판정하므로 "사용자 id가 없으면 보내지 않는다"가 빠질 자리가 없다. 알림 허용 값은 입력이 아니다 — 서버가 받는 `permission`·`channelEnabled`는 보내는 순간의 OS 상태(`areNotificationsEnabled()`, `server_push` 채널 importance)다. 계정 단위 푸시 토글은 서버 `notification-preferences`가 따로 들고 이 모듈은 건드리지 않는다.
@@ -45,12 +48,12 @@
 - **수신자에서 코루틴을 돌리면 `goAsync()` + `finish()`** — 짝을 놓치면 브로드캐스트가 끝나기 전에 프로세스가 정리된다.
 - **여는 Activity는 FQCN 문자열**(`com.untangle.app.MainActivity`) — 이 모듈은 `app`을 의존할 수 없다. Activity 리네임 시 동반 수정 대상이다.
 - **간격 문구는 `core:ui`의 `reminderLabel`(`ScheduleRows.kt`, private 컴포저블)과 같은 분기(하루·소요시간)를 의존 없이 중복한다**(화면 없는 피처라 `core:ui`를 의존하지 않는다) — 소요시간은 양쪽 모두 `core:common`의 `formatDuration`이고, 한쪽의 분기나 문자열이 바뀌면 다른 쪽도 함께 고친다.
-- 계측 소유 경계: 시스템 예약·취소·게시·차단은 이 모듈이, 탭은 화면을 여는 `feature:plan`이, 사용자의 알림 설정·변경·해제는 값을 저장하는 todo ViewModel이 찍는다. 프로세스가 재시작하면 같은 예약이 다시 기록되므로 집계는 `reservation_id` 이력으로 센다(계산 계약과 한계: `docs/analytics/planning-metrics.md`).
+- 계측 소유 경계: 시스템 예약·취소·게시·차단과 푸시 게시는 이 모듈이, 탭은 화면을 여는 `feature:plan`이, 사용자의 알림 설정·변경·해제는 값을 저장하는 todo ViewModel이 찍는다. 프로세스가 재시작하면 같은 예약이 다시 기록되므로 집계는 `reservation_id` 이력으로 센다(계산 계약과 한계: `docs/analytics/planning-metrics.md`).
 
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(삭제된 행도 싣는 읽기 — 지워진 행의 알람을 취소하려면 필요하다)·`TaskEntity`의 정의처.
 - `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기(알람 예약 판정)와 그 화면. 푸시 등록은 이 토글을 읽지 않는다 — `permission`·`channelEnabled`는 OS `NotificationManager`에서, 설치 id·토큰 소유 계정은 피처 파일 `NotificationDataStore`(팩토리만 `core:datastore`)에서 온다.
-- `:core:auth` — `TokenManager.userId`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하는 데만 쓴다.
+- `:core:auth` — `TokenManager.userId`·`authState`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하고, 푸시 게시기가 받은 메시지를 지금 계정으로 판정하는 데만 쓴다.
 - `:core:network` — 토큰 등록 요청의 `Retrofit`·`checkResponse`·`HttpResponseException`.
 - `:app` — `UntangleApplication.onCreate`가 `TaskReminders.start()`·`PushRegistration.start()`를 부른다.
 - `:core:deeplink` — `PlanLinks`·`Source`의 정의처. 탭 링크 문자열은 구현(`feature:plan`)이 만든다.

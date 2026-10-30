@@ -25,4 +25,10 @@ sealed interface Source {
     data class Reminder(val reservationId: String?) : Source {
         override val value get() = "notification"
     }
+
+    /** [campaignType]·[notificationId]는 서버가 data 메시지에 실은 값을 그대로 나른다. */
+    @Serializable
+    data class Push(val campaignType: String, val notificationId: String) : Source {
+        override val value get() = "push"
+    }
 }

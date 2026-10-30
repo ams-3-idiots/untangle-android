@@ -52,6 +52,16 @@ class NotificationDataStoreTest {
     }
 
     @Test
+    fun `currentId 는 저장된 설치 id 만 돌려주고 만들지 않으며 clear 뒤에는 null 이다`() = runTest {
+        assertThat(store.currentId()).isNull()
+        val id = store.installationId()
+
+        assertThat(store.currentId()).isEqualTo(id)
+        store.clear()
+        assertThat(store.currentId()).isNull()
+    }
+
+    @Test
     fun `clear 는 토큰 소유 계정과 설치 id 를 함께 비워 다음 id 가 새로 만들어진다`() = runTest {
         val first = store.installationId()
         store.setTokenOwner("acct-1")
@@ -71,6 +81,7 @@ class NotificationDataStoreTest {
 
         assertThat(runCatching { store.installationId() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
         assertThat(runCatching { store.tokenOwner() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
+        assertThat(runCatching { store.currentId() }.exceptionOrNull()).isInstanceOf(IOException::class.java)
 
         coVerify(exactly = 0) { failing.updateData(any()) }
     }

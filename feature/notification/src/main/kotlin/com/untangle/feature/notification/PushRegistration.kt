@@ -34,8 +34,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val SERVER_PUSH_CHANNEL_ID = "server_push"
-
 private val ENVIRONMENT = if (URI(BuildConfig.BASE_URL).host.orEmpty().startsWith("dev-")) "dev" else "prod"
 
 private val CAPABILITIES: List<String> = emptyList()
@@ -48,6 +46,7 @@ class PushRegistration @Inject internal constructor(
     private val tokenManager: TokenManager,
     private val store: NotificationDataStore,
     private val remote: NotificationInstallationRemoteDataSource,
+    private val pushNotifier: PushNotifier,
     private val crashReporter: CrashReporter,
 ) {
 
@@ -63,7 +62,11 @@ class PushRegistration @Inject internal constructor(
                 .collect { userId ->
                     runCatchingCancellable {
                         val owner = store.tokenOwner()
-                        if (owner != null && owner != userId) deleteFcmToken()
+                        if (owner != null && owner != userId) {
+                            // 토큰 삭제보다 먼저 — 삭제가 실패해도 앞 계정의 알림은 트레이에서 사라져야 한다.
+                            pushNotifier.cancelAll()
+                            deleteFcmToken()
+                        }
                         if (userId != null) sendPushToken(userId)
                     }.onFailure(crashReporter::recordException)
                 }
@@ -103,7 +106,7 @@ class PushRegistration @Inject internal constructor(
             fcmToken = token,
             permission = if (notificationsEnabled) "authorized" else "denied",
             channelEnabled = notificationsEnabled &&
-                manager.getNotificationChannel(SERVER_PUSH_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE,
+                manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE,
             observedAt = Instant.now().toString(),
             capabilities = CAPABILITIES,
         )
