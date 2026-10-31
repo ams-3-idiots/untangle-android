@@ -6,6 +6,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
@@ -68,6 +69,7 @@ internal class TodoViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val settingsPreferences: SettingsPreferencesDataSource,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
@@ -78,7 +80,8 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
-    private var notificationPermissionChecked = false
+    private var pushPermissionChecked = false
+    private var notificationPermission: Boolean? = null
 
     init {
         // 완료 행을 남기는 기준 날짜는 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
@@ -107,16 +110,24 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            // OS 권한은 광고성 수신에 동의한 사람에게만, 동의한 그 자리에서 묻는다. 답한 사람에게는 시트를 다시 띄우지 않는다.
             is TodoContract.Intent.CheckNotificationPermission -> {
-                if (!notificationPermissionChecked && intent.granted == false) {
-                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
-                }
-                notificationPermissionChecked = true
+                notificationPermission = intent.granted
+                askPushPermissionIfIdle()
             }
 
-            is TodoContract.Intent.NotificationPermissionChanged ->
+            is TodoContract.Intent.NotificationPermissionChanged -> {
+                notificationPermission = intent.granted
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+                askPushPermissionIfIdle()
+            }
+
+            TodoContract.Intent.AcceptPushPermission -> {
+                answerPushPermission(consented = true)
+            }
+
+            TodoContract.Intent.DeclinePushPermission ->
+                answerPushPermission(consented = false)
 
             is TodoContract.Intent.NotificationPermissionResult -> {
                 analyticsHelper.logNotificationPermissionResult(intent.granted)
@@ -157,6 +168,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
+                // 답하지 않고 닫힌 동의 시트는 다음 화면 복귀에서 다시 묻는다.
+                if (currentState.isPushPermissionSheetVisible) pushPermissionChecked = false
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -799,7 +812,10 @@ internal class TodoViewModel @Inject constructor(
                 dateSheetTodoId = null,
                 selectedIds = null,
                 isSelectionDateSheetVisible = false,
+                isPushPermissionSheetVisible = false,
             )
+
+            is TodoContract.Event.PushPermissionSheetChanged -> state.copy(isPushPermissionSheetVisible = event.visible)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -865,6 +881,37 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Event.SelectionDateSheetOpened -> state.copy(isSelectionDateSheetVisible = true)
         }
+
+    // 다른 시트가 떠 있으면 다음 화면 복귀에서 다시 시도한다.
+    private fun askPushPermissionIfIdle() {
+        if (pushPermissionChecked || !currentState.isFeedbackSurfaceIdle) return
+        pushPermissionChecked = true
+        viewModelScope.launch {
+            if (settingsPreferences.pushEnabled.first() != null) return@launch
+            if (currentState.isFeedbackSurfaceIdle) {
+                cancelFeedbackCheck()
+                dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = true))
+            } else {
+                pushPermissionChecked = false
+            }
+        }
+    }
+
+    // 저장이 실패하면 시트를 남겨 다시 답하게 하고, 권한도 묻지 않는다.
+    private fun answerPushPermission(consented: Boolean) {
+        viewModelScope.launch {
+            runCatchingCancellable { settingsPreferences.setPushEnabled(consented) }
+                .onSuccess {
+                    dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = false))
+                    // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+                    // null(런타임 권한이 없는 OS)이면 Route가 앱 알림 차단 여부를 보고 설정 안내를 띄운다.
+                    if (consented && notificationPermission != true) {
+                        setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                    }
+                }
+                .onFailure(crashReporter::recordException)
+        }
+    }
 
     /**
      * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도

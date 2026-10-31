@@ -12,7 +12,7 @@
 | 파일 | 소유 | 수명 | 담는 것 | 초기화 |
 | --- | --- | --- | --- | --- |
 | `untangle_user` | 여기(`@UserDataStore`) | 계정 | 옛 세션 토큰 세 키 | `core:auth` 마이그레이션이 `clearLegacySession()`으로 지운다 |
-| `untangle_settings` | 여기(`@SettingsDataStore`) | 기기 | 리마인더 토글 | **없음** |
+| `untangle_settings` | 여기(`@SettingsDataStore`) | 기기 | 리마인더 토글·광고성 정보 수신 동의 | **없음** |
 | `untangle_install` | 여기(`@InstallDataStore`) | 설치 | 설명용 할 일 시드일 | **없음** |
 | `untangle_todo` | `feature:todo` | 계정 | 피드백 요청 마커·완료한 할 일 숨김 | 세션 폐기(`CacheCleaner`) |
 | `untangle_plan` | `feature:plan` | 계정 | 마지막에 본 보기·목록 섹션 접힘·펼친 카드 id | 세션 폐기(`CacheCleaner`) |
@@ -33,6 +33,7 @@
 | --- | --- | --- |
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
+| `pushEnabled` | `feature:todo`(첫 진입 바텀시트), `feature:settings`(토글) | `feature:notification`(서버 `reengagementEnabled` 동조), `feature:todo`, `feature:settings` |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
 | 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`feature:notification`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 

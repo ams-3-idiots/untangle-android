@@ -37,6 +37,7 @@
     <string name="settings_privacy_policy_link">Privacy Policy</string>
 
     <string name="settings_notification_reminder_title">Task reminders</string>
+    <string name="settings_notification_marketing_title">Marketing notifications</string>
 
     <!-- 권한 요청 2회를 소진한 뒤에만 뜬다 — OS가 더는 대화상자를 띄우지 않아 남은 길이
          시스템 설정뿐이다. -->

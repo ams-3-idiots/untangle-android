@@ -25,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.tooling.preview.Preview
@@ -224,6 +225,8 @@ fun ReminderRow(
     var wheelOpen by remember { mutableStateOf(false) }
     // 휠 위치의 출처 — onChange가 ViewModel을 거쳐 늦게 돌아와도 휠이 옛 값에 서지 않는다.
     var wheelMinutes by remember { mutableIntStateOf(0) }
+    var permissionDialogOpen by remember { mutableStateOf(false) }
+    val context = LocalContext.current
 
     val option = reminderOptionOf(minutesBefore)
     val interval = minutesBefore?.takeIf { option != null }
@@ -244,7 +247,8 @@ fun ReminderRow(
             Modifier.pressScaleClickable(
                 onClick = {
                     onBeforeOpen()
-                    menuOpen = true
+                    // 알림이 꺼진 채 정하면 울리지 않는 알림이 남는다 — 메뉴 대신 OS 설정으로 안내한다.
+                    if (context.areNotificationsEnabled()) menuOpen = true else permissionDialogOpen = true
                 },
                 pressedScale = UntangleDimens.PRESS_SCALE_CARD,
             )
@@ -284,6 +288,9 @@ fun ReminderRow(
                 },
                 onDismiss = { menuOpen = false },
             )
+            if (permissionDialogOpen) {
+                NotificationPermissionDialog(onDismissRequest = { permissionDialogOpen = false })
+            }
             if (wheelOpen) {
                 DurationWheelPopup(
                     minutes = wheelMinutes,

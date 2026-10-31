@@ -16,7 +16,7 @@
 - **계측 신원 배선은 여기 한 곳** — `tokenManager.userId` 한 스트림으로 `AnalyticsHelper.setUserId`·`app_user_id` user property·`SessionRecorder.setUserId`·`AttributionTracker.setUserId`를 세운다. 세션이 바뀌는 네 경로(로그인·회전·하이드레이션·세션 소실)가 모두 그 스트림으로 수렴하므로 경로별로 배선하지 않고, `core:auth`는 계측 벤더를 모른다.
 - **유입 경로 계측도 여기** — `MainActivityViewModel.init`이 `InstallAttribution.captureOnce()`(설치당 1회)를 건다. utm→분류 매핑과 property 이름은 **app**(`attribution/EntryPoint`)이 갖는다 — 계측 seam은 분류 체계를 모른다.
 - **하이드레이션 시작점은 `UntangleApplication.onCreate`의 `tokenManager.start()`**(멱등) — Activity 없이 뜬 프로세스(FCM 토큰 갱신 서비스)에서도 `userId`를 기다리는 관찰이 돌아야 한다. core:auth가 생성자에서 관찰을 걸면 주입 순서에 시점이 달린다.
-- **알림 권한 자동 요청과 `notif_permission` 갱신은 `feature:todo`가 소유한다** — app은 `POST_NOTIFICATIONS` 매니페스트 선언만 둔다.
+- **알림 권한 요청(동의 바텀시트)과 `notif_permission` 갱신은 `feature:todo`가 소유한다** — app은 `POST_NOTIFICATIONS` 매니페스트 선언만 둔다.
 - `app → core:auth`는 하이드레이션 시작·시작 목적지 및 세션 소실 이동 판정·계측 신원 배선 전용, `app → core:datastore`는 **루트가 소유하는 상태 전용**(설치 수명 마커 파일 `untangle_entry_point`를 팩토리로 만든다)이다. 둘 다 제품 데이터 접근이 아니다 — 이 셀을 근거로 Room이나 원격을 집어 쓰는 것은 위반이다.
 
 ## 여기 두는 것

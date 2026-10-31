@@ -28,5 +28,6 @@
     <string name="settings_privacy_policy_link">プライバシーポリシー</string>
 
     <string name="settings_notification_reminder_title">タスクのリマインダー</string>
+    <string name="settings_notification_marketing_title">広告情報の受信に同意</string>
 
 </resources>

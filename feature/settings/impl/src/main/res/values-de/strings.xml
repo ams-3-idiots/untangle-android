@@ -28,5 +28,6 @@
     <string name="settings_privacy_policy_link">Datenschutzerklärung</string>
 
     <string name="settings_notification_reminder_title">Aufgabenerinnerungen</string>
+    <string name="settings_notification_marketing_title">Werbemitteilungen erhalten</string>
 
 </resources>

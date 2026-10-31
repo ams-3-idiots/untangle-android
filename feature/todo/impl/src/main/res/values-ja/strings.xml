@@ -45,4 +45,12 @@
     <string name="todo_feedback_done_route">設定 → お問い合わせ → オープンチャットでいつでもご意見を送れます</string>
     <string name="todo_feedback_send_failure">送信できませんでした。少し待ってからもう一度お試しください。</string>
 
+    <string name="todo_push_permission_title">タスクを忘れないように\nお知らせしましょうか？</string>
+    <string name="todo_push_permission_reminder_title">今日の計画を守れるようお知らせします</string>
+    <string name="todo_push_permission_reminder_body">決めた時刻にタスクを見逃さないよう通知します</string>
+    <string name="todo_push_permission_marketing_title">新機能やお得な情報も受け取れます</string>
+    <string name="todo_push_permission_marketing_body">アップデートやイベントの情報をいち早くお届けします</string>
+    <string name="todo_push_permission_terms">広告情報の受信に同意（任意）表示</string>
+    <string name="todo_push_permission_accept">同意して通知を受け取る</string>
+    <string name="todo_push_permission_later">あとで</string>
 </resources>

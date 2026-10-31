@@ -84,4 +84,7 @@
 
     <string name="ui_reminder_duration_before">%1$s 일찍</string>
     <string name="ui_time_range">%1$s ~ %2$s</string>
+    <string name="ui_notification_permission_title">알림 권한이 필요해요</string>
+    <string name="ui_notification_permission_body">할 일 알림을 받으려면 설정에서\nUntangle 알림을 허용해주세요.</string>
+    <string name="ui_notification_permission_confirm">허용하러 가기</string>
 </resources>
