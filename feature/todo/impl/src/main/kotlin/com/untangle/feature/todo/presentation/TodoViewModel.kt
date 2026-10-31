@@ -869,7 +869,12 @@ internal class TodoViewModel @Inject constructor(
         feedbackCheckJob = viewModelScope.launch {
             if (checkFeedbackDueUseCase()) {
                 if (isFeedbackSurfaceIdle()) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
-            } else if (orReview && isFeedbackSurfaceIdle() && todoRepository.claimReviewPrompt()) {
+            } else if (
+                orReview &&
+                isFeedbackSurfaceIdle() &&
+                // 리뷰 요청은 부수 작업이라 판정 실패는 건너뛴다.
+                runCatchingCancellable { todoRepository.claimReviewPrompt() }.getOrDefault(false)
+            ) {
                 setSideEffect(TodoContract.SideEffect.RequestInAppReview)
             }
         }

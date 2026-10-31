@@ -1,10 +1,11 @@
 package com.untangle.feature.settings.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -81,8 +82,12 @@ internal fun SettingsScreen(
                 enabled = !state.isDeletingAccount,
             )
 
+            // 가로 모드·작은 화면에서도 아래 행에 닿도록 목록만 스크롤한다.
             Column(
-                modifier = Modifier.padding(top = dimens.space3),
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = dimens.space3),
                 verticalArrangement = Arrangement.spacedBy(dimens.space4),
             ) {
                 SettingsGroup(
@@ -160,8 +165,6 @@ internal fun SettingsScreen(
                     ),
                 )
             }
-
-            Spacer(Modifier.weight(1f))
 
             Text(
                 text = appVersionCaption(),

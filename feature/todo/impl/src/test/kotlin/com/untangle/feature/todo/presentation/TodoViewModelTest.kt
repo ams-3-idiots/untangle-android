@@ -1529,4 +1529,14 @@ class TodoViewModelTest {
         assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
         coVerify(exactly = 0) { todoRepository.claimReviewPrompt() }
     }
+
+    @Test
+    fun `리뷰 판정이 실패하면 리뷰를 청하지 않고 넘어간다`() = runTest {
+        coEvery { todoRepository.claimReviewPrompt() } throws IllegalStateException("db")
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            expectNoEvents()
+        }
+    }
 }
