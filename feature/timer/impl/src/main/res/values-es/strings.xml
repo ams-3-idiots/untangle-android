@@ -11,12 +11,16 @@
     <string name="timer_finish_button">Terminar sin completar</string>
 
     <string name="timer_cd_close">Cerrar</string>
+    <string name="timer_cd_keep_screen_on">Mantener pantalla encendida</string>
 
     <string name="timer_mode_pomodoro">Temporizador</string>
     <string name="timer_mode_stopwatch">Cronómetro</string>
 
     <string name="timer_ready_subtitle">Si empiezas ahora, terminarás a las %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Registra tu tiempo de concentración sin límite de tiempo</string>
+
+    <string name="timer_keep_screen_on_enabled">Pantalla siempre encendida activada</string>
+    <string name="timer_keep_screen_on_disabled">Pantalla siempre encendida desactivada</string>
 
     <string name="timer_paused_label">En pausa</string>
     <string name="timer_minute_unit">min</string>

@@ -2,6 +2,8 @@ package com.untangle.feature.timer.presentation
 
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.ui.UiText
+import com.untangle.feature.timer.R
 import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
@@ -74,6 +76,16 @@ internal class TimerViewModel @Inject constructor(
             TimerContract.Intent.DismissExitDialog ->
                 dispatch(TimerContract.Event.ExitDialogToggled(isVisible = false))
 
+            TimerContract.Intent.ToggleKeepScreenOn -> {
+                val isOn = !currentState.isKeepScreenOn
+                dispatch(TimerContract.Event.KeepScreenOnToggled(isOn))
+                setSideEffect(
+                    TimerContract.SideEffect.ShowSnackbar(
+                        UiText.Res(if (isOn) R.string.timer_keep_screen_on_enabled else R.string.timer_keep_screen_on_disabled),
+                    ),
+                )
+            }
+
             TimerContract.Intent.BackToReady -> viewModelScope.launch {
                 confirmSegment()
                 timerCommands.finish()
@@ -96,6 +108,8 @@ internal class TimerViewModel @Inject constructor(
 
             is TimerContract.Event.ExitDialogToggled ->
                 state.copy(isExitDialogVisible = event.isVisible)
+
+            is TimerContract.Event.KeepScreenOnToggled -> state.copy(isKeepScreenOn = event.isOn)
         }
 
     private fun endSession() = viewModelScope.launch {

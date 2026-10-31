@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -73,6 +74,7 @@ internal fun TimerScreen(
 
     Column(
         modifier = Modifier
+            .then(if (state.isKeepScreenOn && state.isKeepScreenOnToggleVisible) Modifier.keepScreenOn() else Modifier)
             .fillMaxSize()
             .background(UntangleTheme.colors.background.gray)
             .statusBarsPadding()
@@ -82,9 +84,11 @@ internal fun TimerScreen(
             isFinished = state.phase == TimerPhase.FINISHED,
             isCompleteVisible = state.isCompleteChipVisible,
             mode = state.mode.takeIf { state.isModePickerVisible },
+            isKeepScreenOn = state.isKeepScreenOn.takeIf { state.isKeepScreenOnToggleVisible },
             onClose = { onIntent(TimerContract.Intent.EndSession) },
             onComplete = { onIntent(TimerContract.Intent.CompleteTask) },
             onPickMode = { onIntent(TimerContract.Intent.PickMode(it)) },
+            onToggleKeepScreenOn = { onIntent(TimerContract.Intent.ToggleKeepScreenOn) },
         )
         // 할 일을 아직 못 읽은 구간에는 제목도 남은 시간도 댈 수 없다.
         if (state.isLoading) return@Column

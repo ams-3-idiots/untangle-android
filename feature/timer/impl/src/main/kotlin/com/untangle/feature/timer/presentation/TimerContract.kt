@@ -1,6 +1,7 @@
 package com.untangle.feature.timer.presentation
 
 import com.untangle.core.common.base.BaseContract
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.TimerPhase
 import com.untangle.feature.timer.domain.model.TimerSession
@@ -33,6 +34,7 @@ internal interface TimerContract {
         val session: TimerSession? = null,
         val nowElapsed: Long = 0L,
         val isExitDialogVisible: Boolean = false,
+        val isKeepScreenOn: Boolean = false,
     ) : BaseContract.State {
 
         val isLoading: Boolean get() = task == null
@@ -61,6 +63,10 @@ internal interface TimerContract {
         /** 휴식·시간 종료에는 없다 — 시간 종료 화면은 본문에 `할 일 완료`가 있다. */
         val isCompleteChipVisible: Boolean
             get() = phase == TimerPhase.READY || phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
+
+        /** 시간이 흐르는 상태에만 둔다 — 감춰진 상태에서는 켜 둔 값이 있어도 화면을 붙잡지 않는다. */
+        val isKeepScreenOnToggleVisible: Boolean
+            get() = phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED || phase == TimerPhase.BREAK
 
         val isPausedLabelVisible: Boolean get() = phase == TimerPhase.PAUSED
 
@@ -124,6 +130,8 @@ internal interface TimerContract {
 
         data object DismissExitDialog : Intent
 
+        data object ToggleKeepScreenOn : Intent
+
         /**
          * 초기화·추가 집중·휴식 끝내기가 한 갈래다 — 셋 다 세션을 버리고 준비로 간다.
          * 고른 길이와 모드는 남긴다: 되돌리면 사용자가 방금 고른 값을 다시 골라야 한다.
@@ -142,10 +150,14 @@ internal interface TimerContract {
         data class ExitDialogToggled(val isVisible: Boolean) : Event
 
         data class ModePicked(val mode: TimerMode) : Event
+
+        data class KeepScreenOnToggled(val isOn: Boolean) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
         data object NavigateBack : SideEffect
+
+        data class ShowSnackbar(val message: UiText) : SideEffect
     }
 }

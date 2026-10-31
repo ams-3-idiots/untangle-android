@@ -251,6 +251,25 @@ class TimerViewModelTest {
     }
 
     @Test
+    fun `화면 항상 켜짐 토글은 시간이 흐르는 상태에만 있다`() {
+        assertThat(states.map { it.isKeepScreenOnToggleVisible })
+            .containsExactly(false, true, true, false, true).inOrder()
+    }
+
+    @Test
+    fun `화면 항상 켜짐은 누를 때마다 뒤집히고 그때마다 안내를 띄운다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(TimerContract.Intent.ToggleKeepScreenOn)
+        assertThat(vm.uiState.value.isKeepScreenOn).isTrue()
+        vm.handleIntent(TimerContract.Intent.ToggleKeepScreenOn)
+        assertThat(vm.uiState.value.isKeepScreenOn).isFalse()
+
+        assertThat(effects.filterIsInstance<TimerContract.SideEffect.ShowSnackbar>()).hasSize(2)
+    }
+
+    @Test
     fun `진행 중 할 일 완료는 지금까지의 구간을 할 일 자신에게 남긴다`() = runTest {
         stored.value = task(subtask("s1"))
         val vm = viewModel()

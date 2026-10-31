@@ -12,12 +12,16 @@
     <string name="timer_finish_button">End session, keep task open</string>
 
     <string name="timer_cd_close">Close</string>
+    <string name="timer_cd_keep_screen_on">Keep screen on</string>
 
     <string name="timer_mode_pomodoro">Timer</string>
     <string name="timer_mode_stopwatch">Stopwatch</string>
 
     <string name="timer_ready_subtitle">Start now · Timer ends at %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Record your focus time without a time limit</string>
+    <string name="timer_keep_screen_on_enabled">Keep screen on enabled</string>
+    <string name="timer_keep_screen_on_disabled">Keep screen on disabled</string>
+
     <string name="timer_paused_label">Paused</string>
     <string name="timer_minute_unit">min</string>
 

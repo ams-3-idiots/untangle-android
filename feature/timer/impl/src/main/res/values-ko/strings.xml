@@ -11,12 +11,16 @@
     <string name="timer_finish_button">완료하지 않고 끝내기</string>
 
     <string name="timer_cd_close">닫기</string>
+    <string name="timer_cd_keep_screen_on">화면 항상 켜짐</string>
 
     <string name="timer_mode_pomodoro">타이머</string>
     <string name="timer_mode_stopwatch">스톱워치</string>
 
     <string name="timer_ready_subtitle">지금 시작하면 %1$s에 끝나요</string>
     <string name="timer_stopwatch_ready_subtitle">시간 제한 없이 집중한 만큼 기록해요</string>
+
+    <string name="timer_keep_screen_on_enabled">화면 항상 켜짐 활성화</string>
+    <string name="timer_keep_screen_on_disabled">화면 항상 켜짐 해제</string>
 
     <string name="timer_paused_label">일시 정지됨</string>
     <string name="timer_minute_unit">분</string>

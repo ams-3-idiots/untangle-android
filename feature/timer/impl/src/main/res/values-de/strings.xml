@@ -11,12 +11,16 @@
     <string name="timer_finish_button">Beenden, Aufgabe offen lassen</string>
 
     <string name="timer_cd_close">Schließen</string>
+    <string name="timer_cd_keep_screen_on">Bildschirm anlassen</string>
 
     <string name="timer_mode_pomodoro">Timer</string>
     <string name="timer_mode_stopwatch">Stoppuhr</string>
 
     <string name="timer_ready_subtitle">Wenn du jetzt startest, endet der Timer um %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Zeichne deine Fokuszeit ohne Zeitlimit auf</string>
+
+    <string name="timer_keep_screen_on_enabled">Bildschirm bleibt an</string>
+    <string name="timer_keep_screen_on_disabled">Bildschirm bleibt nicht mehr an</string>
 
     <string name="timer_paused_label">Pausiert</string>
     <string name="timer_minute_unit">Min.</string>
