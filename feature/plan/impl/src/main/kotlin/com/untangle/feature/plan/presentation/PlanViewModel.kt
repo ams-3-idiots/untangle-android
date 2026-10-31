@@ -216,6 +216,9 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.DraftDeleteSubtask ->
                 updateDraft { draft -> draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id }) }
 
+            is PlanContract.Intent.DraftReorderSubtasks ->
+                updateDraft { draft -> draft.copy(subtasks = draft.subtasks.sortedBy { intent.ids.indexOf(it.id) }) }
+
             PlanContract.Intent.SaveEdit -> commitEditAndClose()
 
             PlanContract.Intent.RequestCloseEdit ->

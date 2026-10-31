@@ -264,6 +264,8 @@ internal interface PlanContract {
 
         data class DraftDeleteSubtask(val id: String) : Intent
 
+        data class DraftReorderSubtasks(val ids: List<String>) : Intent
+
         data object SaveEdit : Intent
 
         data object RequestCloseEdit : Intent
