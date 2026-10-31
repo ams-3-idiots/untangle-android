@@ -12,7 +12,7 @@
 
     <string name="timer_cd_close">닫기</string>
 
-    <string name="timer_mode_pomodoro">포모</string>
+    <string name="timer_mode_pomodoro">타이머</string>
     <string name="timer_mode_stopwatch">스톱워치</string>
 
     <string name="timer_ready_subtitle">지금 시작하면 %1$s에 끝나요</string>
@@ -33,7 +33,7 @@
     <string name="timer_subtask_header">하위 작업</string>
     <string name="timer_subtask_count_format">%1$d / %2$d</string>
 
-    <string name="timer_finished_label">포모 완료</string>
+    <string name="timer_finished_label">타이머 완료</string>
     <string name="timer_finished_title">%1$d분 집중을 마쳤어요</string>
     <string name="timer_finished_question">%1$s도 완료했나요?</string>
     <string name="timer_break_title">잠깐 쉬어가요</string>
