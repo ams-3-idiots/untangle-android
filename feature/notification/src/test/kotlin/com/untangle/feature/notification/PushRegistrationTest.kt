@@ -152,7 +152,7 @@ class PushRegistrationTest {
             every { userId } returns MutableStateFlow("acct-1")
         }
         val store = mockk<NotificationDataStore> { coEvery { tokenOwner() } returns null }
-        val settings = mockk<SettingsPreferencesDataSource> { every { marketingConsent } returns MutableStateFlow(consent) }
+        val settings = mockk<SettingsPreferencesDataSource> { every { pushEnabled } returns MutableStateFlow(consent) }
         return PushRegistration(
             mockk<Context>(), tokenManager, store, mockk(), preferenceRemote, settings, mockk(relaxed = true), mockk(relaxed = true),
         )
@@ -160,6 +160,6 @@ class PushRegistrationTest {
 
     /** 묻기 전(null)이라 동의 동조가 서버를 부르지 않는다. */
     private fun unanswered(): SettingsPreferencesDataSource = mockk {
-        every { marketingConsent } returns MutableStateFlow(null)
+        every { pushEnabled } returns MutableStateFlow(null)
     }
 }

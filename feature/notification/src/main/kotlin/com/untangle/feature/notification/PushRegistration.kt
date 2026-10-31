@@ -78,7 +78,7 @@ class PushRegistration @Inject internal constructor(
         }
         scope.launch {
             tokenManager.authState.first { it != AuthState.Loading }
-            combine(tokenManager.userId, settingsPreferences.marketingConsent, ::Pair)
+            combine(tokenManager.userId, settingsPreferences.pushEnabled, ::Pair)
                 .collect { (userId, consent) ->
                     if (userId == null || consent == null) return@collect
                     runCatchingCancellable { syncReengagement(userId, consent) }

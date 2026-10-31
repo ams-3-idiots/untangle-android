@@ -45,12 +45,12 @@
     <string name="todo_feedback_done_route">Configuración → Contactar → Envía comentarios en el chat abierto cuando quieras</string>
     <string name="todo_feedback_send_failure">No se pudieron enviar tus comentarios. Inténtalo de nuevo en un momento.</string>
 
-    <string name="todo_consent_title">¿Te avisamos para que no olvides tus tareas?</string>
-    <string name="todo_consent_reminder_title">Te ayudamos a cumplir tu plan de hoy</string>
-    <string name="todo_consent_reminder_body">Te avisamos a la hora que elijas para que no se te pase ninguna tarea</string>
-    <string name="todo_consent_marketing_title">Recibe también novedades y beneficios</string>
-    <string name="todo_consent_marketing_body">Entérate primero de actualizaciones y eventos</string>
-    <string name="todo_consent_terms">Consentimiento para recibir información promocional (opcional) Ver</string>
-    <string name="todo_consent_accept">Aceptar y recibir avisos</string>
-    <string name="todo_consent_later">Más tarde</string>
+    <string name="todo_push_permission_title">¿Te avisamos para que no olvides tus tareas?</string>
+    <string name="todo_push_permission_reminder_title">Te ayudamos a cumplir tu plan de hoy</string>
+    <string name="todo_push_permission_reminder_body">Te avisamos a la hora que elijas para que no se te pase ninguna tarea</string>
+    <string name="todo_push_permission_marketing_title">Recibe también novedades y beneficios</string>
+    <string name="todo_push_permission_marketing_body">Entérate primero de actualizaciones y eventos</string>
+    <string name="todo_push_permission_terms">Consentimiento para recibir información promocional (opcional) Ver</string>
+    <string name="todo_push_permission_accept">Aceptar y recibir avisos</string>
+    <string name="todo_push_permission_later">Más tarde</string>
 </resources>

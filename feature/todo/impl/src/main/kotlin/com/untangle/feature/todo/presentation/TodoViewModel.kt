@@ -78,7 +78,7 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
-    private var consentChecked = false
+    private var pushPermissionChecked = false
     private var notificationPermission: Boolean? = null
 
     init {
@@ -111,26 +111,21 @@ internal class TodoViewModel @Inject constructor(
             // OS 권한은 광고성 수신에 동의한 사람에게만, 동의한 그 자리에서 묻는다. 답한 사람에게는 시트를 다시 띄우지 않는다.
             is TodoContract.Intent.CheckNotificationPermission -> {
                 notificationPermission = intent.granted
-                askConsentIfIdle()
+                askPushPermissionIfIdle()
             }
 
             is TodoContract.Intent.NotificationPermissionChanged -> {
                 notificationPermission = intent.granted
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
-                askConsentIfIdle()
+                askPushPermissionIfIdle()
             }
 
-            TodoContract.Intent.AcceptNotificationConsent -> {
-                answerNotificationConsent(consented = true)
-                // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
-                // null(런타임 권한이 없는 OS)이면 Route가 앱 알림 차단 여부를 보고 설정 안내를 띄운다.
-                if (notificationPermission != true) {
-                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
-                }
+            TodoContract.Intent.AcceptPushPermission -> {
+                answerPushPermission(consented = true)
             }
 
-            TodoContract.Intent.DeclineNotificationConsent ->
-                answerNotificationConsent(consented = false)
+            TodoContract.Intent.DeclinePushPermission ->
+                answerPushPermission(consented = false)
 
             is TodoContract.Intent.NotificationPermissionResult -> {
                 analyticsHelper.logNotificationPermissionResult(intent.granted)
@@ -172,7 +167,7 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
                 // 답하지 않고 닫힌 동의 시트는 다음 화면 복귀에서 다시 묻는다.
-                if (currentState.isConsentSheetVisible) consentChecked = false
+                if (currentState.isPushPermissionSheetVisible) pushPermissionChecked = false
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -805,10 +800,10 @@ internal class TodoViewModel @Inject constructor(
                 dateSheetTodoId = null,
                 selectedIds = null,
                 isSelectionDateSheetVisible = false,
-                isConsentSheetVisible = false,
+                isPushPermissionSheetVisible = false,
             )
 
-            is TodoContract.Event.ConsentSheetChanged -> state.copy(isConsentSheetVisible = event.visible)
+            is TodoContract.Event.PushPermissionSheetChanged -> state.copy(isPushPermissionSheetVisible = event.visible)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -876,25 +871,32 @@ internal class TodoViewModel @Inject constructor(
         }
 
     // 다른 시트가 떠 있으면 다음 화면 복귀에서 다시 시도한다.
-    private fun askConsentIfIdle() {
-        if (consentChecked || !isFeedbackSurfaceIdle()) return
-        consentChecked = true
+    private fun askPushPermissionIfIdle() {
+        if (pushPermissionChecked || !isFeedbackSurfaceIdle()) return
+        pushPermissionChecked = true
         viewModelScope.launch {
-            if (settingsPreferences.marketingConsent.first() != null) return@launch
+            if (settingsPreferences.pushEnabled.first() != null) return@launch
             if (isFeedbackSurfaceIdle()) {
                 cancelFeedbackCheck()
-                dispatch(TodoContract.Event.ConsentSheetChanged(visible = true))
+                dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = true))
             } else {
-                consentChecked = false
+                pushPermissionChecked = false
             }
         }
     }
 
-    // 저장이 실패하면 시트를 남겨 다시 답하게 한다.
-    private fun answerNotificationConsent(consented: Boolean) {
+    // 저장이 실패하면 시트를 남겨 다시 답하게 하고, 권한도 묻지 않는다.
+    private fun answerPushPermission(consented: Boolean) {
         viewModelScope.launch {
-            runCatchingCancellable { settingsPreferences.setMarketingConsent(consented) }
-                .onSuccess { dispatch(TodoContract.Event.ConsentSheetChanged(visible = false)) }
+            runCatchingCancellable { settingsPreferences.setPushEnabled(consented) }
+                .onSuccess {
+                    dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = false))
+                    // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+                    // null(런타임 권한이 없는 OS)이면 Route가 앱 알림 차단 여부를 보고 설정 안내를 띄운다.
+                    if (consented && notificationPermission != true) {
+                        setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                    }
+                }
                 .onFailure(crashReporter::recordException)
         }
     }
@@ -925,7 +927,7 @@ internal class TodoViewModel @Inject constructor(
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
             state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null &&
-            !state.isConsentSheetVisible
+            !state.isPushPermissionSheetVisible
     }
 
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {

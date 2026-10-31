@@ -45,12 +45,12 @@
     <string name="todo_feedback_done_route">Einstellungen → Kontakt → Sende jederzeit Feedback im offenen Chat</string>
     <string name="todo_feedback_send_failure">Dein Feedback konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
 
-    <string name="todo_consent_title">Sollen wir dich an deine Aufgaben erinnern?</string>
-    <string name="todo_consent_reminder_title">Bleib bei deinem Tagesplan</string>
-    <string name="todo_consent_reminder_body">Wir erinnern dich zur festgelegten Zeit, damit du nichts verpasst</string>
-    <string name="todo_consent_marketing_title">Erfahre auch von neuen Funktionen und Angeboten</string>
-    <string name="todo_consent_marketing_body">Erhalte Neuigkeiten zu Updates und Aktionen zuerst</string>
-    <string name="todo_consent_terms">Einwilligung in Werbemitteilungen (optional) Ansehen</string>
-    <string name="todo_consent_accept">Zustimmen und benachrichtigt werden</string>
-    <string name="todo_consent_later">Später</string>
+    <string name="todo_push_permission_title">Sollen wir dich an deine Aufgaben erinnern?</string>
+    <string name="todo_push_permission_reminder_title">Bleib bei deinem Tagesplan</string>
+    <string name="todo_push_permission_reminder_body">Wir erinnern dich zur festgelegten Zeit, damit du nichts verpasst</string>
+    <string name="todo_push_permission_marketing_title">Erfahre auch von neuen Funktionen und Angeboten</string>
+    <string name="todo_push_permission_marketing_body">Erhalte Neuigkeiten zu Updates und Aktionen zuerst</string>
+    <string name="todo_push_permission_terms">Einwilligung in Werbemitteilungen (optional) Ansehen</string>
+    <string name="todo_push_permission_accept">Zustimmen und benachrichtigt werden</string>
+    <string name="todo_push_permission_later">Später</string>
 </resources>

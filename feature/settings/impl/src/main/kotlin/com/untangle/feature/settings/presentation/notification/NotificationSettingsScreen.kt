@@ -51,8 +51,8 @@ internal fun NotificationSettingsScreen(
             SettingsToggleRow(
                 title = stringResource(R.string.settings_notification_marketing_title),
                 icon = UntangleIcons.Alarm,
-                checked = state.isMarketingOn,
-                onCheckedChange = { onIntent(NotificationSettingsContract.Intent.SetMarketingConsent(it)) },
+                checked = state.isPushOn,
+                onCheckedChange = { onIntent(NotificationSettingsContract.Intent.SetPushEnabled(it)) },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
         }

@@ -48,7 +48,7 @@ import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.InboxHeader
 import com.untangle.feature.todo.presentation.component.HeaderHeight
 import com.untangle.feature.todo.presentation.component.InboxTitle
-import com.untangle.feature.todo.presentation.component.NotificationConsentSheet
+import com.untangle.feature.todo.presentation.component.PushPermissionSheet
 import com.untangle.feature.todo.presentation.component.inboxItems
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
@@ -142,10 +142,10 @@ internal fun TodoScreen(
         }
     }
 
-    if (state.isConsentSheetVisible) {
-        NotificationConsentSheet(
-            onAccept = { onIntent(TodoContract.Intent.AcceptNotificationConsent) },
-            onDecline = { onIntent(TodoContract.Intent.DeclineNotificationConsent) },
+    if (state.isPushPermissionSheetVisible) {
+        PushPermissionSheet(
+            onAccept = { onIntent(TodoContract.Intent.AcceptPushPermission) },
+            onDecline = { onIntent(TodoContract.Intent.DeclinePushPermission) },
         )
     }
 

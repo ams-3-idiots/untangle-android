@@ -33,8 +33,8 @@ internal class NotificationSettingsViewModel @Inject constructor(
             }
         }
         viewModelScope.launch {
-            settingsPreferences.marketingConsent.collect { consented ->
-                dispatch(NotificationSettingsContract.Event.MarketingConsentLoaded(consented == true))
+            settingsPreferences.pushEnabled.collect { enabled ->
+                dispatch(NotificationSettingsContract.Event.PushEnabledLoaded(enabled == true))
             }
         }
     }
@@ -46,7 +46,7 @@ internal class NotificationSettingsViewModel @Inject constructor(
 
             is NotificationSettingsContract.Intent.SetReminder -> setReminder(intent.enabled)
 
-            is NotificationSettingsContract.Intent.SetMarketingConsent -> setMarketingConsent(intent.consented)
+            is NotificationSettingsContract.Intent.SetPushEnabled -> setPushEnabled(intent.enabled)
 
             NotificationSettingsContract.Intent.DismissPermissionDialog ->
                 dispatch(NotificationSettingsContract.Event.PermissionDialogChanged(visible = false))
@@ -92,13 +92,13 @@ internal class NotificationSettingsViewModel @Inject constructor(
         }
     }
 
-    private fun setMarketingConsent(consented: Boolean) {
-        if (consented && !currentState.hasPermission) {
+    private fun setPushEnabled(enabled: Boolean) {
+        if (enabled && !currentState.hasPermission) {
             dispatch(NotificationSettingsContract.Event.PermissionDialogChanged(visible = true))
             return
         }
         viewModelScope.launch {
-            runCatchingCancellable { settingsPreferences.setMarketingConsent(consented) }
+            runCatchingCancellable { settingsPreferences.setPushEnabled(enabled) }
                 .onFailure { Log.w(TAG, "marketing consent write failed", it) }
         }
     }
@@ -110,8 +110,8 @@ internal class NotificationSettingsViewModel @Inject constructor(
         is NotificationSettingsContract.Event.ReminderLoaded ->
             state.copy(reminderEnabled = event.enabled)
 
-        is NotificationSettingsContract.Event.MarketingConsentLoaded ->
-            state.copy(marketingConsent = event.consented)
+        is NotificationSettingsContract.Event.PushEnabledLoaded ->
+            state.copy(pushEnabled = event.enabled)
 
         is NotificationSettingsContract.Event.PermissionChanged ->
             state.copy(hasPermission = event.granted)

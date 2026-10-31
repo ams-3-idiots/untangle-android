@@ -11,12 +11,12 @@ internal interface NotificationSettingsContract {
      */
     data class State(
         val reminderEnabled: Boolean = true,
-        val marketingConsent: Boolean = false,
+        val pushEnabled: Boolean = false,
         val hasPermission: Boolean = true,
         val isPermissionDialogVisible: Boolean = false,
     ) : BaseContract.State {
         val isReminderOn: Boolean get() = reminderEnabled && hasPermission
-        val isMarketingOn: Boolean get() = marketingConsent && hasPermission
+        val isPushOn: Boolean get() = pushEnabled && hasPermission
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -25,7 +25,7 @@ internal interface NotificationSettingsContract {
 
         data class SetReminder(val enabled: Boolean) : Intent
 
-        data class SetMarketingConsent(val consented: Boolean) : Intent
+        data class SetPushEnabled(val enabled: Boolean) : Intent
 
         data object DismissPermissionDialog : Intent
 
@@ -40,7 +40,7 @@ internal interface NotificationSettingsContract {
 
         data class ReminderLoaded(val enabled: Boolean) : Event
 
-        data class MarketingConsentLoaded(val consented: Boolean) : Event
+        data class PushEnabledLoaded(val enabled: Boolean) : Event
 
         data class PermissionDialogChanged(val visible: Boolean) : Event
 

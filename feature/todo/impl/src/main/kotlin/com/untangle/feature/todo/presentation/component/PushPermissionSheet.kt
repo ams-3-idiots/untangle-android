@@ -24,7 +24,7 @@ import com.untangle.feature.todo.R
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun NotificationConsentSheet(
+internal fun PushPermissionSheet(
     onAccept: () -> Unit,
     onDecline: () -> Unit,
 ) {
@@ -44,21 +44,21 @@ internal fun NotificationConsentSheet(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(dimens.space4)) {
             Text(
-                text = stringResource(R.string.todo_consent_title),
+                text = stringResource(R.string.todo_push_permission_title),
                 style = typography.title2,
                 color = colors.label.strong,
             )
             BenefitCard(
-                title = stringResource(R.string.todo_consent_reminder_title),
-                body = stringResource(R.string.todo_consent_reminder_body),
+                title = stringResource(R.string.todo_push_permission_reminder_title),
+                body = stringResource(R.string.todo_push_permission_reminder_body),
             )
             BenefitCard(
-                title = stringResource(R.string.todo_consent_marketing_title),
-                body = stringResource(R.string.todo_consent_marketing_body),
+                title = stringResource(R.string.todo_push_permission_marketing_title),
+                body = stringResource(R.string.todo_push_permission_marketing_body),
             )
             // ponytail: 약관 본문 URL이 아직 없어 누를 수 없다 — 법적 고지 문구가 정해지면 링크를 잇는다.
             Text(
-                text = stringResource(R.string.todo_consent_terms),
+                text = stringResource(R.string.todo_push_permission_terms),
                 style = typography.caption1,
                 color = colors.label.alternative,
                 textDecoration = TextDecoration.Underline,
@@ -66,12 +66,12 @@ internal fun NotificationConsentSheet(
                 modifier = Modifier.fillMaxWidth(),
             )
             UntangleButton(
-                text = stringResource(R.string.todo_consent_accept),
+                text = stringResource(R.string.todo_push_permission_accept),
                 onClick = onAccept,
                 modifier = Modifier.fillMaxWidth(),
             )
             UntangleButton(
-                text = stringResource(R.string.todo_consent_later),
+                text = stringResource(R.string.todo_push_permission_later),
                 onClick = onDecline,
                 style = UntangleButtonStyle.Text,
                 role = UntangleButtonRole.Assistive,

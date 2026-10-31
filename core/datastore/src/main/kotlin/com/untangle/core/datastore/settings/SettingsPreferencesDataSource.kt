@@ -40,17 +40,17 @@ class SettingsPreferencesDataSource @Inject constructor(
      * 광고성 정보 수신 동의. `null`은 아직 묻지 않음이다 — "다음에 할게요"는 `false`로 남겨 다시 묻지 않는다.
      * 읽기 실패도 `null`이라 동의로 읽히지 않는다.
      */
-    val marketingConsent: Flow<Boolean?> = dataStore.dataOrEmpty()
-        .map { prefs -> prefs[MARKETING_CONSENT] }
+    val pushEnabled: Flow<Boolean?> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[PUSH_ENABLED] }
 
-    suspend fun setMarketingConsent(consented: Boolean) {
+    suspend fun setPushEnabled(enabled: Boolean) {
         dataStore.edit { prefs ->
-            prefs[MARKETING_CONSENT] = consented
+            prefs[PUSH_ENABLED] = enabled
         }
     }
 
     private companion object {
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
-        val MARKETING_CONSENT = booleanPreferencesKey("marketingConsent")
+        val PUSH_ENABLED = booleanPreferencesKey("pushEnabled")
     }
 }

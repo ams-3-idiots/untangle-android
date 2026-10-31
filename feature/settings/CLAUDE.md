@@ -26,7 +26,7 @@
 
 ## 알림 설정
 분기 동작은 `NotificationSettingsViewModelTest`가 잠근다. 그 밖의 제약:
-- 토글은 둘이다: **할 일 리마인더**(`reminderEnabled`)와 **광고성 정보 수신 동의**(`marketingConsent`, 묻기 전 `null`은 꺼짐으로 보인다). **둘 다 저장된 값 ∧ OS 알림 허용일 때만 켜져 보인다** — 저장 값과 OS 상태는 별개지만 알림이 꺼져 있으면 아무것도 오지 않으므로 켜진 것으로 보여선 안 된다. OS 상태는 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
+- 토글은 둘이다: **할 일 리마인더**(`reminderEnabled`)와 **광고성 정보 수신 동의**(`pushEnabled`, 묻기 전 `null`은 꺼짐으로 보인다). **둘 다 저장된 값 ∧ OS 알림 허용일 때만 켜져 보인다** — 저장 값과 OS 상태는 별개지만 알림이 꺼져 있으면 아무것도 오지 않으므로 켜진 것으로 보여선 안 된다. OS 상태는 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
 - **OS 알림이 꺼진 채 어느 토글이든 켜면 저장하지 않고 `core:ui`의 `NotificationPermissionDialog`를 띄운다** — "허용하러 가기"가 OS 앱 알림 설정을 연다. 런타임 권한 대화상자는 띄우지 않는다(요청은 `feature:todo`의 동의 시트만 한다).
 - 허용 여부는 `areNotificationsEnabled()`라 Android 12 이하에서도 앱 알림을 끄면 꺼짐으로 읽는다. 분석 사용자 속성 `notif_permission`은 런타임 권한이 없는 OS면 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·권한 요청 결과의 갱신은 `feature:todo`가 소유한다.
 - **예약·취소와 서버 반영은 여기가 아니다** — 이 화면은 `core:datastore`의 두 값을 쓰기만 하고, 알람표 반영과 서버 `reengagementEnabled` 동조는 `feature:notification`이 한다(그 모듈을 의존하지 않는다).

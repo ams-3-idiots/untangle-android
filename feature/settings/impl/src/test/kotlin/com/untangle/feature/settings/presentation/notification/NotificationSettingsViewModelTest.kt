@@ -33,7 +33,7 @@ class NotificationSettingsViewModelTest {
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
 
     private val reminderEnabled = MutableStateFlow(true)
-    private val marketingConsent = MutableStateFlow<Boolean?>(null)
+    private val pushEnabled = MutableStateFlow<Boolean?>(null)
 
     @Before
     fun setUp() {
@@ -42,9 +42,9 @@ class NotificationSettingsViewModelTest {
         coEvery { settingsPreferences.setReminderEnabled(any()) } coAnswers {
             reminderEnabled.value = firstArg()
         }
-        every { settingsPreferences.marketingConsent } returns marketingConsent
-        coEvery { settingsPreferences.setMarketingConsent(any()) } coAnswers {
-            marketingConsent.value = firstArg()
+        every { settingsPreferences.pushEnabled } returns pushEnabled
+        coEvery { settingsPreferences.setPushEnabled(any()) } coAnswers {
+            pushEnabled.value = firstArg()
         }
         mockkStatic(Log::class)
         every { Log.w(any<String>(), any<String>(), any<Throwable>()) } returns 0
@@ -89,31 +89,31 @@ class NotificationSettingsViewModelTest {
     fun `권한 없이 광고성 동의를 켜면 저장하지 않고 권한 안내 다이얼로그를 띄운다`() = runTest {
         val vm = viewModelWithoutPermission()
 
-        vm.handleIntent(NotificationSettingsContract.Intent.SetMarketingConsent(consented = true))
+        vm.handleIntent(NotificationSettingsContract.Intent.SetPushEnabled(enabled = true))
 
         assertThat(vm.uiState.value.isPermissionDialogVisible).isTrue()
-        coVerify(exactly = 0) { settingsPreferences.setMarketingConsent(any()) }
+        coVerify(exactly = 0) { settingsPreferences.setPushEnabled(any()) }
     }
 
     @Test
     fun `광고성 동의는 묻기 전 꺼짐으로 보이고 권한이 있으면 켜고 끈 값을 저장한다`() = runTest {
         val vm = viewModel()
-        assertThat(vm.uiState.value.isMarketingOn).isFalse()
+        assertThat(vm.uiState.value.isPushOn).isFalse()
 
-        vm.handleIntent(NotificationSettingsContract.Intent.SetMarketingConsent(consented = true))
-        assertThat(vm.uiState.value.isMarketingOn).isTrue()
+        vm.handleIntent(NotificationSettingsContract.Intent.SetPushEnabled(enabled = true))
+        assertThat(vm.uiState.value.isPushOn).isTrue()
 
-        vm.handleIntent(NotificationSettingsContract.Intent.SetMarketingConsent(consented = false))
-        assertThat(vm.uiState.value.isMarketingOn).isFalse()
-        coVerify(exactly = 1) { settingsPreferences.setMarketingConsent(false) }
+        vm.handleIntent(NotificationSettingsContract.Intent.SetPushEnabled(enabled = false))
+        assertThat(vm.uiState.value.isPushOn).isFalse()
+        coVerify(exactly = 1) { settingsPreferences.setPushEnabled(false) }
     }
 
     @Test
     fun `동의했어도 권한이 없으면 광고성 토글은 꺼져 보인다`() = runTest {
-        marketingConsent.value = true
+        pushEnabled.value = true
         val vm = viewModelWithoutPermission()
 
-        assertThat(vm.uiState.value.isMarketingOn).isFalse()
+        assertThat(vm.uiState.value.isPushOn).isFalse()
     }
 
     @Test

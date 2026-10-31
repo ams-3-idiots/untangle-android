@@ -10,10 +10,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.untangle.core.designsystem.component.UntangleDialog
 import com.untangle.core.ui.R
 
-/** API 33 미만의 앱 단위 끄기와 33 이상의 런타임 권한 거부를 함께 본다. */
 fun Context.areNotificationsEnabled(): Boolean = NotificationManagerCompat.from(this).areNotificationsEnabled()
 
-/** "허용하러 가기"는 OS 앱 알림 설정을 연다 — 돌아온 뒤의 상태는 호출부가 resume에서 다시 읽는다. */
 @Composable
 fun NotificationPermissionDialog(onDismissRequest: () -> Unit) {
     val context = LocalContext.current
@@ -23,7 +21,6 @@ fun NotificationPermissionDialog(onDismissRequest: () -> Unit) {
         confirmLabel = stringResource(R.string.ui_notification_permission_confirm),
         onConfirm = {
             onDismissRequest()
-            // 알림 설정 화면이 없는 기기가 있다 — 안내를 못 여는 것이 크래시보다 낫다.
             runCatching {
                 context.startActivity(
                     Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
