@@ -45,4 +45,12 @@
     <string name="todo_feedback_done_route">설정 → 문의하기 → 오픈채팅방에서 언제든지 피드백 발송</string>
     <string name="todo_feedback_send_failure">전송에 실패했어요. 잠시 후 다시 시도해주세요</string>
 
+    <string name="todo_consent_title">할 일을 까먹지 않도록\n알려드릴까요?</string>
+    <string name="todo_consent_reminder_title">오늘의 계획을 지키도록 알려드려요</string>
+    <string name="todo_consent_reminder_body">정한 시각에 할 일을 놓치지 않게 알림을 보내요</string>
+    <string name="todo_consent_marketing_title">새 기능과 혜택 소식도 받아요</string>
+    <string name="todo_consent_marketing_body">업데이트와 이벤트 소식을 먼저 알려드려요</string>
+    <string name="todo_consent_terms">광고성 정보 수신 동의 (선택) 보기</string>
+    <string name="todo_consent_accept">동의하고 알림 받기</string>
+    <string name="todo_consent_later">다음에 할게요</string>
 </resources>

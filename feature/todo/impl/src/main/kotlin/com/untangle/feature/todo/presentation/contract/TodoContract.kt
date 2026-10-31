@@ -27,6 +27,7 @@ internal interface TodoContract {
         /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
         val selectedIds: Set<String>? = null,
         val isSelectionDateSheetVisible: Boolean = false,
+        val isConsentSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
         val items: List<Todo>
@@ -51,6 +52,10 @@ internal interface TodoContract {
         data class NotificationPermissionChanged(val granted: Boolean?) : Intent
 
         data class NotificationPermissionResult(val granted: Boolean) : Intent
+
+        data object AcceptNotificationConsent : Intent
+
+        data object DeclineNotificationConsent : Intent
 
         data class ToggleDone(val id: String) : Intent
 
@@ -175,6 +180,8 @@ internal interface TodoContract {
         data object AddSheetClosed : Event
 
         data object SheetsDismissed : Event
+
+        data class ConsentSheetChanged(val visible: Boolean) : Event
 
         data object MenuOpened : Event
 

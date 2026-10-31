@@ -6,6 +6,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
@@ -66,6 +67,7 @@ internal class TodoViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val settingsPreferences: SettingsPreferencesDataSource,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
@@ -77,6 +79,7 @@ internal class TodoViewModel @Inject constructor(
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
     private var notificationPermissionChecked = false
+    private var notificationPermission: Boolean? = null
 
     init {
         // 완료 행을 남기는 기준 날짜는 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
@@ -105,16 +108,34 @@ internal class TodoViewModel @Inject constructor(
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            // OS 권한은 광고성 수신에 동의한 사람에게만, 동의한 그 자리에서 묻는다. 답한 사람에게는 시트를 다시 띄우지 않는다.
             is TodoContract.Intent.CheckNotificationPermission -> {
-                if (!notificationPermissionChecked && intent.granted == false) {
-                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
-                }
+                notificationPermission = intent.granted
+                if (notificationPermissionChecked) return
                 notificationPermissionChecked = true
+                viewModelScope.launch {
+                    if (settingsPreferences.marketingConsent.first() == null) {
+                        cancelFeedbackCheck()
+                        dispatch(TodoContract.Event.ConsentSheetChanged(visible = true))
+                    }
+                }
             }
 
-            is TodoContract.Intent.NotificationPermissionChanged ->
+            is TodoContract.Intent.NotificationPermissionChanged -> {
+                notificationPermission = intent.granted
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+            }
+
+            TodoContract.Intent.AcceptNotificationConsent -> {
+                answerNotificationConsent(consented = true)
+                // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+                if (notificationPermission == false) {
+                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                }
+            }
+
+            TodoContract.Intent.DeclineNotificationConsent ->
+                answerNotificationConsent(consented = false)
 
             is TodoContract.Intent.NotificationPermissionResult -> {
                 analyticsHelper.logNotificationPermissionResult(intent.granted)
@@ -787,7 +808,10 @@ internal class TodoViewModel @Inject constructor(
                 dateSheetTodoId = null,
                 selectedIds = null,
                 isSelectionDateSheetVisible = false,
+                isConsentSheetVisible = false,
             )
+
+            is TodoContract.Event.ConsentSheetChanged -> state.copy(isConsentSheetVisible = event.visible)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -861,6 +885,14 @@ internal class TodoViewModel @Inject constructor(
      * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
      * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
      */
+    private fun answerNotificationConsent(consented: Boolean) {
+        dispatch(TodoContract.Event.ConsentSheetChanged(visible = false))
+        viewModelScope.launch {
+            runCatchingCancellable { settingsPreferences.setMarketingConsent(consented) }
+                .onFailure(crashReporter::recordException)
+        }
+    }
+
     private fun askFeedbackIfIdle() {
         if (!isFeedbackSurfaceIdle()) return
         feedbackCheckJob?.cancel()
@@ -879,7 +911,8 @@ internal class TodoViewModel @Inject constructor(
     private fun isFeedbackSurfaceIdle(): Boolean {
         val state = currentState
         return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
+            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null &&
+            !state.isConsentSheetVisible
     }
 
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {

@@ -33,6 +33,7 @@ import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +63,11 @@ class TodoViewModelTest {
     private val saveTodoEdit = SaveTodoEditUseCase(todoRepository)
     private val analytics = RecordingAnalyticsHelper()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val marketingConsent = MutableStateFlow<Boolean?>(true)
+    private val settingsPreferences: SettingsPreferencesDataSource = mockk {
+        every { marketingConsent } returns this@TodoViewModelTest.marketingConsent
+        coEvery { setMarketingConsent(any()) } coAnswers { this@TodoViewModelTest.marketingConsent.value = firstArg() }
+    }
 
     private val parent = todo(
         id = "p1",
@@ -110,6 +116,7 @@ class TodoViewModelTest {
             reportRepository = reportRepository,
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
+            settingsPreferences = settingsPreferences,
             savedStateHandle = savedStateHandle,
         )
     }
@@ -1375,32 +1382,76 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `이미 허용되거나 Android 13 미만이면 요청하지 않는다`() = runTest {
-        listOf(true, null).forEach { granted ->
+    fun `동의에 답한 적이 있으면 시트도 OS 권한도 묻지 않는다`() = runTest {
+        listOf(true, false).forEach { answered ->
+            marketingConsent.value = answered
             val vm = viewModel()
             vm.sideEffect.test {
-                vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
+                vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
                 expectNoEvents()
             }
+            assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
         }
     }
 
     @Test
-    fun `거절 상태면 같은 ViewModel에서 한 번만 요청하고 새 ViewModel은 다시 요청한다`() = runTest {
+    fun `묻기 전이면 OS 권한 대신 동의 시트를 같은 ViewModel에서 한 번 띄운다`() = runTest {
+        marketingConsent.value = null
         val vm = viewModel()
         vm.sideEffect.test {
             vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
-            vm.handleIntent(TodoContract.Intent.NotificationPermissionResult(false))
-            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
             expectNoEvents()
         }
+        assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
 
-        val next = viewModel()
-        next.sideEffect.test {
-            next.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
-            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
+    }
+
+    @Test
+    fun `동의하면 저장하고 권한이 없을 때만 OS 권한을 묻는다`() = runTest {
+        listOf(false to true, true to false, null to false).forEach { (granted, asks) ->
+            marketingConsent.value = null
+            val vm = viewModel()
+            vm.sideEffect.test {
+                vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(granted))
+                vm.handleIntent(TodoContract.Intent.AcceptNotificationConsent)
+                if (asks) {
+                    assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestNotificationPermission)
+                } else {
+                    expectNoEvents()
+                }
+            }
+            assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
+            assertThat(marketingConsent.value).isTrue()
         }
+    }
+
+    @Test
+    fun `다음에 할게요는 거절로 저장하고 OS 권한을 묻지 않는다`() = runTest {
+        marketingConsent.value = null
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+            vm.handleIntent(TodoContract.Intent.DeclineNotificationConsent)
+            expectNoEvents()
+        }
+        assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
+        assertThat(marketingConsent.value).isFalse()
+    }
+
+    @Test
+    fun `동의 시트가 떠 있으면 피드백 시트를 띄우지 않는다`() = runTest {
+        marketingConsent.value = null
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        assertThat(vm.uiState.value.feedbackStage).isNull()
     }
 
     @Test
