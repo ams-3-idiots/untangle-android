@@ -94,7 +94,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
         (saved.keys - kept).forEach { repository.delete(it) }
 
-        return draft.subtasks.mapNotNull { row ->
+        val committed = draft.subtasks.mapNotNull { row ->
             val title = row.title.trim()
             val stored = saved[row.id]
             when {
@@ -121,6 +121,11 @@ internal class SavePlanEditUseCase @Inject constructor(
                 else -> null
             }
         }
+        // 새 행은 `addSubtask`가 끝 슬롯에 넣는다 — 그 자리와 다른 순서일 때만 다시 늘어놓는다.
+        val ids = committed.map { it.id }
+        val appendedOrder = origin.subtasks.map { it.id }.filter { it in kept } + ids.filterNot { it in saved }
+        if (ids != appendedOrder) repository.reorder(ids)
+        return committed
     }
 
     /** 비교는 양쪽 다 이 형태로 한다 — 한쪽만 정규화하면 메모 없는 할 일이 저장할 때마다 쓰인다. */

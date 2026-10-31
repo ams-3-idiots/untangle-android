@@ -33,15 +33,15 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
     fun observeActiveUndatedParents_ordersLikeTheInboxActiveBlock() = runTest {
         seed(
             task(id = "iNull", importance = null, plannedFor = null, sortOrder = 1024),
-            task(id = "i3", importance = 3, plannedFor = null, sortOrder = 1024),
-            task(id = "i2b", importance = 2, plannedFor = null, sortOrder = 2048),
-            task(id = "i2a", importance = 2, plannedFor = null, sortOrder = 1024),
-            task(id = "i1", importance = 1, plannedFor = null, sortOrder = 1024),
+            task(id = "i3", importance = 3, plannedFor = null, sortOrder = 2048),
+            task(id = "i2b", importance = 2, plannedFor = null, sortOrder = 5120),
+            task(id = "i2a", importance = 2, plannedFor = null, sortOrder = 3072),
+            task(id = "i1", importance = 1, plannedFor = null, sortOrder = 4096),
         )
 
         val order = dao.observeActiveUndatedParents().first().map { it.id }
 
-        assertThat(order).containsExactly("i1", "i2a", "i2b", "i3", "iNull").inOrder()
+        assertThat(order).containsExactly("iNull", "i3", "i2a", "i1", "i2b").inOrder()
         assertThat(dao.observeInbox(TODAY_START).first().map { it.id }).isEqualTo(order)
     }
 

@@ -213,7 +213,7 @@ internal fun PlanScreen(
                 onTitleChange = { title -> onIntent(PlanContract.Intent.DraftTitleChanged(title)) },
                 estimatedMinutes = draft.estimatedMinutes,
                 onEstimateChange = { minutes -> onIntent(PlanContract.Intent.DraftMinutesChanged(minutes)) },
-                // 행 순서는 화면 파티션일 뿐 — 저장된 `sort_order`를 재번호화하지 않는다.
+                // 끌어 놓기 전까지 행 순서는 화면 파티션일 뿐이다. 놓으면 이 순서가 초안이 되고, 저장할 때 그대로 쓴다.
                 subtasks = draft.subtasks.partition { s -> !s.isDone }
                     .let { (pending, completed) -> pending + completed.recentlyCompletedFirst { s -> s.completedAt } }
                     .map { s -> EditSheetSubtask(s.id, s.title, s.isDone, s.focusedSeconds) },
@@ -221,6 +221,7 @@ internal fun PlanScreen(
                 onRenameSubtask = { id, title -> onIntent(PlanContract.Intent.DraftUpdateSubtaskTitle(id, title)) },
                 onToggleSubtask = { id -> onIntent(PlanContract.Intent.DraftToggleSubtask(id)) },
                 onDeleteSubtask = { id -> onIntent(PlanContract.Intent.DraftDeleteSubtask(id)) },
+                onReorderSubtasks = { ids -> onIntent(PlanContract.Intent.DraftReorderSubtasks(ids)) },
                 memo = draft.memo.orEmpty(),
                 onMemoChange = { memo -> onIntent(PlanContract.Intent.DraftMemoChanged(memo)) },
                 isDirty = it.isDirty,

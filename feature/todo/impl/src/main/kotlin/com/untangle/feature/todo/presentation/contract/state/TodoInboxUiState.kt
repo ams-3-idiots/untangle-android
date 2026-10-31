@@ -45,10 +45,10 @@ internal fun List<Todo>.toUiState(
     completingIds: Set<String>,
 ): TodoInboxUiState {
     if (isEmpty()) return TodoInboxUiState.Empty
-    // 알림 시각 정렬을 SQL로 내리지 않는다 — `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다.
+    // 활성 행은 DAO가 준 `sort_order` 순서 그대로다 — 사용자가 끌어 놓은 순서가 정본이다.
     val (active, done) = partition { it.status == TaskStatus.ACTIVE }
     return TodoInboxUiState.Success(
-        active = active.sortedWith(compareBy(nullsLast()) { it.remindAt }),
+        active = active,
         done = done.recentlyCompletedFirst { it.completedAt },
         collapsedIds = collapsedIds,
         completingIds = completingIds,

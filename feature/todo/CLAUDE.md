@@ -66,7 +66,9 @@
 - 하위작업은 **부모 상태·날짜 무필터**다 — 읽는 부모의 자식이면 status·날짜와 관계없이 실린다(done 자식이 빠지면 n/m이 틀어진다).
 - **active/done 구분·개수·화면 정렬은 presentation `List<Todo>.toUiState`가 한다.** 완료한 할 일 숨김(`State.isDoneHidden` ← `observeDoneHidden()`)은 `Success.visibleItems`가 `done`을 빼는 것이고 `inboxItems`와 선택 대상이 함께 쓴다 — `visible_count`·`Empty` 판정은 저장된 할 일 기준이라 숨겨도 그대로다.
 
-**정렬 축은 두 층이다.** 완료 블록 뒤·중요도(높음→낮음)·`sort_order`는 **DAO `CASE`** 가 소유하고, 활성 행의 **알림 시각** 축과 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 알림 축을 SQL로 내리지 않는 이유: `remind_at`은 서버가 보낸 문자열 그대로 저장돼 문자열 순서가 시간순을 보장하지 않는다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다.
+**정렬 축은 두 층이다.** 완료 블록 뒤·`sort_order`는 **DAO** 가 소유하고, 완료 행의 `completed_at` 내림차순(값 없는 행은 맨 아래)은 **`toUiState`** 가 덧입힌다. 활성 행은 `sort_order` 하나라 중요도·알림 시각으로 다시 정렬하지 않는다 — 사용자가 끌어 놓은 순서가 정본이다. 보관함 위젯(`observeActiveUndatedParents`)도 같은 순서다. 완료 비교자 `recentlyCompletedFirst`는 `feature:timer`와 `feature:plan`(수정 시트)도 자기 모듈에서 같은 기준으로 복제한다.
+
+**끌어서 순서 바꾸기는 `sh.calvin.reorderable`을 쓴다.** 보관함은 활성 카드를 길게 눌러 끌고(선택 모드·밀어 연 카드 제외, 완료 카드는 끌지도 그 자리에 놓지도 못한다), 끄는 동안의 순서는 `TodoListBody`가 들고 있다가 놓으면 `Intent.ReorderInbox`로 바로 Room에 쓴다. 쓰기는 `TaskDao.reorder`이고 그 행들이 가진 `sort_order`를 나눠 가지므로 목록 밖 형제(날짜 있는 할 일)와의 앞뒤가 그대로다. 수정 시트의 하위 작업 순서는 초안(`DraftReorderSubtasks`)이고 `SaveTodoEditUseCase`가 저장 때 같은 경로로 쓴다.
 
 **상태 ACL**: `status`는 소문자 `'active'|'done'|'archived'`. 이 피처 소유 `TaskStatus`와의 왕복은 `TaskMapper`의 explicit `when`. **저장 표현이 계약이고 enum 이름은 아니다** — chat이 자기 enum으로 같은 컬럼을 읽고 쓰므로, 두 피처의 매퍼가 같은 문자열을 가리켜야 맞는다.
 

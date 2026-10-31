@@ -19,8 +19,11 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
@@ -56,6 +59,7 @@ import com.untangle.feature.todo.presentation.contract.state.recentlyCompletedFi
 import com.untangle.feature.todo.presentation.util.dayLabel
 import com.untangle.feature.todo.presentation.util.schedule
 import kotlinx.coroutines.flow.first
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 /**
  * :baselineprofile은 com.android.test 모듈이라 프로젝트 모듈에 의존할 수 없어
@@ -177,7 +181,7 @@ internal fun TodoScreen(
                 onTitleChange = { onIntent(TodoContract.Intent.DraftTitleChanged(it)) },
                 estimatedMinutes = draft.estimatedMinutes,
                 onEstimateChange = { onIntent(TodoContract.Intent.DraftMinutesChanged(it)) },
-                // 행 순서는 화면 파티션일 뿐 — 저장된 `sort_order`를 재번호화하지 않는다.
+                // 끌어 놓기 전까지 행 순서는 화면 파티션일 뿐이다. 놓으면 이 순서가 초안이 되고, 저장할 때 그대로 쓴다.
                 subtasks = draft.subtasks.partition { !it.isDone }
                     .let { (pending, completed) -> pending + completed.recentlyCompletedFirst { it.completedAt } }
                     .map { EditSheetSubtask(it.id, it.title, it.isDone, it.focusedSeconds) },
@@ -185,6 +189,7 @@ internal fun TodoScreen(
                 onRenameSubtask = { id, title -> onIntent(TodoContract.Intent.DraftUpdateSubtaskTitle(id, title)) },
                 onToggleSubtask = { onIntent(TodoContract.Intent.DraftToggleSubtask(it)) },
                 onDeleteSubtask = { onIntent(TodoContract.Intent.DraftDeleteSubtask(it)) },
+                onReorderSubtasks = { onIntent(TodoContract.Intent.DraftReorderSubtasks(it)) },
                 memo = draft.memo.orEmpty(),
                 onMemoChange = { onIntent(TodoContract.Intent.DraftMemoChanged(it)) },
                 isDirty = edit.isDirty,
@@ -278,6 +283,23 @@ private fun TodoListBody(
             if (!listState.canScrollBackward) listState.requestScrollToItem(0)
         }
     }
+    // 끄는 동안의 순서는 화면이 든다 — Room 재방출을 기다리면 행이 손가락을 따라오지 못한다. 새 방출이 오면 버리되,
+    // 끄는 중에 온 방출(다른 카드의 완료 커밋·sync)은 내용만 받고 화면의 순서를 지킨다.
+    val inboxCards = inbox.visibleCards(doneHidden)
+    var cards by remember { mutableStateOf(inboxCards) }
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        cards = cards.toMutableList().apply {
+            add(indexOfFirst { it.id == to.key }, removeAt(indexOfFirst { it.id == from.key }))
+        }
+    }
+    LaunchedEffect(inboxCards) {
+        val order = cards.withIndex().associate { (i, card) -> card.id to i }
+        cards = if (reorderState.isAnyItemDragging) {
+            inboxCards.sortedBy { order[it.id] ?: Int.MAX_VALUE }
+        } else {
+            inboxCards
+        }
+    }
     LazyColumn(
         state = listState,
         modifier = modifier
@@ -295,9 +317,11 @@ private fun TodoListBody(
     ) {
         inboxItems(
             inbox = inbox,
+            cards = cards,
+            reorderState = reorderState,
+            onDragStopped = { onIntent(TodoContract.Intent.ReorderInbox(cards.filter { it.active }.map { it.id })) },
             swipeOpenId = swipeOpenId,
             selectedIds = selectedIds,
-            doneHidden = doneHidden,
             onIntent = onIntent,
         )
     }

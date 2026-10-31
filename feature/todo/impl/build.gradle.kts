@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.reorderable)
     implementation(libs.play.review)
     implementation(libs.kotlinx.coroutines.play.services)
 

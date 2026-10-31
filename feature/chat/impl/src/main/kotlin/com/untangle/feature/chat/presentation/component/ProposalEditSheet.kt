@@ -46,12 +46,13 @@ internal fun ProposalEditSheet(
         onTitleChange = { draft = draft.copy(title = it) },
         estimatedMinutes = draft.minutes,
         onEstimateChange = { draft = draft.copy(minutes = it) },
-        // 카드가 실어 나르는 배열 순서(=실행 순서)를 재정렬하지 않는다.
+        // 카드가 실어 나르는 배열 순서가 실행 순서다 — 끌어 놓은 순서 말고는 재정렬하지 않는다.
         subtasks = draft.subtasks.map { EditSheetSubtask(it.id, it.title, it.isDone) },
         onAddSubtask = { title -> updateSubtasks { it + SubtaskUiState(id = UUID.randomUUID().toString(), title = title) } },
         onRenameSubtask = { id, title -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(title = title) else it } } },
         onToggleSubtask = { id -> updateSubtasks { steps -> steps.map { if (it.id == id) it.copy(isDone = !it.isDone) else it } } },
         onDeleteSubtask = { id -> updateSubtasks { steps -> steps.filterNot { it.id == id } } },
+        onReorderSubtasks = { ids -> updateSubtasks { steps -> steps.sortedBy { ids.indexOf(it.id) } } },
         memo = draft.memo,
         onMemoChange = { draft = draft.copy(memo = it) },
         isDirty = isDirty,

@@ -295,6 +295,8 @@ internal class PlanRepositoryImpl @Inject constructor(
         taskDao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
 
+    override suspend fun reorder(ids: List<String>) = taskDao.reorder(ids, updatedAt = nowStamp())
+
     override suspend fun deleteAll(ids: List<String>): PlanDeletion {
         val now = nowStamp()
         val deleted = transactionRunner.run {

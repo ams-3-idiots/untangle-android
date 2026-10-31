@@ -69,6 +69,9 @@ internal interface TodoRepository {
     /** [delete]·[deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살린다. */
     suspend fun restoreAll(ids: List<String>, deletedAt: String)
 
+    /** 형제 [ids]를 이 순서로 저장한다. [ids]에 없는 형제와의 앞뒤는 그대로다. */
+    suspend fun reorder(ids: List<String>)
+
     fun observeDoneHidden(): Flow<Boolean>
 
     suspend fun setDoneHidden(hidden: Boolean)
