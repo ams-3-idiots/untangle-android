@@ -109,8 +109,8 @@ internal fun TimerTopBar(
                 TimerActionButton(
                     text = stringResource(R.string.timer_done_button),
                     onClick = onComplete,
-                    background = UntangleTheme.colors.background.lightViolet,
-                    contentColor = UntangleTheme.colors.primary.strong,
+                    background = UntangleTheme.colors.background.basic,
+                    contentColor = UntangleTheme.colors.label.strong,
                     textStyle = UntangleTheme.typography.subtitle2,
                     shape = UntangleTheme.shapes.pill,
                     modifier = Modifier.size(width = COMPLETE_CHIP_WIDTH, height = COMPLETE_CHIP_HEIGHT),
