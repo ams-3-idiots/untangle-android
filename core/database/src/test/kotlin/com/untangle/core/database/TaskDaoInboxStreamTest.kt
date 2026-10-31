@@ -17,15 +17,14 @@ import org.robolectric.annotation.Config
 internal class TaskDaoInboxStreamTest : TaskDaoTestBase() {
 
     @Test
-    fun observeInbox_ordersActiveByImportanceNullLastThenSortOrder_thenDoneBySortOrderOnly() = runTest {
+    fun observeInbox_ordersActiveBySortOrderOnly_thenDoneBySortOrderOnly() = runTest {
         seed(
             task(id = "iNull", importance = null, plannedFor = null, sortOrder = 1024),
-            task(id = "i3", importance = 3, plannedFor = null, sortOrder = 1024),
-            task(id = "i2b", importance = 2, plannedFor = null, sortOrder = 2048),
-            task(id = "i2a", importance = 2, plannedFor = null, sortOrder = 1024),
-            task(id = "i1", importance = 1, plannedFor = null, sortOrder = 1024),
-            // done 행의 importance 를 sort_order 와 어긋나게 둔다 — done 블록이 importance 를
-            // 따르면 여기서 갈라진다.
+            task(id = "i3", importance = 3, plannedFor = null, sortOrder = 2048),
+            task(id = "i2b", importance = 2, plannedFor = null, sortOrder = 5120),
+            task(id = "i2a", importance = 2, plannedFor = null, sortOrder = 3072),
+            task(id = "i1", importance = 1, plannedFor = null, sortOrder = 4096),
+            // importance 를 sort_order 와 어긋나게 둔다 — 어느 블록이든 importance 를 따르면 여기서 갈라진다.
             task(
                 id = "dHigh",
                 importance = 1,
@@ -53,7 +52,7 @@ internal class TaskDaoInboxStreamTest : TaskDaoTestBase() {
         )
 
         assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
-            .containsExactly("i1", "i2a", "i2b", "i3", "iNull", "dLow", "dHigh", "dNull")
+            .containsExactly("iNull", "i3", "i2a", "i1", "i2b", "dLow", "dHigh", "dNull")
             .inOrder()
     }
 
@@ -91,7 +90,7 @@ internal class TaskDaoInboxStreamTest : TaskDaoTestBase() {
         )
 
         assertThat(dao.observeInbox(TODAY_START).first().map { it.id })
-            .containsExactly("pB", "pA", "pD", "cA2", "cB1", "cA1", "cD1")
+            .containsExactly("pA", "pB", "pD", "cA2", "cB1", "cA1", "cD1")
             .inOrder()
     }
 

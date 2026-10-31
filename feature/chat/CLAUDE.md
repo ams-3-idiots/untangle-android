@@ -57,7 +57,7 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 ## 여기 두는 것
 - **public은 피처 루트의 `chatEntry`·`ChatRoute`뿐**이다. `TaskStatus`는 todo enum과 브리지 없이 **저장 표현**(`data/mapper/TaskMapper.kt`)만 맞춘다.
 - `data/repository/` — `ChatRepositoryImpl`이 `TaskDao`(할 일 SSOT)·`ChatDao`·`ChatRemoteDataSource`를 조합하고, **시각 스탬프·ACL이 여기서 끝난다**. 실패는 던지고 잔여 실패 보고만 `callAi`가 한다. 신고는 `ReportRepositoryImpl`.
-  - 제안 반영은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). **제안의 `before`가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 받은 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석).
+  - 제안 반영은 한 트랜잭션이고 실제로 삽입한 행만 반환한다(신규 = `insertIfAbsent` 성공). 하위 작업 순서는 반영 뒤 `TaskDao.reorder`로 카드의 단계 순서에 맞춘다. **제안의 `before`가 기준선**이다 — 대기 중 지운 항목은 되살리지 않고 받은 뒤 고친 값이 이긴다(축별 근거는 그 자리 주석).
 - `data/mapper/` — Entity·DTO와 domain 사이의 변환은 전부 여기 둔다(repository에 private 확장을 두지 않는다).
 - `data/remote/` — 대화 엔드포인트 둘과 신고 하나. 서버는 새 항목을 `id = null`로 보내므로 **`data/mapper/ChatDtoMappers.kt`가 받는 순간 UUID를 발급**해 카드마다 따로 둔 변경 맵에 CREATED로 넣는다. 읽을 수 없는 카드는 그 카드만 버린다. `briefing`은 턴 종류와 무관한 `ChatResponse.briefing`이고 AI 행(`Ai.briefing`)에 저장해 보이기만 한다.
 

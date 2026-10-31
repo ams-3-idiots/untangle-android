@@ -344,6 +344,8 @@ internal class ChatRepositoryImpl @Inject constructor(
                     sentPlan = null,
                 )
             }
+            // 새 단계는 끝 슬롯에 들어가므로 카드의 단계 순서는 반영 뒤에 맞춘다.
+            taskDao.reorder(task.subtasks.map { it.id }, now)
         }
 
         if (removedSubtaskIds.isNotEmpty()) taskDao.softDeleteActiveSubtasks(removedSubtaskIds, now, now)

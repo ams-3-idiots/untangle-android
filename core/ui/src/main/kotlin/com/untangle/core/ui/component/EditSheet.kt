@@ -85,6 +85,7 @@ import com.untangle.core.ui.R
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlinx.coroutines.launch
+import sh.calvin.reorderable.ReorderableColumn
 
 @Immutable
 data class EditSheetSubtask(
@@ -156,6 +157,7 @@ private val ScrollResidueGuard = object : NestedScrollConnection {
  * 그 아톰의 스펙(흰 바닥·핸들·좌우 22dp 패딩)과 겹치는 부분이 없다.
  *
  * @param subtasks 그릴 순서 그대로 받는다.
+ * @param onReorderSubtasks 행을 길게 눌러 끌어 놓으면 놓은 뒤의 순서(id)로 부른다.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -169,6 +171,7 @@ fun EditSheet(
     onRenameSubtask: (id: String, title: String) -> Unit,
     onToggleSubtask: (id: String) -> Unit,
     onDeleteSubtask: (id: String) -> Unit,
+    onReorderSubtasks: (ids: List<String>) -> Unit,
     memo: String,
     onMemoChange: (String) -> Unit,
     isDirty: Boolean,
@@ -289,6 +292,7 @@ fun EditSheet(
                                 onRename = onRenameSubtask,
                                 onToggle = onToggleSubtask,
                                 onDelete = onDeleteSubtask,
+                                onReorder = onReorderSubtasks,
                                 onBeforeMenuOpen = dismissKeyboard,
                             )
                             MemoCard(memo = memo, onChange = onMemoChange)
@@ -676,6 +680,7 @@ private fun SubtaskCard(
     onRename: (id: String, title: String) -> Unit,
     onToggle: (id: String) -> Unit,
     onDelete: (id: String) -> Unit,
+    onReorder: (ids: List<String>) -> Unit,
     onBeforeMenuOpen: () -> Unit,
 ) {
     val colors = UntangleTheme.colors
@@ -694,17 +699,31 @@ private fun SubtaskCard(
         )
         AddSubtaskRow(onSubmit = onAdd)
 
-        // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
-        // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
-        subtasks.forEach { subtask ->
+        ReorderableColumn(
+            list = subtasks,
+            // 완료 행은 호출자가 완료 시각으로 다시 늘어놓으므로 끌지 않고, 미완료 행도 그 아래로 놓지 않는다.
+            onSettle = { from, to ->
+                val target = to.coerceAtMost(subtasks.indexOfLast { !it.isDone })
+                onReorder(subtasks.map(EditSheetSubtask::id).toMutableList().apply { add(target, removeAt(from)) })
+            },
+        ) { _, subtask, isDragging ->
+            // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
+            // 없으면 체크박스 애니메이션 상태까지 상속해 한 프레임 체크된 채 번쩍인다.
             key(subtask.id) {
-                SubtaskRow(
-                    subtask = subtask,
-                    onRename = { onRename(subtask.id, it) },
-                    onToggle = { onToggle(subtask.id) },
-                    onDelete = { onDelete(subtask.id) },
-                    onBeforeMenuOpen = onBeforeMenuOpen,
-                )
+                ReorderableItem {
+                    SubtaskRow(
+                        subtask = subtask,
+                        isDragging = isDragging,
+                        onRename = { onRename(subtask.id, it) },
+                        onToggle = { onToggle(subtask.id) },
+                        onDelete = { onDelete(subtask.id) },
+                        onBeforeMenuOpen = onBeforeMenuOpen,
+                        modifier = Modifier.longPressDraggableHandle(
+                            enabled = !subtask.isDone,
+                            onDragStarted = { onBeforeMenuOpen() },
+                        ),
+                    )
+                }
             }
         }
     }
@@ -830,10 +849,12 @@ private fun AddSubtaskRow(onSubmit: (String) -> Unit) {
 @Composable
 private fun SubtaskRow(
     subtask: EditSheetSubtask,
+    isDragging: Boolean,
     onRename: (String) -> Unit,
     onToggle: () -> Unit,
     onDelete: () -> Unit,
     onBeforeMenuOpen: () -> Unit,
+    modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
     val typography = UntangleTheme.typography
@@ -864,8 +885,11 @@ private fun SubtaskRow(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            // 끄는 행은 다른 행 위를 지나므로 바닥을 칠해 아래 글이 비치지 않게 한다.
+            .shadow(if (isDragging) UntangleTheme.dimens.cardElevation else 0.dp)
+            .background(colors.background.basic)
             .padding(horizontal = CardPaddingH, vertical = UntangleTheme.dimens.space2),
     ) {
         UntangleCheckbox(

@@ -38,9 +38,6 @@ interface TaskDao {
                                AND deleted_at IS NULL))
         ORDER BY parent_id IS NOT NULL,
                  CASE WHEN parent_id IS NULL AND status = 'done' THEN 1 ELSE 0 END,
-                 CASE WHEN parent_id IS NOT NULL OR status = 'done' THEN 0
-                      WHEN importance IS NULL THEN 4
-                      ELSE importance END,
                  sort_order
         """,
     )
@@ -105,15 +102,14 @@ interface TaskDao {
      * 개수"도 이 결과의 길이다. 상한을 두면 그 둘이 갈려 개수가 상한에서 멈춘다.
      *
      * 시작 시각 오름차순이고 시각 없는 행은 맨 뒤다(`HH:mm` 이라 사전순 = 시간순). 같은 시각끼리는
-     * [observeInbox] 의 active 블록과 같은 근거(중요도 오름차순, 값이 없으면 맨 뒤 → `sort_order`)로 가른다.
+     * [observeInbox] 의 active 블록과 같은 근거(`sort_order`)로 가른다.
      */
     @Query(
         """
         SELECT * FROM tasks
         WHERE parent_id IS NULL AND status = 'active'
           AND planned_for = :day AND deleted_at IS NULL
-        ORDER BY planned_time IS NULL, planned_time,
-          CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        ORDER BY planned_time IS NULL, planned_time, sort_order
         """,
     )
     fun observeActiveParents(day: String): Flow<List<TaskEntity>>
@@ -127,7 +123,7 @@ interface TaskDao {
         SELECT * FROM tasks
         WHERE parent_id IS NULL AND status = 'active'
           AND planned_for IS NULL AND deleted_at IS NULL AND is_sample = 0
-        ORDER BY CASE WHEN importance IS NULL THEN 4 ELSE importance END, sort_order
+        ORDER BY sort_order
         """,
     )
     fun observeActiveUndatedParents(): Flow<List<TaskEntity>>
@@ -340,6 +336,23 @@ interface TaskDao {
      */
     @Query("UPDATE tasks SET remind_at = :remindAt, updated_at = :updatedAt WHERE id = :id")
     suspend fun setRemindAt(id: String, remindAt: String?, updatedAt: String)
+
+    @Query("UPDATE tasks SET sort_order = :sortOrder, updated_at = :updatedAt WHERE id = :id")
+    suspend fun setSortOrder(id: String, sortOrder: Long, updatedAt: String)
+
+    /**
+     * 형제 [ids]를 이 순서로 늘어놓는다. 새 슬롯을 발급하지 않고 그 행들이 가진 `sort_order`를 작은 값부터 다시
+     * 나눠 준다 — [ids]에 없는 형제(날짜가 있는 할 일 등)와의 앞뒤가 그대로이고, 자리가 바뀐 행만 쓴다.
+     * 두 기기가 따로 발급해 값이 같은 슬롯은 1씩 벌려 순서가 생기게 한다.
+     */
+    @Transaction
+    suspend fun reorder(ids: List<String>, updatedAt: String) {
+        val rows = ids.mapNotNull { getTask(it) }
+        val slots = rows.map(TaskEntity::sortOrder).sorted().runningReduce { prev, slot -> maxOf(slot, prev + 1) }
+        slots.zip(rows).forEach { (sortOrder, row) ->
+            if (row.sortOrder != sortOrder) setSortOrder(row.id, sortOrder, updatedAt)
+        }
+    }
 
     /** 값이 그대로일 때 부르면 `edited_at`이 찍힌다. 호출자는 바뀔 때만 부른다. */
     @Query(

@@ -82,6 +82,9 @@ internal interface PlanRepository {
 
     suspend fun delete(id: String)
 
+    /** 형제 [ids]를 이 순서로 저장한다. [ids]에 없는 형제와의 앞뒤는 그대로다. */
+    suspend fun reorder(ids: List<String>)
+
     suspend fun deleteAll(ids: List<String>): PlanDeletion
 
     /** [deleteAll]이 돌려준 [deletedAt]으로 지운 행만 되살리고, 되살린 할 일 수를 돌려준다. */

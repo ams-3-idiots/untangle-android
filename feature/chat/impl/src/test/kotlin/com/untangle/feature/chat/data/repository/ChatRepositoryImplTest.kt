@@ -91,6 +91,7 @@ class ChatRepositoryImplTest {
     fun setUp() {
         coEvery { transactions.run<Any?>(any()) } coAnswers { firstArg<suspend () -> Any?>().invoke() }
         coEvery { dao.nextSortOrder(any()) } returns 1024L
+        coEvery { dao.reorder(any(), any()) } just Runs
     }
 
     // callAi의 실패 전파·취소·TTI 계측은 엔드포인트 중립 로직이라 chat을 vehicle로 대조한다.
@@ -323,6 +324,25 @@ class ChatRepositoryImplTest {
 
     private suspend fun applyChanged(before: Task, after: Task) =
         repo.applyProposal("s1", proposal(ProposalChange.CHANGED, before, after))
+
+    @Test
+    fun `applyProposal lays the card's steps out in the card's order after inserting new ones`() = runTest {
+        coEvery { dao.getTask("parent") } returns taskEntity("parent")
+        coEvery { dao.getTask("a") } returns taskEntity("a", parentId = "parent")
+        coEvery { dao.getTask("b") } returns taskEntity("b", parentId = "parent")
+        coEvery { dao.getTask("new") } returns null
+        coEvery { dao.insertIfAbsent(any()) } returns 1L
+        stubWrites()
+        val before = Task(id = "parent", title = "p", subtasks = listOf(Subtask("a", "a"), Subtask("b", "b")))
+        val after = before.copy(subtasks = listOf(Subtask("b", "b"), Subtask("new", "n"), Subtask("a", "a")))
+
+        applyChanged(before, after)
+
+        coVerifyOrder {
+            dao.insertIfAbsent(match { it.id == "new" })
+            dao.reorder(listOf("b", "new", "a"), any())
+        }
+    }
 
     @Test
     fun `applyProposal reports a created card's parent and child metadata and nothing on replay`() = runTest {

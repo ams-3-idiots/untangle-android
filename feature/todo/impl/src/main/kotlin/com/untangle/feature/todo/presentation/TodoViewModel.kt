@@ -213,6 +213,13 @@ internal class TodoViewModel @Inject constructor(
             is TodoContract.Intent.ToggleExpand ->
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
 
+            // 화면은 놓은 순서를 들고 기다리고, 상태는 Room 재방출로만 바뀐다.
+            is TodoContract.Intent.ReorderInbox ->
+                viewModelScope.launch {
+                    runCatchingCancellable { todoRepository.reorder(intent.ids) }
+                        .onFailure { crashReporter.recordException(it) }
+                }
+
             is TodoContract.Intent.ToggleSubtask ->
                 currentState.items.firstNotNullOfOrNull { todo -> todo.subtasks.firstOrNull { it.id == intent.id } }
                     ?.let(::onToggleSubtask)
@@ -274,6 +281,9 @@ internal class TodoViewModel @Inject constructor(
                 updateDraft { draft ->
                     draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id })
                 }
+
+            is TodoContract.Intent.DraftReorderSubtasks ->
+                updateDraft { draft -> draft.copy(subtasks = draft.subtasks.sortedBy { intent.ids.indexOf(it.id) }) }
 
             TodoContract.Intent.SaveEdit ->
                 commitEditAndClose()
@@ -891,6 +901,7 @@ internal class TodoViewModel @Inject constructor(
         is TodoContract.Intent.ToggleDone,
         is TodoContract.Intent.EditTodo,
         is TodoContract.Intent.ToggleExpand,
+        is TodoContract.Intent.ReorderInbox,
         is TodoContract.Intent.ToggleSubtask,
         is TodoContract.Intent.OpenSwipe,
         is TodoContract.Intent.OpenDateSheet,

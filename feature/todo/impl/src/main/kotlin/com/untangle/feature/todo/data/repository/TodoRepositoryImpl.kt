@@ -168,6 +168,8 @@ internal class TodoRepositoryImpl internal constructor(
         transactionRunner.run { ids.forEach { dao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
+    override suspend fun reorder(ids: List<String>) = dao.reorder(ids, updatedAt = utcNowIsoMillis())
+
     override fun observeDoneHidden(): Flow<Boolean> = preferences.doneHidden
 
     override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
