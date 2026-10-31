@@ -35,6 +35,7 @@ class SettingsPreferencesDataSourceTest {
 
     private companion object {
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
+        val MARKETING_CONSENT = booleanPreferencesKey("marketingConsent")
     }
 
     @get:Rule
@@ -72,6 +73,18 @@ class SettingsPreferencesDataSourceTest {
 
         source.setReminderEnabled(true)
         assertThat(source.reminderEnabled.first()).isTrue()
+    }
+
+    @Test
+    fun marketingConsent_isNullUntilAnsweredThenRoundTrips() = runTest {
+        assertThat(source.marketingConsent.first()).isNull()
+
+        source.setMarketingConsent(false)
+        assertThat(source.marketingConsent.first()).isFalse()
+        assertThat(dataStore.data.first()[MARKETING_CONSENT]).isFalse()
+
+        source.setMarketingConsent(true)
+        assertThat(source.marketingConsent.first()).isTrue()
     }
 
     @Test
