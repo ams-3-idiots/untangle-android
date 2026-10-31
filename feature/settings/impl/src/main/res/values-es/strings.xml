@@ -27,5 +27,6 @@
     <string name="settings_privacy_policy_link">Política de privacidad</string>
 
     <string name="settings_notification_reminder_title">Recordatorios de tareas</string>
+    <string name="settings_notification_marketing_title">Recibir información promocional</string>
 
 </resources>

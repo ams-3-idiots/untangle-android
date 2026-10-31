@@ -11,7 +11,7 @@
 ## 여기 두는 것
 - api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)를 내놓는다.
 - impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개와 `settingsEntry` 하나뿐**, 나머지는 전부 `internal`. Route는 이동·back을 콜백으로 올리고 `settingsEntry`가 `Navigator`에 잇는다. 스낵바는 app 호스트로 hoist.
-- **시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
+- **알림 허용 조회(`core:ui`의 `areNotificationsEnabled()`)와 `Build.VERSION` 분기는 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
 - 상단 헤더는 세 화면 다 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.
 - `data/` — service 경로는 **앞슬래시 없는 상대 경로**가 규약이다(공유 Retrofit baseUrl이 `/api/v1/`로 끝나 앞슬래시를 붙이면 버전 프리픽스가 사라진다). Repository는 실패를 그대로 던지고, ViewModel이 `runCatchingCancellable`로 잡아 문구를 고른다.
@@ -26,10 +26,10 @@
 
 ## 알림 설정
 분기 동작은 `NotificationSettingsViewModelTest`가 잠근다. 그 밖의 제약:
-- **토글이 켜져 보이는 조건은 `reminderEnabled ∧ 알림 권한`** — 저장된 토글과 OS 권한은 별개 상태지만 권한이 없으면 알림이 오지 않으므로 켜진 것으로 보여선 안 된다. 권한은 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
-- **권한 없이 켜면 권한 대화상자를 띄우지 않고 항상 시스템 알림 설정을 연다.** 런타임 권한 요청은 `feature:todo`의 자동 요청만 한다.
-- Android 12 이하는 `POST_NOTIFICATIONS`가 없어 화면은 늘 허용으로 읽고, 분석 사용자 속성 `notif_permission`은 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·자동 요청 결과의 갱신은 `feature:todo`가 소유한다.
-- **예약·취소는 여기가 아니다** — 이 화면은 `core:datastore`의 `reminderEnabled`를 쓰기만 하고, 알람표 반영은 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
+- 토글은 둘이다: **할 일 리마인더**(`reminderEnabled`)와 **광고성 정보 수신 동의**(`marketingConsent`, 묻기 전 `null`은 꺼짐으로 보인다). **둘 다 저장된 값 ∧ OS 알림 허용일 때만 켜져 보인다** — 저장 값과 OS 상태는 별개지만 알림이 꺼져 있으면 아무것도 오지 않으므로 켜진 것으로 보여선 안 된다. OS 상태는 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
+- **OS 알림이 꺼진 채 어느 토글이든 켜면 저장하지 않고 `core:ui`의 `NotificationPermissionDialog`를 띄운다** — "허용하러 가기"가 OS 앱 알림 설정을 연다. 런타임 권한 대화상자는 띄우지 않는다(요청은 `feature:todo`의 동의 시트만 한다).
+- 허용 여부는 `areNotificationsEnabled()`라 Android 12 이하에서도 앱 알림을 끄면 꺼짐으로 읽는다. 분석 사용자 속성 `notif_permission`은 런타임 권한이 없는 OS면 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·권한 요청 결과의 갱신은 `feature:todo`가 소유한다.
+- **예약·취소와 서버 반영은 여기가 아니다** — 이 화면은 `core:datastore`의 두 값을 쓰기만 하고, 알람표 반영과 서버 `reengagementEnabled` 동조는 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
 
 ## 화면 이용 기록 스위치
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics까지 끄는 것으로 읽힌다.

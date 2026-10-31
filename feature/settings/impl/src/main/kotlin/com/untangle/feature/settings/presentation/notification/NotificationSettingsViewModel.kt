@@ -32,6 +32,11 @@ internal class NotificationSettingsViewModel @Inject constructor(
                 dispatch(NotificationSettingsContract.Event.ReminderLoaded(enabled))
             }
         }
+        viewModelScope.launch {
+            settingsPreferences.marketingConsent.collect { consented ->
+                dispatch(NotificationSettingsContract.Event.MarketingConsentLoaded(consented == true))
+            }
+        }
     }
 
     override fun handleIntent(intent: NotificationSettingsContract.Intent) {
@@ -40,6 +45,11 @@ internal class NotificationSettingsViewModel @Inject constructor(
                 setSideEffect(NotificationSettingsContract.SideEffect.NavigateBack)
 
             is NotificationSettingsContract.Intent.SetReminder -> setReminder(intent.enabled)
+
+            is NotificationSettingsContract.Intent.SetMarketingConsent -> setMarketingConsent(intent.consented)
+
+            NotificationSettingsContract.Intent.DismissPermissionDialog ->
+                dispatch(NotificationSettingsContract.Event.PermissionDialogChanged(visible = false))
 
             is NotificationSettingsContract.Intent.PermissionRefreshed ->
                 updatePermission(intent.granted, intent.isRuntimePermissionRequired)
@@ -75,10 +85,21 @@ internal class NotificationSettingsViewModel @Inject constructor(
                             }
                         }
 
-                        else -> setSideEffect(NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings)
+                        else -> dispatch(NotificationSettingsContract.Event.PermissionDialogChanged(visible = true))
                     }
                 }
             }.onFailure { Log.w(TAG, "reminder preference write failed", it) }
+        }
+    }
+
+    private fun setMarketingConsent(consented: Boolean) {
+        if (consented && !currentState.hasPermission) {
+            dispatch(NotificationSettingsContract.Event.PermissionDialogChanged(visible = true))
+            return
+        }
+        viewModelScope.launch {
+            runCatchingCancellable { settingsPreferences.setMarketingConsent(consented) }
+                .onFailure { Log.w(TAG, "marketing consent write failed", it) }
         }
     }
 
@@ -89,8 +110,14 @@ internal class NotificationSettingsViewModel @Inject constructor(
         is NotificationSettingsContract.Event.ReminderLoaded ->
             state.copy(reminderEnabled = event.enabled)
 
+        is NotificationSettingsContract.Event.MarketingConsentLoaded ->
+            state.copy(marketingConsent = event.consented)
+
         is NotificationSettingsContract.Event.PermissionChanged ->
             state.copy(hasPermission = event.granted)
+
+        is NotificationSettingsContract.Event.PermissionDialogChanged ->
+            state.copy(isPermissionDialogVisible = event.visible)
     }
 
     private companion object {

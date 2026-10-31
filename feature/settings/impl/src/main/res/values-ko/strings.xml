@@ -27,5 +27,6 @@
     <string name="settings_privacy_policy_link">개인정보 처리방침</string>
 
     <string name="settings_notification_reminder_title">할 일 리마인더</string>
+    <string name="settings_notification_marketing_title">광고성 정보 수신 동의</string>
 
 </resources>
