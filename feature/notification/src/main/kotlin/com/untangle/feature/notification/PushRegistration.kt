@@ -10,10 +10,12 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.appLocale
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notification.data.local.NotificationDataStore
 import com.untangle.feature.notification.data.remote.datasource.NotificationInstallationRemoteDataSource
+import com.untangle.feature.notification.data.remote.datasource.NotificationPreferenceRemoteDataSource
 import com.untangle.feature.notification.data.remote.datasource.PROBLEM_STALE_OBSERVATION
 import com.untangle.feature.notification.data.remote.datasource.errorCode
 import com.untangle.feature.notification.data.remote.dto.InstallationRequestDto
@@ -47,6 +49,8 @@ class PushRegistration @Inject internal constructor(
     private val tokenManager: TokenManager,
     private val store: NotificationDataStore,
     private val remote: NotificationInstallationRemoteDataSource,
+    private val preferenceRemote: NotificationPreferenceRemoteDataSource,
+    private val settingsPreferences: SettingsPreferencesDataSource,
     private val pushNotifier: PushNotifier,
     private val crashReporter: CrashReporter,
 ) {
@@ -72,6 +76,23 @@ class PushRegistration @Inject internal constructor(
                     }.onFailure(crashReporter::recordException)
                 }
         }
+        scope.launch {
+            tokenManager.authState.first { it != AuthState.Loading }
+            combine(tokenManager.userId, settingsPreferences.marketingConsent, ::Pair)
+                .collect { (userId, consent) ->
+                    if (userId == null || consent == null) return@collect
+                    runCatchingCancellable { syncReengagement(userId, consent) }
+                        .onFailure(crashReporter::recordException)
+                }
+        }
+    }
+
+    // 서버 기본값이 ON이라 묻기 전(null)에는 보내지 않고, 답한 뒤에는 콜드스타트마다 서버를 답에 맞춘다.
+    private suspend fun syncReengagement(accountId: String, consent: Boolean) {
+        val current = preferenceRemote.getPreference(accountId)
+        if (current.reengagementEnabled == consent) return
+        val revision = checkNotNull(current.revision) { "notification-preferences revision missing" }
+        preferenceRemote.patchPreference(accountId, revision, consent)
     }
 
     internal fun onNewToken() {

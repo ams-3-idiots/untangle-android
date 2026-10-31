@@ -1,6 +1,7 @@
 package com.untangle.feature.notification.data.di
 
 import com.untangle.feature.notification.data.remote.service.NotificationInstallationService
+import com.untangle.feature.notification.data.remote.service.NotificationPreferenceService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -16,4 +17,9 @@ internal object NotificationInstallationServiceModule {
     @Singleton
     fun providesNotificationInstallationService(retrofit: Retrofit): NotificationInstallationService =
         retrofit.create(NotificationInstallationService::class.java)
+
+    @Provides
+    @Singleton
+    fun providesNotificationPreferenceService(retrofit: Retrofit): NotificationPreferenceService =
+        retrofit.create(NotificationPreferenceService::class.java)
 }
