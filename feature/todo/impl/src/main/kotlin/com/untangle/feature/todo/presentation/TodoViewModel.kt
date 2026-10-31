@@ -78,7 +78,7 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
-    private var notificationPermissionChecked = false
+    private var consentChecked = false
     private var notificationPermission: Boolean? = null
 
     init {
@@ -111,19 +111,13 @@ internal class TodoViewModel @Inject constructor(
             // OS 권한은 광고성 수신에 동의한 사람에게만, 동의한 그 자리에서 묻는다. 답한 사람에게는 시트를 다시 띄우지 않는다.
             is TodoContract.Intent.CheckNotificationPermission -> {
                 notificationPermission = intent.granted
-                if (notificationPermissionChecked) return
-                notificationPermissionChecked = true
-                viewModelScope.launch {
-                    if (settingsPreferences.marketingConsent.first() == null) {
-                        cancelFeedbackCheck()
-                        dispatch(TodoContract.Event.ConsentSheetChanged(visible = true))
-                    }
-                }
+                askConsentIfIdle()
             }
 
             is TodoContract.Intent.NotificationPermissionChanged -> {
                 notificationPermission = intent.granted
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+                askConsentIfIdle()
             }
 
             TodoContract.Intent.AcceptNotificationConsent -> {
@@ -878,13 +872,21 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Event.SelectionDateSheetOpened -> state.copy(isSelectionDateSheetVisible = true)
         }
 
-    /**
-     * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
-     * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
-     *
-     * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
-     * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
-     */
+    // 다른 시트가 떠 있으면 다음 화면 복귀에서 다시 시도한다.
+    private fun askConsentIfIdle() {
+        if (consentChecked || !isFeedbackSurfaceIdle()) return
+        consentChecked = true
+        viewModelScope.launch {
+            if (settingsPreferences.marketingConsent.first() != null) return@launch
+            if (isFeedbackSurfaceIdle()) {
+                cancelFeedbackCheck()
+                dispatch(TodoContract.Event.ConsentSheetChanged(visible = true))
+            } else {
+                consentChecked = false
+            }
+        }
+    }
+
     private fun answerNotificationConsent(consented: Boolean) {
         dispatch(TodoContract.Event.ConsentSheetChanged(visible = false))
         viewModelScope.launch {
@@ -893,6 +895,13 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
+    /**
+     * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
+     * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
+     *
+     * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
+     * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     */
     private fun askFeedbackIfIdle() {
         if (!isFeedbackSurfaceIdle()) return
         feedbackCheckJob?.cancel()

@@ -1442,6 +1442,20 @@ class TodoViewModelTest {
     }
 
     @Test
+    fun `다른 시트가 떠 있으면 동의 시트를 미루고 화면 복귀에서 띄운다`() = runTest {
+        marketingConsent.value = null
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+        vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(false))
+        assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
+    }
+
+    @Test
     fun `동의 시트가 떠 있으면 피드백 시트를 띄우지 않는다`() = runTest {
         marketingConsent.value = null
         val feedbackDue = mockk<CheckFeedbackDueUseCase>()
