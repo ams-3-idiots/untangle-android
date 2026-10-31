@@ -46,6 +46,37 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
     }
 
     @Test
+    fun reorder_redistributesOwnSlots_andWritesOnlyMovedRows() = runTest {
+        seed(
+            task(id = "a", sortOrder = 1024, updatedAt = T0),
+            task(id = "dated", sortOrder = 2048, updatedAt = T0),
+            task(id = "b", sortOrder = 3072, updatedAt = T0),
+            task(id = "c", sortOrder = 4096, updatedAt = T0),
+        )
+
+        dao.reorder(listOf("a", "c", "b"), updatedAt = T1)
+
+        assertThat(dao.getTask("a")!!.sortOrder).isEqualTo(1024L)
+        assertThat(dao.getTask("a")!!.updatedAt).isEqualTo(T0)
+        assertThat(dao.getTask("c")!!.sortOrder).isEqualTo(3072L)
+        assertThat(dao.getTask("b")!!.sortOrder).isEqualTo(4096L)
+        assertThat(dao.getTask("b")!!.updatedAt).isEqualTo(T1)
+        // 목록에 없던 형제는 제자리다.
+        assertThat(dao.getTask("dated")!!.sortOrder).isEqualTo(2048L)
+    }
+
+    @Test
+    fun reorder_equalSlots_areSpreadSoTheNewOrderSticks() = runTest {
+        seed(task(id = "a", sortOrder = 1024, updatedAt = T0), task(id = "b", sortOrder = 1024, updatedAt = T0))
+
+        dao.reorder(listOf("b", "a"), updatedAt = T1)
+
+        assertThat(dao.getTask("b")!!.sortOrder).isEqualTo(1024L)
+        assertThat(dao.getTask("a")!!.sortOrder).isEqualTo(1025L)
+        assertThat(dao.getTask("a")!!.updatedAt).isEqualTo(T1)
+    }
+
+    @Test
     fun updateDetails_updatesEditableFieldsAndStampsButPreservesTheRest() = runTest {
         seed(
             task(id = "p", sortOrder = 1024),
