@@ -388,6 +388,10 @@ interface TaskDao {
     @Query("SELECT created_at FROM tasks WHERE parent_id IS NULL")
     suspend fun getCreatedAtStamps(): List<String>
 
+    /** 부모와 하위 할 일을 함께 읽는다. 완료를 되돌린 행은 `completed_at`이 비어 빠진다. */
+    @Query("SELECT completed_at FROM tasks WHERE completed_at IS NOT NULL AND is_sample = 0 AND deleted_at IS NULL")
+    suspend fun getCompletedAtStamps(): List<String>
+
     /**
      * [since] 이후에 사용자가 직접 만든 할 일(샘플·하위 작업·삭제된 행 제외)이 있는가. `created_at`이
      * UTC ISO 밀리초라 문자열 비교가 곧 시간순이다.

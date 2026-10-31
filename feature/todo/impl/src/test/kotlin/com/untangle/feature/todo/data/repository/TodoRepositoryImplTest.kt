@@ -530,4 +530,13 @@ class TodoRepositoryImplTest {
 
         verify(exactly = 1) { dao.observeInbox("2026-09-08T15:00:00.000Z") }
     }
+
+    @Test
+    fun `완료한 날은 기기 시간대의 논리적 날짜로 세고, 읽지 못한 값은 건너뛴다`() = runTest {
+        // UTC로는 같은 날이지만 서울로는 9월 8일·9일이다.
+        coEvery { dao.getCompletedAtStamps() } returns listOf("2026-09-08T14:00:00.000Z", "2026-09-08T16:00:00.000Z", "broken")
+
+        assertThat(repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).countCompletedDays()).isEqualTo(2)
+        assertThat(repositoryAt(dayStart, ZoneId.of("UTC")).countCompletedDays()).isEqualTo(1)
+    }
 }
