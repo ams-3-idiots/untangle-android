@@ -1395,7 +1395,7 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `묻기 전이면 OS 권한 대신 동의 시트를 같은 ViewModel에서 한 번 띄운다`() = runTest {
+    fun `묻기 전이면 OS 권한 대신 동의 시트를 띄우고 답한 뒤에는 다시 띄우지 않는다`() = runTest {
         marketingConsent.value = null
         val vm = viewModel()
         vm.sideEffect.test {
@@ -1404,14 +1404,14 @@ class TodoViewModelTest {
         }
         assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
 
-        vm.handleIntent(TodoContract.Intent.DismissSheets)
-        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+        vm.handleIntent(TodoContract.Intent.DeclineNotificationConsent)
+        vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(false))
         assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
     }
 
     @Test
-    fun `동의하면 저장하고 권한이 없을 때만 OS 권한을 묻는다`() = runTest {
-        listOf(false to true, true to false, null to false).forEach { (granted, asks) ->
+    fun `동의하면 저장하고 권한이 허용되지 않았을 때만 권한 요청을 보낸다`() = runTest {
+        listOf(false to true, true to false, null to true).forEach { (granted, asks) ->
             marketingConsent.value = null
             val vm = viewModel()
             vm.sideEffect.test {
@@ -1453,6 +1453,33 @@ class TodoViewModelTest {
         vm.handleIntent(TodoContract.Intent.DismissSheets)
         vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(false))
         assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `답하지 않고 탭을 떠나 닫힌 동의 시트는 복귀에서 다시 뜬다`() = runTest {
+        marketingConsent.value = null
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
+
+        vm.handleIntent(TodoContract.Intent.DismissSheets)
+        assertThat(vm.uiState.value.isConsentSheetVisible).isFalse()
+
+        vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(false))
+        assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
+    }
+
+    @Test
+    fun `동의 저장이 실패하면 시트를 남긴다`() = runTest {
+        marketingConsent.value = null
+        val failure = IOException("write failed")
+        coEvery { settingsPreferences.setMarketingConsent(any()) } throws failure
+        val vm = viewModel()
+        vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(true))
+
+        vm.handleIntent(TodoContract.Intent.DeclineNotificationConsent)
+
+        assertThat(vm.uiState.value.isConsentSheetVisible).isTrue()
+        verify { crashReporter.recordException(failure) }
     }
 
     @Test

@@ -12,7 +12,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -22,6 +25,8 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
 import com.untangle.core.navigation.request.newRequestId
+import com.untangle.core.ui.component.NotificationPermissionDialog
+import com.untangle.core.ui.component.areNotificationsEnabled
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
 import com.untangle.feature.chat.api.ChatRequest
@@ -51,6 +56,7 @@ fun TodoRoute(
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.todo_snackbar_undo)
+    var permissionDialogOpen by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleIntent(TodoContract.Intent.NotificationPermissionResult(granted))
@@ -108,8 +114,12 @@ fun TodoRoute(
                 TodoContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
                 is TodoContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
-                TodoContract.SideEffect.RequestNotificationPermission ->
-                    permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                // 런타임 권한이 없는 OS는 앱 알림 차단만 설정 화면으로 안내한다.
+                TodoContract.SideEffect.RequestNotificationPermission -> when {
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU ->
+                        permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    !context.areNotificationsEnabled() -> permissionDialogOpen = true
+                }
                 // 안내가 커밋 결과라 시트가 아니라 Inbox 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
                 // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->
@@ -144,6 +154,10 @@ fun TodoRoute(
         state = state,
         onIntent = viewModel::handleIntent,
     )
+
+    if (permissionDialogOpen) {
+        NotificationPermissionDialog(onDismissRequest = { permissionDialogOpen = false })
+    }
 }
 
 private fun notificationPermission(context: Context): Boolean? =

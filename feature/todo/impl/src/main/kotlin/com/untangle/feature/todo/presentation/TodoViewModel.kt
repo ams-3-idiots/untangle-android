@@ -123,7 +123,8 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Intent.AcceptNotificationConsent -> {
                 answerNotificationConsent(consented = true)
                 // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
-                if (notificationPermission == false) {
+                // null(런타임 권한이 없는 OS)이면 Route가 앱 알림 차단 여부를 보고 설정 안내를 띄운다.
+                if (notificationPermission != true) {
                     setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
                 }
             }
@@ -170,6 +171,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
+                // 답하지 않고 닫힌 동의 시트는 다음 화면 복귀에서 다시 묻는다.
+                if (currentState.isConsentSheetVisible) consentChecked = false
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -887,10 +890,11 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
+    // 저장이 실패하면 시트를 남겨 다시 답하게 한다.
     private fun answerNotificationConsent(consented: Boolean) {
-        dispatch(TodoContract.Event.ConsentSheetChanged(visible = false))
         viewModelScope.launch {
             runCatchingCancellable { settingsPreferences.setMarketingConsent(consented) }
+                .onSuccess { dispatch(TodoContract.Event.ConsentSheetChanged(visible = false)) }
                 .onFailure(crashReporter::recordException)
         }
     }

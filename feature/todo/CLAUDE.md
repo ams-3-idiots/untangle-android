@@ -23,8 +23,8 @@
 
 ### 알림 혜택 바텀시트와 권한 요청
 - `TodoViewModel` 인스턴스가 처음 권한을 확인할 때 `core:datastore`의 `marketingConsent`가 `null`(묻기 전)이면 OS 대화상자 대신 `NotificationConsentSheet`를 띄운다. 이미 권한을 허용한 기존 사용자도 답한 적이 없으면 한 번 본다. 다른 시트·메뉴가 떠 있으면 띄우지 않고, 다음 화면 복귀(`NotificationPermissionChanged`)에서 다시 시도한다.
-- **OS 권한은 "동의하고 알림 받기"를 누른 그 자리에서만 묻는다** — "다음에 할게요"·바깥 탭·뒤로 가기는 `false`로 남겨 다시 묻지 않고 OS 권한도 묻지 않는다. 탭을 떠나 시트가 닫히면 답이 아니라 다음 ViewModel에서 다시 뜬다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
-- 요청은 일회성 `SideEffect.RequestNotificationPermission`으로 보낸다. 동의 시트가 떠 있는 동안은 피드백 시트를 띄우지 않는다.
+- **OS 권한은 "동의하고 알림 받기"를 누른 그 자리에서만 묻는다** — "다음에 할게요"·바깥 탭·뒤로 가기는 `false`로 남겨 다시 묻지 않고 OS 권한도 묻지 않는다. 탭을 떠나 시트가 닫히면 답이 아니라 다음 화면 복귀에서 다시 뜬다. 저장이 실패하면 시트를 닫지 않는다. 요청 횟수는 세지 않는다 — 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+- 요청은 일회성 `SideEffect.RequestNotificationPermission`으로 보내고 권한이 허용되지 않았거나 모를 때(`null`) 보낸다. Route는 Android 13 이상이면 런타임 권한을 묻고, 그 아래에서는 앱 알림이 꺼져 있을 때만 `NotificationPermissionDialog`로 설정을 안내한다. 동의 시트가 떠 있는 동안은 피드백 시트를 띄우지 않는다.
 - 권한 API는 Route, 판정·계측은 ViewModel, 선언은 app 소유다. 출처 `startup`을 유지하고 `notif_permission`은 탭 복귀·권한 결과에 갱신한다.
 - 할 일 탭이 화면에서 빠진 동안의 launcher 결과는 탭 복귀 때 지연 계측하며, 복귀 없이 앱을 종료하면 소실될 수 있다.
 
