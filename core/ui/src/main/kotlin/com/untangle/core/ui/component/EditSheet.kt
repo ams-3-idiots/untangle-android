@@ -701,8 +701,10 @@ private fun SubtaskCard(
 
         ReorderableColumn(
             list = subtasks,
+            // 완료 행은 호출자가 완료 시각으로 다시 늘어놓으므로 끌지 않고, 미완료 행도 그 아래로 놓지 않는다.
             onSettle = { from, to ->
-                onReorder(subtasks.map(EditSheetSubtask::id).toMutableList().apply { add(to, removeAt(from)) })
+                val target = to.coerceAtMost(subtasks.indexOfLast { !it.isDone })
+                onReorder(subtasks.map(EditSheetSubtask::id).toMutableList().apply { add(target, removeAt(from)) })
             },
         ) { _, subtask, isDragging ->
             // key(id) 필수: 완료된 행이 목록을 떠나면 다음 행이 슬롯을 물려받는데, identity가
@@ -716,7 +718,10 @@ private fun SubtaskCard(
                         onToggle = { onToggle(subtask.id) },
                         onDelete = { onDelete(subtask.id) },
                         onBeforeMenuOpen = onBeforeMenuOpen,
-                        modifier = Modifier.longPressDraggableHandle(onDragStarted = { onBeforeMenuOpen() }),
+                        modifier = Modifier.longPressDraggableHandle(
+                            enabled = !subtask.isDone,
+                            onDragStarted = { onBeforeMenuOpen() },
+                        ),
                     )
                 }
             }
