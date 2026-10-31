@@ -85,6 +85,9 @@ internal interface TodoContract {
 
         data class ToggleExpand(val id: String) : Intent
 
+        /** 보관함에서 끌어 놓은 뒤 활성 할 일의 순서 — 바로 Room에 쓴다. */
+        data class ReorderInbox(val ids: List<String>) : Intent
+
         /** Inbox 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
         data class ToggleSubtask(val id: String) : Intent
 
@@ -108,6 +111,8 @@ internal interface TodoContract {
         data class DraftToggleSubtask(val id: String) : Intent
 
         data class DraftDeleteSubtask(val id: String) : Intent
+
+        data class DraftReorderSubtasks(val ids: List<String>) : Intent
 
         data object SaveEdit : Intent
 

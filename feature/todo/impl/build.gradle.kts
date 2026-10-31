@@ -27,6 +27,7 @@ dependencies {
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.androidx.activity.compose)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)
