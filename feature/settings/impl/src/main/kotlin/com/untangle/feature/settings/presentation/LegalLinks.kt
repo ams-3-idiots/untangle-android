@@ -12,7 +12,5 @@ internal object LegalLinks {
 
     const val CONTACT_URL = "https://open.kakao.com/o/gd7DhZyi"
 
-    // Play는 리뷰 작성 화면으로 바로 가는 링크가 없어 앱 상세로 간다(리뷰 작성 버튼이 그 화면에 있다).
-    // dev flavor도 스토어의 prod 패키지로 간다.
     const val PLAY_STORE_REVIEW_URL = "https://play.google.com/store/apps/details?id=untangle.ai.kr"
 }
