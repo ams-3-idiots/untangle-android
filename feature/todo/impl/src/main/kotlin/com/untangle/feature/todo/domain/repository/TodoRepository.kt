@@ -73,9 +73,10 @@ internal interface TodoRepository {
 
     suspend fun setDoneHidden(hidden: Boolean)
 
-    /**
-     * 할 일을 완료한 날(논리적 날짜)이 2일 이상이고 아직 리뷰를 청한 적이 없으면 마커를 박고 true —
-     * 띄우기 **전에** 박아 한 번만 청한다. 완료를 되돌리거나 지운 행은 세지 않는다.
-     */
-    suspend fun claimReviewPrompt(): Boolean
+    suspend fun isReviewPrompted(): Boolean
+
+    suspend fun markReviewPrompted()
+
+    /** 할 일을 완료한 논리적 날짜의 수. 완료를 되돌리거나 지운 행은 세지 않는다. */
+    suspend fun countCompletedDays(): Int
 }

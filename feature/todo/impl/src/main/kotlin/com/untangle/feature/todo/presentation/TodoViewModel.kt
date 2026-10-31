@@ -18,6 +18,7 @@ import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.ClaimReviewPromptUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logInboxFeedbackSent
@@ -63,6 +64,7 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
+    private val claimReviewPromptUseCase: ClaimReviewPromptUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
@@ -864,16 +866,16 @@ internal class TodoViewModel @Inject constructor(
      * [orReview]면 피드백을 청하지 않은 진입에서 스토어 리뷰를 청한다 — 한 진입에 둘을 겹쳐 띄우지 않는다.
      */
     private fun askFeedbackIfIdle(orReview: Boolean = false) {
-        if (!isFeedbackSurfaceIdle()) return
+        if (!currentState.isFeedbackSurfaceIdle) return
         feedbackCheckJob?.cancel()
         feedbackCheckJob = viewModelScope.launch {
             if (checkFeedbackDueUseCase()) {
-                if (isFeedbackSurfaceIdle()) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+                if (currentState.isFeedbackSurfaceIdle) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
             } else if (
                 orReview &&
-                isFeedbackSurfaceIdle() &&
+                currentState.isFeedbackSurfaceIdle &&
                 // 리뷰 요청은 부수 작업이라 판정 실패는 건너뛴다.
-                runCatchingCancellable { todoRepository.claimReviewPrompt() }.getOrDefault(false)
+                runCatchingCancellable { claimReviewPromptUseCase() }.getOrDefault(false)
             ) {
                 setSideEffect(TodoContract.SideEffect.RequestInAppReview)
             }
@@ -883,12 +885,6 @@ internal class TodoViewModel @Inject constructor(
     private fun cancelFeedbackCheck() {
         feedbackCheckJob?.cancel()
         feedbackCheckJob = null
-    }
-
-    private fun isFeedbackSurfaceIdle(): Boolean {
-        val state = currentState
-        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
     }
 
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {

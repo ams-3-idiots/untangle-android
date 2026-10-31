@@ -117,7 +117,9 @@ fun TodoRoute(
                 TodoContract.SideEffect.RequestInAppReview -> launch {
                     runCatchingCancellable {
                         val manager = ReviewManagerFactory.create(activity)
-                        manager.launchReviewFlow(activity, manager.requestReviewFlow().await()).await()
+                        val info = manager.requestReviewFlow().await()
+                        // Play 응답을 기다리는 사이 열린 시트 위로 겹쳐 띄우지 않는다.
+                        if (viewModel.uiState.value.isFeedbackSurfaceIdle) manager.launchReviewFlow(activity, info).await()
                     }
                 }
                 // 안내가 커밋 결과라 시트가 아니라 Inbox 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.

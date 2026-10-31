@@ -172,15 +172,12 @@ internal class TodoRepositoryImpl internal constructor(
 
     override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
 
-    override suspend fun claimReviewPrompt(): Boolean {
-        if (preferences.reviewPrompted.first()) return false
-        val days = dao.getCompletedAtStamps().mapNotNullTo(mutableSetOf()) { stamp ->
-            runCatching { logicalToday(Clock.fixed(Instant.parse(stamp), clock.zone)) }.getOrNull()
-        }
-        if (days.size < REVIEW_COMPLETED_DAYS) return false
-        preferences.setReviewPrompted()
-        return true
-    }
-}
+    override suspend fun isReviewPrompted(): Boolean = preferences.reviewPrompted.first()
 
-private const val REVIEW_COMPLETED_DAYS = 2
+    override suspend fun markReviewPrompted() = preferences.setReviewPrompted()
+
+    override suspend fun countCompletedDays(): Int =
+        dao.getCompletedAtStamps().mapNotNullTo(mutableSetOf()) { stamp ->
+            runCatching { logicalToday(Clock.fixed(Instant.parse(stamp), clock.zone)) }.getOrNull()
+        }.size
+}

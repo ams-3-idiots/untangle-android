@@ -532,25 +532,11 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun `완료한 날이 기기 시간대로 2일이면 마커를 박고 true, 이미 청했으면 읽지 않고 false`() = runTest {
-        every { userPreferences.reviewPrompted } returns flowOf(false)
+    fun `완료한 날은 기기 시간대의 논리적 날짜로 세고, 읽지 못한 값은 건너뛴다`() = runTest {
         // UTC로는 같은 날이지만 서울로는 9월 8일·9일이다.
-        coEvery { dao.getCompletedAtStamps() } returns listOf("2026-09-08T14:00:00.000Z", "2026-09-08T16:00:00.000Z")
+        coEvery { dao.getCompletedAtStamps() } returns listOf("2026-09-08T14:00:00.000Z", "2026-09-08T16:00:00.000Z", "broken")
 
-        assertThat(repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).claimReviewPrompt()).isTrue()
-        coVerify(exactly = 1) { userPreferences.setReviewPrompted() }
-
-        every { userPreferences.reviewPrompted } returns flowOf(true)
-        assertThat(repository.claimReviewPrompt()).isFalse()
-        coVerify(exactly = 1) { dao.getCompletedAtStamps() }
-    }
-
-    @Test
-    fun `완료한 날이 하루뿐이면 마커를 박지 않는다`() = runTest {
-        every { userPreferences.reviewPrompted } returns flowOf(false)
-        coEvery { dao.getCompletedAtStamps() } returns listOf("2026-09-08T01:00:00.000Z", "2026-09-08T09:00:00.000Z", "broken")
-
-        assertThat(repository.claimReviewPrompt()).isFalse()
-        coVerify(exactly = 0) { userPreferences.setReviewPrompted() }
+        assertThat(repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).countCompletedDays()).isEqualTo(2)
+        assertThat(repositoryAt(dayStart, ZoneId.of("UTC")).countCompletedDays()).isEqualTo(1)
     }
 }
