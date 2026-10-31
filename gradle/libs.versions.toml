@@ -64,6 +64,8 @@ clarity = "3.8.3"
 # Play Install Referrer (core:analytics) — 2.2 = latest on Google Maven (library page, 2026-09-03).
 # facebook-core 도 같은 2.2 를 전이로 들여온다 — 버전이 갈리면 여기서 맞춘다.
 installreferrer = "2.2"
+# Play In-App Review (feature:todo) — 2.0.2 = Google Maven maven-metadata.xml <release> (2026-10-31).
+playReview = "2.0.2"
 # Meta(Facebook) SDK — 앱 설치 광고 어트리뷰션(#214, iOS #163/PR #164 역반영). `facebook-core`
 # 하나만 링크한다: 로그인·공유·게이밍은 쓰지 않는다(우리 로그인은 Google Credential Manager).
 # 18.3.0 = Maven Central maven-metadata.xml 의 <release>, GitHub 릴리스 sdk-version-18.3.0
@@ -199,6 +201,7 @@ firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging
 clarity-compose = { group = "com.microsoft.clarity", name = "clarity-compose", version.ref = "clarity" }
 
 # Play Install Referrer — encapsulated as `implementation` inside core:analytics (not api), like firebase.
+play-review = { group = "com.google.android.play", name = "review", version.ref = "playReview" }
 play-installreferrer = { group = "com.android.installreferrer", name = "installreferrer", version.ref = "installreferrer" }
 
 # Meta SDK — app 이 직접 링크한다(격리 모듈 없음). SDK 가 ContentProvider 로 스스로 초기화하므로

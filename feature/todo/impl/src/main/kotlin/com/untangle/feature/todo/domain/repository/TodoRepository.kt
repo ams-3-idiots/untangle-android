@@ -72,4 +72,11 @@ internal interface TodoRepository {
     fun observeDoneHidden(): Flow<Boolean>
 
     suspend fun setDoneHidden(hidden: Boolean)
+
+    suspend fun isReviewPrompted(): Boolean
+
+    suspend fun markReviewPrompted()
+
+    /** 할 일을 완료한 논리적 날짜의 수. 완료를 되돌리거나 지운 행은 세지 않는다. */
+    suspend fun countCompletedDays(): Int
 }

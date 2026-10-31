@@ -16,6 +16,7 @@ import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.ClaimReviewPromptUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.presentation.contract.TodoContract
@@ -95,6 +96,7 @@ class TodoViewModelTest {
         inbox: Flow<List<Todo>> = flowOf(listOf(parent)),
         doneHidden: Flow<Boolean> = flowOf(false),
         checkFeedbackDue: CheckFeedbackDueUseCase = mockk(relaxed = true),
+        claimReviewPrompt: ClaimReviewPromptUseCase = mockk(relaxed = true),
         reportRepository: ReportRepository = mockk(relaxed = true),
         analyticsHelper: AnalyticsHelper = analytics,
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
@@ -107,6 +109,7 @@ class TodoViewModelTest {
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
+            claimReviewPromptUseCase = claimReviewPrompt,
             reportRepository = reportRepository,
             analyticsHelper = analyticsHelper,
             crashReporter = crashReporter,
@@ -1506,5 +1509,40 @@ class TodoViewModelTest {
 
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
         assertThat(analytics.ofType("widget_opened") + analytics.ofType("widget_add_opened")).isEmpty()
+    }
+
+    @Test
+    fun `피드백을 청하지 않은 탭 진입에서 리뷰 대상이면 인앱 리뷰를 청한다`() = runTest {
+        val claim = mockk<ClaimReviewPromptUseCase>()
+        coEvery { claim() } returns true
+        val vm = viewModel(claimReviewPrompt = claim)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestInAppReview)
+        }
+    }
+
+    @Test
+    fun `피드백 시트를 띄우는 진입에서는 리뷰를 판정하지 않는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val claim = mockk<ClaimReviewPromptUseCase>(relaxed = true)
+        val vm = viewModel(checkFeedbackDue = feedbackDue, claimReviewPrompt = claim)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+        coVerify(exactly = 0) { claim() }
+    }
+
+    @Test
+    fun `리뷰 판정이 실패하면 리뷰를 청하지 않고 넘어간다`() = runTest {
+        val claim = mockk<ClaimReviewPromptUseCase>()
+        coEvery { claim() } throws IllegalStateException("db")
+        val vm = viewModel(claimReviewPrompt = claim)
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            expectNoEvents()
+        }
     }
 }

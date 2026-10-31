@@ -18,6 +18,7 @@ import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.ClaimReviewPromptUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
 import com.untangle.feature.todo.logInboxFeedbackSent
@@ -63,6 +64,7 @@ internal class TodoViewModel @Inject constructor(
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
+    private val claimReviewPromptUseCase: ClaimReviewPromptUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
@@ -333,7 +335,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.CheckFeedbackDue ->
-                askFeedbackIfIdle()
+                askFeedbackIfIdle(orReview = true)
 
             TodoContract.Intent.CloseFeedbackSheet ->
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
@@ -860,13 +862,22 @@ internal class TodoViewModel @Inject constructor(
      *
      * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
      * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     *
+     * [orReview]면 피드백을 청하지 않은 진입에서 스토어 리뷰를 청한다 — 한 진입에 둘을 겹쳐 띄우지 않는다.
      */
-    private fun askFeedbackIfIdle() {
-        if (!isFeedbackSurfaceIdle()) return
+    private fun askFeedbackIfIdle(orReview: Boolean = false) {
+        if (!currentState.isFeedbackSurfaceIdle) return
         feedbackCheckJob?.cancel()
         feedbackCheckJob = viewModelScope.launch {
-            if (checkFeedbackDueUseCase() && isFeedbackSurfaceIdle()) {
-                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            if (checkFeedbackDueUseCase()) {
+                if (currentState.isFeedbackSurfaceIdle) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            } else if (
+                orReview &&
+                currentState.isFeedbackSurfaceIdle &&
+                // 리뷰 요청은 부수 작업이라 판정 실패는 건너뛴다.
+                runCatchingCancellable { claimReviewPromptUseCase() }.getOrDefault(false)
+            ) {
+                setSideEffect(TodoContract.SideEffect.RequestInAppReview)
             }
         }
     }
@@ -874,12 +885,6 @@ internal class TodoViewModel @Inject constructor(
     private fun cancelFeedbackCheck() {
         feedbackCheckJob?.cancel()
         feedbackCheckJob = null
-    }
-
-    private fun isFeedbackSurfaceIdle(): Boolean {
-        val state = currentState
-        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
     }
 
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
