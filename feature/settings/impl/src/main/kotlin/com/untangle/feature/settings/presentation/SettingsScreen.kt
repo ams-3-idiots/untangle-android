@@ -20,6 +20,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -109,9 +111,16 @@ internal fun SettingsScreen(
                         {
                             ExternalLinkRow(
                                 title = stringResource(R.string.settings_row_contact),
-                                icon = UntangleIcons.Link,
+                                icon = ImageVector.vectorResource(R.drawable.ic_settings_chat_bubble),
                                 url = LegalLinks.CONTACT_URL,
                                 onClick = { onIntent(SettingsContract.Intent.ContactTapped) },
+                            )
+                        },
+                        {
+                            ExternalLinkRow(
+                                title = stringResource(R.string.settings_row_rate_app),
+                                icon = ImageVector.vectorResource(R.drawable.ic_settings_star),
+                                url = LegalLinks.PLAY_STORE_REVIEW_URL,
                             )
                         },
                     ),
