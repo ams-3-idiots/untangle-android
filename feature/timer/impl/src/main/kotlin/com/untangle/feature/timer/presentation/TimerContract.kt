@@ -58,7 +58,9 @@ internal interface TimerContract {
                 return fraction.coerceIn(0f, 1f)
             }
 
-        val isCompleteChipVisible: Boolean get() = phase == TimerPhase.READY
+        /** 휴식·시간 종료에는 없다 — 시간 종료 화면은 본문에 `할 일 완료`가 있다. */
+        val isCompleteChipVisible: Boolean
+            get() = phase == TimerPhase.READY || phase == TimerPhase.RUNNING || phase == TimerPhase.PAUSED
 
         val isPausedLabelVisible: Boolean get() = phase == TimerPhase.PAUSED
 
