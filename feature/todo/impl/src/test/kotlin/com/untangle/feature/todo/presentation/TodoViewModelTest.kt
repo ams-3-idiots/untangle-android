@@ -1507,4 +1507,26 @@ class TodoViewModelTest {
         assertThat(vm.uiState.value.isAddSheetVisible).isTrue()
         assertThat(analytics.ofType("widget_opened") + analytics.ofType("widget_add_opened")).isEmpty()
     }
+
+    @Test
+    fun `피드백을 청하지 않은 탭 진입에서 리뷰 대상이면 인앱 리뷰를 청한다`() = runTest {
+        coEvery { todoRepository.claimReviewPrompt() } returns true
+        val vm = viewModel()
+        vm.sideEffect.test {
+            vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+            assertThat(awaitItem()).isEqualTo(TodoContract.SideEffect.RequestInAppReview)
+        }
+    }
+
+    @Test
+    fun `피드백 시트를 띄우는 진입에서는 리뷰를 판정하지 않는다`() = runTest {
+        val feedbackDue = mockk<CheckFeedbackDueUseCase>()
+        coEvery { feedbackDue() } returns true
+        val vm = viewModel(checkFeedbackDue = feedbackDue)
+
+        vm.handleIntent(TodoContract.Intent.CheckFeedbackDue)
+
+        assertThat(vm.uiState.value.feedbackStage).isEqualTo(FeedbackStageUiState.Ask)
+        coVerify(exactly = 0) { todoRepository.claimReviewPrompt() }
+    }
 }

@@ -1,6 +1,7 @@
 package com.untangle.feature.todo.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.common.time.toUtcIsoMillis
@@ -19,6 +20,7 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -169,4 +171,16 @@ internal class TodoRepositoryImpl internal constructor(
     override fun observeDoneHidden(): Flow<Boolean> = preferences.doneHidden
 
     override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
+
+    override suspend fun claimReviewPrompt(): Boolean {
+        if (preferences.reviewPrompted.first()) return false
+        val days = dao.getCompletedAtStamps().mapNotNullTo(mutableSetOf()) { stamp ->
+            runCatching { logicalToday(Clock.fixed(Instant.parse(stamp), clock.zone)) }.getOrNull()
+        }
+        if (days.size < REVIEW_COMPLETED_DAYS) return false
+        preferences.setReviewPrompted()
+        return true
+    }
 }
+
+private const val REVIEW_COMPLETED_DAYS = 2

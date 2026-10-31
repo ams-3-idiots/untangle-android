@@ -333,7 +333,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.CheckFeedbackDue ->
-                askFeedbackIfIdle()
+                askFeedbackIfIdle(orReview = true)
 
             TodoContract.Intent.CloseFeedbackSheet ->
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
@@ -860,13 +860,17 @@ internal class TodoViewModel @Inject constructor(
      *
      * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
      * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     *
+     * [orReview]면 피드백을 청하지 않은 진입에서 스토어 리뷰를 청한다 — 한 진입에 둘을 겹쳐 띄우지 않는다.
      */
-    private fun askFeedbackIfIdle() {
+    private fun askFeedbackIfIdle(orReview: Boolean = false) {
         if (!isFeedbackSurfaceIdle()) return
         feedbackCheckJob?.cancel()
         feedbackCheckJob = viewModelScope.launch {
-            if (checkFeedbackDueUseCase() && isFeedbackSurfaceIdle()) {
-                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            if (checkFeedbackDueUseCase()) {
+                if (isFeedbackSurfaceIdle()) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            } else if (orReview && isFeedbackSurfaceIdle() && todoRepository.claimReviewPrompt()) {
+                setSideEffect(TodoContract.SideEffect.RequestInAppReview)
             }
         }
     }

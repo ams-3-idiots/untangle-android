@@ -21,6 +21,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.withResumed
+import com.google.android.play.core.review.ReviewManagerFactory
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.navigation.request.newRequestId
 import com.untangle.core.ui.component.labelRes
 import com.untangle.core.ui.component.resolve
@@ -34,6 +36,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
 import java.time.DayOfWeek
 
 @Composable
@@ -110,6 +113,13 @@ fun TodoRoute(
                 is TodoContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
                 TodoContract.SideEffect.RequestNotificationPermission ->
                     permissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                // 할당량·Play 부재로 창이 안 떠도 결과는 같다(API가 알려 주지 않는다) — 실패는 삼킨다.
+                TodoContract.SideEffect.RequestInAppReview -> launch {
+                    runCatchingCancellable {
+                        val manager = ReviewManagerFactory.create(activity)
+                        manager.launchReviewFlow(activity, manager.requestReviewFlow().await()).await()
+                    }
+                }
                 // 안내가 커밋 결과라 시트가 아니라 Inbox 위에 뜬다 — ✓와 함께 시트는 이미 닫혔다.
                 // 띄우는 동안 수집이 막히지 않게 자식으로 띄운다.
                 is TodoContract.SideEffect.ShowMessage ->

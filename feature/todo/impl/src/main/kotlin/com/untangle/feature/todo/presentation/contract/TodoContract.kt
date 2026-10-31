@@ -258,5 +258,7 @@ internal interface TodoContract {
         data object DismissUndo : SideEffect
 
         data object RequestNotificationPermission : SideEffect
+
+        data object RequestInAppReview : SideEffect
     }
 }
