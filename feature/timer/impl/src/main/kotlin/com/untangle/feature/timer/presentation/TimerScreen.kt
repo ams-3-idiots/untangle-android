@@ -1,5 +1,7 @@
 package com.untangle.feature.timer.presentation
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -23,7 +26,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.keepScreenOn
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
@@ -72,9 +74,17 @@ internal fun TimerScreen(
         )
     }
 
+    if (state.isKeepScreenOn && state.isKeepScreenOnToggleVisible) {
+        // 뷰의 keepScreenOn(`Modifier.keepScreenOn()` 포함)은 앱을 내렸다 올리면 창 플래그로 굳어 해제되지 않는다(S21 실측).
+        val window = LocalActivity.current?.window
+        DisposableEffect(window) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+    }
+
     Column(
         modifier = Modifier
-            .then(if (state.isKeepScreenOn && state.isKeepScreenOnToggleVisible) Modifier.keepScreenOn() else Modifier)
             .fillMaxSize()
             .background(UntangleTheme.colors.background.gray)
             .statusBarsPadding()
