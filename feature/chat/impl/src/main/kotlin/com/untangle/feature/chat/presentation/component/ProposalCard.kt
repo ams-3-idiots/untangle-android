@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,6 +10,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -317,6 +319,11 @@ private fun Footer(
             ProposalDecision.UNDONE -> R.string.chat_proposal_undone
             ProposalDecision.FAILED -> R.string.chat_proposal_failed
         }
+        val undoable = decision == ProposalDecision.APPLIED && card.canUndo
+        if (undoable) {
+            UndoButton(onUndo)
+            Spacer(Modifier.weight(1f))
+        }
         val mark = when (decision) {
             ProposalDecision.APPLIED -> Icons.Rounded.CheckCircle to SavedGreen
             ProposalDecision.REJECTED -> Icons.Rounded.Cancel to colors.label.assistive
@@ -336,12 +343,33 @@ private fun Footer(
             fontWeight = FontWeight.SemiBold,
             color = colors.label.alternative,
         )
-        Spacer(Modifier.weight(1f))
-        when (decision) {
-            ProposalDecision.APPLIED -> if (card.canUndo) StateButton(stringResource(R.string.chat_proposal_undo), onUndo)
-            ProposalDecision.REJECTED -> StateButton(stringResource(R.string.chat_proposal_reopen), onReopen)
-            ProposalDecision.UNDONE, ProposalDecision.FAILED -> Unit
+        if (!undoable) {
+            Spacer(Modifier.weight(1f))
+            if (decision == ProposalDecision.REJECTED) StateButton(stringResource(R.string.chat_proposal_reopen), onReopen)
         }
+    }
+}
+
+// Figma `Button - Liquid Glass - Text` Small — 흰 유리 버튼을 테두리 흰 알약으로 옮긴다.
+@Composable
+private fun UndoButton(onClick: () -> Unit) {
+    val colors = UntangleTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(28.dp)
+            .clip(UntangleTheme.shapes.pill)
+            .background(colors.background.basic)
+            .border(1.dp, colors.line.light, UntangleTheme.shapes.pill)
+            .pressScaleClickable(onClick = onClick, role = Role.Button)
+            .padding(horizontal = UntangleTheme.dimens.space3),
+    ) {
+        Text(
+            text = stringResource(R.string.chat_proposal_undo),
+            style = UntangleTheme.typography.caption1,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.label.normal,
+        )
     }
 }
 

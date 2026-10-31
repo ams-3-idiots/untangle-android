@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기엔 이 모듈에만 있는 제약을 적는다.
 
 ## 역할
-- 날짜 없는 할 일의 **Inbox**(원탭 백스택의 start destination) · **피드백 요청 시트**를 담는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
+- 날짜 없는 할 일의 **Inbox**(원탭 백스택의 start destination) · **피드백 요청 시트** · **Play 인앱 리뷰 요청**을 담는다. 인앱 리뷰는 피드백 시트와 같은 진입 판정(`CheckFeedbackDue`)에서 피드백을 청하지 않은 진입에만 청해 둘이 한 진입에 겹치지 않는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
 - **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
 
 ## 여기 두는 것
@@ -38,7 +38,7 @@
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
-- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백 마커·완료한 할 일 숨김이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:deeplink`(외부 진입 링크) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher).
+- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백·인앱 리뷰 마커·완료한 할 일 숨김이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:deeplink`(외부 진입 링크) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher) · `play-review`·`kotlinx-coroutines-play-services`(인앱 리뷰, Route만 부른다).
 - 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정

@@ -33,6 +33,12 @@ internal interface TodoContract {
         val items: List<Todo>
             get() = (inbox as? TodoInboxUiState.Success)?.items.orEmpty()
 
+        /** 피드백 시트·인앱 리뷰를 띄워도 되는가 — 다른 시트·메뉴·선택 위에 겹치지 않는다. */
+        val isFeedbackSurfaceIdle: Boolean
+            get() = feedbackStage == null && !isAddSheetVisible && !isMenuVisible &&
+                edit == null && dateSheetTodoId == null && selectedIds == null &&
+                !isPushPermissionSheetVisible
+
         val visibleItems: List<Todo>
             get() = (inbox as? TodoInboxUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
 
@@ -265,5 +271,7 @@ internal interface TodoContract {
         data object DismissUndo : SideEffect
 
         data object RequestNotificationPermission : SideEffect
+
+        data object RequestInAppReview : SideEffect
     }
 }

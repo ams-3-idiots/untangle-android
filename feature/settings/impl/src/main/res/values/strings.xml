@@ -8,6 +8,7 @@
     <string name="settings_row_terms">Terms of Service</string>
     <string name="settings_row_privacy">Privacy</string>
     <string name="settings_row_delete_account">Reset app</string>
+    <string name="settings_row_rate_app">Rate the app</string>
 
     <string name="settings_delete_account_dialog_title">Reset the app?</string>
     <string name="settings_delete_account_dialog_body">All your tasks, your name, and your conversation history will be deleted so you can start fresh. This can’t be undone.</string>

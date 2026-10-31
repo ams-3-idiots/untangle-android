@@ -53,6 +53,14 @@ internal class TodoPreferencesDataSource(private val dataStore: DataStore<Prefer
         dataStore.edit { prefs -> prefs[DONE_HIDDEN] = hidden }
     }
 
+    val reviewPrompted: Flow<Boolean> = dataStore.dataOrEmpty()
+        .map { prefs -> prefs[REVIEW_PROMPTED] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setReviewPrompted() {
+        dataStore.edit { prefs -> prefs[REVIEW_PROMPTED] = true }
+    }
+
     override suspend fun clear() {
         dataStore.edit { prefs -> prefs.clear() }
     }
@@ -62,5 +70,6 @@ internal class TodoPreferencesDataSource(private val dataStore: DataStore<Prefer
         val FEEDBACK_PROMPT_DAY = stringPreferencesKey("feedbackPromptDay")
         val FEEDBACK_PROMPT_CLOSED = booleanPreferencesKey("feedbackPromptClosed")
         val DONE_HIDDEN = booleanPreferencesKey("todoDoneHidden")
+        val REVIEW_PROMPTED = booleanPreferencesKey("reviewPrompted")
     }
 }
