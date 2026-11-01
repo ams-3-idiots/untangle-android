@@ -46,6 +46,9 @@ dependencies {
 
     implementation(libs.kotlinx.coroutines.android)
 
+    // 전면 진입마다 설치 등록을 다시 보낸다(OS 권한·채널·빌드 변경을 따라잡는다).
+    implementation(libs.androidx.lifecycle.process)
+
     // Robolectric 4.14.1은 SDK <= 35만 지원하는데 compileSdk는 37이다 — Robolectric 테스트 클래스에
     // @Config(sdk = [34])를 달지 않으면 부팅 단계에서 실패한다.
     testImplementation(libs.junit)
