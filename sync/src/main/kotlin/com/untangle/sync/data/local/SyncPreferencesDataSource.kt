@@ -31,13 +31,8 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
         .map { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] }
         .distinctUntilChanged()
 
-    /** 두 값을 한 번의 `edit`으로 쓴다 — 계정만 바뀌고 시각이 옛 값인 중간 상태를 만들지 않는다. */
-    suspend fun markTaskSyncSuccess(accountId: String, at: String) {
-        dataStore.edit { prefs ->
-            prefs[LAST_SYNCED_ACCOUNT_ID] = accountId
-            // 마지막으로 동기화에 성공한 시각(UTC ISO-8601 밀리초). 기록만 하고 실행 여부를 가르지 않는다.
-            prefs[LAST_SYNC_SUCCESS_AT] = at
-        }
+    suspend fun markSyncedAccount(accountId: String) {
+        dataStore.edit { prefs -> prefs[LAST_SYNCED_ACCOUNT_ID] = accountId }
     }
 
     override suspend fun clear() {
@@ -47,6 +42,7 @@ internal class SyncPreferencesDataSource(private val dataStore: DataStore<Prefer
     private companion object {
         const val FILE = "untangle_sync"
         val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
+        // 공용 파일에 남은 값을 비우려고 넘겨받기만 하고 읽지 않는다. 성공 시각은 `SyncStatusPreferencesDataSource`가 갖는다.
         val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }
 }

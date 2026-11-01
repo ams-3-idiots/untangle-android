@@ -8,6 +8,7 @@ import com.untangle.core.auth.TokenManager
 import com.untangle.core.database.TaskFlushResult
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
+import com.untangle.core.datastore.sync.SyncStatusPreferencesDataSource
 import com.untangle.sync.data.SyncRunResult
 import com.untangle.sync.data.TaskSyncEngine
 import com.untangle.sync.data.local.SyncPreferencesDataSource
@@ -32,6 +33,7 @@ class TaskSyncTest {
     private val engine = mockk<TaskSyncEngine>(relaxed = true)
     private val tokenManager = mockk<TokenManager>(relaxed = true)
     private val prefs = mockk<SyncPreferencesDataSource>(relaxed = true)
+    private val syncStatus = mockk<SyncStatusPreferencesDataSource>(relaxed = true)
     private val syncStateDao = mockk<TaskSyncStateDao>(relaxed = true)
     private val taskDao = mockk<TaskDao>()
     private val connectivity = mockk<ConnectivityManager> { every { activeNetwork } returns mockk() }
@@ -119,7 +121,7 @@ class TaskSyncTest {
         sync.runIfIdle()
 
         coVerify(exactly = 0) { syncStateDao.deleteAll() }
-        coVerify(exactly = 1) { prefs.markTaskSyncSuccess(ACCOUNT, any()) }
+        coVerify(exactly = 1) { prefs.markSyncedAccount(ACCOUNT) }
     }
 
     @Test
@@ -134,7 +136,7 @@ class TaskSyncTest {
         sync.runIfIdle()
 
         // 요청을 보낸 계정과 결과를 적는 계정이 같아야 한다.
-        coVerify(exactly = 0) { prefs.markTaskSyncSuccess(any(), any()) }
+        coVerify(exactly = 0) { prefs.markSyncedAccount(any()) }
         coVerify(exactly = 1) { syncStateDao.deleteAll() }
     }
 
@@ -147,7 +149,7 @@ class TaskSyncTest {
         sync.runIfIdle()
 
         // 실패한 실행은 그 자리에서 다시 시도하지 않고 다음 신호를 기다린다. 미전송 상태는 그대로다.
-        coVerify(exactly = 0) { prefs.markTaskSyncSuccess(any(), any()) }
+        coVerify(exactly = 0) { prefs.markSyncedAccount(any()) }
         coVerify(exactly = 2) { engine.runOnce() }
     }
 
@@ -158,7 +160,36 @@ class TaskSyncTest {
 
         sync.runIfIdle()
 
-        coVerify(exactly = 0) { prefs.markTaskSyncSuccess(any(), any()) }
+        coVerify(exactly = 0) { prefs.markSyncedAccount(any()) }
+    }
+
+    @Test
+    fun aCompletedRunRecordsTheSuccessTimeOnlyWhenNothingIsLeftPending() = runTest {
+        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT)
+
+        sync.runIfIdle()
+        coVerify(exactly = 0) { syncStatus.recordSyncSucceeded(any()) }
+
+        pending = false
+        sync.runIfIdle()
+        coVerify(exactly = 1) { syncStatus.recordSyncSucceeded(any()) }
+    }
+
+    @Test
+    fun aFlushRecordsTheSuccessTimeOnlyWhenItLeavesNothingPending() = runTest {
+        val sync = taskSync(account = ACCOUNT, lastAccount = ACCOUNT)
+        coEvery { engine.runUploadOnly() } returns SyncRunResult.Completed(applied = 0, sent = 0, held = 1)
+
+        assertThat(sync.flushPending(BUDGET)).isEqualTo(TaskFlushResult.PARTIAL)
+        coVerify(exactly = 0) { syncStatus.recordSyncSucceeded(any()) }
+
+        coEvery { engine.runUploadOnly() } coAnswers {
+            pending = false
+            SyncRunResult.Completed(applied = 0, sent = 1, held = 0)
+        }
+
+        assertThat(sync.flushPending(BUDGET)).isEqualTo(TaskFlushResult.FLUSHED)
+        coVerify(exactly = 1) { syncStatus.recordSyncSucceeded(any()) }
     }
 
     @Test
@@ -192,7 +223,7 @@ class TaskSyncTest {
 
         assertThat(sync.flushPending(BUDGET)).isEqualTo(TaskFlushResult.FLUSHED)
         coVerify(exactly = 0) { engine.runUploadOnly() }
-        coVerify(exactly = 1) { prefs.markTaskSyncSuccess(ACCOUNT, any()) }
+        coVerify(exactly = 1) { prefs.markSyncedAccount(ACCOUNT) }
     }
 
     @Test
@@ -300,6 +331,7 @@ class TaskSyncTest {
             taskDao = taskDao,
             tokenManager = tokenManager,
             prefs = prefs,
+            syncStatus = syncStatus,
             syncStateDao = syncStateDao,
             context = context,
             scope = this,

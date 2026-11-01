@@ -19,7 +19,8 @@
 | `untangle_onboarding` | `feature:login` | 설치 | 온보딩 완료 판정 마커 | **없음** |
 | `untangle_privacy` | `feature:settings` | 기기 | 세션 리플레이 수집 여부 | **없음** |
 | `untangle_notification_installation` | `feature:notification` | 설치 | 서버 설치 id와 그 id를 만든 계정 id, FCM 토큰이 살아 있는 계정 id(토큰 소유자) | **없음** — 계정이 바뀌면 새 id를 만들어 덮어쓴다 |
-| `untangle_sync` | `:sync` | 계정 | 동기화 기록 | 세션 폐기(`CacheCleaner`) |
+| `untangle_sync` | `:sync` | 계정 | 마지막으로 동기화한 계정 | 세션 폐기(`CacheCleaner`) |
+| `untangle_sync_status` | 여기(`SyncStatusPreferencesDataSource`, 팩토리로 만든다) | 계정 | 마지막 동기화 성공 시각 | 세션 폐기(`:sync`가 `CacheCleaner`로 등록) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
 - 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.
@@ -34,6 +35,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `pushEnabled` | `feature:todo`(첫 진입 바텀시트), `feature:settings`(토글) | `feature:notification`(설치 등록의 `notificationsEnabled`), `feature:todo`, `feature:settings` |
+| `lastSyncSuccessAt` | `:sync`(실행·flush 뒤 미전송 할 일이 없을 때만) | 아직 없음 — engagement 상태 관측의 `syncSucceededAt` 입력이다 |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
 | 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`feature:notification`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 
