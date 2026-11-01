@@ -140,6 +140,8 @@ internal class PlanViewModel @Inject constructor(
                 todayViewPending = true
                 recordTodayViewedIfPending()
             }
+            // 첫 로드를 기다리다 화면을 떠나면 보지 않은 목록이다.
+            PlanContract.Intent.Paused -> todayViewPending = false
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ShowWeek -> showWeek(intent.monday)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)

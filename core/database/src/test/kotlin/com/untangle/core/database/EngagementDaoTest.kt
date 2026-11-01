@@ -103,6 +103,16 @@ internal class EngagementDaoTest {
     }
 
     @Test
+    fun taskDataCleaner_dropsUnownedEventsSoTheNextAccountDoesNotAdoptThem() = runTest {
+        dao.startSession("s", eventId = "e1", occurredAt = T0)
+
+        TaskDataCleaner(db).clear()
+        dao.adoptInstallation("install-b")
+
+        assertThat(dao.getPending(10)).isEmpty()
+    }
+
+    @Test
     fun pending_skipsRejectedRows_andDeleteRemovesAccepted() = runTest {
         dao.startSession("s", eventId = "e1", occurredAt = T0)
         dao.endSession(eventId = "e2", occurredAt = T1)

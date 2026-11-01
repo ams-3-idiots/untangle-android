@@ -30,10 +30,10 @@
 - 잠긴 것: 등록기 판정(토큰 실패·취소 순서·`notificationsEnabled`·시간대·언어 한 번)은 Robolectric `PushRegistrationTest`, 경로·헤더·본문·409 `code`는 `NotificationInstallationRemoteDataSourceTest`, 계정별 id·토큰 소유 계정·읽기 실패 전파는 `NotificationDataStoreTest`.
 
 ## engagement 전송 (`EngagementReporter`)
-- **`POST engagement-events/batch`**(헤더 `X-Expected-Account`, 1~100건, 순번순). 응답의 `acceptedEventIds`만 대기열에서 지우고, `rejected`는 `markRejected`로 다시 보내지 않으며 `CrashReporter`에 남긴다. 설치 id(`NotificationDataStore.currentId()`)나 사용자 id가 없거나 토큰 소유 계정이 지금 사용자가 아니면(등록 전의 앞 계정 설치) 보내지 않고, 보내기 전 `adoptInstallation`으로 설치를 채택한다 — 다른 id면 대기열을 버린다. 프로세스 안에서 사용자 id가 다른 계정으로 바뀌면 `resetQueue()`로 앞 계정의 미전송 이벤트를 버리고(사용자 결정) 새 이벤트는 다음 설치 id가 채택한다.
+- **`POST engagement-events/batch`**(헤더 `X-Expected-Account`, 1~100건, 순번순). 응답의 `acceptedEventIds`만 대기열에서 지우고, `rejected`는 `markRejected`로 다시 보내지 않으며 `CrashReporter`에 남긴다. 설치 id(`NotificationDataStore.currentId()`)나 사용자 id가 없거나 토큰 소유 계정이 지금 사용자가 아니면(등록 전의 앞 계정 설치) 보내지 않고, 보내기 전 `adoptInstallation`으로 설치를 채택한다 — 다른 id면 대기열을 버린다. 앞 계정의 미전송 이벤트는 버린다(사용자 결정): 세션 폐기는 `core:database`의 `TaskDataCleaner`가, 프로세스 안에서 사용자 id가 다른 계정으로 바뀌면 이 모듈이 `resetQueue()`로 비우고, 새 이벤트는 다음 설치 id가 채택한다.
 - 전송 루프는 하나다(설치당 batch가 겹치지 않는다). 계기는 커서 변화(이벤트 기록)·설치 등록 PUT 성공(`PushRegistration.registrations`)·사용자 id 변화이고, `today_tasks_viewed`만 쌓였으면 5초 묶는다. 실패는 30초부터 두 배씩 최대 15분(+지터), 429는 `Retry-After`(초). 404 `installation_not_found`는 재시도하지 않고 등록 성공 신호를 기다린다.
 - 진입·이탈은 `ProcessLifecycleOwner`(Activity 기준이라 위젯 조작은 세션을 만들지 않는다). 시작 때 `resetForProcessStart()`.
-- 상태 관측 둘은 설치 id가 있을 때만 남긴다(보낼 수 없는 동안 5분마다 쌓이지 않게). `engagement_state_observed`는 전면·편집(전면 ∧ `editing` activity)·집중(`focusing` activity)·`TaskDao.observeHasPendingSync()`·`lastSyncSuccessAt`이 바뀔 때와 전면인 동안 5분마다 남긴다. `reminder_state_observed`는 `TaskReminders.reminderState`(토글과 마지막 재동기화가 실제로 건 예약의 기기 시간대 날짜)가 바뀔 때 남긴다 — 재동기화가 실패하면 null이라 남기지 않는다(실패를 빈 배열로 보내지 않는다).
+- 상태 관측 둘은 설치 id가 있을 때만 남기고(`NotificationDataStore.observeHasId()`, 보낼 수 없는 동안 5분마다 쌓이지 않게), 설치 id가 생기면 그때의 상태를 바로 남긴다. `engagement_state_observed`는 전면·편집(전면 ∧ `editing` activity)·집중(`focusing` activity)·`TaskDao.observeHasPendingSync()`·`lastSyncSuccessAt`이 바뀔 때와 전면인 동안 5분마다 남긴다. `reminder_state_observed`는 `TaskReminders.reminderState`(토글과 마지막 재동기화가 실제로 건 예약의 기기 시간대 날짜)가 바뀔 때 남긴다 — 재동기화가 실패하면 null이라 남기지 않는다(실패를 빈 배열로 보내지 않는다).
 - 잠긴 것: 경로·헤더·본문·429·404 `code`는 `EngagementEventRemoteDataSourceTest`, 수락·거절 처리와 앞 계정 설치 가드는 `EngagementReporterTest`.
 
 ## 예약 대상 판정

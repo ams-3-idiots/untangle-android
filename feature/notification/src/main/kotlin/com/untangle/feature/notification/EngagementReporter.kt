@@ -130,6 +130,9 @@ class EngagementReporter @Inject internal constructor(
         }
     }
 
+    // 설치가 없으면 보낼 수 없는데 상태 관측은 5분마다 쌓이므로, 설치가 생긴 순간 지금 상태부터 남긴다.
+    private val installed get() = store.observeHasId().retryOnError(crashReporter::recordException)
+
     private suspend fun recordEngagementState(): Nothing = coroutineScope {
         val state = combine(
             foreground,
@@ -145,31 +148,33 @@ class EngagementReporter @Inject internal constructor(
                 put("pendingTaskChanges", pending)
                 put("syncSucceededAt", syncedAt)
             }.toString()
-        }.stateIn(this, SharingStarted.Eagerly, null)
-        launch { state.filterNotNull().collect { recordState(TYPE_ENGAGEMENT_STATE, it) } }
+        }.combine(installed) { properties, isInstalled -> properties.takeIf { isInstalled } }
+            .stateIn(this, SharingStarted.Eagerly, null)
+        launch { state.filterNotNull().collect { record(TYPE_ENGAGEMENT_STATE, it) } }
         foreground.collectLatest { isForeground ->
             while (isForeground) {
                 delay(STATE_INTERVAL)
-                state.value?.let { recordState(TYPE_ENGAGEMENT_STATE, it) }
+                state.value?.let { record(TYPE_ENGAGEMENT_STATE, it) }
             }
         }
     }
 
     private suspend fun recordReminderState() {
-        taskReminders.reminderState.filterNotNull().distinctUntilChanged().collect { reminders ->
-            val properties = buildJsonObject {
-                put("enabled", reminders.enabled)
-                putJsonArray("scheduledDays") { reminders.scheduledDays.forEach(::add) }
+        combine(taskReminders.reminderState, installed) { reminders, isInstalled -> reminders.takeIf { isInstalled } }
+            .distinctUntilChanged()
+            .filterNotNull()
+            .collect { reminders ->
+                val properties = buildJsonObject {
+                    put("enabled", reminders.enabled)
+                    putJsonArray("scheduledDays") { reminders.scheduledDays.forEach(::add) }
+                }
+                record(TYPE_REMINDER_STATE, properties.toString())
             }
-            recordState(TYPE_REMINDER_STATE, properties.toString())
-        }
     }
 
-    // 설치가 없으면 보낼 수 없는데 상태 관측은 5분마다 쌓이므로, 설치가 생긴 뒤부터 남긴다.
-    private suspend fun recordState(type: String, properties: String) {
-        runCatchingCancellable {
-            if (store.currentId() != null) engagementDao.recordEvent(type, properties, newId(), utcNowIsoMillis())
-        }.onFailure(crashReporter::recordException)
+    private suspend fun record(type: String, properties: String) {
+        runCatchingCancellable { engagementDao.recordEvent(type, properties, newId(), utcNowIsoMillis()) }
+            .onFailure(crashReporter::recordException)
     }
 
     // 전송은 이 루프 하나뿐이라 한 설치의 batch가 겹치지 않는다.

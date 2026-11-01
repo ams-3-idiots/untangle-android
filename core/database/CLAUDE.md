@@ -25,7 +25,7 @@
 | `TaskFlusher`·`TaskFlushResult` | public | 미전송 할 일을 지금 올리는 seam. 구현은 `:sync`가 바인딩한다(소비처: `feature:chat`). 헤더 값은 `wire`이고 enum 이름으로 대신하지 않는다(R8이 바꾼다). |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). |
 | `UntangleDatabase` | internal | `@Database(version = 15)`. DI만 생성. |
-| `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`를 한 트랜잭션으로 비우는 `CacheCleaner`. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
+| `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`와 engagement 대기열(`resetQueue`)을 한 트랜잭션으로 비우는 `CacheCleaner` — 대기열을 남기면 다음 계정의 설치가 앞 계정의 미전송 이벤트를 채택한다. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
 | `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`14→15`). |
 
 컬럼별 의미는 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 말하고 동작 불변식은 `*DaoTest`(`TaskDao`는 쿼리 가족별 파일, 픽스처 `TaskDaoTestBase`)·`DatabaseMigrationPolicyTest`가 잠근다 — 산문으로 옮겨 적지 말 것.

@@ -1757,6 +1757,19 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `첫 로드 전에 화면을 떠나면 로드가 끝나도 남기지 않는다`() {
+        val held = holdDay(DAY)
+        val viewModel = PlanViewModel(repository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, SavedStateHandle())
+
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        viewModel.handleIntent(PlanContract.Intent.Paused)
+        held.tryEmit(listOf(task("a")))
+
+        assertThat(viewModel.state.isDayLoaded).isTrue()
+        coVerify(exactly = 0) { engagement.recordTodayTasksViewed(any()) }
+    }
+
+    @Test
     fun `Resumed를 반복해도 같은 날을 다시 구독하지 않는다`() {
         val viewModel = viewModel(task("a"))
 
