@@ -9,6 +9,7 @@ import androidx.core.app.ServiceCompat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logFocusStarted
 import com.untangle.feature.timer.logFocusEnded
+import com.untangle.feature.timer.data.repository.FocusActivityRepository
 import com.untangle.feature.timer.data.repository.FocusRecordRepository
 import com.untangle.feature.timer.data.repository.SessionRepository
 import com.untangle.feature.timer.data.repository.TaskRepository
@@ -53,6 +54,8 @@ internal class TimerService : Service() {
     @Inject lateinit var taskRepository: TaskRepository
 
     @Inject lateinit var focusRecordRepository: FocusRecordRepository
+
+    @Inject lateinit var focusActivityRepository: FocusActivityRepository
 
     @Inject lateinit var notifier: TimerNotifier
 
@@ -143,9 +146,10 @@ internal class TimerService : Service() {
         analytics.logFocusStarted(session, task.estimatedMinutes)
     }
 
-    private fun applySession(session: TimerSession) {
+    private suspend fun applySession(session: TimerSession) {
         val now = SystemClock.elapsedRealtime()
         sessionRepository.set(session, now)
+        focusActivityRepository.setFocusing(session.phase(now) == TimerPhase.RUNNING)
         if (session.isPaused) {
             ticker?.cancel()
             notifier.show(title, session.displaySeconds(now), session.phase(now))
@@ -176,6 +180,7 @@ internal class TimerService : Service() {
                             session.segmentRecord(null, session.anchorElapsed, at)
                                 ?.let { focusRecordRepository.save(it) }
                             sessionRepository.set(session.segmentConfirmedAt(session.anchorElapsed, at), now)
+                            focusActivityRepository.setFocusing(false)
                             notifier.show(title, 0L, TimerPhase.FINISHED)
                         }
                         return@withSessionLock null
@@ -191,6 +196,7 @@ internal class TimerService : Service() {
     private suspend fun stopSession() {
         finishFocus("stopped")
         sessionRepository.set(null, SystemClock.elapsedRealtime())
+        focusActivityRepository.setFocusing(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }

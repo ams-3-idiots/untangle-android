@@ -7,6 +7,8 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.feature.plan.data.repository.PlanEngagementRepository
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity
@@ -79,6 +81,7 @@ class PlanViewModelTest {
     private val repository: PlanRepository = mockk(relaxUnitFun = true)
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val engagement: PlanEngagementRepository = mockk(relaxed = true)
 
     private val events = mutableListOf<Pair<String, Map<String, Any?>>>()
 
@@ -100,6 +103,7 @@ class PlanViewModelTest {
         Dispatchers.setMain(UnconfinedTestDispatcher())
         mockkStatic(LOGICAL_DAY)
         every { logicalToday(any()) } answers { today }
+        every { logicalTodayKey(any()) } answers { today.toString() }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
         every { repository.observeViewMode() } returns viewModeFlow
@@ -122,7 +126,7 @@ class PlanViewModelTest {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
+        return PlanViewModel(repository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
     }
 
     private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {
@@ -1717,6 +1721,39 @@ class PlanViewModelTest {
             assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.NavigateToNotice)
             cancelAndIgnoreRemainingEvents()
         }
+    }
+
+    @Test
+    fun `추가 시트를 열면 editing을 켜고 닫으면 끈다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.OpenAdd)
+        coVerify { engagement.setEditing(true) }
+
+        viewModel.handleIntent(PlanContract.Intent.CloseAdd)
+        coVerify { engagement.setEditing(false) }
+    }
+
+    @Test
+    fun `오늘 복귀 때 한 번 남기고 Room 재방출에는 남기지 않는다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        dayFlow(DAY).value = listOf(task("a"), task("b"))
+
+        coVerify(exactly = 1) { engagement.recordTodayTasksViewed(DAY.toString()) }
+    }
+
+    @Test
+    fun `다른 날을 보는 중 복귀하면 남기지 않고 오늘로 돌아와 로드되면 남긴다`() {
+        val viewModel = viewModel(task("a"))
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(2)))
+        viewModel.handleIntent(PlanContract.Intent.Resumed)
+        coVerify(exactly = 0) { engagement.recordTodayTasksViewed(any()) }
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY))
+        coVerify(exactly = 1) { engagement.recordTodayTasksViewed(DAY.toString()) }
     }
 
     @Test
