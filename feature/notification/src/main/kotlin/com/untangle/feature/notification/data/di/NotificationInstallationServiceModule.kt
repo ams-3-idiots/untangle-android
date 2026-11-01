@@ -1,5 +1,6 @@
 package com.untangle.feature.notification.data.di
 
+import com.untangle.feature.notification.data.remote.service.EngagementEventService
 import com.untangle.feature.notification.data.remote.service.NotificationInstallationService
 import com.untangle.feature.notification.data.remote.service.NotificationAccountService
 import dagger.Module
@@ -22,4 +23,9 @@ internal object NotificationInstallationServiceModule {
     @Singleton
     fun providesNotificationAccountService(retrofit: Retrofit): NotificationAccountService =
         retrofit.create(NotificationAccountService::class.java)
+
+    @Provides
+    @Singleton
+    fun providesEngagementEventService(retrofit: Retrofit): EngagementEventService =
+        retrofit.create(EngagementEventService::class.java)
 }

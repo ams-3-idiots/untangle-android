@@ -76,6 +76,12 @@ abstract class EngagementDao {
         )
     }
 
+    /** 상태 관측 이벤트처럼 세션과 묶이지 않는 이벤트. [properties]는 서버 `properties` 객체의 JSON이다. */
+    @Transaction
+    open suspend fun recordEvent(type: String, properties: String, eventId: String, occurredAt: String) {
+        record(eventId, type, occurredAt, properties)
+    }
+
     @Query("INSERT OR REPLACE INTO engagement_activity (source, kind) VALUES (:source, :kind)")
     abstract suspend fun setActivity(source: String, kind: String)
 
