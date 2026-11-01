@@ -50,7 +50,6 @@ private val CAMPAIGN_TYPES = setOf("today_completion", "daily_return", "first_co
 
 internal enum class PushDestination(val value: String) {
     TODAY_TASKS("today_tasks"),
-    TODAY_ENTRY("today_entry"),
     NOTICES("notices"),
     ;
 
@@ -116,7 +115,6 @@ internal class PushNotifier(
         val source = Source.Push(message.campaignType, message.notificationId)
         val link = when (message.destination) {
             PushDestination.TODAY_TASKS -> planLinks.today(source)
-            PushDestination.TODAY_ENTRY -> planLinks.add(source)
             PushDestination.NOTICES -> noticeLinks.list(source)
         }
 

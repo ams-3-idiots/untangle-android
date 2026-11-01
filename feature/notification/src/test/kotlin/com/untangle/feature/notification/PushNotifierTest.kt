@@ -41,10 +41,8 @@ class PushNotifierTest {
     private val context: Context = RuntimeEnvironment.getApplication()
     private val manager = context.getSystemService(NotificationManager::class.java)
     private val todayLink = Uri.parse("untangle://plan?source=push")
-    private val addLink = Uri.parse("untangle://plan/tasks/add?source=push")
     private val planLinks = mockk<PlanLinks> {
         every { today(any()) } returns todayLink
-        every { add(any()) } returns addLink
     }
     private val noticesLink = Uri.parse("untangle://notices?source=push")
     private val noticeLinks = mockk<NoticeLinks> { every { list(any()) } returns noticesLink }
@@ -146,15 +144,13 @@ class PushNotifierTest {
     }
 
     @Test
-    fun `today_tasks 는 오늘 링크, today_entry 는 오늘 할 일 추가 링크를 MainActivity 로 여는 탭 인텐트를 가진다`() = runTest {
+    fun `today_tasks 는 오늘 링크를 MainActivity 로 여는 탭 인텐트를 가진다`() = runTest {
         notifier.notify(dailyReturn)
-        notifier.notify(dailyReturn + mapOf("campaignType" to "today_completion", "notificationId" to "n2", "destination" to "today_entry"))
 
-        val intents = posted().map { shadowOf(it.contentIntent).savedIntent }
-        assertThat(intents.map { it.component?.className }).containsExactly("com.untangle.app.MainActivity", "com.untangle.app.MainActivity")
-        assertThat(intents.map { it.data }).containsExactly(todayLink, addLink)
+        val intent = shadowOf(posted().single().contentIntent).savedIntent
+        assertThat(intent.component?.className).isEqualTo("com.untangle.app.MainActivity")
+        assertThat(intent.data).isEqualTo(todayLink)
         verify(exactly = 1) { planLinks.today(Source.Push("daily_return", "n1")) }
-        verify(exactly = 1) { planLinks.add(Source.Push("today_completion", "n2")) }
     }
 
     @Test
