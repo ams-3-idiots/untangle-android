@@ -53,7 +53,7 @@
 
 ## 관련 모듈
 - `:core:database` — `TaskDao.observeRemindable()`(삭제된 행도 싣는 읽기 — 지워진 행의 알람을 취소하려면 필요하다)·`TaskEntity`의 정의처.
-- `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기(알람 예약 판정)와 그 화면. 푸시 등록은 이 토글을 읽지 않는다 — `permission`·`channelEnabled`는 OS `NotificationManager`에서, 설치 id·토큰 소유 계정은 피처 파일 `NotificationDataStore`(팩토리만 `core:datastore`)에서 온다.
+- `:core:datastore` — 리마인더 토글의 정의처(`settings/SettingsPreferencesDataSource`). 쓰기는 `feature:settings`의 알림 설정 화면, 읽기는 여기(알람 예약 판정)와 그 화면. 같은 파일의 푸시 동의 `pushEnabled`는 설치 등록의 `notificationsEnabled`로 읽는다(리마인더 토글은 읽지 않는다) — `permission`·`channelEnabled`는 OS `NotificationManager`에서, 설치 id·토큰 소유 계정은 피처 파일 `NotificationDataStore`(팩토리만 `core:datastore`)에서 온다.
 - `:core:auth` — `TokenManager.userId`·`authState`의 정의처. 토큰 등록이 사용자 id의 유무·변경을 관찰하고, 푸시 게시기가 받은 메시지를 지금 계정으로 판정하는 데만 쓴다.
 - `:core:network` — 토큰 등록 요청의 `Retrofit`·`checkResponse`·`HttpResponseException`.
 - `:app` — `UntangleApplication.onCreate`가 `TaskReminders.start()`·`PushRegistration.start()`를 부른다.
