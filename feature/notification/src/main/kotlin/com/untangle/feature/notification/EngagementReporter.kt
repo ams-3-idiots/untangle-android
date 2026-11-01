@@ -95,6 +95,7 @@ class EngagementReporter @Inject internal constructor(
         )
         scope.launch {
             runCatchingCancellable { engagementDao.resetForProcessStart() }.onFailure(crashReporter::recordException)
+            launch { resetQueueOnAccountChange() }
             launch { recordSessions() }
             launch { recordEngagementState() }
             launch { recordReminderState() }
@@ -119,6 +120,16 @@ class EngagementReporter @Inject internal constructor(
         }
     }
 
+    private suspend fun resetQueueOnAccountChange() {
+        var previous: String? = null
+        tokenManager.userId.filterNotNull().collect { userId ->
+            if (previous != null && previous != userId) {
+                runCatchingCancellable { engagementDao.resetQueue() }.onFailure(crashReporter::recordException)
+            }
+            previous = userId
+        }
+    }
+
     private suspend fun recordEngagementState(): Nothing = coroutineScope {
         val state = combine(
             foreground,
@@ -135,11 +146,11 @@ class EngagementReporter @Inject internal constructor(
                 put("syncSucceededAt", syncedAt)
             }.toString()
         }.stateIn(this, SharingStarted.Eagerly, null)
-        launch { state.filterNotNull().collect { record(TYPE_ENGAGEMENT_STATE, it) } }
+        launch { state.filterNotNull().collect { recordState(TYPE_ENGAGEMENT_STATE, it) } }
         foreground.collectLatest { isForeground ->
             while (isForeground) {
                 delay(STATE_INTERVAL)
-                state.value?.let { record(TYPE_ENGAGEMENT_STATE, it) }
+                state.value?.let { recordState(TYPE_ENGAGEMENT_STATE, it) }
             }
         }
     }
@@ -150,13 +161,15 @@ class EngagementReporter @Inject internal constructor(
                 put("enabled", reminders.enabled)
                 putJsonArray("scheduledDays") { reminders.scheduledDays.forEach(::add) }
             }
-            record(TYPE_REMINDER_STATE, properties.toString())
+            recordState(TYPE_REMINDER_STATE, properties.toString())
         }
     }
 
-    private suspend fun record(type: String, properties: String) {
-        runCatchingCancellable { engagementDao.recordEvent(type, properties, newId(), utcNowIsoMillis()) }
-            .onFailure(crashReporter::recordException)
+    // 설치가 없으면 보낼 수 없는데 상태 관측은 5분마다 쌓이므로, 설치가 생긴 뒤부터 남긴다.
+    private suspend fun recordState(type: String, properties: String) {
+        runCatchingCancellable {
+            if (store.currentId() != null) engagementDao.recordEvent(type, properties, newId(), utcNowIsoMillis())
+        }.onFailure(crashReporter::recordException)
     }
 
     // 전송은 이 루프 하나뿐이라 한 설치의 batch가 겹치지 않는다.
@@ -190,6 +203,8 @@ class EngagementReporter @Inject internal constructor(
     internal suspend fun flush() {
         val accountId = tokenManager.userId.value ?: return
         val installationId = store.currentId() ?: return
+        // 계정 전환 직후 앞 계정의 설치 id로 보내면 409다 — 지금 계정이 등록할 때까지 기다린다.
+        if (store.tokenOwner() != accountId) return
         engagementDao.adoptInstallation(installationId)
         while (true) {
             val events = engagementDao.getPending(MAX_BATCH)

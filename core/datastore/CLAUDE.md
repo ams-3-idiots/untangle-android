@@ -35,7 +35,7 @@
 | 옛 세션 토큰 세 키 | `core:auth`(`LegacyTokenMigration`의 `clearLegacySession()`) | `core:auth`(`legacySession()`) — 마이그레이션 전용이고 마이그레이션과 함께 사라진다 |
 | `reminderEnabled` | `feature:settings` | `feature:notification`(예약 판정 입력), `feature:settings` |
 | `pushEnabled` | `feature:todo`(첫 진입 바텀시트), `feature:settings`(토글) | `feature:notification`(설치 등록의 `notificationsEnabled`), `feature:todo`, `feature:settings` |
-| `lastSyncSuccessAt` | `:sync`(실행·flush 뒤 미전송 할 일이 없을 때만) | 아직 없음 — engagement 상태 관측의 `syncSucceededAt` 입력이다 |
+| `lastSyncSuccessAt` | `:sync`(실행·flush 뒤 미전송 할 일이 없을 때만) | `feature:notification`(engagement 상태 관측의 `syncSucceededAt`) |
 | `sampleSeededDay` | `feature:login`(`recordSampleSeededDay` — 처음 값 유지) | `feature:todo`(피드백 요청 판정이 시드한 날 = 설치한 날을 건너뛴다) |
 | 팩토리 | `feature:todo`·`feature:plan`·`feature:login`·`feature:settings`·`feature:notification`·`:sync`·`:app`이 자기 파일을 만든다 | — |
 

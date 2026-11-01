@@ -21,7 +21,10 @@ class EngagementReporterTest {
 
     private val engagementDao = mockk<EngagementDao>(relaxed = true)
     private val tokenManager = mockk<TokenManager> { every { userId } returns MutableStateFlow("acct-1") }
-    private val store = mockk<NotificationDataStore> { coEvery { currentId() } returns "inst-1" }
+    private val store = mockk<NotificationDataStore> {
+        coEvery { currentId() } returns "inst-1"
+        coEvery { tokenOwner() } returns "acct-1"
+    }
     private val remote = mockk<EngagementEventRemoteDataSource>()
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
 
@@ -42,6 +45,16 @@ class EngagementReporterTest {
         }
         coVerify(exactly = 0) { engagementDao.delete(match { "e2" in it }) }
         verify { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `설치가 앞 계정 소유면 보내지도 채택하지도 않는다`() = runTest {
+        coEvery { store.tokenOwner() } returns "acct-0"
+
+        reporter().flush()
+
+        coVerify(exactly = 0) { engagementDao.adoptInstallation(any()) }
+        coVerify(exactly = 0) { remote.postBatch(any(), any()) }
     }
 
     private fun reporter() = EngagementReporter(

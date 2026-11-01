@@ -91,6 +91,14 @@ abstract class EngagementDao {
     @Query("SELECT EXISTS(SELECT 1 FROM engagement_activity WHERE kind = :kind)")
     abstract fun observeActivity(kind: String): Flow<Boolean>
 
+    /** 계정이 바뀌면 앞 계정의 미전송 이벤트를 버리고, 새 이벤트는 다음 설치 id가 채택할 때까지 주인 없이 쌓는다. */
+    @Transaction
+    open suspend fun resetQueue() {
+        ensureCursor()
+        deleteAllEvents()
+        clearInstallation()
+    }
+
     /** 지난 프로세스의 편집·집중·사용 구간은 이어지지 않는다. 앱 진입·이탈 이벤트를 합성하지 않는다. */
     @Transaction
     open suspend fun resetForProcessStart() {
@@ -118,6 +126,9 @@ abstract class EngagementDao {
 
     @Query("UPDATE engagement_cursor SET installation_id = :installationId WHERE id = 0")
     internal abstract suspend fun setInstallationId(installationId: String)
+
+    @Query("UPDATE engagement_cursor SET installation_id = NULL, next_sequence = 1 WHERE id = 0")
+    internal abstract suspend fun clearInstallation()
 
     @Query("UPDATE engagement_cursor SET next_sequence = 1 WHERE id = 0")
     internal abstract suspend fun resetSequence()

@@ -89,6 +89,20 @@ internal class EngagementDaoTest {
     }
 
     @Test
+    fun resetQueue_dropsEventsAndLetsTheNextInstallationAdoptNewOnes() = runTest {
+        dao.adoptInstallation("install-a")
+        dao.startSession("s", eventId = "e1", occurredAt = T0)
+
+        dao.resetQueue()
+        dao.endSession(eventId = "e2", occurredAt = T1)
+        dao.adoptInstallation("install-b")
+
+        val events = dao.getPending(10)
+        assertThat(events.map { Triple(it.eventId, it.installationId, it.sequence) })
+            .containsExactly(Triple("e2", "install-b", 1L))
+    }
+
+    @Test
     fun pending_skipsRejectedRows_andDeleteRemovesAccepted() = runTest {
         dao.startSession("s", eventId = "e1", occurredAt = T0)
         dao.endSession(eventId = "e2", occurredAt = T1)
