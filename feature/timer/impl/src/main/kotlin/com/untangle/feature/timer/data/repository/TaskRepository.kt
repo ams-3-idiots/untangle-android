@@ -11,6 +11,7 @@ import com.untangle.feature.timer.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import java.util.UUID
 import javax.inject.Inject
 
 internal class TaskRepository @Inject constructor(
@@ -43,14 +44,15 @@ internal class TaskRepository @Inject constructor(
         if (row.status == status) return
         val now = utcNowIsoMillis()
         val parentBefore = if (isDone) row.parentId?.let { taskDao.getTask(it) } else null
-        taskDao.setStatus(
+        val cascaded = taskDao.updateStatusAndCompleteParent(
             id = taskId,
             status = status,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         )
         analytics.logTimerTaskStatusChanged(row, status)
-        if (parentBefore != null && taskDao.completeParentIfSubtasksDone(taskId, completedAt = now, updatedAt = now) > 0) {
+        if (parentBefore != null && cascaded) {
             analytics.logTimerTaskStatusChanged(parentBefore, "done")
         }
     }

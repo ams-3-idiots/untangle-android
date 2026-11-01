@@ -80,6 +80,7 @@ internal class PlanRepositoryImpl @Inject constructor(
             to = if (isDone) STATUS_DONE else STATUS_ACTIVE,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         ) != null
     }
 
@@ -230,13 +231,13 @@ internal class PlanRepositoryImpl @Inject constructor(
 
     override suspend fun setSubtaskDone(id: String, isDone: Boolean) {
         val now = nowStamp()
-        taskDao.setStatus(
+        taskDao.updateStatusAndCompleteParent(
             id = id,
             status = if (isDone) STATUS_DONE else STATUS_ACTIVE,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         )
-        if (isDone) taskDao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now)
     }
 
     override suspend fun addSubtask(parentId: String, title: String): String? {

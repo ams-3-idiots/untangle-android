@@ -169,7 +169,7 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `체크는 active에서 done으로 바꾸고 완료 시각과 수정 시각에 같은 now를 쓴다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a")
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } returns row("a")
 
         repository.setTaskDone("a", DAY, isDone = true)
 
@@ -181,6 +181,7 @@ class PlanRepositoryImplTest {
                 to = "done",
                 completedAt = NOW_ISO,
                 updatedAt = NOW_ISO,
+                newEventId = any(),
             )
         }
         confirmVerified(dao)
@@ -188,7 +189,7 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `되돌리기는 done에서 active로 바꾸고 완료 시각을 비운다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a", status = "done")
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } returns row("a", status = "done")
 
         repository.setTaskDone("a", DAY, isDone = false)
 
@@ -200,6 +201,7 @@ class PlanRepositoryImplTest {
                 to = "active",
                 completedAt = null,
                 updatedAt = NOW_ISO,
+                newEventId = any(),
             )
         }
         confirmVerified(dao)
@@ -207,32 +209,40 @@ class PlanRepositoryImplTest {
 
     @Test
     fun `날짜는 오늘이 아니라 넘긴 plannedFor로 건다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } returns null
 
         repository.setTaskDone("a", DAY.minusDays(1), isDone = true)
 
         coVerify(exactly = 1) {
-            dao.transitionStatusOfPlannedParent(id = "a", day = "2026-10-04", from = any(), to = any(), completedAt = any(), updatedAt = any())
+            dao.transitionStatusOfPlannedParent(
+                id = "a",
+                day = "2026-10-04",
+                from = any(),
+                to = any(),
+                completedAt = any(),
+                updatedAt = any(),
+                newEventId = any(),
+            )
         }
     }
 
     @Test
     fun `바뀐 행이 없으면 false를 돌려준다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns null
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } returns null
 
         assertThat(repository.setTaskDone("a", DAY, isDone = true)).isFalse()
     }
 
     @Test
     fun `전이된 행이 있으면 true를 돌려준다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } returns row("a")
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } returns row("a")
 
         assertThat(repository.setTaskDone("a", DAY, isDone = true)).isTrue()
     }
 
     @Test
     fun `쓰기 실패는 삼키지 않고 던진다`() = runTest {
-        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
+        coEvery { dao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } throws IllegalStateException("disk")
 
         val error = runCatching { repository.setTaskDone("a", DAY, isDone = true) }.exceptionOrNull()
 
@@ -822,26 +832,37 @@ class PlanRepositoryImplTest {
     }
 
     @Test
-    fun `하위 완료는 상태를 쓴 뒤 부모 연쇄 완료를 부른다`() = runTest {
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
-        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 1
+    fun `하위 완료는 부모 연쇄 완료까지 잇는 상태 쓰기로 쓴다`() = runTest {
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns true
 
         repository.setSubtaskDone("s", isDone = true)
 
-        coVerifyOrder {
-            dao.setStatus(id = "s", status = "done", completedAt = NOW_ISO, updatedAt = NOW_ISO)
-            dao.completeParentIfSubtasksDone(subtaskId = "s", completedAt = NOW_ISO, updatedAt = NOW_ISO)
+        coVerify(exactly = 1) {
+            dao.updateStatusAndCompleteParent(
+                id = "s",
+                status = "done",
+                completedAt = NOW_ISO,
+                updatedAt = NOW_ISO,
+                newEventId = any(),
+            )
         }
     }
 
     @Test
-    fun `하위 되돌리기는 완료 시각을 비우고 연쇄를 부르지 않는다`() = runTest {
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+    fun `하위 되돌리기는 완료 시각을 비운다`() = runTest {
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns false
 
         repository.setSubtaskDone("s", isDone = false)
 
-        coVerify(exactly = 1) { dao.setStatus(id = "s", status = "active", completedAt = null, updatedAt = NOW_ISO) }
-        coVerify(exactly = 0) { dao.completeParentIfSubtasksDone(any(), any(), any()) }
+        coVerify(exactly = 1) {
+            dao.updateStatusAndCompleteParent(
+                id = "s",
+                status = "active",
+                completedAt = null,
+                updatedAt = NOW_ISO,
+                newEventId = any(),
+            )
+        }
     }
 
     @Test

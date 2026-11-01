@@ -102,13 +102,13 @@ class ChatRepositoryImplTest {
         coEvery { dao.getTask("done-child") } returns taskEntity("done-child", status = "done")
         coEvery { dao.getTask("archived-child") } returns taskEntity("archived-child", status = "archived")
         coEvery { dao.getTask("deleted-child") } returns null
-        coEvery { dao.setStatus(any(), any(), any(), any()) } just Runs
+        coEvery { dao.updateStatus(any(), any(), any(), any(), any()) } just Runs
 
         val changed = repo.markDone(listOf("new-child", "done-child", "archived-child", "deleted-child", "new-child"))
 
         assertThat(changed).containsExactly("new-child")
-        coVerify(exactly = 1) { dao.setStatus("new-child", "done", any(), any()) }
-        coVerify(exactly = 1) { dao.setStatus(any(), any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateStatus("new-child", "done", any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateStatus(any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -860,7 +860,7 @@ class ChatRepositoryImplTest {
         assertThat(applied.result).isEqualTo(ProposalResult.Applied("pr-1", "p"))
         coVerify { dao.updateSnapshot("p", "새 제목", any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.updateSnapshot("s2", any(), any(), any(), any(), any()) }
-        coVerify(exactly = 0) { dao.setStatus("s2", any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateStatus("s2", any(), any(), any(), any()) }
         coVerify(exactly = 0) { dao.softDeleteActiveSubtasks(match { "s2" in it }, any(), any()) }
         assertThat(inserted.map { it.id }).containsExactly("s3")
     }
@@ -1054,7 +1054,7 @@ class ChatRepositoryImplTest {
         )
         coEvery { dao.restoreSoftDeleted(any(), any(), any()) } just Runs
         coEvery { dao.getTask(any()) } coAnswers { rows[firstArg<String>()] }
-        coEvery { dao.setStatus(any(), any(), any(), any()) } coAnswers {
+        coEvery { dao.updateStatus(any(), any(), any(), any(), any()) } coAnswers {
             rows[firstArg()] = checkNotNull(rows[firstArg()]).copy(status = secondArg())
         }
         coEvery { dao.updateSnapshot(any(), any(), any(), any(), any(), any()) } just Runs
@@ -1067,8 +1067,8 @@ class ChatRepositoryImplTest {
         )
 
         assertThat(undone).isTrue()
-        coVerify(exactly = 1) { dao.setStatus("s1", "active", null, any()) }
-        coVerify(exactly = 0) { dao.setStatus("s2", any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateStatus("s1", "active", null, any(), any()) }
+        coVerify(exactly = 0) { dao.updateStatus("s2", any(), any(), any(), any()) }
         // 다시 연 단계라야 반영이 원래 제목을 되돌린다.
         coVerify(exactly = 1) { dao.updateSnapshot("s1", "옛 단계", any(), any(), any(), any()) }
     }
