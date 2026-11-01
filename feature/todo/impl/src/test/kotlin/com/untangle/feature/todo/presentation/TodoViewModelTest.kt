@@ -1459,16 +1459,17 @@ class TodoViewModelTest {
     }
 
     @Test
-    fun `답하지 않고 탭을 떠나 닫힌 동의 시트는 복귀에서 다시 뜬다`() = runTest {
+    fun `답하지 않고 탭을 떠나 닫힌 동의 시트는 거절로 저장되고 다시 뜨지 않는다`() = runTest {
         pushEnabled.value = null
         val vm = viewModel()
         vm.handleIntent(TodoContract.Intent.CheckNotificationPermission(false))
 
         vm.handleIntent(TodoContract.Intent.DismissSheets)
         assertThat(vm.uiState.value.isPushPermissionSheetVisible).isFalse()
+        assertThat(pushEnabled.value).isFalse()
 
         vm.handleIntent(TodoContract.Intent.NotificationPermissionChanged(false))
-        assertThat(vm.uiState.value.isPushPermissionSheetVisible).isTrue()
+        assertThat(vm.uiState.value.isPushPermissionSheetVisible).isFalse()
     }
 
     @Test

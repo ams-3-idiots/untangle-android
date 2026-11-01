@@ -168,8 +168,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
-                // 답하지 않고 닫힌 동의 시트는 다음 화면 복귀에서 다시 묻는다.
-                if (currentState.isPushPermissionSheetVisible) pushPermissionChecked = false
+                // 답하지 않고 떠나도 거절로 저장한다 — 서버는 답이 없는 상태를 받지 않는다.
+                if (currentState.isPushPermissionSheetVisible) answerPushPermission(false)
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
