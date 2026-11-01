@@ -95,6 +95,10 @@ internal abstract class TaskDaoTestBase {
         plannedTime = plannedTime,
     )
 
+    private var eventCount = 0
+
+    protected fun newEventId(): String = "event-${++eventCount}"
+
     /** 자기참조 FK 때문에 부모가 자식보다 먼저 와야 한다. */
     protected suspend fun seed(vararg tasks: TaskEntity) = tasks.forEach { dao.upsert(it) }
 
