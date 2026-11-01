@@ -1,5 +1,7 @@
 package com.untangle.feature.timer.presentation
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -15,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -71,6 +74,15 @@ internal fun TimerScreen(
         )
     }
 
+    if (state.isKeepScreenOn && state.isKeepScreenOnToggleVisible) {
+        // 뷰의 keepScreenOn(`Modifier.keepScreenOn()` 포함)은 앱을 내렸다 올리면 창 플래그로 굳어 해제되지 않는다(S21 실측).
+        val window = LocalActivity.current?.window
+        DisposableEffect(window) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            onDispose { window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON) }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -82,9 +94,11 @@ internal fun TimerScreen(
             isFinished = state.phase == TimerPhase.FINISHED,
             isCompleteVisible = state.isCompleteChipVisible,
             mode = state.mode.takeIf { state.isModePickerVisible },
+            isKeepScreenOn = state.isKeepScreenOn.takeIf { state.isKeepScreenOnToggleVisible },
             onClose = { onIntent(TimerContract.Intent.EndSession) },
             onComplete = { onIntent(TimerContract.Intent.CompleteTask) },
             onPickMode = { onIntent(TimerContract.Intent.PickMode(it)) },
+            onToggleKeepScreenOn = { onIntent(TimerContract.Intent.ToggleKeepScreenOn) },
         )
         // 할 일을 아직 못 읽은 구간에는 제목도 남은 시간도 댈 수 없다.
         if (state.isLoading) return@Column

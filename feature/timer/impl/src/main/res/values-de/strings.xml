@@ -11,12 +11,16 @@
     <string name="timer_finish_button">Beenden, Aufgabe offen lassen</string>
 
     <string name="timer_cd_close">Schließen</string>
+    <string name="timer_cd_keep_screen_on">Bildschirm anlassen</string>
 
-    <string name="timer_mode_pomodoro">Pomodoro</string>
+    <string name="timer_mode_pomodoro">Timer</string>
     <string name="timer_mode_stopwatch">Stoppuhr</string>
 
     <string name="timer_ready_subtitle">Wenn du jetzt startest, endet der Timer um %1$s</string>
     <string name="timer_stopwatch_ready_subtitle">Zeichne deine Fokuszeit ohne Zeitlimit auf</string>
+
+    <string name="timer_keep_screen_on_enabled">Bildschirm bleibt an</string>
+    <string name="timer_keep_screen_on_disabled">Bildschirm bleibt nicht mehr an</string>
 
     <string name="timer_paused_label">Pausiert</string>
     <string name="timer_minute_unit">Min.</string>
@@ -33,7 +37,7 @@
     <string name="timer_subtask_header">Teilaufgaben</string>
     <string name="timer_subtask_count_format">%1$d / %2$d</string>
 
-    <string name="timer_finished_label">Pomodoro abgeschlossen</string>
+    <string name="timer_finished_label">Timer abgeschlossen</string>
     <string name="timer_finished_title">Du hast dich %1$d Min. konzentriert</string>
     <string name="timer_finished_question">Hast du „%1$s“ auch erledigt?</string>
     <string name="timer_break_title">Zeit für eine kurze Pause</string>
