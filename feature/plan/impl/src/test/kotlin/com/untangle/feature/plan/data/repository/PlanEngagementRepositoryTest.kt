@@ -1,10 +1,12 @@
 package com.untangle.feature.plan.data.repository
 
+import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.EngagementDao
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
+import io.mockk.slot
 import io.mockk.verify
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -21,8 +23,21 @@ class PlanEngagementRepositoryTest {
         repository.setEditing(true)
         repository.setEditing(false)
 
-        coVerify(exactly = 1) { dao.setActivity("plan_sheet", "editing") }
-        coVerify(exactly = 1) { dao.clearActivity("plan_sheet") }
+        val source = slot<String>()
+        coVerify(exactly = 1) { dao.setActivity(capture(source), "editing") }
+        coVerify(exactly = 1) { dao.clearActivity(source.captured) }
+        assertThat(source.captured).startsWith("plan_sheet:")
+    }
+
+    @Test
+    fun `인스턴스마다 다른 source로 쓴다`() = runTest {
+        val other = PlanEngagementRepository(dao, crashReporter)
+        repository.setEditing(true)
+        other.setEditing(true)
+
+        val sources = mutableListOf<String>()
+        coVerify(exactly = 2) { dao.setActivity(capture(sources), "editing") }
+        assertThat(sources.toSet()).hasSize(2)
     }
 
     @Test

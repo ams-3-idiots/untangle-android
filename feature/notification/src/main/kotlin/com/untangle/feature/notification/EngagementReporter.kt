@@ -124,7 +124,10 @@ class EngagementReporter @Inject internal constructor(
         var previous: String? = null
         tokenManager.userId.filterNotNull().collect { userId ->
             if (previous != null && previous != userId) {
-                runCatchingCancellable { engagementDao.resetQueue() }.onFailure(crashReporter::recordException)
+                runCatchingCancellable {
+                    engagementDao.resetQueue()
+                    if (foreground.value) engagementDao.startSession(newId(), newId(), utcNowIsoMillis())
+                }.onFailure(crashReporter::recordException)
             }
             previous = userId
         }

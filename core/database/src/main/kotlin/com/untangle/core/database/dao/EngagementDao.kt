@@ -91,12 +91,16 @@ abstract class EngagementDao {
     @Query("SELECT EXISTS(SELECT 1 FROM engagement_activity WHERE kind = :kind)")
     abstract fun observeActivity(kind: String): Flow<Boolean>
 
-    /** 계정이 바뀌면 앞 계정의 미전송 이벤트를 버리고, 새 이벤트는 다음 설치 id가 채택할 때까지 주인 없이 쌓는다. */
+    /**
+     * 계정이 바뀌면 앞 계정의 미전송 이벤트와 사용 구간을 버리고, 새 이벤트는 다음 설치 id가 채택할 때까지 주인 없이
+     * 쌓는다. 전면이면 호출자가 새 계정의 사용 구간을 연다.
+     */
     @Transaction
     open suspend fun resetQueue() {
         ensureCursor()
         deleteAllEvents()
         clearInstallation()
+        setSessionId(null)
     }
 
     /** 지난 프로세스의 편집·집중·사용 구간은 이어지지 않는다. 앱 진입·이탈 이벤트를 합성하지 않는다. */

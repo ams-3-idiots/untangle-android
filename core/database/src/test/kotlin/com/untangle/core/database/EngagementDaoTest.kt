@@ -95,11 +95,12 @@ internal class EngagementDaoTest {
 
         dao.resetQueue()
         dao.endSession(eventId = "e2", occurredAt = T1)
+        dao.startSession("s2", eventId = "e3", occurredAt = T1)
         dao.adoptInstallation("install-b")
 
         val events = dao.getPending(10)
         assertThat(events.map { Triple(it.eventId, it.installationId, it.sequence) })
-            .containsExactly(Triple("e2", "install-b", 1L))
+            .containsExactly(Triple("e3", "install-b", 1L))
     }
 
     @Test
