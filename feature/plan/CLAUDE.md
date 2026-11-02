@@ -27,13 +27,14 @@
 - 날짜 칩은 입력 시트 위에 `core:ui`의 `DateSheet`를 띄운다. 확정만 `Intent.ConfirmAddSchedule`로 반영되고, "없음"(`ConfirmAddSchedule(null, null, null)`)은 날짜 없는 할 일을 만든다.
 
 ## 언제든지 줄
-- 고른 날에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`). 할 일이 없어도 줄을 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리면 안 된다.
+- 고른 날에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`). 미완료는 `anytimeOrder`(`sort_order` 하나)로 놓아 목록 아무 때나 섹션과 같은 순서다 — 알림·중요도로 정렬하면 끌어 놓은 자리가 되돌아간다. 할 일이 없어도 줄을 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리면 안 된다.
 - 접힘 값(`State.anytimeCollapsed`)은 메모리에만 둔다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 쓰지 않는다.
 
 ## 목록 보기
 - `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(`PreferencesLoaded` 한 이벤트)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않는다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다.
-- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(0.2초, todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setTaskDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 빼고, 카드는 할 일 탭 목록과 같은 `animateItem` 스프링으로 완료됨 섹션으로 움직인다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
+- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setTaskDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 뺀다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
 - 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+- 아무 때나 섹션의 미완료 카드만 길게 눌러 끌어 순서를 바꾼다(선택 모드·체크 중 제외). 끄는 동안의 순서는 `PlanListView`가 들고, 놓으면 `Intent.ReorderAnytime`이 `PlanRepository.reorder`로 바로 쓴다(할 일 탭 보관함과 같다).
 
 ## 선택 모드
 - **선택 모드는 `State.selectedIds`(null = 아님)이고 저장하지 않는다.** `PlanRoute`는 탭을 떠날 때(구성 변경 제외) `EndSelection`을 보내고, app에는 Boolean 하나(`onSelectionModeChange`)만 알린다.

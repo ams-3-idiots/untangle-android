@@ -1302,7 +1302,11 @@ class PlanViewModelTest {
 
     @Test
     fun `블록을 줄에 놓으면 쓰기 전에 블록이 사라지고 줄의 원래 자리에 선다`() {
-        val viewModel = viewModel(task("b"), task("a", start = "10:00"), task("c"))
+        val viewModel = viewModel(
+            task("b", sortOrder = 1024),
+            task("a", start = "10:00", sortOrder = 2048),
+            task("c", sortOrder = 3072),
+        )
         holdWrite()
 
         viewModel.handleIntent(PlanContract.Intent.DropTask("a", null))
@@ -2509,12 +2513,12 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `언제든지 줄은 고른 날에 배정되고 시작 시각이 없는 할 일만 저장소가 낸 순서대로 담는다`() {
+    fun `언제든지 줄은 고른 날에 배정되고 시작 시각이 없는 할 일만 중요도와 상관없이 sortOrder 순으로 담는다`() {
         val viewModel = viewModel(
-            task("b", order = 2),
+            task("a", importance = 1, sortOrder = 2048, order = 1),
             task("timed", start = "09:00"),
             task("prev", plannedFor = DAY.minusDays(1)),
-            task("a", order = 1),
+            task("b", importance = 3, sortOrder = 1024, order = 2),
         )
 
         assertThat(viewModel.anytimeRow.tasks.map { it.id }).containsExactly("b", "a").inOrder()
@@ -4059,6 +4063,33 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `목록 아무 때나 카드는 알림 시각·중요도와 상관없이 sortOrder와 id 순이다`() {
+        val viewModel = viewModel(
+            task("reminded", importance = 1, sortOrder = 3072, remindAt = Instant.parse("2026-10-05T00:30:00Z"), order = 1),
+            task("high", importance = 1, sortOrder = 2048, order = 2),
+            task("lowB", importance = 3, sortOrder = 1024, order = 3),
+            task("lowA", importance = 3, sortOrder = 1024, order = 4),
+        )
+
+        assertThat(viewModel.list.anytime.map { it.task.id })
+            .containsExactly("lowA", "lowB", "high", "reminded").inOrder()
+    }
+
+    @Test
+    fun `아무 때나 카드를 끌어 놓으면 놓은 순서를 쓰고 선택 모드에서는 쓰지 않는다`() {
+        val viewModel = viewModel(task("a", order = 1), task("b", order = 2))
+
+        viewModel.handleIntent(PlanContract.Intent.ReorderAnytime(listOf("b", "a")))
+
+        coVerify(exactly = 1) { repository.reorder(listOf("b", "a")) }
+
+        viewModel.handleIntent(PlanContract.Intent.StartSelection)
+        viewModel.handleIntent(PlanContract.Intent.ReorderAnytime(listOf("a", "b")))
+
+        coVerify(exactly = 0) { repository.reorder(listOf("a", "b")) }
+    }
+
+    @Test
     fun `시작 시각이 같고 알림 시각만 다른 두 할 일은 알림 시각과 상관없이 중요도 순이다`() {
         val viewModel = viewModel(
             *rows(
@@ -4100,10 +4131,10 @@ class PlanViewModelTest {
     @Test
     fun `아무 때나 섹션은 같은 날 언제든지 줄의 남은 카드와 같은 순서다`() {
         val viewModel = viewModel(
-            task("b", order = 2),
+            task("a", importance = 1, sortOrder = 2048, order = 1),
             task("done", isDone = true, order = 3),
             task("timed", start = "09:00"),
-            task("a", order = 1),
+            task("b", importance = 3, sortOrder = 1024, order = 2),
         )
 
         val anytimeIds = viewModel.list.anytime.map { it.task.id }

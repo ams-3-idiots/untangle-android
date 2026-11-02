@@ -272,6 +272,7 @@ private fun PlanListBody(
             onToggleDone = { onIntent(PlanContract.Intent.ToggleDone(it)) },
             onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
             onToggleExpanded = { onIntent(PlanContract.Intent.ToggleTaskExpanded(it)) },
+            onReorderAnytime = { onIntent(PlanContract.Intent.ReorderAnytime(it)) },
             onCheckSubtask = { taskId, subtaskId -> onIntent(PlanContract.Intent.CheckSubtask(taskId, subtaskId)) },
             modifier = Modifier.fillMaxSize(),
         )

@@ -237,6 +237,9 @@ internal interface PlanContract {
 
         data class ToggleTaskExpanded(val taskId: String) : Intent
 
+        // 목록 보기 아무 때나 섹션의 미완료 카드를 끌어 놓은 뒤의 순서다.
+        data class ReorderAnytime(val taskIds: List<String>) : Intent
+
         data class CheckSubtask(val taskId: String, val subtaskId: String) : Intent
 
         data class OpenTask(val id: String) : Intent

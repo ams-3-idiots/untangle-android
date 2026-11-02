@@ -51,7 +51,7 @@ internal data class ClockRange(val start: LocalTime, val end: LocalTime)
 
 internal data class SubtaskProgress(val completed: Int, val total: Int)
 
-// 아무 때나·완료됨은 toPlanTasks()가 낸 순서(언제든지 줄과 같은 순서·최근에 끝낸 순)를 그대로 쓴다.
+// 아무 때나는 언제든지 줄과 같은 anytimeOrder, 완료됨은 toPlanTasks()가 낸 순서(최근에 끝낸 순)다.
 internal fun planListUiState(
     day: LocalDate,
     tasks: List<PlanTask>,
@@ -64,7 +64,7 @@ internal fun planListUiState(
     val (done, remaining) = shown.partition { it.isDone }
     val (anytime, planned) = remaining.partition { it.startTime == null }
     return PlanListUiState(
-        anytime = anytime.map { it.toListCard(expandedTaskIds, completingTaskIds) },
+        anytime = anytime.sortedWith(anytimeOrder).map { it.toListCard(expandedTaskIds, completingTaskIds) },
         planned = planned.sortedWith(plannedOrder(day)).map { it.toListCard(expandedTaskIds, completingTaskIds) },
         done = done.map { it.toListCard(expandedTaskIds, completingTaskIds) },
         collapsedSections = collapsedSections,

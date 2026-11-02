@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -41,6 +42,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -66,6 +68,8 @@ import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
 import com.untangle.feature.plan.presentation.contract.state.PlanListCard
 import com.untangle.feature.plan.presentation.contract.state.PlanListUiState
+import sh.calvin.reorderable.ReorderableItem
+import sh.calvin.reorderable.rememberReorderableLazyListState
 
 private val SubtaskRowHeight = 40.dp
 private val SubtaskIconSize = 14.dp
@@ -84,6 +88,7 @@ internal fun PlanListView(
     onOpenTask: (String) -> Unit,
     onToggleExpanded: (String) -> Unit,
     onCheckSubtask: (taskId: String, subtaskId: String) -> Unit,
+    onReorderAnytime: (taskIds: List<String>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     if (list.isEmptyDay) {
@@ -91,7 +96,22 @@ internal fun PlanListView(
         return
     }
     val dimens = UntangleTheme.dimens
+    val listState = rememberLazyListState()
+    // 끄는 동안의 아무 때나 순서는 화면이 들고, 놓은 뒤 다음 방출에서 내려놓는다(할 일 탭 보관함과 같다).
+    // 순서만 들고 카드는 매 프레임 최신 목록에서 고른다 — 카드를 들면 완료한 카드가 한 프레임 동안 완료됨 섹션과
+    // 겹쳐 같은 key가 두 번 쓰인다.
+    var dragOrder by remember { mutableStateOf<Map<String, Int>?>(null) }
+    val anytime = dragOrder?.let { order -> list.anytime.sortedBy { order[it.task.id] ?: Int.MAX_VALUE } } ?: list.anytime
+    val reorderState = rememberReorderableLazyListState(listState) { from, to ->
+        val ids = anytime.map { it.task.id }.toMutableList()
+        ids.add(ids.indexOf(to.key), ids.removeAt(ids.indexOf(from.key)))
+        dragOrder = ids.withIndex().associate { (i, id) -> id to i }
+    }
+    LaunchedEffect(list.anytime) {
+        if (!reorderState.isAnyItemDragging) dragOrder = null
+    }
     LazyColumn(
+        state = listState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = dimens.space5, end = dimens.space5, bottom = dimens.space5),
     ) {
@@ -105,21 +125,36 @@ internal fun PlanListView(
                 )
             }
             if (!section.isCollapsed) {
-                items(section.cards, key = { it.task.id }) { card ->
-                    ListCard(
-                        card = card,
-                        selecting = selectedIds != null,
-                        selected = selectedIds?.let { card.task.id in it }?.takeIf { card.task.id in selectableIds },
-                        onToggleSelected = { onToggleSelected(card.task.id) },
-                        completingSubtaskIds = list.completingSubtaskIds,
-                        onToggleDone = { onToggleDone(card.task.id) },
-                        onOpen = { onOpenTask(card.task.id) },
-                        onToggleExpanded = { onToggleExpanded(card.task.id) },
-                        onCheckSubtask = { subtaskId -> onCheckSubtask(card.task.id, subtaskId) },
-                        modifier = animateListItem()
-                            .padding(bottom = dimens.space2)
-                            .then(planCardBounds(card.task.id)),
-                    )
+                val isAnytime = section.section == PlanListSection.ANYTIME
+                items(if (isAnytime) anytime else section.cards, key = { it.task.id }) { card ->
+                    // 꺼진 카드(다른 섹션·선택 모드·체크 중)는 들지도, 그 자리에 놓지도 못한다.
+                    val draggable = isAnytime && selectedIds == null && !card.task.isDone && !card.isCompleting
+                    ReorderableItem(
+                        state = reorderState,
+                        key = card.task.id,
+                        enabled = draggable,
+                        animateItemModifier = animateListItem(),
+                    ) { isDragging ->
+                        ListCard(
+                            card = card,
+                            selecting = selectedIds != null,
+                            selected = selectedIds?.let { card.task.id in it }?.takeIf { card.task.id in selectableIds },
+                            onToggleSelected = { onToggleSelected(card.task.id) },
+                            completingSubtaskIds = list.completingSubtaskIds,
+                            onToggleDone = { onToggleDone(card.task.id) },
+                            onOpen = { onOpenTask(card.task.id) },
+                            onToggleExpanded = { onToggleExpanded(card.task.id) },
+                            onCheckSubtask = { subtaskId -> onCheckSubtask(card.task.id, subtaskId) },
+                            modifier = Modifier
+                                .padding(bottom = dimens.space2)
+                                .longPressDraggableHandle(
+                                    enabled = draggable,
+                                    onDragStopped = { onReorderAnytime(anytime.map { it.task.id }) },
+                                )
+                                .shadow(if (isDragging) dimens.cardElevation else 0.dp, UntangleTheme.shapes.lg)
+                                .then(planCardBounds(card.task.id)),
+                        )
+                    }
                 }
             }
         }
