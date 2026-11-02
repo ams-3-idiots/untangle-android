@@ -15,6 +15,7 @@ import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.data.repository.EditingActivityRepository
 import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
@@ -40,9 +41,12 @@ import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import com.untangle.feature.todo.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -64,6 +68,7 @@ internal class TodoViewModel @Inject constructor(
     private val toggleTodoUseCase: ToggleTodoUseCase,
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
+    private val editingActivityRepository: EditingActivityRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
     private val claimReviewPromptUseCase: ClaimReviewPromptUseCase,
     private val reportRepository: ReportRepository,
@@ -94,6 +99,18 @@ internal class TodoViewModel @Inject constructor(
             .map(TodoContract.Event::DoneHiddenLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
+        // 시트 열림은 State가 쥐므로 바뀐 값만 신호로 옮긴다.
+        uiState
+            .map { it.isAddSheetVisible || it.edit != null }
+            .distinctUntilChanged()
+            .onEach { editingActivityRepository.setEditing(it) }
+            .launchIn(viewModelScope)
+    }
+
+    override fun onCleared() {
+        // viewModelScope는 이미 닫혔다.
+        CoroutineScope(Dispatchers.IO).launch { editingActivityRepository.setEditing(false) }
+        super.onCleared()
     }
 
     // 키는 처리 뒤에도 백스택에 남아 복원마다 같은 요청이 다시 들어온다. 열린 수정 시트의 초안은 저장하지 않고 버리고, 열린 추가 시트는 초안째 그대로 둔다(같은 프레임에 닫고 열어 컴포지션에서 빠지지 않는다).

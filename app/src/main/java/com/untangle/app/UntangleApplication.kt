@@ -4,6 +4,7 @@ import android.app.Application
 import com.untangle.core.analytics.attribution.api.AttributionTracker
 import com.untangle.core.auth.TokenManager
 import com.untangle.feature.login.OnboardingCompletion
+import com.untangle.feature.notification.EngagementReporter
 import com.untangle.feature.notification.PushRegistration
 import com.untangle.feature.notification.TaskReminders
 import com.untangle.feature.widget.WidgetUpdates
@@ -25,6 +26,9 @@ class UntangleApplication : Application() {
 
     @Inject
     lateinit var pushRegistration: PushRegistration
+
+    @Inject
+    lateinit var engagementReporter: EngagementReporter
 
     @Inject
     lateinit var widgetUpdates: WidgetUpdates
@@ -49,5 +53,8 @@ class UntangleApplication : Application() {
         onboardingCompletion.start()
     }
 
-    private fun sendPushTokenToServer() = pushRegistration.start()
+    private fun sendPushTokenToServer() {
+        pushRegistration.start()
+        engagementReporter.start()
+    }
 }

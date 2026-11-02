@@ -31,7 +31,6 @@ class SyncPreferencesDataSourceTest {
 
     private companion object {
         val LAST_SYNCED_ACCOUNT_ID = stringPreferencesKey("lastSyncedAccountId")
-        val LAST_SYNC_SUCCESS_AT = stringPreferencesKey("lastSyncSuccessAt")
     }
 
     @get:Rule
@@ -61,27 +60,17 @@ class SyncPreferencesDataSourceTest {
     }
 
     @Test
-    fun markTaskSyncSuccess_persistsBothValuesUnderWireKeys() = runTest {
-        source.markTaskSyncSuccess(accountId = "user-1", at = "2026-10-05T00:00:00.000Z")
-
-        assertThat(source.lastSyncedAccountId.first()).isEqualTo("user-1")
-        val prefs = dataStore.data.first()
-        assertThat(prefs[LAST_SYNCED_ACCOUNT_ID]).isEqualTo("user-1")
-        assertThat(prefs[LAST_SYNC_SUCCESS_AT]).isEqualTo("2026-10-05T00:00:00.000Z")
-    }
-
-    @Test
-    fun markTaskSyncSuccess_overwritesThePreviousAccountAndTime() = runTest {
-        source.markTaskSyncSuccess(accountId = "user-1", at = "2026-10-05T00:00:00.000Z")
-        source.markTaskSyncSuccess(accountId = "user-2", at = "2026-10-06T00:00:00.000Z")
+    fun markSyncedAccount_persistsUnderWireKey_andOverwrites() = runTest {
+        source.markSyncedAccount("user-1")
+        source.markSyncedAccount("user-2")
 
         assertThat(source.lastSyncedAccountId.first()).isEqualTo("user-2")
-        assertThat(dataStore.data.first()[LAST_SYNC_SUCCESS_AT]).isEqualTo("2026-10-06T00:00:00.000Z")
+        assertThat(dataStore.data.first()[LAST_SYNCED_ACCOUNT_ID]).isEqualTo("user-2")
     }
 
     @Test
     fun `clear는 동기화 기록을 비운다`() = runTest {
-        source.markTaskSyncSuccess(accountId = "user-1", at = "2026-10-05T00:00:00.000Z")
+        source.markSyncedAccount("user-1")
 
         source.clear()
 

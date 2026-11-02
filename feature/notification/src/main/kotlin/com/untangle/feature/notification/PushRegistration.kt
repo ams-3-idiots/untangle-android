@@ -27,6 +27,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -59,6 +61,10 @@ class PushRegistration @Inject internal constructor(
     private val started = AtomicBoolean(false)
     // FCM 새 토큰과 전면 진입이 올린다 — 전면 진입마다 다시 보내 OS 권한·채널·빌드 변경을 따로 감지하지 않는다.
     private val sendRequests = MutableStateFlow(0)
+    private val _registrations = MutableStateFlow(0)
+
+    /** 설치 등록 PUT이 성공할 때마다 오른다 — 등록 전에 거절된 engagement batch를 다시 보내는 신호다. */
+    internal val registrations: StateFlow<Int> = _registrations.asStateFlow()
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
@@ -117,6 +123,7 @@ class PushRegistration @Inject internal constructor(
             if (error.errorCode() != PROBLEM_STALE_OBSERVATION) throw error
             remote.putInstallation(installationId, accountId, installationRequest(token, notificationsEnabled))
         }
+        _registrations.update { it + 1 }
     }
 
     private fun installationRequest(token: String?, notificationsEnabled: Boolean): InstallationRequestDto {

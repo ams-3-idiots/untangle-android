@@ -62,6 +62,9 @@
 - 옛 넷(`untangle-widget`·`untangle-reminder` scheme)은 게시된 알림과 위젯이 들고 있어 받기만 한다.
 - `source`와 진입 값(`remaining`·`widget_kind`·`reservation_id`·`campaign_type`·`notification_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다. 출처는 그 출처가 만드는 링크에서만 복원한다 — 위젯은 셋 모두, 알림(`notification`)은 할 일 링크, 푸시(`push`)는 오늘·오늘 할 일 추가 링크이고 `campaign_type`·`notification_id` 중 하나라도 없으면 출처 없음이다. `widget_kind`가 없으면 오늘 위젯이다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
 
+## engagement 신호
+`PlanEngagementRepository`가 `EngagementDao`에 쓴다. `PlanViewModel`이 추가·수정 시트가 하나라도 열린 동안 activity 행(source `plan_sheet:<저장소 인스턴스 UUID>`, kind `editing`)을 켜고 `onCleared`에서 끈다 — source가 ViewModel마다 달라야 늦게 도는 앞 ViewModel의 정리가 새 ViewModel의 행을 지우지 않는다. `today_tasks_viewed`는 `Resumed`와 오늘로 날짜를 바꾼 뒤 첫 `DayLoaded`에서 `todayViewPending`이 켜져 있고 `selectedDay == day == logicalToday()`일 때 한 번 남기며, Room 재방출과 첫 로드 전에 화면을 떠난(`Paused`) 경우에는 남기지 않는다. 쓰기 실패는 CrashReporter에만 남긴다.
+
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. `is_today`는 저장 시점의 논리적 오늘과 비교한다.
 - `task_status_changed`·`task_detail_viewed`·`todo_edit_opened`·`task_edited`는 `source="plan"`을 싣는다. `reminder_*`와 시트에서 더한 하위 할 일의 `task_created`(`source="manual"`)는 할 일 탭과 같은 값이라 출처를 가를 수 없다.

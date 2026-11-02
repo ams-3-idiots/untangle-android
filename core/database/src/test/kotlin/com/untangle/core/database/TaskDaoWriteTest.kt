@@ -346,6 +346,7 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
             to = "done",
             completedAt = T1,
             updatedAt = T1,
+            newEventId = ::newEventId,
         )
         val duplicate = dao.transitionStatusOfPlannedParent(
             id = "widget",
@@ -354,6 +355,7 @@ internal class TaskDaoWriteTest : TaskDaoTestBase() {
             to = "done",
             completedAt = T1,
             updatedAt = T1,
+            newEventId = ::newEventId,
         )
 
         assertThat(transitioned?.estimatedMinutes).isEqualTo(45)

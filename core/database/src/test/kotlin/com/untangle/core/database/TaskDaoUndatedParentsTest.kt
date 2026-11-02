@@ -57,8 +57,8 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
     fun completeUndatedParent_writesDoneWithCompletedAt_andReturnsTheOriginalRowOnce() = runTest {
         seed(task(id = "p", plannedFor = null, estimatedMinutes = 30, editedAt = E0))
 
-        val transitioned = dao.completeUndatedParent("p", completedAt = T1, updatedAt = T1)
-        val duplicate = dao.completeUndatedParent("p", completedAt = E1, updatedAt = E1)
+        val transitioned = dao.completeUndatedParent("p", completedAt = T1, updatedAt = T1, newEventId = ::newEventId)
+        val duplicate = dao.completeUndatedParent("p", completedAt = E1, updatedAt = E1, newEventId = ::newEventId)
 
         assertThat(transitioned?.estimatedMinutes).isEqualTo(30)
         assertThat(duplicate).isNull()
@@ -80,7 +80,7 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
         )
 
         listOf("dated", "done", "deleted", "child").forEach { id ->
-            assertThat(dao.completeUndatedParent(id, completedAt = T1, updatedAt = T1)).isNull()
+            assertThat(dao.completeUndatedParent(id, completedAt = T1, updatedAt = T1, newEventId = ::newEventId)).isNull()
         }
 
         assertThat(rawColumn("dated", "status")).isEqualTo("active")
@@ -97,7 +97,7 @@ internal class TaskDaoUndatedParentsTest : TaskDaoTestBase() {
             task(id = "child", parentId = "parent", plannedFor = null),
         )
 
-        assertThat(dao.completeUndatedParent("parent", completedAt = T1, updatedAt = T1)).isNotNull()
+        assertThat(dao.completeUndatedParent("parent", completedAt = T1, updatedAt = T1, newEventId = ::newEventId)).isNotNull()
 
         assertThat(checkNotNull(dao.getTask("parent")).status).isEqualTo("done")
         assertThat(checkNotNull(dao.getTask("child")).status).isEqualTo("active")

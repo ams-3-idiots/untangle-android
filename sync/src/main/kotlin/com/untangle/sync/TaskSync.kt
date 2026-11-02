@@ -15,6 +15,7 @@ import com.untangle.core.database.TaskFlushResult
 import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
+import com.untangle.core.datastore.sync.SyncStatusPreferencesDataSource
 import com.untangle.sync.data.SyncRunResult
 import com.untangle.sync.data.TaskSyncEngine
 import com.untangle.sync.data.local.SyncPreferencesDataSource
@@ -43,6 +44,7 @@ class TaskSync @Inject internal constructor(
     private val taskDao: TaskDao,
     private val tokenManager: TokenManager,
     private val prefs: SyncPreferencesDataSource,
+    private val syncStatus: SyncStatusPreferencesDataSource,
     private val syncStateDao: TaskSyncStateDao,
     @ApplicationContext private val context: Context,
     @ApplicationScope private val scope: CoroutineScope,
@@ -150,7 +152,7 @@ class TaskSync @Inject internal constructor(
         }
         return when {
             result !is SyncRunResult.Completed -> TaskFlushResult.FAILED
-            taskDao.getPendingSync(1).isEmpty() -> TaskFlushResult.FLUSHED
+            recordSuccessIfSettled() -> TaskFlushResult.FLUSHED
             else -> TaskFlushResult.PARTIAL
         }
     }
@@ -158,9 +160,17 @@ class TaskSync @Inject internal constructor(
     private suspend fun runOnce(): SyncRunResult? {
         val (accountId, result) = runAsAccount { engine.runOnce() } ?: return null
         if (result is SyncRunResult.Completed) {
-            prefs.markTaskSyncSuccess(accountId, utcNowIsoMillis())
+            prefs.markSyncedAccount(accountId)
+            recordSuccessIfSettled()
         }
         return result
+    }
+
+    /** 성공 시각은 "이 기기의 변경이 모두 서버에 있다"는 뜻이라 미전송이 남으면 쓰지 않는다. */
+    private suspend fun recordSuccessIfSettled(): Boolean {
+        if (taskDao.getPendingSync(1).isNotEmpty()) return false
+        syncStatus.recordSyncSucceeded(utcNowIsoMillis())
+        return true
     }
 
     /** 인증되지 않았거나 실행 도중 계정이 바뀌었으면 null 이다. */

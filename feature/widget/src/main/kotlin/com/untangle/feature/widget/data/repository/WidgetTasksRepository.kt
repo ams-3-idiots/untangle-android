@@ -10,6 +10,7 @@ import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.LocalDate
+import java.util.UUID
 import javax.inject.Inject
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
@@ -45,11 +46,12 @@ internal class WidgetTasksRepository @Inject constructor(
             to = STATUS_DONE,
             completedAt = now,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         ) != null
     }
 
     suspend fun markInboxTaskDone(id: String): Boolean {
         val now = utcNowIsoMillis()
-        return taskDao.completeUndatedParent(id = id, completedAt = now, updatedAt = now) != null
+        return taskDao.completeUndatedParent(id, completedAt = now, updatedAt = now) { UUID.randomUUID().toString() } != null
     }
 }

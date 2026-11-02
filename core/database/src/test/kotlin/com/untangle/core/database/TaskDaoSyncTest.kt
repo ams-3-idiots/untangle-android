@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.model.MeasurementStatus
 import com.untangle.core.database.model.TaskSyncStateEntity
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Before
 import org.junit.Test
@@ -44,6 +45,19 @@ internal class TaskDaoSyncTest : TaskDaoTestBase() {
         dao.updateTitle("t", title = "edited", editedAt = T1, updatedAt = T1)
 
         assertThat(dao.getPendingSync(LIMIT).map { it.id }).containsExactly("t")
+    }
+
+    @Test
+    fun observeHasPendingSync_agreesWithGetPendingSync() = runTest {
+        seed(task(id = "sample").copy(isSample = true))
+        assertThat(dao.observeHasPendingSync().first()).isFalse()
+
+        seed(task(id = "t", updatedAt = T0))
+        assertThat(dao.observeHasPendingSync().first()).isTrue()
+
+        syncStateDao.upsert(syncState(taskId = "t", syncedUpdatedAt = T0))
+        assertThat(dao.observeHasPendingSync().first()).isFalse()
+        assertThat(dao.getPendingSync(LIMIT)).isEmpty()
     }
 
     @Test

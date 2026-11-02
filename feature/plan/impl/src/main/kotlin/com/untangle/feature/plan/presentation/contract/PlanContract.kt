@@ -168,6 +168,7 @@ internal interface PlanContract {
 
     sealed interface Intent : BaseContract.Intent {
         data object Resumed : Intent
+        data object Paused : Intent
 
         data class SelectDay(val day: LocalDate) : Intent
 

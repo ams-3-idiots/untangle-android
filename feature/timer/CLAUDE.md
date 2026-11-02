@@ -38,6 +38,8 @@
 - `TimerCommands`(화면·알림이 서비스로 들어가는 주입 가능한 통로) · `TimerServiceCommands.kt`(액션 상수·인텐트 헬퍼 — 알림도 같은 인텐트를 만든다). `Context`를 여기 가둬 ViewModel이 들지 않게 한다 — 들면 유닛 테스트에서 그 경로를 부를 수 없다.
 - `TimerNotifier` — 화면과 같은 `TimerPhase`로 그리고 완료·휴식에는 액션 버튼을 붙이지 않는다. `formatClock`은 두 모드 모두 `MM:SS`로 적고 60분을 넘어도 시간 단위로 올리지 않는다 — 반올림 방향은 `displaySeconds`가 정했다.
 
+- engagement `focusing` 신호는 `TimerService`가 쓴다 — 화면이 아니라 서비스가 세션의 정본이라, 화면이 없어도 타이머가 진행 중인 동안만 켜진다.
+
 ### 그 밖
 - 집중 시간 표기는 `core:ui`의 `focusDurationLabel()`(앱 언어의 ICU 단위 서식, 한국어는 "1시간 00분"처럼 분을 두 자리로 채운다)이다.
 - 누적 집중 초를 배지 문구로 바꾸는 것도 `core:ui`의 `focusLabel(seconds)`다. 누적이 1분에 못 미치면 `null`이라 하위 작업 행에 배지를 그리지 않는다(타이머 없이 체크만 한 하위 작업).

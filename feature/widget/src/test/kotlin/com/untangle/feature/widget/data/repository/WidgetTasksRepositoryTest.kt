@@ -43,7 +43,7 @@ class WidgetTasksRepositoryTest {
     @Test
     fun markDone_writesStatusAndCompletedAtInOneGuardedCall() = runTest {
         var written: List<Any?>? = null
-        coEvery { taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any()) } answers {
+        coEvery { taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any()) } answers {
             written = (0..5).map { arg<Any?>(it) }
             row(id = "a")
         }
@@ -63,7 +63,7 @@ class WidgetTasksRepositoryTest {
     @Test
     fun markDone_reportsNoTransition_whenTheRowNoLongerMatches() = runTest {
         coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any())
         } returns null
 
         assertThat(repository.markDayPlanTaskDone("a", DAY)).isFalse()
@@ -72,13 +72,13 @@ class WidgetTasksRepositoryTest {
     @Test
     fun markDone_isTheOnlyWriteTheWidgetMakes() = runTest {
         coEvery {
-            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any())
+            taskDao.transitionStatusOfPlannedParent(any(), any(), any(), any(), any(), any(), any())
         } returns row(id = "a")
 
         repository.markDayPlanTaskDone("a", DAY)
 
         coVerify(exactly = 1) {
-            taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any())
+            taskDao.transitionStatusOfPlannedParent("a", any(), any(), any(), any(), any(), any())
         }
         confirmVerified(taskDao)
     }
@@ -100,20 +100,20 @@ class WidgetTasksRepositoryTest {
         val completedAt = slot<String>()
         val updatedAt = slot<String>()
         coEvery {
-            taskDao.completeUndatedParent("a", capture(completedAt), capture(updatedAt))
+            taskDao.completeUndatedParent("a", capture(completedAt), capture(updatedAt), any())
         } returns row(id = "a")
 
         val applied = repository.markInboxTaskDone("a")
 
         assertThat(applied).isTrue()
         assertThat(completedAt.captured).isEqualTo(updatedAt.captured)
-        coVerify(exactly = 1) { taskDao.completeUndatedParent("a", any(), any()) }
+        coVerify(exactly = 1) { taskDao.completeUndatedParent("a", any(), any(), any()) }
         confirmVerified(taskDao)
     }
 
     @Test
     fun markInboxDone_reportsNoTransition_whenTheRowGotADateOrIsDone() = runTest {
-        coEvery { taskDao.completeUndatedParent(any(), any(), any()) } returns null
+        coEvery { taskDao.completeUndatedParent(any(), any(), any(), any()) } returns null
 
         assertThat(repository.markInboxTaskDone("a")).isFalse()
     }

@@ -13,6 +13,7 @@ import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.ReportRepository
+import com.untangle.feature.todo.data.repository.EditingActivityRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
@@ -60,6 +61,7 @@ import java.time.LocalTime
 class TodoViewModelTest {
 
     private val todoRepository: TodoRepository = mockk(relaxed = true)
+    private val editingActivityRepository: EditingActivityRepository = mockk(relaxed = true)
     private val addTodo: AddTodoUseCase = mockk()
     private val saveTodoEdit = SaveTodoEditUseCase(todoRepository)
     private val analytics = RecordingAnalyticsHelper()
@@ -114,6 +116,7 @@ class TodoViewModelTest {
             toggleTodoUseCase = ToggleTodoUseCase(todoRepository),
             saveTodoEditUseCase = saveTodoEdit,
             todoRepository = todoRepository,
+            editingActivityRepository = editingActivityRepository,
             checkFeedbackDueUseCase = checkFeedbackDue,
             claimReviewPromptUseCase = claimReviewPrompt,
             reportRepository = reportRepository,
@@ -145,6 +148,17 @@ class TodoViewModelTest {
         assertThat(params.values).doesNotContain("우유 사기")
         assertThat(params.values).doesNotContain("준비물")
         assertThat(analytics.events.map { it.first }).containsNoneOf("reminder_set", "reminder_updated", "reminder_cancelled")
+    }
+
+    @Test
+    fun `추가 시트를 열면 editing을 켜고 닫으면 끈다`() = runTest {
+        val vm = viewModel(MutableStateFlow(listOf(parent)))
+
+        vm.handleIntent(TodoContract.Intent.OpenAddSheet)
+        coVerify { editingActivityRepository.setEditing(true) }
+
+        vm.handleIntent(TodoContract.Intent.CloseAddSheet)
+        coVerify { editingActivityRepository.setEditing(false) }
     }
 
     @Test

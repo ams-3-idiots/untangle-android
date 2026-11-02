@@ -5,7 +5,10 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.datastore.PreferencesStoreFactory
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -25,6 +28,8 @@ internal class NotificationDataStore(private val dataStore: DataStore<Preference
 
     /** 저장된 설치 id. 없으면 만들지 않고 null — 받은 푸시의 설치 id 를 대조할 때 쓴다. */
     suspend fun currentId(): String? = dataStore.data.first()[INSTALLATION_ID]
+
+    fun observeHasId(): Flow<Boolean> = dataStore.data.map { it[INSTALLATION_ID] != null }.distinctUntilChanged()
 
     suspend fun tokenOwner(): String? = dataStore.data.first()[TOKEN_OWNER]
 

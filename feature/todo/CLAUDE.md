@@ -72,6 +72,8 @@
 
 **상태 ACL**: `status`는 소문자 `'active'|'done'|'archived'`. 이 피처 소유 `TaskStatus`와의 왕복은 `TaskMapper`의 explicit `when`. **저장 표현이 계약이고 enum 이름은 아니다** — chat이 자기 enum으로 같은 컬럼을 읽고 쓰므로, 두 피처의 매퍼가 같은 문자열을 가리켜야 맞는다.
 
+**engagement 신호**: 추가·수정 시트가 하나라도 열려 있는 동안 `EngagementDao`의 activity 행(source `todo_sheet:<저장소 인스턴스 UUID>`, kind `editing`)을 켠다 — source가 ViewModel마다 달라야 늦게 도는 앞 ViewModel의 정리가 새 ViewModel의 행을 지우지 않는다. `TodoViewModel`이 `State`의 열림 여부가 바뀔 때 `EditingActivityRepository`로 쓰고 `onCleared`에서 끈다. 쓰기 실패는 CrashReporter에만 남긴다.
+
 **importance**: 도메인이 모델링하지 않는다. 앱이 쓰는 값은 `TodoRepositoryImpl.add`의 정수 상수(LOW) insert 하나뿐이고, `updateDetails`/`updateTitle`은 컬럼을 건드리지 않아 AI·서버가 채운 값을 덮지 않는다.
 
 **예상 시간 표시**: Inbox 카드 `🕐`는 **남은 시간**(완료 하위의 예상 시간을 뺀 잔여, 0 clamp), 수정 시트 칩은 **총량**(편집 대상 필드라 잔여를 넣으면 편집이 총량을 깎아 저장한다).

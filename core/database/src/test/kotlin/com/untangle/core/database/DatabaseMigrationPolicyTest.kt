@@ -600,6 +600,31 @@ class DatabaseMigrationPolicyTest {
         )
     }
 
+    @Test
+    fun `a shipped version 14 database keeps its rows and gains empty engagement tables`() {
+        seedVersion12Database(ddl = VERSION_14_DDL, version = 14)
+        val before = readSeededTasks()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val (after, engagementRows) = try {
+            val db = database.openHelper.writableDatabase
+            Pair(
+                db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
+                listOf("engagement_events", "engagement_cursor", "engagement_activity").sumOf { table ->
+                    db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                        cursor.moveToFirst()
+                        cursor.getInt(0)
+                    }
+                },
+            )
+        } finally {
+            database.close()
+        }
+
+        assertThat(after).isEqualTo(before)
+        assertThat(engagementRows).isEqualTo(0)
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -964,7 +989,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 15
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 16
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -1082,6 +1107,13 @@ class DatabaseMigrationPolicyTest {
                 "FOREIGN KEY(`task_id`) REFERENCES `tasks`(`id`) " +
                 "ON UPDATE NO ACTION ON DELETE CASCADE )",
         )
+
+        // `schemas/com.untangle.core.database.UntangleDatabase/14.json` 의 createSql 그대로.
+        val VERSION_14_DDL = VERSION_13_DDL.filterNot { it.startsWith("CREATE INDEX IF NOT EXISTS `index_tasks_") } +
+            listOf(
+                "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_sort_order` ON `tasks` (`parent_id`, `sort_order`)",
+                "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_planned_for` ON `tasks` (`parent_id`, `planned_for`)",
+            )
     }
 }
 

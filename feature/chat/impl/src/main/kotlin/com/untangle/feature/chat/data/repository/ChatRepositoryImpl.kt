@@ -149,7 +149,11 @@ internal class ChatRepositoryImpl @Inject constructor(
                         deletedAt?.let { taskDao.restoreSoftDeleted(original.id, it, updatedAt = now) }
                         // 반영은 완료 행을 건너뛰므로 수락이 완료로 돌린 단계를 먼저 연다 — 그 뒤 사용자가 다시 연 단계는 그대로다.
                         completedIds.filter { taskDao.getTask(it)?.status == TaskStatus.DONE.toCode() }
-                            .forEach { taskDao.setStatus(it, TaskStatus.ACTIVE.toCode(), completedAt = null, updatedAt = now) }
+                            .forEach { id ->
+                                taskDao.updateStatus(id, TaskStatus.ACTIVE.toCode(), completedAt = null, updatedAt = now) {
+                                    UUID.randomUUID().toString()
+                                }
+                            }
                         val applied = checkNotNull(proposal.after).withoutCompletedSubtasks().asApplied(original)
                         // 원래 값의 소요 시간 없음은 그대로 되돌린다 — 60분 기본값은 사용자가 확정한 카드의 몫이다.
                         changeTo(sessionId, applied, original, now, defaultsEstimate = false)
@@ -425,7 +429,7 @@ internal class ChatRepositoryImpl @Inject constructor(
             if (task == null || task.status != TaskStatus.ACTIVE.toCode()) {
                 false
             } else {
-                taskDao.setStatus(id = id, status = TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now)
+                taskDao.updateStatus(id, TaskStatus.DONE.toCode(), completedAt = now, updatedAt = now) { UUID.randomUUID().toString() }
                 true
             }
         }

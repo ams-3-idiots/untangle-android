@@ -11,6 +11,7 @@ import com.untangle.core.common.time.toPlannedTimeKey
 import com.untangle.core.database.TaskDataCleaner
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
+import com.untangle.core.database.dao.EngagementDao
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
@@ -48,6 +49,9 @@ internal object DatabaseModule {
     @Provides
     fun provideFocusRecordUploadStateDao(database: UntangleDatabase): FocusRecordUploadStateDao =
         database.focusRecordUploadStateDao()
+
+    @Provides
+    fun provideEngagementDao(database: UntangleDatabase): EngagementDao = database.engagementDao()
 
     @Provides
     fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
@@ -88,6 +92,7 @@ internal fun buildUntangleDatabase(
         MIGRATION_11_12,
         MIGRATION_12_13,
         MIGRATION_13_14,
+        MIGRATION_14_15,
     )
     .build()
 
@@ -232,6 +237,28 @@ private fun SupportSQLiteDatabase.moveRemindersToPlannedDateTime() {
                 local.toLocalTime().toPlannedTimeKey(),
                 id,
             ),
+        )
+    }
+}
+
+private val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `engagement_events` (`event_id` TEXT NOT NULL, `installation_id` TEXT, " +
+                "`sequence` INTEGER NOT NULL, `type` TEXT NOT NULL, `occurred_at` TEXT NOT NULL, " +
+                "`properties` TEXT NOT NULL, `rejected_reason` TEXT, PRIMARY KEY(`event_id`))",
+        )
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_engagement_events_installation_id_sequence` " +
+                "ON `engagement_events` (`installation_id`, `sequence`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `engagement_cursor` (`id` INTEGER NOT NULL, `installation_id` TEXT, " +
+                "`next_sequence` INTEGER NOT NULL, `session_id` TEXT, PRIMARY KEY(`id`))",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `engagement_activity` (`source` TEXT NOT NULL, " +
+                "`kind` TEXT NOT NULL, PRIMARY KEY(`source`))",
         )
     }
 }

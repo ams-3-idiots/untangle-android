@@ -196,6 +196,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             to = "done",
             completedAt = T1,
             updatedAt = T1,
+            newEventId = ::newEventId,
         )
 
         assertThat(rawColumn("edited", "status")).isEqualTo("done")
@@ -209,6 +210,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             to = "active",
             completedAt = null,
             updatedAt = E1,
+            newEventId = ::newEventId,
         )
 
         assertThat(rawColumn("edited", "status")).isEqualTo("active")
@@ -228,6 +230,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             to = "done",
             completedAt = T1,
             updatedAt = T1,
+            newEventId = ::newEventId,
         )
 
         assertThat(wrongDay).isNull()
@@ -241,6 +244,7 @@ internal class TaskDaoPlanDayTest : TaskDaoTestBase() {
             to = "done",
             completedAt = T1,
             updatedAt = T1,
+            newEventId = ::newEventId,
         )
 
         assertThat(rightDay?.plannedFor).isEqualTo(DAY_BEFORE)

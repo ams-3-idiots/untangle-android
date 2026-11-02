@@ -51,7 +51,7 @@ fun PlanRoute(
 
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(PlanContract.Intent.Resumed)
-        onPauseOrDispose {}
+        onPauseOrDispose { viewModel.handleIntent(PlanContract.Intent.Paused) }
     }
 
     val drag = remember { BlockDragState() }
