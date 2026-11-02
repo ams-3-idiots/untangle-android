@@ -39,6 +39,8 @@ internal data class PlanListSectionUiState(
 internal data class PlanListCard(
     val task: PlanTask,
     val timeRange: ClockRange?,
+    // 언제든지 카드만 싣는다. 값이 없으면 기본 블록 길이를 보이지 않는다.
+    val minutes: Int?,
     val progress: SubtaskProgress?,
     val remainingSubtasks: List<PlanSubtask>,
     val isExpanded: Boolean,
@@ -85,6 +87,11 @@ private fun PlanTask.toListCard(expandedTaskIds: Set<String>, completingTaskIds:
     task = this,
     timeRange = startTime?.let { start ->
         ClockRange(start, start.plusMinutes(blockMinutes(estimatedMinutes, subtaskMinutesSum).toLong()))
+    },
+    minutes = if (startTime == null && !isDone) {
+        estimatedMinutes?.takeIf { it > 0 } ?: subtaskMinutesSum.takeIf { it > 0 }
+    } else {
+        null
     },
     progress = if (subtaskCount > 0 && !isDone) SubtaskProgress(completedSubtaskCount, subtaskCount) else null,
     remainingSubtasks = subtasks.filterNot { it.isDone },

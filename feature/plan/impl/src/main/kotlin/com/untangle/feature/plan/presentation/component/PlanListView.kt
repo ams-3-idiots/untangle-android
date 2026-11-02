@@ -63,6 +63,7 @@ import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.ExpandChevron
 import com.untangle.core.ui.component.clockRangeLabel
+import com.untangle.core.ui.component.estimateLabel
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -341,14 +342,15 @@ private fun ListCard(
     }
 }
 
-private class CardMeta(val range: String?, val progress: String?)
+private class CardMeta(val range: String?, val minutes: String?, val progress: String?)
 
 @Composable
 private fun PlanListCard.metaLine(): CardMeta? {
     val context = LocalContext.current
     val range = timeRange?.let { context.clockRangeLabel(it.start, it.end) }
+    val minutes = minutes?.let { estimateLabel(it) }
     val progress = progress?.let { stringResource(R.string.plan_block_subtask_progress, it.completed, it.total) }
-    return if (range == null && progress == null) null else CardMeta(range, progress)
+    return if (range == null && minutes == null && progress == null) null else CardMeta(range, minutes, progress)
 }
 
 @Composable
@@ -364,8 +366,19 @@ private fun MetaLine(meta: CardMeta, isDone: Boolean) {
                 maxLines = 1,
             )
         }
-        meta.progress?.let {
+        meta.minutes?.let {
             if (meta.range != null) Spacer(Modifier.width(UntangleTheme.dimens.space2))
+            Icon(
+                imageVector = UntangleIcons.Time,
+                contentDescription = null,
+                tint = colors.label.secondary,
+                modifier = Modifier.size(SubtaskIconSize),
+            )
+            Spacer(Modifier.width(SubtaskIconGap))
+            Text(text = it, style = typography.caption2, color = colors.label.secondary, maxLines = 1)
+        }
+        meta.progress?.let {
+            if (meta.range != null || meta.minutes != null) Spacer(Modifier.width(UntangleTheme.dimens.space2))
             // 완료한 카드는 진행 숫자를 싣지 않는다.
             val tint = colors.label.secondary
             Icon(

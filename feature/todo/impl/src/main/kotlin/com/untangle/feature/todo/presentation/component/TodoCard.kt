@@ -322,7 +322,7 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
     )
     if (pieces.isEmpty()) return
 
-    Spacer(Modifier.height(UntangleTheme.dimens.space2))
+    Spacer(Modifier.height(UntangleTheme.dimens.space1))
     Row(
         modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
         verticalAlignment = Alignment.CenterVertically,

@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.tooling.preview.Preview
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.toWallClockTime
 import com.untangle.core.designsystem.component.UntangleButton
@@ -45,7 +46,9 @@ import com.untangle.core.ui.component.SelectionHeader
 import com.untangle.core.ui.component.UntangleEmptyState
 import com.untangle.core.ui.component.UntangleLoadingState
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
+import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.component.AddTodoSheet
 import com.untangle.feature.todo.presentation.component.FeedbackSheet
 import com.untangle.feature.todo.presentation.component.InboxHeader
@@ -324,5 +327,41 @@ private fun TodoListBody(
             selectedIds = selectedIds,
             onIntent = onIntent,
         )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 760)
+@Composable
+private fun TodoScreenSuccessPreview() {
+    val report = Todo(
+        id = "report",
+        title = "주간 보고서 쓰기",
+        status = TaskStatus.ACTIVE,
+        estimatedMinutes = 60,
+        memo = null,
+        remindAt = null,
+        subtasks = listOf(
+            Subtask(id = "outline", title = "목차 잡기", isDone = true, parentId = "report", estimatedMinutes = 10),
+            Subtask(id = "draft", title = "초안 쓰기", isDone = false, parentId = "report", estimatedMinutes = 30),
+            Subtask(id = "review", title = "다시 읽기", isDone = false, parentId = "report", estimatedMinutes = 20),
+        ),
+    )
+    val laundry = report.copy(id = "laundry", title = "빨래 돌리기", estimatedMinutes = 10, subtasks = emptyList())
+    val mail = report.copy(id = "mail", title = "메일 답장하기", status = TaskStatus.DONE, estimatedMinutes = null, subtasks = emptyList())
+    UntangleTheme {
+        TodoScreen(
+            state = TodoContract.State(
+                inbox = TodoInboxUiState.Success(active = listOf(report, laundry), done = listOf(mail)),
+            ),
+            onIntent = {},
+        )
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 760)
+@Composable
+private fun TodoScreenEmptyPreview() {
+    UntangleTheme {
+        TodoScreen(state = TodoContract.State(inbox = TodoInboxUiState.Empty), onIntent = {})
     }
 }
