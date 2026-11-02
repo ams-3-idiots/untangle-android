@@ -32,6 +32,13 @@ internal class NotificationDataStore(private val dataStore: DataStore<Preference
         dataStore.edit { it[TOKEN_OWNER] = accountId }
     }
 
+    /** 시간대·언어를 서버에 올린 계정. */
+    suspend fun profileOwner(): String? = dataStore.data.first()[PROFILE_OWNER]
+
+    suspend fun setProfileOwner(accountId: String) {
+        dataStore.edit { it[PROFILE_OWNER] = accountId }
+    }
+
     suspend fun clear() {
         dataStore.edit { it.clear() }
     }
@@ -40,5 +47,6 @@ internal class NotificationDataStore(private val dataStore: DataStore<Preference
         const val FILE = "untangle_notification_installation"
         val INSTALLATION_ID = stringPreferencesKey("installationId")
         val TOKEN_OWNER = stringPreferencesKey("tokenOwner")
+        val PROFILE_OWNER = stringPreferencesKey("profileOwner")
     }
 }

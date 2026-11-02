@@ -8,7 +8,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
-import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import okhttp3.MediaType.Companion.toMediaType
@@ -57,10 +57,9 @@ class NotificationInstallationRemoteDataSourceTest {
         val body = Json.parseToJsonElement(recorded.body.readUtf8()).jsonObject
         assertThat(body.getValue("platform").jsonPrimitive.content).isEqualTo("android")
         assertThat(body.getValue("environment").jsonPrimitive.content).isEqualTo("dev")
-        assertThat(body.getValue("timeZone").jsonPrimitive.content).isEqualTo("Asia/Seoul")
         assertThat(body.getValue("fcmToken").jsonPrimitive.content).isEqualTo("fcm-token")
-        assertThat(body.getValue("capabilities").jsonArray).isEmpty()
-        assertThat(body.keys).containsNoneOf("appVersion", "eventSchemaVersion", "pushAddress")
+        assertThat(body.getValue("notificationsEnabled").jsonPrimitive.boolean).isTrue()
+        assertThat(body.keys).containsNoneOf("timeZone", "locale", "capabilities")
         assertThat(response.installationId).isEqualTo("inst-1")
     }
 
@@ -96,12 +95,10 @@ class NotificationInstallationRemoteDataSourceTest {
         platform = "android",
         environment = "dev",
         buildNumber = "18",
-        timeZone = "Asia/Seoul",
-        locale = "ko-KR",
         fcmToken = token,
+        notificationsEnabled = true,
         permission = "authorized",
         channelEnabled = true,
         observedAt = "2026-10-29T00:59:00Z",
-        capabilities = emptyList(),
     )
 }

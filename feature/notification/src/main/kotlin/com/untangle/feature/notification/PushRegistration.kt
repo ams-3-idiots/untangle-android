@@ -4,6 +4,9 @@ import android.app.NotificationManager
 import android.content.Context
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.pm.PackageInfoCompat
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.google.firebase.messaging.FirebaseMessaging
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.auth.AuthState
@@ -15,7 +18,7 @@ import com.untangle.core.network.BuildConfig
 import com.untangle.core.network.error.HttpResponseException
 import com.untangle.feature.notification.data.local.NotificationDataStore
 import com.untangle.feature.notification.data.remote.datasource.NotificationInstallationRemoteDataSource
-import com.untangle.feature.notification.data.remote.datasource.NotificationPreferenceRemoteDataSource
+import com.untangle.feature.notification.data.remote.datasource.NotificationAccountRemoteDataSource
 import com.untangle.feature.notification.data.remote.datasource.PROBLEM_STALE_OBSERVATION
 import com.untangle.feature.notification.data.remote.datasource.errorCode
 import com.untangle.feature.notification.data.remote.dto.InstallationRequestDto
@@ -38,9 +41,6 @@ import javax.inject.Singleton
 
 private val ENVIRONMENT = if (URI(BuildConfig.BASE_URL).host.orEmpty().startsWith("dev-")) "dev" else "prod"
 
-// 이 설치가 받을 수 있는 서버 푸시 종류 — 서버는 여기 없는 종류를 이 설치에 보내지 않는다.
-private val CAPABILITIES = listOf("personal_notice_v1")
-
 private const val MAX_FIELD_LENGTH = 40
 
 @Singleton
@@ -49,7 +49,7 @@ class PushRegistration @Inject internal constructor(
     private val tokenManager: TokenManager,
     private val store: NotificationDataStore,
     private val remote: NotificationInstallationRemoteDataSource,
-    private val preferenceRemote: NotificationPreferenceRemoteDataSource,
+    private val accountRemote: NotificationAccountRemoteDataSource,
     private val settingsPreferences: SettingsPreferencesDataSource,
     private val pushNotifier: PushNotifier,
     private val crashReporter: CrashReporter,
@@ -57,14 +57,24 @@ class PushRegistration @Inject internal constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val started = AtomicBoolean(false)
-    private val fcmTokenRefreshCount = MutableStateFlow(0)
+    // FCM 새 토큰과 전면 진입이 올린다 — 전면 진입마다 다시 보내 OS 권한·채널·빌드 변경을 따로 감지하지 않는다.
+    private val sendRequests = MutableStateFlow(0)
 
     fun start() {
         if (!started.compareAndSet(false, true)) return
+        ProcessLifecycleOwner.get().lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    sendRequests.update { it + 1 }
+                }
+            },
+        )
         scope.launch {
             tokenManager.authState.first { it != AuthState.Loading }
-            combine(tokenManager.userId, fcmTokenRefreshCount) { userId, _ -> userId }
-                .collect { userId ->
+            combine(tokenManager.userId, settingsPreferences.pushEnabled, sendRequests) { userId, consent, _ ->
+                userId to (consent == true)
+            }
+                .collect { (userId, notificationsEnabled) ->
                     runCatchingCancellable {
                         val owner = store.tokenOwner()
                         if (owner != null && owner != userId) {
@@ -72,34 +82,28 @@ class PushRegistration @Inject internal constructor(
                             pushNotifier.cancelAll()
                             deleteFcmToken()
                         }
-                        if (userId != null) sendPushToken(userId)
+                        if (userId != null) {
+                            runCatchingCancellable { sendProfile(userId) }.onFailure(crashReporter::recordException)
+                            sendPushToken(userId, notificationsEnabled)
+                        }
                     }.onFailure(crashReporter::recordException)
                 }
         }
-        scope.launch {
-            tokenManager.authState.first { it != AuthState.Loading }
-            combine(tokenManager.userId, settingsPreferences.pushEnabled, ::Pair)
-                .collect { (userId, consent) ->
-                    if (userId == null || consent == null) return@collect
-                    runCatchingCancellable { syncReengagement(userId, consent) }
-                        .onFailure(crashReporter::recordException)
-                }
-        }
     }
 
-    // 서버 기본값이 ON이라 묻기 전(null)에는 보내지 않고, 답한 뒤에는 콜드스타트마다 서버를 답에 맞춘다.
-    private suspend fun syncReengagement(accountId: String, consent: Boolean) {
-        val current = preferenceRemote.getPreference(accountId)
-        if (current.reengagementEnabled == consent) return
-        val revision = checkNotNull(current.revision) { "notification-preferences revision missing" }
-        preferenceRemote.patchPreference(accountId, revision, consent)
+    // 계정마다 한 번 — 실패하면 다음 방출이 다시 보낸다.
+    private suspend fun sendProfile(accountId: String) {
+        if (store.profileOwner() == accountId) return
+        accountRemote.putTimeZone(accountId, TimeZone.getDefault().id)
+        accountRemote.putLocale(accountId, context.appLocale().stripExtensions().toLanguageTag().take(MAX_FIELD_LENGTH))
+        store.setProfileOwner(accountId)
     }
 
     internal fun onNewToken() {
-        fcmTokenRefreshCount.update { it + 1 }
+        sendRequests.update { it + 1 }
     }
 
-    private suspend fun sendPushToken(accountId: String) {
+    private suspend fun sendPushToken(accountId: String, notificationsEnabled: Boolean) {
         val token = runCatchingCancellable { FirebaseMessaging.getInstance().token.await() }
             .getOrElse { error ->
                 crashReporter.recordException(error)
@@ -108,29 +112,27 @@ class PushRegistration @Inject internal constructor(
         store.setTokenOwner(accountId)
         val installationId = store.installationId()
         try {
-            remote.putInstallation(installationId, accountId, installationRequest(token))
+            remote.putInstallation(installationId, accountId, installationRequest(token, notificationsEnabled))
         } catch (error: HttpResponseException) {
             if (error.errorCode() != PROBLEM_STALE_OBSERVATION) throw error
-            remote.putInstallation(installationId, accountId, installationRequest(token))
+            remote.putInstallation(installationId, accountId, installationRequest(token, notificationsEnabled))
         }
     }
 
-    private fun installationRequest(token: String?): InstallationRequestDto {
+    private fun installationRequest(token: String?, notificationsEnabled: Boolean): InstallationRequestDto {
         val manager = NotificationManagerCompat.from(context)
         val info = context.packageManager.getPackageInfo(context.packageName, 0)
-        val notificationsEnabled = manager.areNotificationsEnabled()
+        val permitted = manager.areNotificationsEnabled()
         return InstallationRequestDto(
             platform = "android",
             environment = ENVIRONMENT,
             buildNumber = PackageInfoCompat.getLongVersionCode(info).toString(),
-            timeZone = TimeZone.getDefault().id,
-            locale = context.appLocale().stripExtensions().toLanguageTag().take(MAX_FIELD_LENGTH),
             fcmToken = token,
-            permission = if (notificationsEnabled) "authorized" else "denied",
-            channelEnabled = notificationsEnabled &&
+            notificationsEnabled = notificationsEnabled,
+            permission = if (permitted) "authorized" else "denied",
+            channelEnabled = permitted &&
                 manager.getNotificationChannel(PUSH_CHANNEL_ID)?.importance != NotificationManager.IMPORTANCE_NONE,
             observedAt = Instant.now().toString(),
-            capabilities = CAPABILITIES,
         )
     }
 

@@ -81,6 +81,7 @@ internal class TodoViewModel @Inject constructor(
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
     private var pushPermissionChecked = false
+    private var pushAnswerJob: Job? = null
     private var notificationPermission: Boolean? = null
 
     init {
@@ -168,8 +169,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
-                // 답하지 않고 닫힌 동의 시트는 다음 화면 복귀에서 다시 묻는다.
-                if (currentState.isPushPermissionSheetVisible) pushPermissionChecked = false
+                // 답하지 않고 떠나도 거절로 저장한다 — 서버는 답이 없는 상태를 받지 않는다.
+                if (currentState.isPushPermissionSheetVisible) answerPushPermission(false)
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -897,9 +898,10 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    // 저장이 실패하면 시트를 남겨 다시 답하게 하고, 권한도 묻지 않는다.
+    // 저장이 실패하면 시트를 남겨 다시 답하게 하고, 권한도 묻지 않는다. 먼저 누른 답이 저장되는 중이면 떠날 때의 거절이 덮지 않는다.
     private fun answerPushPermission(consented: Boolean) {
-        viewModelScope.launch {
+        if (pushAnswerJob?.isActive == true) return
+        pushAnswerJob = viewModelScope.launch {
             runCatchingCancellable { settingsPreferences.setPushEnabled(consented) }
                 .onSuccess {
                     dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = false))
@@ -909,7 +911,11 @@ internal class TodoViewModel @Inject constructor(
                         setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
                     }
                 }
-                .onFailure(crashReporter::recordException)
+                .onFailure { error ->
+                    crashReporter.recordException(error)
+                    // 떠나며 닫힌 시트는 다음 화면 복귀에서 다시 묻는다.
+                    pushPermissionChecked = false
+                }
         }
     }
 
