@@ -23,7 +23,7 @@
     <string name="plan_snackbar_placed">%1$sを%2$sに追加しました</string>
     <string name="plan_snackbar_moved">%1$sに移動しました</string>
     <string name="plan_snackbar_moved_minute">%1$sに移動しました</string>
-    <string name="plan_snackbar_moved_anytime">開始時刻を未設定にしました</string>
+    <string name="plan_snackbar_moved_anytime">「いつでも」に移動しました</string>
     <string name="plan_snackbar_moved_day_ro">%1$d月%2$d日（%3$s）に移動しました</string>
     <string name="plan_snackbar_moved_day_euro">%1$d月%2$d日（%3$s）に移動しました</string>
     <string name="plan_snackbar_moved_count">%1$d件のタスクを%2$d月%3$d日に移動しました</string>
