@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 1×1 바로가기 위젯의 바탕. Glance 의 cornerRadius 는 API 31 미만에서 무시되어 둥근 모서리를
+     드로어블로 그린다. 색은 박지 않는다 — 밖에서 틴트로 입힌다. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/white" />
+    <corners android:radius="28dp" />
+</shape>

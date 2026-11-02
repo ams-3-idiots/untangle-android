@@ -20,6 +20,7 @@ dependencies {
     implementation(projects.core.auth)
     implementation(projects.core.cache)
     implementation(projects.core.database)
+    implementation(projects.core.deeplink)
     implementation(projects.core.network)
 
     implementation(libs.retrofit.core)

@@ -5,14 +5,14 @@ import com.untangle.core.common.ui.UiText
 import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import java.time.LocalDate
 import java.time.LocalTime
 
 internal interface TodoContract {
 
     data class State(
-        val home: TodoHomeUiState = TodoHomeUiState.Loading,
+        val inbox: TodoInboxUiState = TodoInboxUiState.Loading,
         val isAddSheetVisible: Boolean = false,
         val isMenuVisible: Boolean = false,
         val isDoneHidden: Boolean = false,
@@ -27,13 +27,20 @@ internal interface TodoContract {
         /** `null` = 선택 모드 아님, 빈 집합 = 선택 모드에서 고른 것 없음. */
         val selectedIds: Set<String>? = null,
         val isSelectionDateSheetVisible: Boolean = false,
+        val isPushPermissionSheetVisible: Boolean = false,
     ) : BaseContract.State {
 
         val items: List<Todo>
-            get() = (home as? TodoHomeUiState.Success)?.items.orEmpty()
+            get() = (inbox as? TodoInboxUiState.Success)?.items.orEmpty()
+
+        /** 피드백 시트·인앱 리뷰를 띄워도 되는가 — 다른 시트·메뉴·선택 위에 겹치지 않는다. */
+        val isFeedbackSurfaceIdle: Boolean
+            get() = feedbackStage == null && !isAddSheetVisible && !isMenuVisible &&
+                edit == null && dateSheetTodoId == null && selectedIds == null &&
+                !isPushPermissionSheetVisible
 
         val visibleItems: List<Todo>
-            get() = (home as? TodoHomeUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
+            get() = (inbox as? TodoInboxUiState.Success)?.visibleItems(isDoneHidden).orEmpty()
 
         val selectionChatIds: List<String>
             get() {
@@ -51,6 +58,10 @@ internal interface TodoContract {
         data class NotificationPermissionChanged(val granted: Boolean?) : Intent
 
         data class NotificationPermissionResult(val granted: Boolean) : Intent
+
+        data object AcceptPushPermission : Intent
+
+        data object DeclinePushPermission : Intent
 
         data class ToggleDone(val id: String) : Intent
 
@@ -80,12 +91,15 @@ internal interface TodoContract {
 
         data object OpenChat : Intent
 
-        /** 홈이 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
+        /** Inbox가 보이는 순간의 요청 판정 — 챗에서 저장된 할 일도 이 경로로 잡힌다. */
         data object CheckFeedbackDue : Intent
 
         data class ToggleExpand(val id: String) : Intent
 
-        /** 홈 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
+        /** 보관함에서 끌어 놓은 뒤 활성 할 일의 순서 — 바로 Room에 쓴다. */
+        data class ReorderInbox(val ids: List<String>) : Intent
+
+        /** Inbox 카드의 하위 행 체크 — 지연 커밋을 타고 바로 Room에 쓴다(시트 초안과 다른 경로). */
         data class ToggleSubtask(val id: String) : Intent
 
         data class DraftTitleChanged(val title: String) : Intent
@@ -108,6 +122,8 @@ internal interface TodoContract {
         data class DraftToggleSubtask(val id: String) : Intent
 
         data class DraftDeleteSubtask(val id: String) : Intent
+
+        data class DraftReorderSubtasks(val ids: List<String>) : Intent
 
         data object SaveEdit : Intent
 
@@ -168,13 +184,15 @@ internal interface TodoContract {
 
     sealed interface Event : BaseContract.ReducerEvent {
 
-        data class HomeLoaded(val todos: List<Todo>) : Event
+        data class InboxLoaded(val todos: List<Todo>) : Event
 
         data object AddSheetOpened : Event
 
         data object AddSheetClosed : Event
 
         data object SheetsDismissed : Event
+
+        data class PushPermissionSheetChanged(val visible: Boolean) : Event
 
         data object MenuOpened : Event
 
@@ -185,7 +203,7 @@ internal interface TodoContract {
         data class ExpandToggled(val id: String) : Event
 
         /**
-         * "커밋 완료" 이벤트는 일부러 없다 — 커밋은 [HomeLoaded]의 교집합 프룬으로만 관찰한다. 별도
+         * "커밋 완료" 이벤트는 일부러 없다 — 커밋은 [InboxLoaded]의 교집합 프룬으로만 관찰한다. 별도
          * settle 이벤트를 두면 목록이 바뀌는 방출 1프레임 전에 마크가 풀려 체크가 깜빡인다.
          */
         data class CompletionStarted(val id: String) : Event
@@ -244,8 +262,6 @@ internal interface TodoContract {
 
             data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
 
-            data class SplitIntro(override val source: String) : NavigateToChat
-
             data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
         }
 
@@ -260,5 +276,7 @@ internal interface TodoContract {
         data object DismissUndo : SideEffect
 
         data object RequestNotificationPermission : SideEffect
+
+        data object RequestInAppReview : SideEffect
     }
 }

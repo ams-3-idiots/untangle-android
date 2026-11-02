@@ -7,7 +7,7 @@ import com.untangle.feature.todo.domain.model.Todo
 import java.time.Instant
 
 /**
- * 홈 카드가 그리는 값만 담는다. 재방출마다 새로 만들어지므로 `@Immutable`이어야 카드가 내용 비교로
+ * Inbox 카드가 그리는 값만 담는다. 재방출마다 새로 만들어지므로 `@Immutable`이어야 카드가 내용 비교로
  * 건너뛴다 — 가변 필드를 더하면 바뀐 값이 화면에 반영되지 않는다.
  *
  * @param progress null이면 하위작업 줄 없이 그리는 카드다(완료 카드이거나 자식이 없다).

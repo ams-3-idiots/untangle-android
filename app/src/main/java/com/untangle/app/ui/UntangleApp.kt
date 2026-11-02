@@ -59,7 +59,7 @@ internal fun UntangleApp(
 ) {
     if (authState == AuthState.Loading) return
     val isSessionMissing = authState == AuthState.Unauthenticated
-    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey)
+    val appState = rememberUntangleAppState(if (isSessionMissing) LoginNavKey else TodoNavKey())
     val navigator = appState.navigator
     val isProductScreen = !navigator.state.isPreStart
     val shouldExitRestoredLogin = !isStartupComplete && !isSessionMissing && !isProductScreen
@@ -117,10 +117,10 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             onSelectionModeChange = { appState.setSelecting(TodoNavKey::class, it) },
         )
         settingsEntry(navigator, onShowSnackbar)
-        timerEntry(navigator)
+        timerEntry(navigator, onShowSnackbar)
         noticeEntry(navigator)
         planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })
-        chatEntry(navigator, onShowSnackbar)
+        chatEntry(onShowSnackbar)
     }
 
     Scaffold(
@@ -172,7 +172,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsNavKey -> "settings"
     PrivacyNavKey -> "privacy"
     NotificationSettingsNavKey -> "notification_settings"
-    NoticeNavKey -> "notice"
+    is NoticeNavKey -> "notice"
     is TimerNavKey -> "timer"
     is ChatNavKey -> "chat"
     else -> "unknown"

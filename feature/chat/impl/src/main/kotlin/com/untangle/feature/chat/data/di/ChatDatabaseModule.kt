@@ -2,7 +2,7 @@ package com.untangle.feature.chat.data.di
 
 import android.content.Context
 import androidx.room.Room
-import com.untangle.feature.chat.data.local.ChatConversationDao
+import com.untangle.feature.chat.data.local.ChatDao
 import com.untangle.feature.chat.data.local.ChatDatabase
 import dagger.Module
 import dagger.Provides
@@ -24,5 +24,5 @@ internal object ChatDatabaseModule {
             .build()
 
     @Provides
-    fun providesChatConversationDao(db: ChatDatabase): ChatConversationDao = db.conversationDao()
+    fun providesChatDao(db: ChatDatabase): ChatDao = db.conversationDao()
 }

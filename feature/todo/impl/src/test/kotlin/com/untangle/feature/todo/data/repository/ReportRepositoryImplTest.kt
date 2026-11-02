@@ -52,7 +52,7 @@ class ReportRepositoryImplTest {
         coEvery { remote.submitReport(capture(sent)) } just Runs
         givenMarkers(day = null)
 
-        assertThat(repository.send(" 문장 ")).isTrue()
+        repository.send(" 문장 ")
 
         assertThat(sent.captured.reportType).isEqualTo("OTHER")
         assertThat(sent.captured.content).isEqualTo("intent: 문장")
@@ -62,8 +62,8 @@ class ReportRepositoryImplTest {
     }
 
     @Test
-    fun `공백뿐인 입력은 전송하지 않는다`() = runTest {
-        assertThat(repository.send("   ")).isFalse()
+    fun `공백뿐인 입력은 전송하지 않고 거절한다`() = runTest {
+        assertThat(runCatching { repository.send("   ") }.isFailure).isTrue()
 
         coVerify(exactly = 0) { remote.submitReport(any()) }
         coVerify(exactly = 0) { prefs.setFeedbackPromptClosed() }

@@ -2,9 +2,6 @@
     <string name="chat_ai_disclosure">Untangle ist eine KI und kann Fehler machen</string>
 
     <string name="chat_action_edit">Bearbeiten</string>
-    <string name="chat_cta_save_count">Auswahl speichern (%1$d)</string>
-    <string name="chat_cta_split_more">Weiter aufteilen</string>
-    <string name="chat_split_card_save">So speichern</string>
     <string name="chat_greeting_title">Hallo!</string>
     <string name="chat_greeting_body">Was steht heute an?</string>
     <string name="chat_chip_label">✨ Das kann Untangle für dich tun</string>
@@ -14,14 +11,8 @@
     <string name="chat_chip_backlog_desc">Sag mir, was liegen geblieben ist, ich plane es neu</string>
     <string name="chat_chip_split">Aufgabe aufteilen</string>
     <string name="chat_chip_split_desc">Zerlegt Überwältigendes in Schritte, die du sofort angehen kannst</string>
-    <string name="chat_dump_card_save_empty">Wähle Aufgaben zum Speichern aus</string>
     <string name="chat_card_saved">Gespeichert</string>
     <string name="chat_card_edit_date_none">Ohne Datum</string>
-    <string name="chat_card_date_none">Ohne Datum</string>
-    <string name="chat_save_notice_placed">Eingeplant: %1$s.</string>
-    <string name="chat_save_notice_todo">Kein Datum angegeben.\nUnter „Aufgaben“ gespeichert.</string>
-    <string name="chat_save_notice_open_plan">Im Plan ansehen ›</string>
-    <string name="chat_save_notice_open_todo">Unter „Aufgaben“ ansehen ›</string>
     <string name="chat_restart_dialog_title">Ein neues Gespräch beginnen?</string>
     <string name="chat_restart_dialog_body">Dieses Gespräch wird gelöscht\nund eine neue Sitzung beginnt.</string>
     <string name="chat_restart_dialog_confirm">Neu beginnen</string>
@@ -32,10 +23,8 @@
     <string name="chat_options_expand">Optionen anzeigen (%1$d)</string>
     <string name="chat_error_offline">Du bist offline. Bitte prüfe deine Verbindung.</string>
     <string name="chat_error_rate_limited">Die KI wird gerade stark genutzt. Bitte versuche es in Kürze erneut.</string>
-    <string name="chat_error_quota_exceeded">Das KI-Nutzungslimit für heute ist erreicht. Bitte versuche es morgen wieder.</string>
     <string name="chat_error_server_busy">Die KI ist gerade ausgelastet. Bitte versuche es in Kürze erneut.</string>
     <string name="chat_error_bad_request">Die Anfrage konnte nicht verarbeitet werden. Bitte prüfe deine Eingabe.</string>
-    <string name="chat_error_too_many_subtasks">„%1$s“ hat mehr als 15 Teilaufgaben. Der Chat kann so nicht fortgesetzt werden. Bitte reduziere die Anzahl der Teilaufgaben.</string>
     <string name="chat_error_session_expired">Diese Chat-Sitzung ist abgelaufen. Bitte versuche es erneut.</string>
     <string name="chat_error_unauthorized">Eine Anmeldung ist erforderlich. Bitte versuche es erneut.</string>
     <string name="chat_error_bundle_closed">Diese Frage wurde schon beantwortet oder ist abgelaufen. Schreib einfach weiter.</string>
@@ -51,7 +40,6 @@
     <string name="chat_report_submit_failure">Deine Meldung konnte nicht gesendet werden. Bitte versuche es in Kürze erneut.</string>
 
     <string name="chat_input_placeholder_dump">Schreibe auf, welche Aufgaben dir gerade einfallen</string>
-    <string name="chat_input_placeholder_split_pick">Du kannst auch eine Aufgabe eingeben, die du aufteilen möchtest</string>
     <string name="chat_input_placeholder_default">Schreibe einfach, was dir einfällt…</string>
     <string name="chat_input_placeholder_task_chips">Schreib dazu, wobei ich helfen soll</string>
     <string name="chat_task_chip_deleted">Gelöschte Aufgabe</string>
@@ -78,17 +66,15 @@
     <string name="chat_briefing_plans">Geplant · Nach Uhrzeit</string>
     <string name="chat_briefing_todos">Jederzeit</string>
     <string name="chat_briefing_time_undecided">Uhrzeit offen</string>
-    <string name="chat_proposal_add">Hinzufügen</string>
-    <string name="chat_proposal_change">Ändern</string>
     <string name="chat_proposal_delete">Löschen</string>
     <string name="chat_proposal_accept">Annehmen</string>
     <string name="chat_proposal_reject">Ablehnen</string>
     <string name="chat_proposal_undo">Rückgängig</string>
     <string name="chat_proposal_saved">Gespeichert</string>
-    <string name="chat_proposal_changed">Geändert</string>
     <string name="chat_proposal_deleted">Gelöscht</string>
     <string name="chat_proposal_rejected">Abgelehnt</string>
     <string name="chat_proposal_undone">Rückgängig gemacht</string>
+    <string name="chat_proposal_reopen">Erneut ansehen</string>
     <string name="chat_proposal_failed">Konnte nicht übernommen werden</string>
     <string name="chat_proposal_line_title">Titel</string>
     <string name="chat_proposal_line_date">Datum</string>

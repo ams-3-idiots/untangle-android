@@ -19,14 +19,12 @@ import kotlinx.coroutines.flow.Flow
 
 internal interface PlanRepository {
 
-    fun today(): LocalDate
-
     /** 상위 할 일은 할 일 탭 순서(활성 → 완료)로 낸다. 언제든지 줄이 이 순서를 그대로 쓴다. */
     fun observeDay(day: LocalDate): Flow<List<PlanTask>>
 
     fun observeDaysWithTasks(from: LocalDate, to: LocalDate): Flow<Set<LocalDate>>
 
-    suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean
+    suspend fun setTaskDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean
 
     suspend fun addTask(
         title: String,
@@ -63,7 +61,7 @@ internal interface PlanRepository {
     /** 타임라인에 그려지는 부모 행(active·done)만 돌려준다 — 지워졌거나 보관된 행, 하위 행은 null이다. */
     suspend fun getTaskDetail(id: String): PlanTaskDetail?
 
-    suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
+    suspend fun updateTaskDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?)
 
     suspend fun updateSubtaskTitle(id: String, title: String)
 
@@ -83,6 +81,9 @@ internal interface PlanRepository {
     suspend fun setSchedules(schedules: List<PlanTaskSchedule>): List<PlanScheduleChange>
 
     suspend fun delete(id: String)
+
+    /** 형제 [ids]를 이 순서로 저장한다. [ids]에 없는 형제와의 앞뒤는 그대로다. */
+    suspend fun reorder(ids: List<String>)
 
     suspend fun deleteAll(ids: List<String>): PlanDeletion
 

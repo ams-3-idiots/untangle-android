@@ -90,7 +90,7 @@ description: "Untangle 성능 측정 3축(JankStats 집계 · Baseline Profile/M
 
 ### C-1. 구성 요소와 불변식
 
-정본은 `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/`와 `core/analytics/CLAUDE.md`의 TTI 절이다. 설계 근거는 `TtiTracker`·`TtiReport`·`ReleaseTtiReport`의 KDoc과 `docs/decisions/changelog.md`의 TTI 도입 행에 있다. 동작은 `core/analytics/src/test/kotlin/com/untangle/core/analytics/tti/TtiTrackerTest.kt`가 고정한다(시계가 생성자 seam이라 순수 JVM 테스트다).
+정본은 `core/analytics/src/main/kotlin/com/untangle/core/analytics/tti/`와 `core/analytics/CLAUDE.md`의 TTI 절이다. 설계 근거는 `TtiTracker`·`TtiReport`·`ReleaseTtiReport`의 KDoc과 `docs/decisions/changelog.md`의 TTI 도입 행에 있다. 동작은 `core/analytics/src/test/kotlin/com/untangle/core/analytics/tti/TtiTrackerTest.kt`가 고정한다(시계를 `mockkStatic`으로 고정한 순수 JVM 테스트다).
 
 - **시간 기준은 `SystemClock.elapsedRealtime()`** — 부팅 이후 monotonic이라 추적 도중 기기 시각이 바뀌어도 음수·과장 duration이 나오지 않는다.
 - **타임아웃은 타이머 없는 lazy sweep** — 모든 진입 메서드가 먼저 임계를 넘긴 열린 추적을 `TIMEOUT`으로 닫는다. 그래서 `TIMEOUT` 스냅샷의 `totalMs`는 임계값이 아니라 **실제 경과**다(회수 시점 = 다음 상호작용). 데이터를 읽을 때 이렇게 해석한다.

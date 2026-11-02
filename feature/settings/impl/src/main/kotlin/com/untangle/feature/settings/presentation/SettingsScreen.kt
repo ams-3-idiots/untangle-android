@@ -1,10 +1,11 @@
 package com.untangle.feature.settings.presentation
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -20,6 +21,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
@@ -79,8 +82,12 @@ internal fun SettingsScreen(
                 enabled = !state.isDeletingAccount,
             )
 
+            // 가로 모드·작은 화면에서도 아래 행에 닿도록 목록만 스크롤한다.
             Column(
-                modifier = Modifier.padding(top = dimens.space3),
+                modifier = Modifier
+                    .weight(1f)
+                    .verticalScroll(rememberScrollState())
+                    .padding(top = dimens.space3),
                 verticalArrangement = Arrangement.spacedBy(dimens.space4),
             ) {
                 SettingsGroup(
@@ -109,9 +116,16 @@ internal fun SettingsScreen(
                         {
                             ExternalLinkRow(
                                 title = stringResource(R.string.settings_row_contact),
-                                icon = UntangleIcons.Link,
+                                icon = ImageVector.vectorResource(R.drawable.ic_settings_chat_bubble),
                                 url = LegalLinks.CONTACT_URL,
                                 onClick = { onIntent(SettingsContract.Intent.ContactTapped) },
+                            )
+                        },
+                        {
+                            ExternalLinkRow(
+                                title = stringResource(R.string.settings_row_rate_app),
+                                icon = ImageVector.vectorResource(R.drawable.ic_settings_star),
+                                url = LegalLinks.PLAY_STORE_REVIEW_URL,
                             )
                         },
                     ),
@@ -151,8 +165,6 @@ internal fun SettingsScreen(
                     ),
                 )
             }
-
-            Spacer(Modifier.weight(1f))
 
             Text(
                 text = appVersionCaption(),

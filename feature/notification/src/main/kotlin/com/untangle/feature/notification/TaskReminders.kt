@@ -4,19 +4,22 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
 import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import java.time.Instant
+import java.time.ZoneId
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -28,36 +31,23 @@ private const val STATUS_ACTIVE = "active"
  * 어느 피처가 행을 쓰든 같은 방식으로 예약된다.
  */
 @Singleton
-class TaskReminders internal constructor(
+class TaskReminders @Inject internal constructor(
     private val taskDao: TaskDao,
     private val settings: SettingsPreferencesDataSource,
     private val alarms: TaskAlarmScheduler,
-    private val scope: CoroutineScope,
+    @ApplicationScope private val scope: CoroutineScope,
     private val analytics: AnalyticsHelper,
     private val crashReporter: CrashReporter,
 ) {
-
-    // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        taskDao: TaskDao,
-        settings: SettingsPreferencesDataSource,
-        alarms: TaskAlarmScheduler,
-        analytics: AnalyticsHelper,
-        crashReporter: CrashReporter,
-    ) : this(
-        taskDao = taskDao,
-        settings = settings,
-        alarms = alarms,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-        analytics = analytics,
-        crashReporter = crashReporter,
-    )
 
     private val started = AtomicBoolean(false)
     private val syncMutex = Mutex()
     // 행이 목록에서 사라진 뒤의 취소 이벤트도 샘플 여부를 싣도록 예약 시점의 값을 함께 둔다.
     private val scheduled = mutableMapOf<String, Scheduled>()
+    private val _reminderState = MutableStateFlow<ReminderState?>(null)
+
+    /** 마지막 재동기화가 실제로 건 예약. 그 재동기화가 실패했으면 null이다 — 실패를 "예약 없음"으로 읽지 않는다. */
+    internal val reminderState: StateFlow<ReminderState?> = _reminderState.asStateFlow()
 
     /**
      * `tasks` 와 리마인더 토글 관찰을 켠다 — **컴포지션 루트가 부른다**. 두 스트림 모두 구독 시 현재
@@ -95,6 +85,23 @@ class TaskReminders internal constructor(
      * 정해 둔 시각이 그대로 살아난다.
      */
     private suspend fun sync(rows: List<TaskEntity>, reminderEnabled: Boolean) = syncMutex.withLock {
+        try {
+            reschedule(rows, reminderEnabled)
+        } catch (error: Throwable) {
+            _reminderState.value = null
+            throw error
+        }
+        val zone = ZoneId.systemDefault()
+        _reminderState.value = ReminderState(
+            enabled = reminderEnabled,
+            scheduledDays = scheduled.values
+                .map { Instant.ofEpochMilli(it.at).atZone(zone).toLocalDate().toString() }
+                .distinct()
+                .sorted(),
+        )
+    }
+
+    private fun reschedule(rows: List<TaskEntity>, reminderEnabled: Boolean) {
         val now = utcNowIsoMillis()
         val nowMillis = Instant.parse(now).toEpochMilli()
         val byId = rows.associateBy { it.id }
@@ -136,6 +143,8 @@ class TaskReminders internal constructor(
 
     private data class Scheduled(val at: Long, val isSample: Boolean)
 }
+
+internal data class ReminderState(val enabled: Boolean, val scheduledDays: List<String>)
 
 /**
  * 게시 시점에도 유효한 조건만 담는다 — "미래인가"는 여기 없다. 알람이 울린 시점에는 `remind_at` 이

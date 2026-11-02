@@ -1,7 +1,11 @@
 package com.untangle.feature.notice.presentation.list
 
+import androidx.lifecycle.SavedStateHandle
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.deeplink.Source
+import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.notice.domain.model.Notice
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import io.mockk.Runs
@@ -38,8 +42,9 @@ class NoticeListViewModelTest {
 
     private val noticeRepository: NoticeRepository = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val analyticsHelper: AnalyticsHelper = mockk(relaxed = true)
     private lateinit var storedNotices: MutableStateFlow<List<Notice>>
-    private lateinit var fetchResult: CompletableDeferred<Result<List<Notice>>>
+    private lateinit var fetchResult: CompletableDeferred<List<Notice>>
 
     @Before
     fun setUp() {
@@ -81,7 +86,7 @@ class NoticeListViewModelTest {
     fun `처음 가져오기에 실패하면 오류를 표시한다`() = runTest {
         val vm = viewModel()
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -94,7 +99,7 @@ class NoticeListViewModelTest {
         storedNotices.value = listOf(cached)
         val vm = viewModel()
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -105,7 +110,7 @@ class NoticeListViewModelTest {
     fun `저장된 소식이 없고 가져오기에 성공하면 빈 상태를 표시한다`() = runTest {
         val vm = viewModel()
 
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -115,12 +120,12 @@ class NoticeListViewModelTest {
     @Test
     fun `빈 목록을 받은 뒤 다시 가져오기에 실패하면 오류를 표시한다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
         vm.handleIntent(NoticeListContract.Intent.Retry)
 
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
 
         assertThat(vm.uiState.value.content)
@@ -130,7 +135,7 @@ class NoticeListViewModelTest {
     @Test
     fun `빈 목록을 받은 뒤 다시 가져오는 동안에는 로딩을 표시한다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.success(emptyList()))
+        fetchResult.complete(emptyList())
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
 
@@ -143,7 +148,7 @@ class NoticeListViewModelTest {
     @Test
     fun `오류에서 다시 시도하면 로딩으로 돌아가고 다시 가져온다`() = runTest {
         val vm = viewModel()
-        fetchResult.complete(Result.failure(IllegalStateException("network")))
+        fetchResult.completeExceptionally(IllegalStateException("network"))
         advanceUntilIdle()
         fetchResult = CompletableDeferred()
 
@@ -333,7 +338,59 @@ class NoticeListViewModelTest {
         assertThat(effects).containsExactly(NoticeListContract.SideEffect.NavigateBack)
     }
 
-    private fun viewModel() = NoticeListViewModel(noticeRepository, crashReporter)
+    @Test
+    fun `푸시 요청은 id 당 한 번만 push_opened 를 campaign_type 과 notification_id 로 찍고 새 id 는 다시 찍는다`() = runTest {
+        val savedStateHandle = SavedStateHandle()
+        val vm = viewModel(savedStateHandle)
+        val request = NoticeRequest("r1", Source.Push("personal_notice", "n1"))
+
+        vm.onExternalRequest(request)
+        vm.onExternalRequest(request)
+        viewModel(savedStateHandle).onExternalRequest(request)
+        verify(exactly = 1) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
+
+        vm.onExternalRequest(request.copy(id = "r2"))
+        verify(exactly = 2) { analyticsHelper.logEvent("push_opened", mapOf("campaign_type" to "personal_notice", "notification_id" to "n1")) }
+    }
+
+    @Test
+    fun `새 푸시 요청 id 는 소식을 다시 가져오고 같은 id 는 다시 가져오지 않는다`() = runTest {
+        val vm = viewModel()
+        val request = NoticeRequest("r1", Source.Push("personal_notice", "n1"))
+        coVerify(exactly = 1) { noticeRepository.fetchNotices() }
+
+        vm.onExternalRequest(request)
+        coVerify(exactly = 2) { noticeRepository.fetchNotices() }
+
+        vm.onExternalRequest(request)
+        coVerify(exactly = 2) { noticeRepository.fetchNotices() }
+    }
+
+    @Test
+    fun `가져오는 중에 다시 가져오면 앞 요청은 취소되고 마지막 응답만 반영된다`() = runTest {
+        val vm = viewModel()
+        val first = fetchResult
+        fetchResult = CompletableDeferred()
+
+        vm.onExternalRequest(NoticeRequest("r1", Source.Push("personal_notice", "n1")))
+        first.completeExceptionally(IllegalStateException("network"))
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.content).isEqualTo(NoticeListContract.Content.Loading)
+
+        fetchResult.complete(emptyList())
+        advanceUntilIdle()
+        assertThat(vm.uiState.value.content).isEqualTo(NoticeListContract.Content.Empty)
+    }
+
+    @Test
+    fun `푸시가 아닌 경로로 열리면 push_opened 를 찍지 않는다`() = runTest {
+        viewModel()
+
+        verify(exactly = 0) { analyticsHelper.logEvent(any(), any()) }
+    }
+
+    private fun viewModel(savedStateHandle: SavedStateHandle = SavedStateHandle()) =
+        NoticeListViewModel(noticeRepository, crashReporter, analyticsHelper, savedStateHandle)
 
     private fun TestScope.collectSideEffects(
         vm: NoticeListViewModel,

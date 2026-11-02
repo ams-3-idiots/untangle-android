@@ -32,8 +32,6 @@ import kotlinx.coroutines.launch
 @Composable
 fun ChatRoute(
     request: ChatRequest?,
-    onNavigateToPlanDay: (date: String) -> Unit,
-    onNavigateToTodo: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: ChatViewModel = hiltViewModel()
@@ -47,6 +45,8 @@ fun ChatRoute(
         snackbarJob?.cancel()
         snackbarJob = snackbarScope.launch { block() }
     }
+    fun micGranted() =
+        ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
     val micPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         viewModel.handleIntent(ChatContract.Intent.MicPermissionResult(granted))
     }
@@ -69,8 +69,6 @@ fun ChatRoute(
                     showSnackbar { onShowSnackbar(effect.message.resolve(context), null) }
                 is ChatContract.SideEffect.ShowMessage ->
                     showSnackbar { onShowSnackbar(effect.message.resolve(context), null) }
-                is ChatContract.SideEffect.NavigateToPlanDay -> onNavigateToPlanDay(effect.date)
-                ChatContract.SideEffect.NavigateToTodo -> onNavigateToTodo()
                 ChatContract.SideEffect.RequestMicPermission -> micPermission.launch(Manifest.permission.RECORD_AUDIO)
                 ChatContract.SideEffect.ShowMicPermissionSnackbar -> showSnackbar {
                     val openSettings = onShowSnackbar(
@@ -90,10 +88,9 @@ fun ChatRoute(
     ChatScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        onMicClick = {
-            val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
-                PackageManager.PERMISSION_GRANTED
-            viewModel.handleIntent(ChatContract.Intent.TapMic(granted))
+        onMicClick = { viewModel.handleIntent(ChatContract.Intent.TapMic(micGranted())) },
+        onVoiceRequest = { id, draftEmpty ->
+            viewModel.handleIntent(ChatContract.Intent.TakeVoiceRequest(id, draftEmpty, micGranted()))
         },
     )
 }

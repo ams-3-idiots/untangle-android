@@ -20,7 +20,7 @@ import org.robolectric.annotation.Config
 class ChatHistoryCleanerTest {
 
     private lateinit var db: ChatDatabase
-    private lateinit var dao: ChatConversationDao
+    private lateinit var dao: ChatDao
 
     @Before
     fun setUp() {

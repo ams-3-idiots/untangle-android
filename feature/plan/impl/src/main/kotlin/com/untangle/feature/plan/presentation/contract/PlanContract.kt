@@ -168,6 +168,7 @@ internal interface PlanContract {
 
     sealed interface Intent : BaseContract.Intent {
         data object Resumed : Intent
+        data object Paused : Intent
 
         data class SelectDay(val day: LocalDate) : Intent
 
@@ -236,6 +237,9 @@ internal interface PlanContract {
 
         data class ToggleTaskExpanded(val taskId: String) : Intent
 
+        // 목록 보기 아무 때나 섹션의 미완료 카드를 끌어 놓은 뒤의 순서다.
+        data class ReorderAnytime(val taskIds: List<String>) : Intent
+
         data class CheckSubtask(val taskId: String, val subtaskId: String) : Intent
 
         data class OpenTask(val id: String) : Intent
@@ -263,6 +267,8 @@ internal interface PlanContract {
         data class DraftToggleSubtask(val id: String) : Intent
 
         data class DraftDeleteSubtask(val id: String) : Intent
+
+        data class DraftReorderSubtasks(val ids: List<String>) : Intent
 
         data object SaveEdit : Intent
 
@@ -379,8 +385,6 @@ internal interface PlanContract {
             val source: String
 
             data class SplitTask(val taskId: String, override val source: String) : NavigateToChat
-
-            data class SplitIntro(override val source: String) : NavigateToChat
 
             data class AttachTasks(val taskIds: List<String>, override val source: String) : NavigateToChat
         }

@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
+import com.untangle.core.ui.component.NotificationPermissionDialog
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.presentation.component.SettingsToggleRow
@@ -46,7 +47,21 @@ internal fun NotificationSettingsScreen(
                 onCheckedChange = { onIntent(NotificationSettingsContract.Intent.SetReminder(it)) },
                 modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
             )
+
+            SettingsToggleRow(
+                title = stringResource(R.string.settings_notification_marketing_title),
+                icon = UntangleIcons.Alarm,
+                checked = state.isPushOn,
+                onCheckedChange = { onIntent(NotificationSettingsContract.Intent.SetPushEnabled(it)) },
+                modifier = Modifier.padding(horizontal = dimens.gutter, vertical = dimens.space2),
+            )
         }
+    }
+
+    if (state.isPermissionDialogVisible) {
+        NotificationPermissionDialog(
+            onDismissRequest = { onIntent(NotificationSettingsContract.Intent.DismissPermissionDialog) },
+        )
     }
 
 }

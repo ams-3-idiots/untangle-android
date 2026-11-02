@@ -21,7 +21,7 @@ import java.time.LocalTime
 class SaveTodoEditUseCaseTest {
 
     private val repository = mockk<TodoRepository>(relaxUnitFun = true).also {
-        coEvery { it.setStatus(any(), any()) } returns null
+        coEvery { it.setStatus(any(), any()) } returns false
         coEvery { it.delete(any()) } returns "2026-09-09T00:00:00.000Z"
     }
 
@@ -69,6 +69,29 @@ class SaveTodoEditUseCaseTest {
         coVerify(exactly = 1) {
             repository.updateDetails(id = "t1", title = initial.title, memo = null, estimatedMinutes = initial.estimatedMinutes)
         }
+    }
+
+    @Test
+    fun invoke_reorderedSubtasks_areWrittenInTheDraftOrder() = runTest {
+        coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
+        val a = subtask(id = "a", parentId = "t1")
+        val b = subtask(id = "b", parentId = "t1")
+        val initial = todo(id = "t1", subtasks = listOf(a, b))
+
+        useCase(initial = initial, draft = initial.copy(subtasks = listOf(subtask(id = "draft-1", parentId = "t1"), b, a)))
+
+        coVerify(exactly = 1) { repository.reorder(listOf("s-new", "b", "a")) }
+    }
+
+    @Test
+    fun invoke_newSubtaskLeftAtTheEnd_doesNotReorder() = runTest {
+        coEvery { repository.add(any(), any(), any(), any()) } returns "s-new"
+        val a = subtask(id = "a", parentId = "t1")
+        val initial = todo(id = "t1", subtasks = listOf(a))
+
+        useCase(initial = initial, draft = initial.copy(subtasks = listOf(a, subtask(id = "draft-1", parentId = "t1"))))
+
+        coVerify(exactly = 0) { repository.reorder(any()) }
     }
 
     @Test

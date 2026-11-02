@@ -22,6 +22,8 @@ dependencies {
 
     api(libs.androidx.metrics.performance)
 
+    implementation(libs.reorderable)
+
     testImplementation(libs.junit)
     testImplementation(libs.truth)
     testImplementation(libs.mockk)

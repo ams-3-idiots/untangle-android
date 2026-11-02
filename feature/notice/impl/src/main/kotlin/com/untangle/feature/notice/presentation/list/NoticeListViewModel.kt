@@ -1,11 +1,15 @@
 package com.untangle.feature.notice.presentation.list
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.feature.notice.api.NoticeRequest
 import com.untangle.feature.notice.domain.repository.NoticeRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -13,6 +17,8 @@ import javax.inject.Inject
 internal class NoticeListViewModel @Inject constructor(
     private val noticeRepository: NoticeRepository,
     private val crashReporter: CrashReporter,
+    private val analyticsHelper: AnalyticsHelper,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<
     NoticeListContract.State,
     NoticeListContract.Intent,
@@ -23,6 +29,20 @@ internal class NoticeListViewModel @Inject constructor(
     init {
         observeStoredState()
         fetchNotices()
+    }
+
+    fun onExternalRequest(request: NoticeRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
+        // 화면이 백스택에 살아 있는 동안 도착한 소식은 로컬 DB 에 없다.
+        fetchNotices()
+        analyticsHelper.logEvent(
+            type = EVENT_PUSH_OPENED,
+            params = mapOf(
+                PARAM_CAMPAIGN_TYPE to request.source.campaignType,
+                PARAM_NOTIFICATION_ID to request.source.notificationId,
+            ),
+        )
     }
 
     override fun handleIntent(intent: NoticeListContract.Intent) {
@@ -92,10 +112,14 @@ internal class NoticeListViewModel @Inject constructor(
         }
     }
 
+    private var fetchJob: Job? = null
+
     private fun fetchNotices() {
+        // 두 응답이 각각 전체 목록을 교체하므로 늦게 끝난 앞 응답이 새 소식을 지우지 않게 하나만 살린다.
+        fetchJob?.cancel()
         dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Loading))
-        viewModelScope.launch {
-            noticeRepository.fetchNotices().fold(
+        fetchJob = viewModelScope.launch {
+            runCatchingCancellable { noticeRepository.fetchNotices() }.fold(
                 onSuccess = {
                     dispatch(NoticeListContract.Event.LoadStateChanged(NoticeListContract.LoadState.Success))
                 },
@@ -118,3 +142,8 @@ internal class NoticeListViewModel @Inject constructor(
         }
     }
 }
+
+private const val KEY_LAST_REQUEST_ID = "notice.lastRequestId"
+private const val EVENT_PUSH_OPENED = "push_opened"
+private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
+private const val PARAM_NOTIFICATION_ID = "notification_id"

@@ -3,7 +3,7 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈 고유의 제약만 적는다.
 
 ## 역할
-- 화면 3개(한 뎁스, 전부 일반 백스택 push): **설정**(todo 홈 [≡] 메뉴로 진입) · **알림 설정** · **개인정보 처리**.
+- 화면 3개(한 뎁스, 전부 일반 백스택 push): **설정**(todo Inbox [≡] 메뉴로 진입) · **알림 설정** · **개인정보 처리**.
 - **개인정보 처리방침 링크와 화면 이용 기록 스위치가 한 화면인 것이 계약이다** — 처리방침 §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 약속을 읽고 온 자리에 있어야 한다. **이용약관은 설정 최상위**에 남는다(서비스 계약이지 개인정보 처리가 아니다).
 - core:analytics `SessionRecordingPreference`의 **유일한 바인딩 제공처** — 세션 리플레이 seam이 저장소를 모른 채 사용자 선택을 읽게 하는 어댑터를 소유한다.
 - 원격 신고/계정 슬라이스 소유: `ReportService`(`POST report`) · `AccountService`(`DELETE me`).
@@ -11,25 +11,25 @@
 ## 여기 두는 것
 - api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)를 내놓는다.
 - impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개와 `settingsEntry` 하나뿐**, 나머지는 전부 `internal`. Route는 이동·back을 콜백으로 올리고 `settingsEntry`가 `Navigator`에 잇는다. 스낵바는 app 호스트로 hoist.
-- **시스템 설정 인텐트·`checkSelfPermission`은 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
+- **알림 허용 조회(`core:ui`의 `areNotificationsEnabled()`)와 `Build.VERSION` 분기는 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
 - 상단 헤더는 세 화면 다 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.
-- `data/` — service 경로는 **앞슬래시 없는 상대 경로**가 규약이다(공유 Retrofit baseUrl이 `/api/v1/`로 끝나 앞슬래시를 붙이면 버전 프리픽스가 사라진다). Repository는 원격 결과를 경계 밖으로 Boolean만 내보낸다(전송 타입 노출 없음).
+- `data/` — service 경로는 **앞슬래시 없는 상대 경로**가 규약이다(공유 Retrofit baseUrl이 `/api/v1/`로 끝나 앞슬래시를 붙이면 버전 프리픽스가 사라진다). Repository는 실패를 그대로 던지고, ViewModel이 `runCatchingCancellable`로 잡아 문구를 고른다.
 - `domain/` — `ReportType` + Repository 인터페이스 3종(`PrivacyRepository`는 화면 이용 기록 스위치 값). **UseCase 층 없음** — 도메인 동작이 전부 Repository 한 호출이라 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다.
 
 ## 앱 초기화 (`DELETE me`)
-불변식은 `AccountRepositoryImplTest`가 잠근다(실패 3분기·취소·폐기 실패). 코드·테스트가 말하지 않는 것만:
+불변식은 `AccountRepositoryImplTest`가 잠근다(실패 시 세션 유지·취소·폐기 실패). 코드·테스트가 말하지 않는 것만:
 - 사용자가 읽는 라벨은 **"앱 초기화하기"** — 계정을 만든 적 없는 게스트에게 "계정 삭제"는 무엇이 지워지는지 알려주지 못한다. 서버 계약(`DELETE me` + `TokenManager.forgetSession(accountDeleted = true)`)은 그대로다.
-- **지우는 일은 이 피처가 하지 않는다** — 서버 삭제가 성공하면 `forgetSession(accountDeleted = true)`를 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 로컬 삭제 실패도 실패로 반환한다. 재시도는 `retryDeletedAccountCleanup()`으로 서버 삭제가 확인된 미완료 로컬 삭제만 먼저 마친다. 강제 로그아웃의 정리 대기를 서버 계정 삭제 성공으로 취급하지 않는다.
+- **지우는 일은 이 피처가 하지 않는다** — 서버 삭제가 성공하면 `forgetSession(accountDeleted = true)`를 부르고, 저장소는 각 소유 모듈이 등록한 `CacheCleaner`를 `core:auth`가 실행해 비운다. 로컬 삭제 실패도 실패로 던진다. 재시도는 `retryDeletedAccountCleanup()`으로 서버 삭제가 확인된 미완료 로컬 삭제만 먼저 마친다. 강제 로그아웃의 정리 대기를 서버 계정 삭제 성공으로 취급하지 않는다.
 - 설정은 세션만 지우며 Activity·Intent·Navigation을 모른다. 세션이 지워지면 app 조립이 현재 인증 상태와 백스택으로 Login 이동을 판정한다.
 - 성공 스낵바·상태 리셋 없음(세션 clear가 이 화면을 걷어낸다). 진행 중엔 삭제 행 **+ 헤더 뒤로가기**를 막는다 — 이탈은 왕복을 자르고, 서버가 이미 처리했으면 기기에만 데이터가 남는다.
 
 ## 알림 설정
 분기 동작은 `NotificationSettingsViewModelTest`가 잠근다. 그 밖의 제약:
-- **토글이 켜져 보이는 조건은 `reminderEnabled ∧ 알림 권한`** — 저장된 토글과 OS 권한은 별개 상태지만 권한이 없으면 알림이 오지 않으므로 켜진 것으로 보여선 안 된다. 권한은 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
-- **권한 없이 켜면 권한 대화상자를 띄우지 않고 항상 시스템 알림 설정을 연다.** 런타임 권한 요청은 `feature:todo`의 자동 요청만 한다.
-- Android 12 이하는 `POST_NOTIFICATIONS`가 없어 화면은 늘 허용으로 읽고, 분석 사용자 속성 `notif_permission`은 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·자동 요청 결과의 갱신은 `feature:todo`가 소유한다.
-- **예약·취소는 여기가 아니다** — 이 화면은 `core:datastore`의 `reminderEnabled`를 쓰기만 하고, 알람표 반영은 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
+- 토글은 둘이다: **할 일 리마인더**(`reminderEnabled`)와 **광고성 정보 수신 동의**(`pushEnabled`, 묻기 전 `null`은 꺼짐으로 보인다). **둘 다 저장된 값 ∧ OS 알림 허용일 때만 켜져 보인다** — 저장 값과 OS 상태는 별개지만 알림이 꺼져 있으면 아무것도 오지 않으므로 켜진 것으로 보여선 안 된다. OS 상태는 `LifecycleResumeEffect`로 화면이 보일 때마다 다시 읽는다(시스템 설정에서 바꾸고 돌아오는 경로).
+- **OS 알림이 꺼진 채 어느 토글이든 켜면 저장하지 않고 `core:ui`의 `NotificationPermissionDialog`를 띄운다** — "허용하러 가기"가 OS 앱 알림 설정을 연다. 런타임 권한 대화상자는 띄우지 않는다(요청은 `feature:todo`의 동의 시트만 한다).
+- 허용 여부는 `areNotificationsEnabled()`라 Android 12 이하에서도 앱 알림을 끄면 꺼짐으로 읽는다. 분석 사용자 속성 `notif_permission`은 런타임 권한이 없는 OS면 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·권한 요청 결과의 갱신은 `feature:todo`가 소유한다.
+- **예약·취소와 서버 반영은 여기가 아니다** — 이 화면은 `core:datastore`의 두 값을 쓰기만 하고, 알람표 반영과 서버 `reengagementEnabled` 동조는 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
 
 ## 화면 이용 기록 스위치
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics까지 끄는 것으로 읽힌다.

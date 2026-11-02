@@ -20,6 +20,7 @@ import com.untangle.feature.todo.domain.model.Todo
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import java.time.Clock
@@ -49,12 +50,8 @@ internal class TodoRepositoryImpl internal constructor(
         crashReporter: CrashReporter,
     ) : this(dao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
 
-    /**
-     * **알려진 한계**: 오늘 0시는 호출 시점 1회 계산되어 반환한 [Flow]에 고정된다 — 앱을 켜 둔 채 자정을
-     * 넘기면 어제 완료한 할 일이 다음 진입(구독 재생성)까지 남는다. 살아 있는 시계를 흘리는 복잡도가 이득보다 커 허용.
-     */
-    override fun observeHomeTasks(): Flow<List<Todo>> =
-        dao.observeHome(logicalToday(clock).atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
+    override fun observeInboxTasks(doneSince: LocalDate): Flow<List<Todo>> =
+        dao.observeInbox(doneSince.atStartOfDay(clock.zone).toInstant().toUtcIsoMillis())
             .retryOnError(crashReporter::recordException)
             .map { rows ->
                 val (parents, children) = rows.partition { it.parentId == null }
@@ -140,19 +137,17 @@ internal class TodoRepositoryImpl internal constructor(
         }
     }
 
-    override suspend fun setStatus(id: String, status: TaskStatus): String? {
+    override suspend fun setStatus(id: String, status: TaskStatus): Boolean {
         val now = utcNowIsoMillis()
         // 상태 전이는 콘텐츠 편집이 아니다 — updated_at만 갱신(edited_at 불변).
-        dao.setStatus(
+        // 마지막 하위를 끝내면 부모도 같은 스탬프로 done 이다.
+        return dao.updateStatusAndCompleteParent(
             id = id,
             status = status.toCode(),
             completedAt = if (status == TaskStatus.DONE) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         )
-        if (status != TaskStatus.DONE) return null
-        // 마지막 하위를 끝내면 부모도 같은 스탬프로 done 이다. 부모 행이면 대상이 없어 0 이다.
-        val cascaded = dao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now) > 0
-        return if (cascaded) dao.parentIdOf(id) else null
     }
 
     override suspend fun delete(id: String): String {
@@ -172,7 +167,18 @@ internal class TodoRepositoryImpl internal constructor(
         transactionRunner.run { ids.forEach { dao.restoreSoftDeleted(it, deletedAt = deletedAt, updatedAt = now) } }
     }
 
+    override suspend fun reorder(ids: List<String>) = dao.reorder(ids, updatedAt = utcNowIsoMillis())
+
     override fun observeDoneHidden(): Flow<Boolean> = preferences.doneHidden
 
     override suspend fun setDoneHidden(hidden: Boolean) = preferences.setDoneHidden(hidden)
+
+    override suspend fun isReviewPrompted(): Boolean = preferences.reviewPrompted.first()
+
+    override suspend fun markReviewPrompted() = preferences.setReviewPrompted()
+
+    override suspend fun countCompletedDays(): Int =
+        dao.getCompletedAtStamps().mapNotNullTo(mutableSetOf()) { stamp ->
+            runCatching { logicalToday(Clock.fixed(Instant.parse(stamp), clock.zone)) }.getOrNull()
+        }.size
 }

@@ -24,6 +24,7 @@ dependencies {
     implementation(projects.core.deeplink)
 
     implementation(libs.androidx.activity.compose)
+    implementation(libs.reorderable)
 
     testImplementation(libs.junit)
     testImplementation(libs.truth)

@@ -1,6 +1,7 @@
 package com.untangle.feature.chat.presentation.component
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -9,17 +10,20 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Cancel
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -51,36 +55,39 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * Figma Proposal Card(섹션 `2494:62029`). 결정한 카드의 모습은 Figma에 없어 바닥에 결과 한 줄만 남기고,
- * 반영하지 않은 카드(거절·되돌림·실패)는 흐리게 그린다. [되돌리기]는 반영한 추가·삭제 카드에만 있다.
+ * Figma Proposal Card(섹션 `2494:62029`). 결정 전 변경 카드는 연필이 수정 시트를 연다. 반영한 카드는 [되돌리기],
+ * 거절한 카드는 [다시 보기]가 있다.
  */
 @Composable
 internal fun ProposalCardView(
     card: MessageUiState.ProposalCard,
     onDecide: (accept: Boolean) -> Unit,
     onUndo: () -> Unit,
+    onReopen: () -> Unit,
+    onEdit: () -> Unit,
 ) {
     val source = card.before ?: card.after ?: return
     val shown = card.after ?: source
-    val dimmed = card.decision != null && card.decision != ProposalDecision.APPLIED
     UntangleCard(
         modifier = Modifier.fillMaxWidth(),
         shape = UntangleTheme.shapes.sm,
         contentPadding = PaddingValues(UntangleTheme.dimens.space4),
     ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
-            modifier = if (dimmed) Modifier.alpha(DimmedAlpha) else Modifier,
-        ) {
-            Header(card.change, source, shown.title)
+        Column(verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3)) {
+            Header(
+                card.change,
+                source,
+                shown.title,
+                onEdit = onEdit.takeIf { card.decision == null && card.change == ProposalChange.CHANGED },
+            )
             Body(card)
-            Footer(card, onDecide, onUndo)
+            Footer(card, onDecide, onUndo, onReopen)
         }
     }
 }
 
 @Composable
-private fun Header(change: ProposalChange, source: TaskUiState, title: String) {
+private fun Header(change: ProposalChange, source: TaskUiState, title: String, onEdit: (() -> Unit)?) {
     val colors = UntangleTheme.colors
     val today = remember { LocalDate.now() }
     val context = LocalContext.current
@@ -122,37 +129,32 @@ private fun Header(change: ProposalChange, source: TaskUiState, title: String) {
                 Text(text = subtitle, style = UntangleTheme.typography.caption1, color = colors.label.alternative)
             }
         }
-        ChangeBadge(change)
+        if (onEdit != null) {
+            Icon(
+                imageVector = UntangleIcons.Pen,
+                contentDescription = stringResource(R.string.chat_action_edit),
+                tint = colors.label.assistive,
+                modifier = Modifier
+                    .size(UntangleIconSize.small)
+                    .pressScaleClickable(onClick = onEdit, role = Role.Button),
+            )
+        }
     }
 }
 
-@Composable
-private fun ChangeBadge(change: ProposalChange) {
-    val colors = UntangleTheme.colors
-    val (label, background, content) = when (change) {
-        ProposalChange.CREATED -> Triple(R.string.chat_proposal_add, colors.primary.lighter, colors.primary.dark)
-        ProposalChange.CHANGED -> Triple(R.string.chat_proposal_change, colors.background.darkgray, colors.label.alternative)
-        ProposalChange.DELETED -> Triple(R.string.chat_proposal_delete, colors.redVivid.copy(alpha = 0.12f), colors.redVivid)
-    }
-    Text(
-        text = stringResource(label),
-        style = UntangleTheme.typography.caption2,
-        fontWeight = FontWeight.SemiBold,
-        color = content,
-        modifier = Modifier
-            .clip(UntangleTheme.shapes.pill)
-            .background(background)
-            .padding(horizontal = 9.dp, vertical = UntangleTheme.dimens.space1),
-    )
-}
-
-private class ChangeLine(val icon: ImageVector, val label: Int, val from: String?, val to: String)
+private class ChangeLine(val icon: ImageVector, val label: Int, val value: String)
 
 @Composable
 private fun Body(card: MessageUiState.ProposalCard) {
+    // 보관함 항목을 지우는 카드는 머리(제목·소요 시간)만 보인다.
+    if (card.change == ProposalChange.DELETED && card.before?.plannedFor == null) return
     val lines = changeLines(card)
-    val subtasks = if (card.change == ProposalChange.DELETED) card.beforeSubtasks else card.afterSubtasks
-    val showSubtasks = card.change != ProposalChange.CHANGED || card.beforeSubtasks != card.afterSubtasks
+    val subtasks = card.afterSubtasks
+    val showSubtasks = when (card.change) {
+        ProposalChange.CREATED -> true
+        ProposalChange.CHANGED -> card.beforeSubtasks != card.afterSubtasks
+        ProposalChange.DELETED -> false
+    }
     if (lines.isEmpty() && (subtasks.isEmpty() || !showSubtasks)) return
     Column {
         lines.forEach { ChangeLineRow(it) }
@@ -205,23 +207,18 @@ private fun changeLines(card: MessageUiState.ProposalCard): List<ChangeLine> {
         val values = (after ?: before)?.values().orEmpty()
         // 새로 만들거나 지우는 카드는 제목이 머리에 있다.
         return fields.zip(values).drop(1).mapNotNull { (field, value) ->
-            value?.let { ChangeLine(field.first, field.second, null, it) }
+            value?.let { ChangeLine(field.first, field.second, it) }
         }
     }
     val lines = fields.zip(before.values().zip(after.values())).mapNotNull { (field, pair) ->
         val (from, to) = pair
-        if (from == to) null else ChangeLine(field.first, field.second, from ?: none, to ?: none)
+        if (from == to) null else ChangeLine(field.first, field.second, to ?: none)
     }
     if (card.beforeSubtasks == card.afterSubtasks) return lines
     val count = { list: List<SubtaskUiState> ->
         if (list.isEmpty()) none else context.getString(R.string.chat_proposal_subtask_count, list.size)
     }
-    return lines + ChangeLine(
-        UntangleIcons.Menu,
-        R.string.chat_proposal_line_subtasks,
-        count(card.beforeSubtasks),
-        count(card.afterSubtasks),
-    )
+    return lines + ChangeLine(UntangleIcons.Menu, R.string.chat_proposal_line_subtasks, count(card.afterSubtasks))
 }
 
 @Composable
@@ -247,17 +244,8 @@ private fun ChangeLineRow(line: ChangeLine) {
             color = colors.label.alternative,
             modifier = Modifier.widthIn(min = 52.dp),
         )
-        if (line.from != null) {
-            Text(text = line.from, style = style, color = colors.label.assistive)
-            Icon(
-                imageVector = UntangleIcons.ArrowRight,
-                contentDescription = null,
-                tint = colors.label.assistive,
-                modifier = Modifier.size(UntangleIconSize.small),
-            )
-        }
         Text(
-            text = line.to,
+            text = line.value,
             style = style,
             fontWeight = FontWeight.SemiBold,
             color = colors.primary.normal,
@@ -294,13 +282,20 @@ private fun NumberedSubtask(number: Int, subtask: SubtaskUiState) {
 }
 
 @Composable
-private fun Footer(card: MessageUiState.ProposalCard, onDecide: (Boolean) -> Unit, onUndo: () -> Unit) {
+private fun Footer(
+    card: MessageUiState.ProposalCard,
+    onDecide: (Boolean) -> Unit,
+    onUndo: () -> Unit,
+    onReopen: () -> Unit,
+) {
     val colors = UntangleTheme.colors
     val decision = card.decision
     Row(
         horizontalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space2),
         verticalAlignment = Alignment.CenterVertically,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = if (decision == null) 0.dp else 2.dp),
     ) {
         if (decision == null) {
             FooterButton(stringResource(R.string.chat_proposal_reject), colors.background.darkgray, colors.label.normal) {
@@ -318,20 +313,27 @@ private fun Footer(card: MessageUiState.ProposalCard, onDecide: (Boolean) -> Uni
             return@Row
         }
         val label = when (decision) {
-            ProposalDecision.APPLIED -> when (card.change) {
-                ProposalChange.CREATED -> R.string.chat_proposal_saved
-                ProposalChange.CHANGED -> R.string.chat_proposal_changed
-                ProposalChange.DELETED -> R.string.chat_proposal_deleted
-            }
+            ProposalDecision.APPLIED ->
+                if (card.change == ProposalChange.DELETED) R.string.chat_proposal_deleted else R.string.chat_proposal_saved
             ProposalDecision.REJECTED -> R.string.chat_proposal_rejected
             ProposalDecision.UNDONE -> R.string.chat_proposal_undone
             ProposalDecision.FAILED -> R.string.chat_proposal_failed
         }
-        if (decision == ProposalDecision.APPLIED) {
+        val undoable = decision == ProposalDecision.APPLIED && card.canUndo
+        if (undoable) {
+            UndoButton(onUndo)
+            Spacer(Modifier.weight(1f))
+        }
+        val mark = when (decision) {
+            ProposalDecision.APPLIED -> Icons.Rounded.CheckCircle to SavedGreen
+            ProposalDecision.REJECTED -> Icons.Rounded.Cancel to colors.label.assistive
+            ProposalDecision.UNDONE, ProposalDecision.FAILED -> null
+        }
+        if (mark != null) {
             Icon(
-                imageVector = UntangleIcons.Check,
+                imageVector = mark.first,
                 contentDescription = null,
-                tint = colors.primary.normal,
+                tint = mark.second,
                 modifier = Modifier.size(UntangleIconSize.small),
             )
         }
@@ -341,21 +343,49 @@ private fun Footer(card: MessageUiState.ProposalCard, onDecide: (Boolean) -> Uni
             fontWeight = FontWeight.SemiBold,
             color = colors.label.alternative,
         )
-        Spacer(Modifier.weight(1f))
-        if (decision == ProposalDecision.APPLIED && card.change != ProposalChange.CHANGED) {
-            Text(
-                text = stringResource(R.string.chat_proposal_undo),
-                style = UntangleTheme.typography.body3,
-                fontWeight = FontWeight.SemiBold,
-                color = colors.label.normal,
-                modifier = Modifier
-                    .clip(UntangleTheme.shapes.pill)
-                    .background(colors.background.darkgray)
-                    .pressScaleClickable(onClick = onUndo, role = Role.Button)
-                    .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
-            )
+        if (!undoable) {
+            Spacer(Modifier.weight(1f))
+            if (decision == ProposalDecision.REJECTED) StateButton(stringResource(R.string.chat_proposal_reopen), onReopen)
         }
     }
+}
+
+// Figma `Button - Liquid Glass - Text` Small — 흰 유리 버튼을 테두리 흰 알약으로 옮긴다.
+@Composable
+private fun UndoButton(onClick: () -> Unit) {
+    val colors = UntangleTheme.colors
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .height(28.dp)
+            .clip(UntangleTheme.shapes.pill)
+            .background(colors.background.basic)
+            .border(1.dp, colors.line.light, UntangleTheme.shapes.pill)
+            .pressScaleClickable(onClick = onClick, role = Role.Button)
+            .padding(horizontal = UntangleTheme.dimens.space3),
+    ) {
+        Text(
+            text = stringResource(R.string.chat_proposal_undo),
+            style = UntangleTheme.typography.caption1,
+            fontWeight = FontWeight.SemiBold,
+            color = colors.label.normal,
+        )
+    }
+}
+
+@Composable
+private fun StateButton(text: String, onClick: () -> Unit) {
+    Text(
+        text = text,
+        style = UntangleTheme.typography.body3,
+        fontWeight = FontWeight.SemiBold,
+        color = UntangleTheme.colors.label.normal,
+        modifier = Modifier
+            .clip(UntangleTheme.shapes.pill)
+            .background(UntangleTheme.colors.background.darkgray)
+            .pressScaleClickable(onClick = onClick, role = Role.Button)
+            .padding(horizontal = UntangleTheme.dimens.space4, vertical = UntangleTheme.dimens.space2),
+    )
 }
 
 @Composable
@@ -373,7 +403,8 @@ private fun RowScope.FooterButton(text: String, background: Color, content: Colo
     }
 }
 
-private const val DimmedAlpha = 0.5f
+// Figma `system/green` — 디자인 시스템에 대응 토큰이 없다.
+private val SavedGreen = Color(0xFF34C759)
 
 @Preview(showBackground = true, widthDp = 320)
 @Composable
@@ -395,6 +426,8 @@ private fun ProposalCardPreview() {
                 ),
                 onDecide = {},
                 onUndo = {},
+                onReopen = {},
+                onEdit = {},
             )
             ProposalCardView(
                 MessageUiState.ProposalCard(
@@ -406,6 +439,8 @@ private fun ProposalCardPreview() {
                 ),
                 onDecide = {},
                 onUndo = {},
+                onReopen = {},
+                onEdit = {},
             )
         }
     }

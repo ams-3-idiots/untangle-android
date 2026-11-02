@@ -46,7 +46,7 @@ class UntangleAppStartupTest {
             assertThat(activity.startupComplete).isFalse()
             compose.runOnIdle { activity.authState = AuthState.Authenticated }
             compose.waitForIdle()
-            assertThat(activity.drawn).containsExactly(TodoNavKey)
+            assertThat(activity.drawn).containsExactly(TodoNavKey())
             assertThat(activity.startupComplete).isTrue()
         } finally {
             controller.pause().stop().destroy()
@@ -99,7 +99,7 @@ class UntangleAppStartupTest {
             compose.waitForIdle()
             assertThat(activity.consumed).containsExactly(LINK, SECOND_LINK).inOrder()
             assertThat(activity.contentToken).isSameInstanceAs(token)
-            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey(), PlanNavKey()).inOrder()
         } finally {
             controller.pause().stop().destroy()
         }
@@ -116,7 +116,7 @@ class UntangleAppStartupTest {
             assertThat(activity.drawn).isEmpty()
             compose.runOnIdle { activity.authState = AuthState.Authenticated }
             compose.waitForIdle()
-            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, SettingsNavKey, CHAT).inOrder()
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey(), SettingsNavKey, CHAT).inOrder()
             assertThat(activity.drawn).containsExactly(CHAT)
         } finally {
             controller.pause().stop().destroy()
@@ -169,8 +169,8 @@ class UntangleAppStartupTest {
         try {
             compose.runOnIdle { activity.authState = AuthState.Authenticated }
             compose.waitForIdle()
-            assertThat(activity.drawn).containsExactly(TodoNavKey)
-            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey)
+            assertThat(activity.drawn).containsExactly(TodoNavKey())
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey())
             assertThat(activity.startupComplete).isTrue()
         } finally {
             controller.pause().stop().destroy()
@@ -190,7 +190,7 @@ class UntangleAppStartupTest {
             }
             compose.waitForIdle()
             assertThat(activity.drawn).containsExactly(PlanNavKey())
-            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey, PlanNavKey()).inOrder()
+            assertThat(activity.appState.navigator.state.backStack).containsExactly(TodoNavKey(), PlanNavKey()).inOrder()
             assertThat(activity.consumed).containsExactly(LINK)
             assertThat(activity.pending).isNull()
             assertThat(activity.startupComplete).isTrue()

@@ -15,12 +15,17 @@ internal data class AnytimeUiState(
 
 internal fun PlanTask.isAnytimeOn(day: LocalDate): Boolean = plannedFor == day && startTime == null
 
+// 시각 없는 미완료 할 일은 목록 보기에서 끌어 놓은 sort_order 하나로 놓는다 — 알림·중요도로 다시 정렬하면 놓은 자리가
+// 되돌아간다. 언제든지 줄과 목록 아무 때나 섹션이 함께 쓴다.
+internal val anytimeOrder: Comparator<PlanTask> = compareBy<PlanTask> { it.sortOrder }.thenBy { it.id }
+
 internal fun anytimeUiState(
     day: LocalDate,
     tasks: List<PlanTask>,
     storedCollapsed: Boolean,
 ): AnytimeUiState {
-    val anytimeTasks = tasks.filter { it.isAnytimeOn(day) }
+    val (done, active) = tasks.filter { it.isAnytimeOn(day) }.partition { it.isDone }
+    val anytimeTasks = active.sortedWith(anytimeOrder) + done
     val showsToggle = anytimeTasks.size >= MIN_CARDS_FOR_TOGGLE
     return AnytimeUiState(
         tasks = anytimeTasks,

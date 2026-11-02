@@ -27,8 +27,6 @@ internal class MainActivityViewModel @Inject constructor(
     val authState = tokenManager.authState
 
     init {
-        tokenManager.start()
-
         viewModelScope.launch {
             tokenManager.userId.collect { id ->
                 analytics.setUserId(id)

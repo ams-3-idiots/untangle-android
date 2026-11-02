@@ -189,7 +189,6 @@ ViewModel과 순수 화면 Composable은 NavKey와 `Navigator`를 import하지 �
 Route가 그것을 콜백으로 올린다. 콜백을 `Navigator` 이동에 잇는 일은 그 feature impl의 entry 파일(`<피처>Entry.kt`)이 파일 아래 private 확장 함수로 한다.
 
 - `feature/todo` → `NavigateToChat`·`NavigateToSettings` 같은 의도 방출 → `TodoRoute` 콜백 → `todoEntry`가 `navigateToChat`·`navigateToSettings`.
-- `feature/chat` → 저장 안내 칩이 `NavigateToPlanDay`·`NavigateToTodo` 방출 → `ChatRoute` 콜백 → `chatEntry`가 `navigateToPlanDay`·`navigateToTodo`.
 
 > vertical slice 불변: feature impl ↛ 다른 feature impl. 다른 feature로 가는 이동은 entry 파일 아래 private 확장 함수가 목적지 api의 키로만 한다. (계약: `module-dependency-contract`, 규약: `navigation-conventions`)
 

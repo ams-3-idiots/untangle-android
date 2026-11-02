@@ -44,8 +44,8 @@ android {
         applicationId = "untangle.ai.kr"
         targetSdk = 36
         // 버전 규칙의 정본은 .claude/skills/android-release/SKILL.md 다. 값은 그 스킬의 scripts/bump.sh 로만 올린다.
-        versionCode = 20 // release 19 + 1
-        versionName = "2.3.0" // iOS 마케팅 버전과 정렬
+        versionCode = 21 // release 20 + 1
+        versionName = "2.3.1" // iOS 마케팅 버전과 정렬
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -137,6 +137,8 @@ dependencies {
     implementation(projects.core.datastore)
 
     implementation(projects.core.analytics)
+    // `@ApplicationScope` 한정자 — `ApplicationModule`이 바인딩한다.
+    implementation(projects.core.common)
     implementation(projects.core.deeplink)
     implementation(projects.core.designsystem)
     implementation(projects.core.navigation)

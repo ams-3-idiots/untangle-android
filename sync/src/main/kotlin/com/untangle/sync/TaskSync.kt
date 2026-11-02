@@ -8,19 +8,19 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
+import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.database.TaskFlushResult
 import com.untangle.core.database.TaskFlusher
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
+import com.untangle.core.datastore.sync.SyncStatusPreferencesDataSource
 import com.untangle.sync.data.SyncRunResult
 import com.untangle.sync.data.TaskSyncEngine
 import com.untangle.sync.data.local.SyncPreferencesDataSource
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -39,34 +39,16 @@ import kotlin.time.Duration
  * [start] 하나다 — 무엇을 어떤 순서로 보내는지는 전부 이 모듈 안에 있다. 피처는 [TaskFlusher]로만 닿는다.
  */
 @Singleton
-class TaskSync internal constructor(
+class TaskSync @Inject internal constructor(
     private val engine: TaskSyncEngine,
     private val taskDao: TaskDao,
     private val tokenManager: TokenManager,
     private val prefs: SyncPreferencesDataSource,
+    private val syncStatus: SyncStatusPreferencesDataSource,
     private val syncStateDao: TaskSyncStateDao,
-    private val context: Context,
-    private val scope: CoroutineScope,
+    @ApplicationContext private val context: Context,
+    @ApplicationScope private val scope: CoroutineScope,
 ) {
-
-    // 생성자 파라미터가 internal 이라 함께 internal — Hilt 팩토리는 같은 모듈에서 생성된다.
-    @Inject
-    internal constructor(
-        engine: TaskSyncEngine,
-        taskDao: TaskDao,
-        tokenManager: TokenManager,
-        prefs: SyncPreferencesDataSource,
-        syncStateDao: TaskSyncStateDao,
-        @ApplicationContext context: Context,
-    ) : this(
-        engine = engine,
-        taskDao = taskDao,
-        tokenManager = tokenManager,
-        prefs = prefs,
-        syncStateDao = syncStateDao,
-        context = context,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
 
     private val started = AtomicBoolean(false)
     private val runLock = Mutex()
@@ -170,7 +152,7 @@ class TaskSync internal constructor(
         }
         return when {
             result !is SyncRunResult.Completed -> TaskFlushResult.FAILED
-            taskDao.getPendingSync(1).isEmpty() -> TaskFlushResult.FLUSHED
+            recordSuccessIfSettled() -> TaskFlushResult.FLUSHED
             else -> TaskFlushResult.PARTIAL
         }
     }
@@ -178,9 +160,17 @@ class TaskSync internal constructor(
     private suspend fun runOnce(): SyncRunResult? {
         val (accountId, result) = runAsAccount { engine.runOnce() } ?: return null
         if (result is SyncRunResult.Completed) {
-            prefs.markTaskSyncSuccess(accountId, utcNowIsoMillis())
+            prefs.markSyncedAccount(accountId)
+            recordSuccessIfSettled()
         }
         return result
+    }
+
+    /** 성공 시각은 "이 기기의 변경이 모두 서버에 있다"는 뜻이라 미전송이 남으면 쓰지 않는다. */
+    private suspend fun recordSuccessIfSettled(): Boolean {
+        if (taskDao.getPendingSync(1).isNotEmpty()) return false
+        syncStatus.recordSyncSucceeded(utcNowIsoMillis())
+        return true
     }
 
     /** 인증되지 않았거나 실행 도중 계정이 바뀌었으면 null 이다. */

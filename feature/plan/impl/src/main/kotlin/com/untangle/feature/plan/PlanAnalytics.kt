@@ -20,6 +20,7 @@ private const val EVENT_TODO_EDIT_OPENED = "todo_edit_opened"
 private const val EVENT_WIDGET_OPENED = "widget_opened"
 private const val EVENT_WIDGET_ADD_OPENED = "widget_add_opened"
 private const val EVENT_REMINDER_OPENED = "reminder_opened"
+private const val EVENT_PUSH_OPENED = "push_opened"
 private const val EVENT_PLAN_VIEW_CHANGED = "plan_view_changed"
 private const val PARAM_TASK_ID = "task_id"
 private const val PARAM_IS_SAMPLE = "is_sample"
@@ -40,7 +41,11 @@ private const val PARAM_FIELDS = "fields"
 private const val PARAM_ELAPSED_MS = "elapsed_ms"
 private const val PARAM_TARGET = "target"
 private const val PARAM_REMAINING_COUNT = "remaining_count"
+private const val PARAM_WIDGET_KIND = "widget_kind"
+private const val PARAM_ADD_TARGET = "add_target"
 private const val PARAM_RESERVATION_ID = "reservation_id"
+private const val PARAM_CAMPAIGN_TYPE = "campaign_type"
+private const val PARAM_NOTIFICATION_ID = "notification_id"
 
 private const val STATUS_ACTIVE = "active"
 private const val STATUS_DONE = "done"
@@ -48,6 +53,7 @@ private const val SOURCE_PLAN = "plan"
 private const val SOURCE_MANUAL = "manual"
 private const val TARGET_TASK = "task"
 private const val TARGET_HOME = "home"
+private const val ADD_TARGET_TODAY = "today"
 private const val VIEW_LIST = "list"
 private const val VIEW_CALENDAR = "calendar"
 
@@ -89,18 +95,28 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
         is PlanRequest.ShowToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_OPENED,
-                params = mapOf(PARAM_TARGET to TARGET_HOME, PARAM_REMAINING_COUNT to source.remainingCount),
+                params = mapOf(
+                    PARAM_TARGET to TARGET_HOME,
+                    PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind,
+                ),
             )
 
+            is Source.Push -> logPushOpened(source)
             is Source.Reminder, null -> Unit
         }
 
         is PlanRequest.AddToday -> when (source) {
             is Source.Widget -> logEvent(
                 type = EVENT_WIDGET_ADD_OPENED,
-                params = mapOf(PARAM_REMAINING_COUNT to source.remainingCount),
+                params = mapOf(
+                    PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind,
+                    PARAM_ADD_TARGET to ADD_TARGET_TODAY,
+                ),
             )
 
+            is Source.Push -> logPushOpened(source)
             is Source.Reminder, null -> Unit
         }
 
@@ -112,6 +128,7 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                     PARAM_TASK_ID to request.taskId,
                     PARAM_IS_SAMPLE to request.isSample,
                     PARAM_REMAINING_COUNT to source.remainingCount,
+                    PARAM_WIDGET_KIND to source.kind,
                 ),
             )
 
@@ -124,12 +141,20 @@ internal fun AnalyticsHelper.logPlanEntry(request: PlanRequest) {
                 ),
             )
 
-            null -> Unit
+            is Source.Push, null -> Unit
         }
 
         is PlanRequest.ShowDay -> Unit
     }
 }
+
+private fun AnalyticsHelper.logPushOpened(source: Source.Push) = logEvent(
+    type = EVENT_PUSH_OPENED,
+    params = mapOf(
+        PARAM_CAMPAIGN_TYPE to source.campaignType,
+        PARAM_NOTIFICATION_ID to source.notificationId,
+    ),
+)
 
 internal fun AnalyticsHelper.logPlanTaskDetailViewed(taskId: String, isSample: Boolean, isSplit: Boolean) = logEvent(
     type = EVENT_TASK_DETAIL_VIEWED,

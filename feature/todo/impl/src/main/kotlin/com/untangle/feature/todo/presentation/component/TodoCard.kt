@@ -47,10 +47,12 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.ExpandChevron
 import com.untangle.core.ui.component.UntangleCheckRow
 import com.untangle.core.ui.component.estimateLabel
+import com.untangle.core.ui.component.focusLabel
 import com.untangle.feature.todo.R
 import com.untangle.feature.todo.presentation.contract.state.SubtaskProgress
 import com.untangle.feature.todo.presentation.contract.state.SubtaskUiState
 import com.untangle.feature.todo.presentation.contract.state.TodoCardUiState
+import com.untangle.feature.todo.presentation.util.reminderLabel
 import java.time.Instant
 
 private val DotSize = 3.dp
@@ -320,7 +322,7 @@ private fun CardMetaRow(minutes: Int?, progress: SubtaskProgress?, remindAt: Ins
     )
     if (pieces.isEmpty()) return
 
-    Spacer(Modifier.height(UntangleTheme.dimens.space2))
+    Spacer(Modifier.height(UntangleTheme.dimens.space1))
     Row(
         modifier = Modifier.padding(start = UntangleTheme.dimens.space8),
         verticalAlignment = Alignment.CenterVertically,
@@ -374,7 +376,7 @@ private fun SubtaskDivider() {
     )
 }
 
-/** 커밋 전에도 완료 룩([SubtaskUiState.completing]) — 홈은 미완료 행만 나열해, 유예 없이는 행이 손가락 아래에서 사라진다. */
+/** 커밋 전에도 완료 룩([SubtaskUiState.completing]) — Inbox는 미완료 행만 나열해, 유예 없이는 행이 손가락 아래에서 사라진다. */
 @Composable
 private fun SubtaskRow(
     subtask: SubtaskUiState,

@@ -17,8 +17,6 @@ android {
 
 dependencies {
     implementation(projects.feature.chat.api)
-    implementation(projects.feature.plan.api)
-    implementation(projects.feature.todo.api)
 
     // Importance.labelRes의 @StringRes. core-ktx가 전이로 노출하지만, 그 전이에
     // 기대지 않도록 명시 선언(버전은 core-ktx가 이미 끌어오는 것과 동일 — 해석 결과 불변).
@@ -34,6 +32,7 @@ dependencies {
     implementation(projects.core.cache)
 
     implementation(projects.core.stt)
+    implementation(projects.core.deeplink)
     implementation(libs.androidx.activity.compose)
 
     testImplementation(libs.junit)

@@ -13,6 +13,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
@@ -42,8 +43,9 @@ fun UntangleToggle(
     Box(
         modifier = modifier
             .size(width = trackWidth, height = trackHeight)
+            .clip(UntangleTheme.shapes.pill)
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .background(trackColor, UntangleTheme.shapes.pill),
+            .background(trackColor),
     ) {
         Box(
             modifier = Modifier

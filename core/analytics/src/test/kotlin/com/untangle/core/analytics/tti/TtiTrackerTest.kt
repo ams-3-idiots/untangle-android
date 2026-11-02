@@ -1,6 +1,12 @@
 package com.untangle.core.analytics.tti
 
+import android.os.SystemClock
 import com.google.common.truth.Truth.assertThat
+import io.mockk.every
+import io.mockk.mockkStatic
+import io.mockk.unmockkStatic
+import org.junit.After
+import org.junit.Before
 import org.junit.Test
 
 class TtiTrackerTest {
@@ -22,7 +28,18 @@ class TtiTrackerTest {
 
     private var now = 0L
 
-    private val tracker = TtiTracker(report, { now })
+    private val tracker = TtiTracker(report)
+
+    @Before
+    fun setUp() {
+        mockkStatic(SystemClock::class)
+        every { SystemClock.elapsedRealtime() } answers { now }
+    }
+
+    @After
+    fun tearDown() {
+        unmockkStatic(SystemClock::class)
+    }
 
     @Test
     fun stages_carryElapsedSinceStartAndSincePreviousStage() {
@@ -51,7 +68,7 @@ class TtiTrackerTest {
     fun stageMetadata_ridesAlongOnTheSnapshot() {
         tracker.start(TRACE)
         now = 100
-        tracker.stage(TtiStage.RETRY, mapOf("attempt" to "2"))
+        tracker.stage(TtiStage.RESPONSE, mapOf("attempt" to "2"))
         tracker.end(TRACE, TtiOutcome.FAILURE)
 
         val snapshot = reported.single()

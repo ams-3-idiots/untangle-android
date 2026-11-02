@@ -122,7 +122,7 @@ class TodoRepositoryImplTest {
         assertThat(entitySlot.captured.parentId).isEqualTo("parent-1")
         assertThat(entitySlot.captured.importance).isEqualTo(3) // LOW -> 3
         assertThat(entitySlot.captured.status).isEqualTo("active")
-        // 홈 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어 있는 행(planned_for = NULL)을 남기지 않는다.
+        // Inbox 쿼리는 부모만 필터해 동작엔 영향이 없지만, 축이 비어 있는 행(planned_for = NULL)을 남기지 않는다.
         assertThat(entitySlot.captured.plannedFor).isEqualTo(logicalTodayKey())
         assertThat(entitySlot.captured.plannedTime).isNull()
         coVerify(exactly = 1) { dao.nextSortOrder("parent-1") }
@@ -216,53 +216,41 @@ class TodoRepositoryImplTest {
     @Test
     fun setStatus_stampsUpdatedOnly_inIsoFormat() = runTest {
         val updatedSlot = slot<String>()
-        coEvery { dao.setStatus(any(), any(), any(), capture(updatedSlot)) } returns Unit
-        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), capture(updatedSlot), any()) } returns false
 
         val cascaded = repository.setStatus("id1", TaskStatus.DONE)
 
-        assertThat(cascaded).isNull()
+        assertThat(cascaded).isFalse()
         coVerify(exactly = 1) {
-            dao.setStatus(id = "id1", status = "done", completedAt = any(), updatedAt = any())
+            dao.updateStatusAndCompleteParent(
+                id = "id1",
+                status = "done",
+                completedAt = any(),
+                updatedAt = any(),
+                newEventId = any(),
+            )
         }
         assertThat(isoMillis.matches(updatedSlot.captured)).isTrue()
     }
 
     @Test
-    fun setStatus_completesParentWithSameStamp_whenLastSubtaskIsDone() = runTest {
-        val stamps = mutableListOf<String>()
-        coEvery { dao.setStatus(any(), any(), any(), capture(stamps)) } returns Unit
-        coEvery { dao.completeParentIfSubtasksDone("s2", any(), capture(stamps)) } returns 1
-        coEvery { dao.parentIdOf("s2") } returns "p1"
+    fun setStatus_returnsWhetherTheParentCascaded() = runTest {
+        coEvery { dao.updateStatusAndCompleteParent("s2", any(), any(), any(), any()) } returns true
 
-        val cascaded = repository.setStatus("s2", TaskStatus.DONE)
-
-        // 하위를 다 끝내면 할 일이 끝난 것이다 — 부모의 완료 스탬프는 하위와 같다.
-        assertThat(cascaded).isEqualTo("p1")
-        assertThat(stamps.toSet()).hasSize(1)
-    }
-
-    @Test
-    fun setStatus_doesNotTouchParent_whenUnchecking() = runTest {
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
-
-        assertThat(repository.setStatus("s2", TaskStatus.ACTIVE)).isNull()
-
-        coVerify(exactly = 0) { dao.completeParentIfSubtasksDone(any(), any(), any()) }
+        assertThat(repository.setStatus("s2", TaskStatus.DONE)).isTrue()
     }
 
     @Test
     fun setStatus_mapsEachStatusToCanonicalCode() = runTest {
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
-        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns false
 
         repository.setStatus("a", TaskStatus.ACTIVE)
         repository.setStatus("b", TaskStatus.DONE)
         repository.setStatus("c", TaskStatus.ARCHIVED)
 
-        coVerify(exactly = 1) { dao.setStatus("a", "active", null, any()) }
-        coVerify(exactly = 1) { dao.setStatus("b", "done", any(), any()) }
-        coVerify(exactly = 1) { dao.setStatus("c", "archived", null, any()) }
+        coVerify(exactly = 1) { dao.updateStatusAndCompleteParent("a", "active", null, any(), any()) }
+        coVerify(exactly = 1) { dao.updateStatusAndCompleteParent("b", "done", any(), any(), any()) }
+        coVerify(exactly = 1) { dao.updateStatusAndCompleteParent("c", "archived", null, any(), any()) }
     }
 
     @Test
@@ -270,9 +258,8 @@ class TodoRepositoryImplTest {
         val completedSlot = slot<String>()
         val updatedSlot = slot<String>()
         coEvery {
-            dao.setStatus(any(), any(), capture(completedSlot), capture(updatedSlot))
-        } returns Unit
-        coEvery { dao.completeParentIfSubtasksDone(any(), any(), any()) } returns 0
+            dao.updateStatusAndCompleteParent(any(), any(), capture(completedSlot), capture(updatedSlot), any())
+        } returns false
 
         repository.setStatus("id1", TaskStatus.DONE)
 
@@ -282,11 +269,13 @@ class TodoRepositoryImplTest {
 
     @Test
     fun setStatus_leavingDone_clearsCompletedAt() = runTest {
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns false
 
         repository.setStatus("id1", TaskStatus.ACTIVE)
 
-        coVerify(exactly = 1) { dao.setStatus("id1", "active", completedAt = null, updatedAt = any()) }
+        coVerify(exactly = 1) {
+            dao.updateStatusAndCompleteParent("id1", "active", completedAt = null, updatedAt = any(), newEventId = any())
+        }
     }
 
     @Test
@@ -461,17 +450,17 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
-        every { dao.observeHome(any()) } returns flowOf(
+    fun observeInboxTasks_mapsBothStatusBlocksToDomain_withEmptySubtasks() = runTest {
+        every { dao.observeInbox(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "a", title = "활성", status = "active"),
                 taskEntity(id = "d", title = "완료", status = "done"),
             ),
         )
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeInboxTasks(dayStart.toLocalDate()).first()
 
-        // 홈은 status를 보고 두 블록으로 가르므로 매핑이 그 축을 정확히 옮겨야 한다.
+        // Inbox는 status를 보고 두 블록으로 가르므로 매핑이 그 축을 정확히 옮겨야 한다.
         assertThat(mapped.map { it.id }).containsExactly("a", "d").inOrder()
         assertThat(mapped.map { it.status })
             .containsExactly(TaskStatus.ACTIVE, TaskStatus.DONE).inOrder()
@@ -480,8 +469,8 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
-        every { dao.observeHome(any()) } returns flowOf(
+    fun observeInboxTasks_attachesChildRowsFromTheSameEmissionToTheirParents() = runTest {
+        every { dao.observeInbox(any()) } returns flowOf(
             listOf(
                 taskEntity(id = "p1", status = "active"),
                 taskEntity(id = "s1", parentId = "p1", status = "done"),
@@ -490,7 +479,7 @@ class TodoRepositoryImplTest {
             ),
         )
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeInboxTasks(dayStart.toLocalDate()).first()
 
         assertThat(mapped.map { it.id }).containsExactly("p1", "p2").inOrder()
         assertThat(mapped.first { it.id == "p1" }.subtasks.map { it.id }).containsExactly("s1", "s2").inOrder()
@@ -498,37 +487,46 @@ class TodoRepositoryImplTest {
     }
 
     @Test
-    fun observeHomeTasks_queryFailure_isRecordedAndResubscribedWithoutBreakingTheStream() = runTest {
+    fun observeInboxTasks_queryFailure_isRecordedAndResubscribedWithoutBreakingTheStream() = runTest {
         val failure = IOException("disk")
         var calls = 0
-        every { dao.observeHome(any()) } returns flow {
+        every { dao.observeInbox(any()) } returns flow {
             if (calls++ == 0) throw failure
             emit(listOf(taskEntity(id = "a", status = "active")))
         }
 
-        val mapped = repository.observeHomeTasks().first()
+        val mapped = repository.observeInboxTasks(dayStart.toLocalDate()).first()
 
         assertThat(mapped.map { it.id }).containsExactly("a")
         verify(exactly = 1) { crashReporter.recordException(failure) }
     }
 
     @Test
-    fun observeHomeTasks_asksForCompletionsSinceTodaysMidnight_atTheLastMinute() = runTest {
+    fun observeInboxTasks_asksForCompletionsSinceTheGivenDaysMidnight() = runTest {
         // 딱 이 값으로만 스텁했으므로 레포지토리가 다른 값을 넘기면 mockk가 스텁 없음으로 실패한다.
-        every { dao.observeHome("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
+        every { dao.observeInbox("2026-01-31T00:00:00.000Z") } returns flowOf(emptyList())
 
-        repositoryAt(LocalDateTime.of(2026, 1, 31, 23, 59)).observeHomeTasks().first()
+        repository.observeInboxTasks(LocalDate.of(2026, 1, 31)).first()
 
-        verify(exactly = 1) { dao.observeHome("2026-01-31T00:00:00.000Z") }
+        verify(exactly = 1) { dao.observeInbox("2026-01-31T00:00:00.000Z") }
     }
 
     @Test
-    fun observeHomeTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
-        // 서울 09-09 03:00은 UTC로 09-08 18:00이다. UTC 날짜로 자정을 잡으면 09-08T00:00Z가 되어 스텁과 어긋난다.
-        every { dao.observeHome("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
+    fun observeInboxTasks_lowerBoundIsTheDeviceZonesMidnight_notUtcs() = runTest {
+        // 서울의 09-09 자정은 UTC로 09-08 15:00이다. UTC로 자정을 잡으면 09-09T00:00Z가 되어 스텁과 어긋난다.
+        every { dao.observeInbox("2026-09-08T15:00:00.000Z") } returns flowOf(emptyList())
 
-        repositoryAt(LocalDateTime.of(2026, 9, 9, 3, 0), ZoneId.of("Asia/Seoul")).observeHomeTasks().first()
+        repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).observeInboxTasks(LocalDate.of(2026, 9, 9)).first()
 
-        verify(exactly = 1) { dao.observeHome("2026-09-08T15:00:00.000Z") }
+        verify(exactly = 1) { dao.observeInbox("2026-09-08T15:00:00.000Z") }
+    }
+
+    @Test
+    fun `완료한 날은 기기 시간대의 논리적 날짜로 세고, 읽지 못한 값은 건너뛴다`() = runTest {
+        // UTC로는 같은 날이지만 서울로는 9월 8일·9일이다.
+        coEvery { dao.getCompletedAtStamps() } returns listOf("2026-09-08T14:00:00.000Z", "2026-09-08T16:00:00.000Z", "broken")
+
+        assertThat(repositoryAt(dayStart, ZoneId.of("Asia/Seoul")).countCompletedDays()).isEqualTo(2)
+        assertThat(repositoryAt(dayStart, ZoneId.of("UTC")).countCompletedDays()).isEqualTo(1)
     }
 }

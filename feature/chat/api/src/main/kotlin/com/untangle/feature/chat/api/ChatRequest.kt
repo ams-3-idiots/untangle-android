@@ -21,18 +21,19 @@ sealed interface ChatRequest : NavRequest {
         override val source: String,
     ) : ChatRequest
 
-    /** 대상 없이 설명용 할 일의 쪼개기 인사로 들어간다. */
-    @Serializable
-    data class SplitIntro(
-        override val id: String,
-        override val source: String,
-    ) : ChatRequest
-
     /** [taskIds]는 입력바 칩으로 둘 할 일 id다(목록 순서, 샘플 제외, 10개까지 — 넘기는 쪽이 지킨다). */
     @Serializable
     data class AttachTasks(
         val taskIds: List<String>,
         override val id: String,
         override val source: String,
+    ) : ChatRequest
+
+    /** 열자마자 듣기를 시작한다. [widgetKind]는 위젯이 보낸 진입일 때만 있고, 링크에 실린 값 그대로다. */
+    @Serializable
+    data class StartMic(
+        override val id: String,
+        override val source: String,
+        val widgetKind: String?,
     ) : ChatRequest
 }

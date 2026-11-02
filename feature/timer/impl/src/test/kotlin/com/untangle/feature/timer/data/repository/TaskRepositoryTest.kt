@@ -72,11 +72,11 @@ class TaskRepositoryTest {
     fun `체크하면 done으로 쓰고 완료 시각을 함께 싣는다`() = runTest {
         stored(task("t1", "task"))
         val completedAt = slot<String>()
-        coEvery { dao.setStatus(any(), any(), capture(completedAt), any()) } returns Unit
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), capture(completedAt), any(), any()) } returns false
 
         repository.setStatus("t1", isDone = true)
 
-        coVerify { dao.setStatus(id = "t1", status = "done", completedAt = any(), updatedAt = any()) }
+        coVerify { dao.updateStatusAndCompleteParent(id = "t1", status = "done", completedAt = any(), updatedAt = any(), newEventId = any()) }
         assertThat(completedAt.captured).matches(ISO_MILLIS)
         verify(exactly = 1) { analytics.logEvent("task_status_changed", match { it["from"] == "active" && it["to"] == "done" && it["task_id"] == "t1" && it["is_sample"] == false }) }
     }
@@ -84,7 +84,7 @@ class TaskRepositoryTest {
     @Test
     fun `샘플 여부를 옮기고 상태 변경 이벤트에도 싣는다`() = runTest {
         stored(task("t1", "task", isSample = true))
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns false
 
         assertThat(repository.getTask("t1")!!.isSample).isTrue()
         repository.setStatus("t1", isDone = true)
@@ -95,11 +95,11 @@ class TaskRepositoryTest {
     @Test
     fun `해제하면 active로 쓰고 완료 시각을 비운다`() = runTest {
         stored(task("t1", "task", status = "done"))
-        coEvery { dao.setStatus(any(), any(), any(), any()) } returns Unit
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } returns false
 
         repository.setStatus("t1", isDone = false)
 
-        coVerify { dao.setStatus(id = "t1", status = "active", completedAt = null, updatedAt = any()) }
+        coVerify { dao.updateStatusAndCompleteParent(id = "t1", status = "active", completedAt = null, updatedAt = any(), newEventId = any()) }
     }
 
     @Test
@@ -108,8 +108,8 @@ class TaskRepositoryTest {
         val completedAt = slot<String>()
         val updatedAt = slot<String>()
         coEvery {
-            dao.setStatus(any(), any(), capture(completedAt), capture(updatedAt))
-        } returns Unit
+            dao.updateStatusAndCompleteParent(any(), any(), capture(completedAt), capture(updatedAt), any())
+        } returns false
 
         repository.setStatus("t1", isDone = true)
 
@@ -142,14 +142,14 @@ class TaskRepositoryTest {
     fun `이미 완료된 작업의 중복 요청은 이벤트를 만들지 않는다`() = runTest {
         stored(task("t1", "task", status = "done"))
         repository.setStatus("t1", true)
-        coVerify(exactly = 0) { dao.setStatus(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }
 
     @Test
     fun `상태 저장 실패는 완료 이벤트를 만들지 않는다`() = runTest {
         stored(task("t1", "task"))
-        coEvery { dao.setStatus(any(), any(), any(), any()) } throws IllegalStateException("failed")
+        coEvery { dao.updateStatusAndCompleteParent(any(), any(), any(), any(), any()) } throws IllegalStateException("failed")
         runCatching { repository.setStatus("t1", true) }
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
     }

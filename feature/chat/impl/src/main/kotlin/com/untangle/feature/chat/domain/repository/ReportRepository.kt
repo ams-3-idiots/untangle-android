@@ -13,5 +13,5 @@ internal interface ReportRepository {
         sessionText: String?,
         reportType: ReportType,
         content: String,
-    ): Boolean
+    )
 }

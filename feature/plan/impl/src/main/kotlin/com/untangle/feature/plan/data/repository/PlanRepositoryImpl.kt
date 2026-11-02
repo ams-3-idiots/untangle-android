@@ -50,23 +50,14 @@ private const val STATUS_DONE = "done"
 /** `feature:todo`가 새 할 일에 주는 값과 같다(`tasks.importance` LOW). */
 private const val IMPORTANCE_LOW = 3
 
-internal class PlanRepositoryImpl internal constructor(
+internal class PlanRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val transactionRunner: TransactionRunner,
     private val preferences: PlanPreferencesDataSource,
     private val crashReporter: CrashReporter,
-    private val clock: Clock,
 ) : PlanRepository {
 
-    @Inject
-    constructor(
-        taskDao: TaskDao,
-        transactionRunner: TransactionRunner,
-        preferences: PlanPreferencesDataSource,
-        crashReporter: CrashReporter,
-    ) : this(taskDao, transactionRunner, preferences, crashReporter, Clock.systemDefaultZone())
-
-    override fun today(): LocalDate = logicalToday(clock)
+    private val clock: Clock = Clock.systemDefaultZone()
 
     override fun observeDay(day: LocalDate): Flow<List<PlanTask>> =
         taskDao.observePlanDay(day.toString())
@@ -80,7 +71,7 @@ internal class PlanRepositoryImpl internal constructor(
                 days.mapNotNull { runCatching { LocalDate.parse(it) }.getOrNull() }.toSet()
             }
 
-    override suspend fun setDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
+    override suspend fun setTaskDone(taskId: String, plannedFor: LocalDate, isDone: Boolean): Boolean {
         val now = nowStamp()
         return taskDao.transitionStatusOfPlannedParent(
             id = taskId,
@@ -89,6 +80,7 @@ internal class PlanRepositoryImpl internal constructor(
             to = if (isDone) STATUS_DONE else STATUS_ACTIVE,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         ) != null
     }
 
@@ -138,12 +130,9 @@ internal class PlanRepositoryImpl internal constructor(
             val row = taskDao.getTask(id) ?: return@run null
             val droppedAtBefore = taskDao.getDroppedAt(id)
             taskDao.setPlannedDateTime(id, day.toString(), start?.toPlannedTimeKey(), now)
-            val isReminderDropped = when (reminder) {
+            when (reminder) {
                 ReminderMove.Shift -> shiftReminder(row, day, start, now)
-                is ReminderMove.Restore -> {
-                    taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
-                    false
-                }
+                is ReminderMove.Restore -> taskDao.setRemindAt(id, reminder.remindAt?.toUtcIsoMillis(), now)
             }
             if (estimatedMinutes is EstimatedMinutesWrite.Set && estimatedMinutes.minutes != row.estimatedMinutes) {
                 taskDao.setEstimatedMinutes(id, estimatedMinutes.minutes, editedAt = now, updatedAt = now)
@@ -157,7 +146,6 @@ internal class PlanRepositoryImpl internal constructor(
                 }
             }
             PlacedPlanTask(
-                isReminderDropped = isReminderDropped,
                 startTimeBefore = row.plannedTime.toLocalTimeOrNull(),
                 estimatedMinutesBefore = row.estimatedMinutes,
                 remindAtBefore = row.remindAt.toInstantOrNull(),
@@ -171,15 +159,13 @@ internal class PlanRepositoryImpl internal constructor(
         day: LocalDate,
         startTime: LocalTime?,
         now: String,
-    ): Boolean {
-        val oldStart = row.startInstant() ?: return false
-        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return false
-        val remindAt = row.remindAt.toInstantOrNull() ?: return false
-        if (oldStart == newStart) return false
+    ) {
+        val oldStart = row.startInstant() ?: return
+        val newStart = startTime?.let { day.atWallClock(it, clock.zone) } ?: return
+        val remindAt = row.remindAt.toInstantOrNull() ?: return
+        if (oldStart == newStart) return
         val moved = remindAt.plus(Duration.between(oldStart, newStart))
-        val isPast = moved.isBefore(clock.instant())
-        taskDao.setRemindAt(row.id, moved.takeUnless { isPast }?.toUtcIsoMillis(), now)
-        return isPast
+        taskDao.setRemindAt(row.id, moved.takeUnless { it.isBefore(clock.instant()) }?.toUtcIsoMillis(), now)
     }
 
     private fun TaskEntity.startInstant(): Instant? {
@@ -226,7 +212,7 @@ internal class PlanRepositoryImpl internal constructor(
         return row.toPlanTaskDetail(taskDao.observeSubtasks(id).first())
     }
 
-    override suspend fun updateDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?) {
+    override suspend fun updateTaskDetails(id: String, title: String, memo: String?, estimatedMinutes: Int?) {
         val now = nowStamp()
         taskDao.updateDetails(
             id = id,
@@ -245,13 +231,13 @@ internal class PlanRepositoryImpl internal constructor(
 
     override suspend fun setSubtaskDone(id: String, isDone: Boolean) {
         val now = nowStamp()
-        taskDao.setStatus(
+        taskDao.updateStatusAndCompleteParent(
             id = id,
             status = if (isDone) STATUS_DONE else STATUS_ACTIVE,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         )
-        if (isDone) taskDao.completeParentIfSubtasksDone(subtaskId = id, completedAt = now, updatedAt = now)
     }
 
     override suspend fun addSubtask(parentId: String, title: String): String? {
@@ -268,7 +254,7 @@ internal class PlanRepositoryImpl internal constructor(
                 // 부모가 서버에 없는데 자식만 올라가면 동기화가 실패한다 — 샘플 아래 행은 부모를 따른다.
                 isSample = parent.isSample,
                 // 날짜 없는 부모 아래 행은 할 일 탭처럼 논리적 오늘이다.
-                plannedFor = parent.plannedFor ?: today().toString(),
+                plannedFor = parent.plannedFor ?: logicalToday(clock).toString(),
                 sortOrder = taskDao.nextSortOrder(parentId),
                 createdAt = now,
                 updatedAt = now,
@@ -309,6 +295,8 @@ internal class PlanRepositoryImpl internal constructor(
         val now = nowStamp()
         taskDao.softDeleteWithSubtasks(id, deletedAt = now, updatedAt = now)
     }
+
+    override suspend fun reorder(ids: List<String>) = taskDao.reorder(ids, updatedAt = nowStamp())
 
     override suspend fun deleteAll(ids: List<String>): PlanDeletion {
         val now = nowStamp()

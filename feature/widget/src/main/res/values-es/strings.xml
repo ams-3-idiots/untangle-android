@@ -1,15 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="widget_name">Tareas de hoy</string>
-    <string name="widget_description">Consulta las tareas pendientes de hoy en la pantalla de inicio y márcalas como completadas.</string>
-    <string name="widget_header_title">Hoy</string>
+    <string name="widget_shortcut_name">Añadir rápido</string>
+    <string name="widget_add_description">Agrega una tarea para hoy con un toque.</string>
+    <string name="widget_voice_description">Habla con Tangle con un toque.</string>
+
+    <string name="widget_inbox_title">Archivo</string>
+    <string name="widget_inbox_description">Consulta las tareas sin fecha en la pantalla de inicio y márcalas como completadas.</string>
 
     <string name="widget_empty_title">Aún no hay tareas</string>
     <string name="widget_empty_title_compact">Aún no hay\ntareas</string>
     <string name="widget_empty_message">Cuéntanos las tareas que tengas en mente</string>
 
+    <string name="widget_today_plan_name">Plan de hoy</string>
+    <string name="widget_today_plan_description">Consulta las tareas que te quedan hoy por hora de inicio y complétalas al momento.</string>
+    <string name="widget_today_plan_anytime">Sin hora</string>
+
+    <string name="widget_preview_task_assignment">Entregar la tarea</string>
+    <string name="widget_preview_task_hospital">Llamar para pedir cita médica</string>
+    <string name="widget_preview_task_meeting">Ordenar las notas de la reunión</string>
 
     <string name="widget_cd_add">Agregar tarea</string>
+    <string name="widget_cd_voice">Hablar con Tangle</string>
     <string name="widget_cd_check">Marcar %1$s como completada</string>
     <string name="widget_cd_checked">%1$s completada</string>
 </resources>

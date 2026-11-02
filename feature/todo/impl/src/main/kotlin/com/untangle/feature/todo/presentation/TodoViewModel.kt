@@ -1,23 +1,29 @@
 package com.untangle.feature.todo.presentation
 
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.datastore.settings.SettingsPreferencesDataSource
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.todo.R
+import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
+import com.untangle.feature.todo.data.repository.EditingActivityRepository
 import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase
 import com.untangle.feature.todo.domain.usecase.CheckFeedbackDueUseCase
+import com.untangle.feature.todo.domain.usecase.ClaimReviewPromptUseCase
 import com.untangle.feature.todo.domain.usecase.SaveTodoEditUseCase
 import com.untangle.feature.todo.domain.usecase.ToggleTodoUseCase
-import com.untangle.feature.todo.logHomeFeedbackSent
+import com.untangle.feature.todo.logInboxFeedbackSent
 import com.untangle.feature.todo.logReminderChanged
 import com.untangle.feature.todo.logTaskCreated
 import com.untangle.feature.todo.logTaskDetailViewed
@@ -25,18 +31,22 @@ import com.untangle.feature.todo.logTaskEdited
 import com.untangle.feature.todo.logTaskListViewed
 import com.untangle.feature.todo.logTaskStatusChanged
 import com.untangle.feature.todo.logTodoEditOpened
+import com.untangle.feature.todo.logTodoEntry
 import com.untangle.feature.todo.logNotificationPermissionResult
 import com.untangle.feature.todo.updateNotificationPermissionProperty
 import com.untangle.feature.todo.presentation.contract.TodoContract
 import com.untangle.feature.todo.presentation.contract.state.EditSheetUiState
 import com.untangle.feature.todo.presentation.contract.state.FeedbackStageUiState
-import com.untangle.feature.todo.presentation.contract.state.TodoHomeUiState
+import com.untangle.feature.todo.presentation.contract.state.TodoInboxUiState
 import com.untangle.feature.todo.presentation.contract.state.toUiState
 import com.untangle.feature.todo.presentation.util.updateSchedule
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
@@ -50,16 +60,22 @@ import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
 
+private const val KEY_LAST_REQUEST_ID = "todo.lastRequestId"
+
 @HiltViewModel
 internal class TodoViewModel @Inject constructor(
     private val addTodoUseCase: AddTodoUseCase,
     private val toggleTodoUseCase: ToggleTodoUseCase,
     private val saveTodoEditUseCase: SaveTodoEditUseCase,
     private val todoRepository: TodoRepository,
+    private val editingActivityRepository: EditingActivityRepository,
     private val checkFeedbackDueUseCase: CheckFeedbackDueUseCase,
+    private val claimReviewPromptUseCase: ClaimReviewPromptUseCase,
     private val reportRepository: ReportRepository,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
+    private val settingsPreferences: SettingsPreferencesDataSource,
+    private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<TodoContract.State, TodoContract.Intent, TodoContract.Event, TodoContract.SideEffect>(TodoContract.State()) {
 
     /** plain map으로 충분한 이유: 모든 접근이 메인 디스패처(인텐트 처리 + [viewModelScope] 재개)다. */
@@ -69,32 +85,67 @@ internal class TodoViewModel @Inject constructor(
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val deletesInFlight = mutableSetOf<String>()
-    private var notificationPermissionChecked = false
+    private var pushPermissionChecked = false
+    private var pushAnswerJob: Job? = null
+    private var notificationPermission: Boolean? = null
 
     init {
-        todoRepository.observeHomeTasks()
-            .map(TodoContract.Event::HomeLoaded)
+        // 완료 행을 남기는 기준 날짜는 구독할 때 한 번 정해진다 — 앱을 켠 채 자정을 넘기면 어제 완료한 할 일이 다음 진입까지 남는다.
+        todoRepository.observeInboxTasks(logicalToday())
+            .map(TodoContract.Event::InboxLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
         todoRepository.observeDoneHidden()
             .map(TodoContract.Event::DoneHiddenLoaded)
             .onEach(::dispatch)
             .launchIn(viewModelScope)
+        // 시트 열림은 State가 쥐므로 바뀐 값만 신호로 옮긴다.
+        uiState
+            .map { it.isAddSheetVisible || it.edit != null }
+            .distinctUntilChanged()
+            .onEach { editingActivityRepository.setEditing(it) }
+            .launchIn(viewModelScope)
+    }
+
+    override fun onCleared() {
+        // viewModelScope는 이미 닫혔다.
+        CoroutineScope(Dispatchers.IO).launch { editingActivityRepository.setEditing(false) }
+        super.onCleared()
+    }
+
+    // 키는 처리 뒤에도 백스택에 남아 복원마다 같은 요청이 다시 들어온다. 열린 수정 시트의 초안은 저장하지 않고 버리고, 열린 추가 시트는 초안째 그대로 둔다(같은 프레임에 닫고 열어 컴포지션에서 빠지지 않는다).
+    fun onExternalRequest(request: TodoRequest) {
+        if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
+        handleIntent(TodoContract.Intent.DismissSheets)
+        when (request) {
+            is TodoRequest.ShowInbox -> Unit
+            is TodoRequest.Add -> handleIntent(TodoContract.Intent.OpenAddSheet)
+        }
+        savedStateHandle[KEY_LAST_REQUEST_ID] = request.id
+        analyticsHelper.logTodoEntry(request)
     }
 
     override fun handleIntent(intent: TodoContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+            // OS 권한은 광고성 수신에 동의한 사람에게만, 동의한 그 자리에서 묻는다. 답한 사람에게는 시트를 다시 띄우지 않는다.
             is TodoContract.Intent.CheckNotificationPermission -> {
-                if (!notificationPermissionChecked && intent.granted == false) {
-                    setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
-                }
-                notificationPermissionChecked = true
+                notificationPermission = intent.granted
+                askPushPermissionIfIdle()
             }
 
-            is TodoContract.Intent.NotificationPermissionChanged ->
+            is TodoContract.Intent.NotificationPermissionChanged -> {
+                notificationPermission = intent.granted
                 analyticsHelper.updateNotificationPermissionProperty(intent.granted)
+                askPushPermissionIfIdle()
+            }
+
+            TodoContract.Intent.AcceptPushPermission -> {
+                answerPushPermission(consented = true)
+            }
+
+            TodoContract.Intent.DeclinePushPermission ->
+                answerPushPermission(consented = false)
 
             is TodoContract.Intent.NotificationPermissionResult -> {
                 analyticsHelper.logNotificationPermissionResult(intent.granted)
@@ -102,8 +153,8 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.Enter -> viewModelScope.launch {
-                val loaded = uiState.first { it.home !is TodoHomeUiState.Loading }
-                val success = loaded.home as? TodoHomeUiState.Success
+                val loaded = uiState.first { it.inbox !is TodoInboxUiState.Loading }
+                val success = loaded.inbox as? TodoInboxUiState.Success
                 analyticsHelper.logTaskListViewed(
                     visibleCount = success?.totalCount ?: 0,
                     activeCount = success?.active?.size ?: 0,
@@ -135,6 +186,8 @@ internal class TodoViewModel @Inject constructor(
 
             TodoContract.Intent.DismissSheets -> {
                 cancelFeedbackCheck()
+                // 답하지 않고 떠나도 거절로 저장한다 — 서버는 답이 없는 상태를 받지 않는다.
+                if (currentState.isPushPermissionSheetVisible) answerPushPermission(false)
                 dispatch(TodoContract.Event.SheetsDismissed)
             }
 
@@ -157,7 +210,7 @@ internal class TodoViewModel @Inject constructor(
                         )
                         uiState.first { state -> state.items.any { it.id == id } }
                         dispatch(TodoContract.Event.AddSheetClosed)
-                        // 삽입이 홈 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
+                        // 삽입이 Inbox 관찰에 반영된 뒤에 묻는다 — 앞에서 부르면 방금 적은 행을 못 본다.
                         askFeedbackIfIdle()
                     } finally {
                         addTodoInFlight = false
@@ -190,6 +243,13 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.ToggleExpand ->
                 dispatch(TodoContract.Event.ExpandToggled(intent.id))
+
+            // 화면은 놓은 순서를 들고 기다리고, 상태는 Room 재방출로만 바뀐다.
+            is TodoContract.Intent.ReorderInbox ->
+                viewModelScope.launch {
+                    runCatchingCancellable { todoRepository.reorder(intent.ids) }
+                        .onFailure { crashReporter.recordException(it) }
+                }
 
             is TodoContract.Intent.ToggleSubtask ->
                 currentState.items.firstNotNullOfOrNull { todo -> todo.subtasks.firstOrNull { it.id == intent.id } }
@@ -253,6 +313,9 @@ internal class TodoViewModel @Inject constructor(
                     draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id })
                 }
 
+            is TodoContract.Intent.DraftReorderSubtasks ->
+                updateDraft { draft -> draft.copy(subtasks = draft.subtasks.sortedBy { intent.ids.indexOf(it.id) }) }
+
             TodoContract.Intent.SaveEdit ->
                 commitEditAndClose()
 
@@ -273,6 +336,8 @@ internal class TodoViewModel @Inject constructor(
                 setSideEffect(TodoContract.SideEffect.NavigateToChat.Open(source = "empty_state"))
 
             TodoContract.Intent.SplitTodo -> {
+                // 샘플은 서버에 없어 AI가 쪼갤 수 없다 — 시트도 버튼을 그리지 않는다.
+                if (currentState.edit?.origin?.isSample != false) return
                 // AI가 붙일 하위작업이 초안을 덮지 않도록 먼저 커밋한다. 편집 시트를 닫는 것도 필수 —
                 // 열린 ModalBottomSheet은 자체 window라 채팅 탭으로 넘어가는 동안 그 위를 덮는다.
                 val source = if (currentState.edit?.draft?.subtasks?.isNotEmpty() == true) {
@@ -280,15 +345,8 @@ internal class TodoViewModel @Inject constructor(
                 } else {
                     "detail_split"
                 }
-                val isSample = currentState.edit?.origin?.isSample == true
-                val id = commitEditAndClose()
-                id?.let {
-                    val chat = if (isSample) {
-                        TodoContract.SideEffect.NavigateToChat.SplitIntro(source = source)
-                    } else {
-                        TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source)
-                    }
-                    setSideEffect(chat)
+                commitEditAndClose()?.let {
+                    setSideEffect(TodoContract.SideEffect.NavigateToChat.SplitTask(taskId = it, source = source))
                 }
             }
 
@@ -299,9 +357,9 @@ internal class TodoViewModel @Inject constructor(
 
             is TodoContract.Intent.SendFeedback -> viewModelScope.launch {
                 dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Sending))
-                val sent = reportRepository.send(intent.text)
+                val sent = runCatchingCancellable { reportRepository.send(intent.text) }.isSuccess
                 if (sent) {
-                    analyticsHelper.logHomeFeedbackSent(
+                    analyticsHelper.logInboxFeedbackSent(
                         textLength = intent.text.trim().take(ReportRepository.MAX_INPUT_LENGTH).length,
                     )
                 }
@@ -318,7 +376,7 @@ internal class TodoViewModel @Inject constructor(
             }
 
             TodoContract.Intent.CheckFeedbackDue ->
-                askFeedbackIfIdle()
+                askFeedbackIfIdle(orReview = true)
 
             TodoContract.Intent.CloseFeedbackSheet ->
                 dispatch(TodoContract.Event.FeedbackStageChanged(null))
@@ -625,7 +683,7 @@ internal class TodoViewModel @Inject constructor(
         }
     }
 
-    /** 홈 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
+    /** Inbox 스냅샷에 없으면 false — 계측 기본값이지 비샘플 단정이 아니다. */
     private fun isSampleTodo(todoId: String): Boolean =
         currentState.items.firstOrNull { it.id == todoId }?.isSample ?: false
 
@@ -646,7 +704,7 @@ internal class TodoViewModel @Inject constructor(
             )
             commitStatusChange(subtask.id, from = TaskStatus.ACTIVE, to = TaskStatus.DONE) {
                 // 마지막 하위를 끝내면 부모도 완료된다 — 그 이벤트가 없으면 당일 완료율의 분자에서 부모가 빠진다.
-                if (toggleTodoUseCase(subtask.id, currentlyDone = false) != null) logParentCompleted()
+                if (toggleTodoUseCase(subtask.id, currentlyDone = false)) logParentCompleted()
             }
         }
     }
@@ -729,11 +787,11 @@ internal class TodoViewModel @Inject constructor(
 
     override fun reduce(state: TodoContract.State, event: TodoContract.Event): TodoContract.State =
         when (event) {
-            is TodoContract.Event.HomeLoaded -> {
+            is TodoContract.Event.InboxLoaded -> {
                 // 방출마다 Success를 새로 만들므로 사용자 상호작용 값은 이전 Success에서 이어받는다.
-                val previous = state.home as? TodoHomeUiState.Success
+                val previous = state.inbox as? TodoInboxUiState.Success
                 state.copy(
-                    home = event.todos.toUiState(
+                    inbox = event.todos.toUiState(
                         collapsedIds = previous?.collapsedIds.orEmpty(),
                         // 커밋 관찰 = 이 교집합 프룬(그 방출이 곧 커밋). 사라진 행의 id도 함께 떨어진다.
                         completingIds = previous?.completingIds.orEmpty().intersect(event.todos.incompleteIds()),
@@ -772,7 +830,10 @@ internal class TodoViewModel @Inject constructor(
                 dateSheetTodoId = null,
                 selectedIds = null,
                 isSelectionDateSheetVisible = false,
+                isPushPermissionSheetVisible = false,
             )
+
+            is TodoContract.Event.PushPermissionSheetChanged -> state.copy(isPushPermissionSheetVisible = event.visible)
 
             TodoContract.Event.MenuOpened -> state.copy(isMenuVisible = true)
             TodoContract.Event.MenuClosed -> state.copy(isMenuVisible = false)
@@ -839,19 +900,64 @@ internal class TodoViewModel @Inject constructor(
             TodoContract.Event.SelectionDateSheetOpened -> state.copy(isSelectionDateSheetVisible = true)
         }
 
+    // 다른 시트가 떠 있으면 다음 화면 복귀에서 다시 시도한다.
+    private fun askPushPermissionIfIdle() {
+        if (pushPermissionChecked || !currentState.isFeedbackSurfaceIdle) return
+        pushPermissionChecked = true
+        viewModelScope.launch {
+            if (settingsPreferences.pushEnabled.first() != null) return@launch
+            if (currentState.isFeedbackSurfaceIdle) {
+                cancelFeedbackCheck()
+                dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = true))
+            } else {
+                pushPermissionChecked = false
+            }
+        }
+    }
+
+    // 저장이 실패하면 시트를 남겨 다시 답하게 하고, 권한도 묻지 않는다. 먼저 누른 답이 저장되는 중이면 떠날 때의 거절이 덮지 않는다.
+    private fun answerPushPermission(consented: Boolean) {
+        if (pushAnswerJob?.isActive == true) return
+        pushAnswerJob = viewModelScope.launch {
+            runCatchingCancellable { settingsPreferences.setPushEnabled(consented) }
+                .onSuccess {
+                    dispatch(TodoContract.Event.PushPermissionSheetChanged(visible = false))
+                    // 요청 횟수는 세지 않는다. 두 번 거부하면 OS가 대화상자 없이 거부를 돌려준다.
+                    // null(런타임 권한이 없는 OS)이면 Route가 앱 알림 차단 여부를 보고 설정 안내를 띄운다.
+                    if (consented && notificationPermission != true) {
+                        setSideEffect(TodoContract.SideEffect.RequestNotificationPermission)
+                    }
+                }
+                .onFailure { error ->
+                    crashReporter.recordException(error)
+                    // 떠나며 닫힌 시트는 다음 화면 복귀에서 다시 묻는다.
+                    pushPermissionChecked = false
+                }
+        }
+    }
+
     /**
      * 다른 시트·메뉴가 떠 있으면 청하지 않는다 — 시트 둘이 겹치고, 그 상태로 마커를 박으면 보지도
      * 못한 요청이 소진된다. 알림 탭으로 상세 시트가 열린 진입이 그 자리다.
      *
      * 유휴 판정은 판정 **뒤에** 한 번 더 한다 — [checkFeedbackDueUseCase] 가 중단된 사이 사용자가 연
      * 시트 위로 피드백 시트가 겹쳐 뜨면, 그것을 닫아야 원래 시트가 다시 보인다.
+     *
+     * [orReview]면 피드백을 청하지 않은 진입에서 스토어 리뷰를 청한다 — 한 진입에 둘을 겹쳐 띄우지 않는다.
      */
-    private fun askFeedbackIfIdle() {
-        if (!isFeedbackSurfaceIdle()) return
+    private fun askFeedbackIfIdle(orReview: Boolean = false) {
+        if (!currentState.isFeedbackSurfaceIdle) return
         feedbackCheckJob?.cancel()
         feedbackCheckJob = viewModelScope.launch {
-            if (checkFeedbackDueUseCase() && isFeedbackSurfaceIdle()) {
-                dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            if (checkFeedbackDueUseCase()) {
+                if (currentState.isFeedbackSurfaceIdle) dispatch(TodoContract.Event.FeedbackStageChanged(FeedbackStageUiState.Ask))
+            } else if (
+                orReview &&
+                currentState.isFeedbackSurfaceIdle &&
+                // 리뷰 요청은 부수 작업이라 판정 실패는 건너뛴다.
+                runCatchingCancellable { claimReviewPromptUseCase() }.getOrDefault(false)
+            ) {
+                setSideEffect(TodoContract.SideEffect.RequestInAppReview)
             }
         }
     }
@@ -861,16 +967,11 @@ internal class TodoViewModel @Inject constructor(
         feedbackCheckJob = null
     }
 
-    private fun isFeedbackSurfaceIdle(): Boolean {
-        val state = currentState
-        return state.feedbackStage == null && !state.isAddSheetVisible && !state.isMenuVisible &&
-            state.edit == null && state.dateSheetTodoId == null && state.selectedIds == null
-    }
-
     private fun TodoContract.Intent.isIgnoredInSelection(): Boolean = when (this) {
         is TodoContract.Intent.ToggleDone,
         is TodoContract.Intent.EditTodo,
         is TodoContract.Intent.ToggleExpand,
+        is TodoContract.Intent.ReorderInbox,
         is TodoContract.Intent.ToggleSubtask,
         is TodoContract.Intent.OpenSwipe,
         is TodoContract.Intent.OpenDateSheet,
@@ -891,9 +992,9 @@ internal class TodoViewModel @Inject constructor(
     }
 
     private fun TodoContract.State.updateSuccess(
-        transform: (TodoHomeUiState.Success) -> TodoHomeUiState.Success,
+        transform: (TodoInboxUiState.Success) -> TodoInboxUiState.Success,
     ): TodoContract.State =
-        (home as? TodoHomeUiState.Success)?.let { copy(home = transform(it)) } ?: this
+        (inbox as? TodoInboxUiState.Success)?.let { copy(inbox = transform(it)) } ?: this
 
     /** 지연 커밋 마크는 id가 여기 있는 동안만 산다. */
     private fun List<Todo>.incompleteIds(): Set<String> {

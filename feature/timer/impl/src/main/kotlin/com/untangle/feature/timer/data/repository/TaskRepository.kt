@@ -1,19 +1,17 @@
 package com.untangle.feature.timer.data.repository
 
-import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.utcNowIsoMillis
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logTimerTaskStatusChanged
 import com.untangle.core.database.dao.TaskDao
-import com.untangle.core.database.model.TaskEntity
 import com.untangle.core.database.retryOnError
-import com.untangle.feature.timer.domain.model.Subtask
+import com.untangle.feature.timer.data.mapper.toTask
 import com.untangle.feature.timer.domain.model.Task
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.time.Instant
+import java.util.UUID
 import javax.inject.Inject
 
 internal class TaskRepository @Inject constructor(
@@ -46,33 +44,16 @@ internal class TaskRepository @Inject constructor(
         if (row.status == status) return
         val now = utcNowIsoMillis()
         val parentBefore = if (isDone) row.parentId?.let { taskDao.getTask(it) } else null
-        taskDao.setStatus(
+        val cascaded = taskDao.updateStatusAndCompleteParent(
             id = taskId,
             status = status,
             completedAt = if (isDone) now else null,
             updatedAt = now,
+            newEventId = { UUID.randomUUID().toString() },
         )
         analytics.logTimerTaskStatusChanged(row, status)
-        if (parentBefore != null && taskDao.completeParentIfSubtasksDone(taskId, completedAt = now, updatedAt = now) > 0) {
+        if (parentBefore != null && cascaded) {
             analytics.logTimerTaskStatusChanged(parentBefore, "done")
         }
     }
 }
-
-private fun TaskEntity.toTask(subtasks: List<TaskEntity>) = Task(
-    id = id,
-    title = title,
-    estimatedMinutes = estimatedMinutes,
-    isSample = isSample,
-    subtasks = subtasks.map {
-        Subtask(
-            id = it.id,
-            title = it.title,
-            isDone = it.status == "done",
-            focusedSeconds = it.focusedSeconds,
-            completedAt = it.completedAt?.toInstantOrNull(),
-        )
-    },
-)
-
-private fun String.toInstantOrNull(): Instant? = runCatchingCancellable { Instant.parse(this) }.getOrNull()

@@ -3,14 +3,16 @@ package com.untangle.feature.login.presentation.login
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
+import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.isCommonErrorHandling
 import com.untangle.feature.login.R
-import com.untangle.feature.login.domain.model.LoginFailure
-import com.untangle.feature.login.domain.model.LoginFailureReason
 import com.untangle.feature.login.domain.repository.AuthRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.launch
+import java.io.IOException
 import javax.inject.Inject
 
 @HiltViewModel
@@ -51,10 +53,12 @@ internal class LoginViewModel @Inject constructor(
                 if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    authRepository.startGuestSession()
-                        .also { dispatch(LoginContract.Event.LoginFinished) }
-                        .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
-                        .onFailure { reportFailure(it) }
+                    val result = runCatchingCancellable { authRepository.startGuestSession() }
+                    dispatch(LoginContract.Event.LoginFinished)
+                    result.fold(
+                        onSuccess = { setSideEffect(LoginContract.SideEffect.LoginCompleted) },
+                        onFailure = { reportFailure(it.toReason()) },
+                    )
                 }
             }
 
@@ -62,25 +66,38 @@ internal class LoginViewModel @Inject constructor(
                 if (currentState.isLoading) return
                 dispatch(LoginContract.Event.LoginStarted)
                 viewModelScope.launch {
-                    authRepository.startDevSession()
-                        .also { dispatch(LoginContract.Event.LoginFinished) }
-                        .onSuccess { setSideEffect(LoginContract.SideEffect.LoginCompleted) }
-                        .onFailure { reportFailure(it) }
+                    val result = runCatchingCancellable { authRepository.startDevSession() }
+                    dispatch(LoginContract.Event.LoginFinished)
+                    result.fold(
+                        onSuccess = { started ->
+                            if (started) setSideEffect(LoginContract.SideEffect.LoginCompleted)
+                            else reportFailure(LoginFailureReason.DEV_UNAVAILABLE)
+                        },
+                        onFailure = { reportFailure(it.toReason()) },
+                    )
                 }
             }
         }
     }
 
     /** 계측과 스낵바가 한쪽만 빠질 수 없도록 실패 경로는 이 함수 하나를 지난다. */
-    private fun reportFailure(error: Throwable) {
-        val failure = error as? LoginFailure
-        val reason = failure?.reason ?: LoginFailureReason.UNKNOWN
+    private fun reportFailure(reason: LoginFailureReason) {
         analytics.logEvent(EVENT_LOGIN_FAILED, mapOf(PARAM_REASON to reason.wire))
-        setSideEffect(
-            LoginContract.SideEffect.ShowMessage(
-                failure?.serverDetail?.let(UiText::Raw) ?: reason.message(),
-            ),
-        )
+        setSideEffect(LoginContract.SideEffect.ShowMessage(reason.message()))
+    }
+
+    private fun Throwable.toReason(): LoginFailureReason = when (this) {
+        is HttpResponseException -> when {
+            rawCode == 422 -> LoginFailureReason.VALIDATION
+            // 같은 IP에서 계정 생성이 너무 잦다는 서버 신호 — isCommonErrorHandling()은
+            // 401·404·5xx만 잡으므로 429는 여기서 걸러야 한다.
+            rawCode == 429 -> LoginFailureReason.RATE_LIMITED
+            isCommonErrorHandling() -> LoginFailureReason.SERVER
+            else -> LoginFailureReason.UNKNOWN
+        }
+
+        is IOException -> LoginFailureReason.OFFLINE
+        else -> LoginFailureReason.UNKNOWN
     }
 
     private fun LoginFailureReason.message(): UiText = uiText(
@@ -106,3 +123,22 @@ internal class LoginViewModel @Inject constructor(
 
 private const val EVENT_LOGIN_FAILED = "login_failed"
 private const val PARAM_REASON = "reason"
+
+/**
+ * `login_failed`의 `reason` 분류 체계는 심볼 이름이 아니라 [wire] 문자열이다 — 이 값을 바꾸면
+ * 지표 시계열이 갈린다.
+ */
+internal enum class LoginFailureReason(val wire: String) {
+    VALIDATION("validation"),
+
+    SERVER("server"),
+
+    OFFLINE("offline"),
+
+    RATE_LIMITED("rate_limited"),
+
+    /** dev flavor 전용 — 개발 계정 seam이 세션을 돌려주지 못했다. */
+    DEV_UNAVAILABLE("dev_unavailable"),
+
+    UNKNOWN("unknown"),
+}

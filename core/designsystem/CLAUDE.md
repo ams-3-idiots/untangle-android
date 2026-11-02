@@ -14,7 +14,7 @@ Material3 위에 올린 **테마**(색·타이포·모양·치수)와 **stateles
 
 - **`UntangleTheme`은 토큰을 CompositionLocal로 직행 제공하고 `MaterialTheme`는 bare wrapper다** — 브랜드 토큰이 M3 슬롯을 거치지 않으므로 M3-native 위젯(`ModalBottomSheet` 등)을 쓸 땐 containerColor·scrimColor 등을 호출부가 토큰으로 **명시**해야 한다(안 주면 M3 기본 보라가 샌다).
 - **모션은 토큰이 아니다** — 쓰는 쪽이 `tween`을 직접 선언한다(`UntangleDialog` 등장 180ms). `tween`의 기본 이징이 `FastOutSlowInEasing`이라 이징은 적지 않는다. 화면 전환 spec은 `core:navigation`의 `util/ScreenTransitions.kt`이고 designsystem은 Nav3를 모른다. 값 목록은 `docs/design/designer-token-mapping-confirmation.md`에 있다.
-- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다(`feature:todo`의 삭제 동작과 `feature:plan`의 지금 시각 표시·드래그 시각 라벨).
+- **우선순위 색 토큰**(`priorityHigh`/`priorityMedium`/`priorityLow` = `PriorityColors` 트리플)은 순수 색 슬롯이라 도메인을 모른다. `redVivid`(Figma `Red/Vivid`)도 같다 — 어디에 쓰는지는 호출부가 정한다.
 - `UntangleIcons` getter KDoc의 Figma node id는 재export 시 대조 앵커다 — 아이콘을 갈아끼울 때 함께 갱신한다.
 - **`UntangleBottomBar`는 라우트를 모른다** — 슬롯 API(`UntangleBottomBar { UntangleBottomBarItem …; UntangleBottomBarActionItem }`)라 어떤 항목을 어떤 순서로 둘지와 이동은 호출부가 정한다 — 탭 바는 app(`navigation/TopLevelNavItem`, `ui/UntangleApp`), 선택 모드의 동작 막대는 `feature:todo`. 채팅 탭도 `UntangleBottomBarItem`이며 `keepIconColors = true`로 색 있는 탱글 얼굴 아이콘(`UntangleIcons.TangleFace`)을 틴트 없이 32로 그리고, `UntangleBottomBarActionItem`은 탭이 아니라 누르면 동작하는 버튼이라 선택 상태가 없다. 동작 항목도 `keepIconColors = true`면 탱글 얼굴을 틴트 없이 22로 그리고, 비활성이면 단색으로 칠하지 않고 흐리게 그린다(선택 모드의 채팅).
 - `TangleFace`는 정사각을 채운다. 원형이 필요하면 **호출부에서 클립**한다(designsystem은 shape를 강제하지 않는다).
@@ -86,6 +86,3 @@ Figma의 SF Pro 스타일(Body·Label·Caption·Button2)은 같은 크기·굵�
 - **가장 추상화된 계층이라 한 컴포넌트만 쓰는 값은 올리지 않는다** — 한 컴포넌트 전용 치수·상수·유틸은 그 컴포넌트 파일의 private로 둔다(`UntangleCard`의 `ACCENT_STRIPE_WIDTH`, `UntangleBottomSheet`의 `SHEET_HANDLE_HEIGHT`). `UntangleDimens`에는 둘 이상이 쓰는 값만 둔다(`PRESS_SCALE_CARD`는 `UntangleCard`와 `core:ui`의 `DateSheet`·`EditSheet`·`ScheduleRows`가 쓴다). 호출처가 없는 아톰은 두지 않고 지운다.
 - **의도적 light-only** — 다크 스킴 파라미터가 없다. 다크 모드는 토큰 계층 재설계가 선행돼야 하는 별도 결정.
 - 디자이너 확인 대기 값(shapes 근사 스냅·색 시맨틱 단계)은 `docs/design/designer-token-mapping-confirmation.md`에 등재돼 있다 — 그 슬롯을 바꿀 땐 먼저 대조.
-
-## 관련 모듈
-`:core:ui`가 이 아톰을 조합해 stateful 공유 컴포넌트를 만들고, `:app`·`:feature:*`는 `UntangleTheme`으로 앱을 감싸 아톰을 소비한다.

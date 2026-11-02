@@ -7,6 +7,7 @@
     <string name="settings_row_terms">利用規約</string>
     <string name="settings_row_privacy">プライバシー</string>
     <string name="settings_row_delete_account">アプリをリセット</string>
+    <string name="settings_row_rate_app">アプリを評価する</string>
 
     <string name="settings_delete_account_dialog_title">アプリをリセットしますか？</string>
     <string name="settings_delete_account_dialog_body">タスク、名前、会話履歴がすべて削除され、新しい状態で始まります。元には戻せません。</string>
@@ -27,5 +28,6 @@
     <string name="settings_privacy_policy_link">プライバシーポリシー</string>
 
     <string name="settings_notification_reminder_title">タスクのリマインダー</string>
+    <string name="settings_notification_marketing_title">広告情報の受信に同意</string>
 
 </resources>

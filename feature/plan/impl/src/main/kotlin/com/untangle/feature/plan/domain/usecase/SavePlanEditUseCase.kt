@@ -69,7 +69,7 @@ internal class SavePlanEditUseCase @Inject constructor(
         val detailsChanged = title != origin.title || memo != origin.memo.normalizedMemo() ||
             draft.estimatedMinutes != origin.estimatedMinutes
         if (detailsChanged) {
-            repository.updateDetails(
+            repository.updateTaskDetails(
                 id = origin.id,
                 title = title,
                 memo = memo,
@@ -79,7 +79,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
         // 날짜 조건은 방금 읽은 배정일이다 — 시트가 열려 있는 사이 옮겨진 행도 전이가 걸린다.
         val isDoneWritten = draft.isDone != origin.isDone &&
-            current.plannedFor?.let { repository.setDone(origin.id, it, draft.isDone) } == true
+            current.plannedFor?.let { repository.setTaskDone(origin.id, it, draft.isDone) } == true
         return origin.copy(
             title = if (detailsChanged) title else origin.title,
             memo = if (detailsChanged) memo else origin.memo,
@@ -94,7 +94,7 @@ internal class SavePlanEditUseCase @Inject constructor(
 
         (saved.keys - kept).forEach { repository.delete(it) }
 
-        return draft.subtasks.mapNotNull { row ->
+        val committed = draft.subtasks.mapNotNull { row ->
             val title = row.title.trim()
             val stored = saved[row.id]
             when {
@@ -121,6 +121,11 @@ internal class SavePlanEditUseCase @Inject constructor(
                 else -> null
             }
         }
+        // 새 행은 `addSubtask`가 끝 슬롯에 넣는다 — 그 자리와 다른 순서일 때만 다시 늘어놓는다.
+        val ids = committed.map { it.id }
+        val appendedOrder = origin.subtasks.map { it.id }.filter { it in kept } + ids.filterNot { it in saved }
+        if (ids != appendedOrder) repository.reorder(ids)
+        return committed
     }
 
     /** 비교는 양쪽 다 이 형태로 한다 — 한쪽만 정규화하면 메모 없는 할 일이 저장할 때마다 쓰인다. */

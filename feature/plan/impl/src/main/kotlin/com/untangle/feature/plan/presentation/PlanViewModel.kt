@@ -7,6 +7,9 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.logicalToday
+import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.feature.plan.data.repository.PlanEngagementRepository
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
@@ -46,6 +49,8 @@ import java.time.LocalDate
 import java.time.LocalTime
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
@@ -54,7 +59,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -64,17 +71,19 @@ private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
 @HiltViewModel
 internal class PlanViewModel @Inject constructor(
     private val planRepository: PlanRepository,
+    private val engagementRepository: PlanEngagementRepository,
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
     private val crashReporter: CrashReporter,
     private val savedStateHandle: SavedStateHandle,
 ) : BaseViewModel<PlanContract.State, PlanContract.Intent, PlanContract.Event, PlanContract.SideEffect>(
-    PlanContract.State(today = planRepository.today()),
+    PlanContract.State(today = logicalToday()),
 ) {
 
     private val requestedDay = MutableStateFlow(currentState.selectedDay)
     private var openJob: Job? = null
     private var addInFlight = false
+    private var todayViewPending = false
     private var actionSeq = 0L
     private var lastAction: LastAction? = null
     private val subtaskCompletionJobs = mutableMapOf<String, Job>()
@@ -86,7 +95,10 @@ internal class PlanViewModel @Inject constructor(
                 .flatMapLatest { day ->
                     planRepository.observeDay(day).map { tasks -> PlanContract.Event.DayLoaded(day, tasks) }
                 }
-                .collect { dispatch(it) }
+                .collect {
+                    dispatch(it)
+                    recordTodayViewedIfPending()
+                }
         }
         viewModelScope.launch {
             uiState
@@ -106,12 +118,30 @@ internal class PlanViewModel @Inject constructor(
                 PlanContract.Event::PreferencesLoaded,
             ).collect { dispatch(it) }
         }
+        // 시트 열림은 State가 쥐므로 바뀐 값만 신호로 옮긴다.
+        uiState
+            .map { it.add != null || it.edit != null }
+            .distinctUntilChanged()
+            .onEach { engagementRepository.setEditing(it) }
+            .launchIn(viewModelScope)
+    }
+
+    override fun onCleared() {
+        // viewModelScope는 이미 닫혔다.
+        CoroutineScope(Dispatchers.IO).launch { engagementRepository.setEditing(false) }
+        super.onCleared()
     }
 
     override fun handleIntent(intent: PlanContract.Intent) {
         if (currentState.selectedIds != null && intent.isIgnoredInSelection()) return
         when (intent) {
-            PlanContract.Intent.Resumed -> dispatch(PlanContract.Event.TodayRefreshed(planRepository.today()))
+            PlanContract.Intent.Resumed -> {
+                dispatch(PlanContract.Event.TodayRefreshed(logicalToday()))
+                todayViewPending = true
+                recordTodayViewedIfPending()
+            }
+            // 첫 로드를 기다리다 화면을 떠나면 보지 않은 목록이다.
+            PlanContract.Intent.Paused -> todayViewPending = false
             is PlanContract.Intent.SelectDay -> selectDay(intent.day)
             is PlanContract.Intent.ShowWeek -> showWeek(intent.monday)
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
@@ -174,6 +204,12 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode, intent.isDragging)
             is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
             is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
+            // 화면은 놓은 순서를 들고 기다리고, 상태는 Room 재방출로만 바뀐다.
+            is PlanContract.Intent.ReorderAnytime ->
+                viewModelScope.launch {
+                    runCatchingCancellable { planRepository.reorder(intent.taskIds) }
+                        .onFailure { crashReporter.recordException(it) }
+                }
             is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
@@ -215,6 +251,9 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.DraftDeleteSubtask ->
                 updateDraft { draft -> draft.copy(subtasks = draft.subtasks.filterNot { it.id == intent.id }) }
 
+            is PlanContract.Intent.DraftReorderSubtasks ->
+                updateDraft { draft -> draft.copy(subtasks = draft.subtasks.sortedBy { intent.ids.indexOf(it.id) }) }
+
             PlanContract.Intent.SaveEdit -> commitEditAndClose()
 
             PlanContract.Intent.RequestCloseEdit ->
@@ -228,15 +267,13 @@ internal class PlanViewModel @Inject constructor(
 
             PlanContract.Intent.DismissDiscardPrompt -> dispatch(PlanContract.Event.DiscardPromptClosed)
 
-            PlanContract.Intent.SplitTask -> commitEditAndClose { edit ->
-                // 챗 진입 source는 todo의 상세와 같은 값이다.
-                val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
-                val chat = if (edit.origin.isSample) {
-                    PlanContract.SideEffect.NavigateToChat.SplitIntro(source = source)
-                } else {
-                    PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = edit.origin.id, source = source)
+            // 샘플은 서버에 없어 AI가 쪼갤 수 없다 — 시트도 버튼을 그리지 않는다.
+            PlanContract.Intent.SplitTask -> if (currentState.edit?.origin?.isSample == false) {
+                commitEditAndClose { edit ->
+                    // 챗 진입 source는 todo의 상세와 같은 값이다.
+                    val source = if (edit.draft.subtasks.isNotEmpty()) "detail_split_more" else "detail_split"
+                    setSideEffect(PlanContract.SideEffect.NavigateToChat.SplitTask(taskId = edit.origin.id, source = source))
                 }
-                setSideEffect(chat)
             }
 
             PlanContract.Intent.StartFocusTimer -> commitEditAndClose { edit ->
@@ -397,6 +434,7 @@ internal class PlanViewModel @Inject constructor(
         is PlanContract.Intent.ShowWeek,
         is PlanContract.Intent.ToggleDone,
         is PlanContract.Intent.ToggleTaskExpanded,
+        is PlanContract.Intent.ReorderAnytime,
         is PlanContract.Intent.CheckSubtask,
         is PlanContract.Intent.OpenTask,
         is PlanContract.Intent.ChangeViewMode,
@@ -426,6 +464,15 @@ internal class PlanViewModel @Inject constructor(
         if (day == currentState.selectedDay) return
         dispatch(PlanContract.Event.DaySelected(day))
         requestedDay.value = day
+        if (day == logicalToday()) todayViewPending = true
+    }
+
+    // 복귀와 오늘로 바꾼 뒤 첫 로드에서만 한 번 남긴다 — Room 재방출은 pending이 꺼져 있어 지나간다.
+    private fun recordTodayViewedIfPending() {
+        val state = currentState
+        if (!todayViewPending || !state.isDayLoaded || state.day != state.selectedDay || state.selectedDay != logicalToday()) return
+        todayViewPending = false
+        viewModelScope.launch { engagementRepository.recordTodayTasksViewed(logicalTodayKey()) }
     }
 
     // 페이저가 상태를 따라가 멈춘 경우의 에코는 이미 그 주를 고른 상태라 건너뛴다.
@@ -594,7 +641,7 @@ internal class PlanViewModel @Inject constructor(
     }
 
     private suspend fun writeDone(task: PlanTask, toDone: Boolean) {
-        runCatchingCancellable { planRepository.setDone(task.id, task.plannedFor, toDone) }
+        runCatchingCancellable { planRepository.setTaskDone(task.id, task.plannedFor, toDone) }
             .onSuccess { changed ->
                 if (changed) {
                     analyticsHelper.logPlanTaskStatusChanged(
@@ -877,7 +924,7 @@ internal class PlanViewModel @Inject constructor(
     }
 
     // 처리 순간의 오늘을 다시 읽는다 — State.today는 Resumed에서만 갱신돼 낡을 수 있다. 시트 초안은 저장하지 않고 버린다.
-    private fun openToday() = openDay(planRepository.today())
+    private fun openToday() = openDay(logicalToday())
 
     private fun openDay(day: LocalDate) {
         dispatch(PlanContract.Event.AddClosed)
@@ -887,7 +934,7 @@ internal class PlanViewModel @Inject constructor(
 
     private fun openAdd() {
         if (currentState.add != null) return
-        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = planRepository.today())))
+        dispatch(PlanContract.Event.AddOpened(PlanAddUiState(day = currentState.selectedDay, today = logicalToday())))
     }
 
     private fun submitAdd(title: String, memo: String?) {
@@ -913,7 +960,7 @@ internal class PlanViewModel @Inject constructor(
                             sizeAtCreation = add.estimatedMinutes,
                             titleLength = title.trim().length,
                             memoLength = memo.orEmpty().trim().length,
-                            isToday = planRepository.today() == add.day,
+                            isToday = logicalToday() == add.day,
                             hasStartTime = add.startTime != null,
                         )
                         dispatch(PlanContract.Event.AddClosed)

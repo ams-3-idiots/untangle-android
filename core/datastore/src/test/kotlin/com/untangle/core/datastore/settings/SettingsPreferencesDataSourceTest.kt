@@ -35,6 +35,7 @@ class SettingsPreferencesDataSourceTest {
 
     private companion object {
         val REMINDER_ENABLED = booleanPreferencesKey("reminderEnabled")
+        val PUSH_ENABLED = booleanPreferencesKey("pushEnabled")
     }
 
     @get:Rule
@@ -72,6 +73,18 @@ class SettingsPreferencesDataSourceTest {
 
         source.setReminderEnabled(true)
         assertThat(source.reminderEnabled.first()).isTrue()
+    }
+
+    @Test
+    fun pushEnabled_isNullUntilAnsweredThenRoundTrips() = runTest {
+        assertThat(source.pushEnabled.first()).isNull()
+
+        source.setPushEnabled(false)
+        assertThat(source.pushEnabled.first()).isFalse()
+        assertThat(dataStore.data.first()[PUSH_ENABLED]).isFalse()
+
+        source.setPushEnabled(true)
+        assertThat(source.pushEnabled.first()).isTrue()
     }
 
     @Test

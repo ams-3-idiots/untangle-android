@@ -84,4 +84,7 @@
 
     <string name="ui_reminder_duration_before">%1$s前</string>
     <string name="ui_time_range">%1$s – %2$s</string>
+    <string name="ui_notification_permission_title">通知の許可が必要です</string>
+    <string name="ui_notification_permission_body">タスクの通知を受け取るには、設定でUntangleの通知を許可してください。</string>
+    <string name="ui_notification_permission_confirm">許可しに行く</string>
 </resources>

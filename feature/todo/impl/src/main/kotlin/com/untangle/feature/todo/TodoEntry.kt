@@ -14,7 +14,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
     onShowSnackbar: suspend (String, String?) -> Boolean,
     onSelectionModeChange: (Boolean) -> Unit,
 ) {
-    entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) {
+    entry<TodoNavKey>(clazzContentKey = { TodoNavKey::class.java.name }) { key ->
         TodoRoute(
             onNavigateToNotice = navigator::navigateToNotice,
             onNavigateToSettings = navigator::navigateToSettings,
@@ -22,6 +22,7 @@ fun EntryProviderScope<NavKey>.todoEntry(
             onNavigateToTimer = navigator::navigateToTimer,
             onShowSnackbar = onShowSnackbar,
             onSelectionModeChange = onSelectionModeChange,
+            request = key.request,
         )
     }
 }

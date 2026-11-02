@@ -2,9 +2,10 @@ package com.untangle.feature.login.presentation.login
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
-import com.untangle.feature.login.domain.model.LoginFailure
-import com.untangle.feature.login.domain.model.LoginFailureReason
+import com.untangle.core.network.error.HttpResponseException
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.feature.login.domain.repository.AuthRepository
+import io.mockk.clearMocks
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -23,6 +24,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class LoginIntroViewModelTest {
@@ -85,20 +87,19 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `발급에 실패해도 3장에 남고 실패를 기록한다`() {
-        coEvery { authRepository.startGuestSession() } returns
-            Result.failure(LoginFailure(LoginFailureReason.OFFLINE))
+        coEvery { authRepository.startGuestSession() } throws IOException()
         viewModel.handleIntent(LoginContract.Intent.PageSettled(2))
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
 
         assertThat(page).isEqualTo(2)
         assertThat(viewModel.uiState.value.isLoading).isFalse()
-        verify { analytics.logEvent("login_failed", mapOf("reason" to LoginFailureReason.OFFLINE.wire)) }
+        verify { analytics.logEvent("login_failed", mapOf("reason" to "offline")) }
     }
 
     @Test
     fun `게스트 세션 성공은 완료를 한 번 알린다`() = runTest {
-        coEvery { authRepository.startGuestSession() } returns Result.success(Unit)
+        coEvery { authRepository.startGuestSession() } returns Unit
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
 
@@ -109,7 +110,7 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `개발 계정 로그인 성공은 완료를 한 번 알린다`() = runTest {
-        coEvery { authRepository.startDevSession() } returns Result.success(Unit)
+        coEvery { authRepository.startDevSession() } returns true
 
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
 
@@ -120,8 +121,7 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `게스트 세션 실패는 오류만 알리고 완료를 알리지 않는다`() = runTest {
-        coEvery { authRepository.startGuestSession() } returns
-            Result.failure(LoginFailure(LoginFailureReason.OFFLINE))
+        coEvery { authRepository.startGuestSession() } throws IOException()
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
 
@@ -132,12 +132,12 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `게스트 발급 중 다시 게스트 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
-        val result = CompletableDeferred<Result<Unit>>()
+        val result = CompletableDeferred<Unit>()
         coEvery { authRepository.startGuestSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
-        result.complete(Result.success(Unit))
+        result.complete(Unit)
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
@@ -146,12 +146,12 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `개발 로그인 중 다시 개발 시작을 요청해도 한 번만 실행하고 완료한다`() = runTest {
-        val result = CompletableDeferred<Result<Unit>>()
+        val result = CompletableDeferred<Boolean>()
         coEvery { authRepository.startDevSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
-        result.complete(Result.success(Unit))
+        result.complete(true)
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
@@ -160,18 +160,56 @@ class LoginIntroViewModelTest {
 
     @Test
     fun `게스트 발급 중 개발 시작을 요청해도 첫 요청만 실행하고 완료한다`() = runTest {
-        val result = CompletableDeferred<Result<Unit>>()
+        val result = CompletableDeferred<Unit>()
         coEvery { authRepository.startGuestSession() } coAnswers { result.await() }
 
         viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
         viewModel.handleIntent(LoginContract.Intent.StartAsDev)
-        result.complete(Result.success(Unit))
+        result.complete(Unit)
 
         assertThat(viewModel.sideEffect.first()).isEqualTo(LoginContract.SideEffect.LoginCompleted)
         assertNoSideEffect()
         coVerify(exactly = 1) { authRepository.startGuestSession() }
         coVerify(exactly = 0) { authRepository.startDevSession() }
     }
+
+    @Test
+    fun `실패 원인마다 login_failed reason을 고른다`() {
+        val cases = listOf(
+            httpError(HttpResponseStatus.UnprocessableEntity) to "validation",
+            httpError(HttpResponseStatus.TooManyRequests) to "rate_limited",
+            httpError(HttpResponseStatus.InternalServerError) to "server",
+            httpError(HttpResponseStatus.BadRequest) to "unknown",
+            IOException() to "offline",
+            IllegalStateException() to "unknown",
+        )
+        cases.forEach { (error, reason) ->
+            clearMocks(analytics, answers = false)
+            coEvery { authRepository.startGuestSession() } throws error
+
+            viewModel.handleIntent(LoginContract.Intent.StartAsGuest)
+
+            verify(exactly = 1) { analytics.logEvent("login_failed", mapOf("reason" to reason)) }
+        }
+    }
+
+    @Test
+    fun `개발 계정 seam이 세션을 주지 못하면 dev_unavailable로 알린다`() = runTest {
+        coEvery { authRepository.startDevSession() } returns false
+
+        viewModel.handleIntent(LoginContract.Intent.StartAsDev)
+
+        assertThat(viewModel.sideEffect.first())
+            .isInstanceOf(LoginContract.SideEffect.ShowMessage::class.java)
+        verify { analytics.logEvent("login_failed", mapOf("reason" to "dev_unavailable")) }
+    }
+
+    private fun httpError(status: HttpResponseStatus) = HttpResponseException(
+        status = status,
+        rawCode = status.code,
+        errorRequestUrl = "https://api.example/api/v1/auth/guest",
+        msg = "boom",
+    )
 
     private suspend fun assertNoSideEffect() {
         assertThat(withTimeoutOrNull(1) { viewModel.sideEffect.first() }).isNull()

@@ -7,6 +7,7 @@
     <string name="settings_row_terms">이용약관</string>
     <string name="settings_row_privacy">개인정보 처리</string>
     <string name="settings_row_delete_account">앱 초기화하기</string>
+    <string name="settings_row_rate_app">앱 평가하기</string>
 
     <string name="settings_delete_account_dialog_title">앱을 초기화할까요?</string>
     <string name="settings_delete_account_dialog_body">할 일, 이름, 대화 기록이 모두 사라지고 새로운 상태로 시작해요. 되돌릴 수 없어요.</string>
@@ -27,5 +28,6 @@
     <string name="settings_privacy_policy_link">개인정보 처리방침</string>
 
     <string name="settings_notification_reminder_title">할 일 리마인더</string>
+    <string name="settings_notification_marketing_title">광고성 정보 수신 동의</string>
 
 </resources>

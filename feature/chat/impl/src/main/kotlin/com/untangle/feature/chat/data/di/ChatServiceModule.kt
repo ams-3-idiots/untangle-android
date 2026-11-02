@@ -35,8 +35,7 @@ internal object ChatServiceModule {
 }
 
 /**
- * AI 턴은 한 번에 최대 100초다. 공유 클라이언트의 60초 call 제한은 `SocketTimeoutException`이 아닌
- * `InterruptedIOException`을 던져 `callAi`가 재시도하지 않고 바로 실패한다. 인터셉터·인증은 공유 클라이언트 그대로다.
+ * AI 턴은 한 번에 최대 100초라 채팅 서비스만 공유 클라이언트(read·call 60초)보다 길게 기다린다. 인터셉터·인증은 공유 클라이언트 그대로다.
  */
 internal fun chatHttpClient(shared: OkHttpClient): OkHttpClient = shared.newBuilder()
     .readTimeout(110, TimeUnit.SECONDS)

@@ -21,28 +21,27 @@
 | 경로 | 제약 |
 |---|---|
 | 루트 `LoginRoute`·`LoginEntry` | public `LoginRoute`·`loginEntry`(로그인 키 등록과 성공 콜백) · 자체 Scaffold·스낵바 로컬 호스팅 |
-| `presentation/login/` | `LoginContract`·`LoginViewModel`(`LoginFailure` → 사용자 문구 매핑: 서버 사유가 있으면 그대로, 없으면 `reason`별 리소스)·stateless `LoginScreen` |
+| `presentation/login/` | `LoginContract`·`LoginViewModel`(예외 → `LoginFailureReason` 분류(`toReason()`)와 `reason`별 리소스 문구. 서버 본문의 사유는 읽지 않는다)·stateless `LoginScreen` |
 | `presentation/component/IntroPage` | 인트로 한 장(`IntroPage`) · 페이지 점(`PageDots`) · 장 데이터(`IntroPage` 클래스, `INTRO_PAGES`). Pager와 하단 버튼은 `LoginScreen` 소유 |
 | `presentation/component/LegalConsentNotice` | 법정 고지. 문장은 한 리소스에 두고 **링크 라벨만 인자로** 끼운다(조각으로 쪼개면 어순이 한국어에 묶인다) |
-| `domain/` | `LoginFailure`/`LoginFailureReason` · `AuthRepository`·`SampleTaskRepository`·`OnboardingRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `AuthRepository`를 직접 부른다 |
-| `data/repository/AuthRepositoryImpl` | 게스트 토큰 커밋 전 샘플 시드·일반 시드 실패 보고 + 세션 시작 성공 계측 + 예외 → `LoginFailure` **단일 번역 지점**(`toFailure()`) — 문구는 고르지 않는다 |
+| `domain/` | `AuthRepository`·`SampleTaskRepository`·`OnboardingRepository` **인터페이스** · `SeedSampleTasksUseCase`(심을 할 일 목록과 "완료 대기 기록 → 삽입" 순서를 정의한다. 문구는 `SampleTaskText` 키로만 들고 리소스 해석은 data가 한다). 세션 시작은 usecase 없이 ViewModel이 `AuthRepository`를 직접 부른다 |
+| `data/repository/AuthRepositoryImpl` | 게스트 토큰 커밋 전 샘플 시드·일반 시드 실패 보고 + 세션 시작 성공 계측. 실패는 번역하지 않고 던진다 |
 | `data/repository/SampleTaskRepositoryImpl` | 받은 목록을 한 트랜잭션에 `insertIfAbsent`(`is_sample = true`, 알림 꺼짐, `planned_for = null`인 상위 행이라야 할 일 탭에 보인다)하고 완료 대기를 기록한다. 무엇을 심는지는 정하지 않는다 |
 | `OnboardingCompletion` | 온보딩 완료 관찰기(`@Singleton`, `start()` 멱등). 완료 대기 시각은 `OnboardingRepository`로 읽는다 |
 | `data/repository/TestLogin` | dev 세션 seam(`isAvailable`·`attempt(): AuthTokens?`). 구현은 flavor 소스셋마다 하나 |
-| `data/remote/dto/ProblemDto` | RFC7807 본문 — 발급 실패 응답 파싱 전용(에러 본문 파싱은 피처 소유) |
 | `data/di/LoginRepositoryModule` | `@Binds AuthRepository`·`SampleTaskRepository`·`OnboardingRepository`. **`TokenProvider`/`TokenRefresher` 바인딩은 여기 없다**(`:core:auth` 소관) |
 
 여기 두지 않는 것: 인증 상태 타입(`AuthState`는 `:core:auth`) · 토큰 저장 · 로그아웃 진입점.
 
 ## flavor 소스셋 — dev 진입점을 스토어 아티팩트에서 지우는 장치
 - **`buildType`이 아니라 flavor로 가른다**: `src/debug`로 가르면 `devRelease`에 dev 경로가 들어가지 않아 QA가 릴리스 축을 검증할 수 없다.
-- `src/dev` — `TestLoginService` · `TestLoginResponseDto`(+`toAuthTokens()` ACL — `:core:auth`의 응답 DTO는 `internal`이라 안 보인다) · `TestLoginImpl`(가용성=`BuildConfig.TEST_KEY` 존재, 호출이 하나뿐이라 RemoteDataSource 층 없이 service 호출+`checkResponse`로 끝내고 실패는 `null`로 degrade) · `TestLoginModule` · `strings.xml`.
+- `src/dev` — `TestLoginService` · `TestLoginResponseDto`(+`toAuthTokens()` ACL — `:core:auth`의 응답 DTO는 `internal`이라 안 보인다) · `TestLoginImpl`(가용성=`BuildConfig.TEST_KEY` 존재, 호출이 하나뿐이라 RemoteDataSource 층 없이 service 호출+`checkResponse`로 끝내고 요청 실패는 그대로 던지고 테스트 키가 없을 때만 `null`) · `TestLoginModule` · `strings.xml`.
 - `src/prod` — no-op `TestLogin`(`isAvailable = false`) + 같은 두 문자열 키를 **빈 값**으로만 선언(`src/main`의 참조가 두 flavor에서 모두 해석돼야 하고, 값을 채우면 개발 계정 문구가 스토어 `resources.arsc`에 실린다).
 - 스토어 아티팩트에 dev 경로가 없는지 확인할 때는 **APK 엔트리 raw 스캔**으로 한다 — `dexdump`는 Retrofit 애노테이션 메타데이터를 놓쳐 거짓 0을 낸다.
 
 ## 계측 (`login_completed` · `login_failed` · `login_link_tapped` · `intro_page_viewed` · `onboarding_completed`)
 - `login_completed`는 `AuthRepositoryImpl`에서만 발화하고 `method`는 `guest`(스토어 빌드에서 나올 수 있는 유일한 값)·`dev` 둘이다. 게스트는 `ensureGuestSession()`이 `true`(새로 발급)를 준 경우에만 찍는다 — `false`까지 찍으면 로그인 수가 부풀려진다. 401 rotation은 이 경로를 지나지 않는다.
-- `login_failed`의 `reason`은 `LoginFailureReason.wire` 값이 전부다(고정 집합 — 서버 메시지를 그대로 실으면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 `toFailure()` 한 곳에서만 붙는다.
+- `login_failed`의 `reason`은 `LoginFailureReason.wire` 값이 전부다(고정 집합 — 서버 메시지를 그대로 실으면 카디널리티가 늘고 분류 체계가 흔들린다). 분류는 `LoginViewModel.toReason()` 한 곳에서만 붙는다.
 - 실패 발화 지점은 `LoginViewModel.reportFailure()` 하나 — **계측과 스낵바는 한쪽만 빠질 수 없다**.
 - 약관·개인정보 링크 탭 계측은 `LoginViewModel`, URL 열기는 `LegalConsentNotice`가 소유한다. `LinkAnnotation.Url`에 클릭 콜백을 달면 Compose 기본 URL 열기를 대체하므로, 콜백에서 `LocalUriHandler`로 주소를 열어야 한다.
 - `intro_page_viewed`(`page` = "1"~"3")는 `PageSettled` 처리 한 곳에서만 보내고, 같은 장에 다시 오면 다시 보낸다. `screen_view(login)`은 app의 공통 top-key 매핑이 소유하며 `LoginRoute`는 따로 보내지 않는다.
@@ -55,6 +54,6 @@
 - **`buildConfig`를 켠다** — `TEST_KEY`는 gitignore된 `local.properties`에서 읽어 **`productFlavors { getByName("dev") }`에만** `buildConfigField`로 넣는다. 소스에 하드코딩하지 않는다(서버가 refresh 토큰을 회전시켜 하드코딩한 토큰은 한 번 쓰면 죽는다). `prod`에 달면 스토어 빌드에 키가 실린다.
 
 ## 관례
-- 인트로 애니메이션은 `res/raw/login_intro_1..3.lottie`(dotLottie, `RawRes`가 zip을 풀어 읽는다)이다 — 모듈 리소스가 한 이름공간으로 합쳐지므로 `login_intro_` 접두를 지킨다. Lottie 로드가 실패하면 목업 영역만 비고 제목·설명·버튼은 그려진다.
+- 인트로 애니메이션은 `res/raw/login_intro_{1..3}_<로케일>.lottie`(dotLottie, `RawRes`가 zip을 풀어 읽는다)이고, 언어별 세 장의 목록은 `values-*/animations.xml`의 `login_intro_animations` 배열이 고른다 — 모듈 리소스가 한 이름공간으로 합쳐지므로 `login_intro_` 접두를 지킨다. Lottie 로드가 실패하면 목업 영역만 비고 제목·설명·버튼은 그려진다.
 - impl은 `LoginRoute`(컴포저블)·`loginEntry`·`OnboardingCompletion`만 public, 나머지 전부 `internal`.
 - 세션 시작 성공은 저장이 끝난 뒤 `SideEffect.LoginCompleted`를 한 번 내고, Route가 완료 콜백으로 바꾼다. 진행 중 들어온 게스트·dev 시작 요청은 무시한다. 실패는 완료를 알리지 않고 `SideEffect.ShowMessage`로 스낵바를 띄운다.

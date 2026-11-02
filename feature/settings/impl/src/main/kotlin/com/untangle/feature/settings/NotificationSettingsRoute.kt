@@ -1,11 +1,6 @@
 package com.untangle.feature.settings
 
-import android.Manifest
-import android.content.Context
-import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
-import android.provider.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -13,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.untangle.core.ui.component.areNotificationsEnabled
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsContract
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsScreen
 import com.untangle.feature.settings.presentation.notification.NotificationSettingsViewModel
@@ -29,7 +25,7 @@ fun NotificationSettingsRoute(
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(
             NotificationSettingsContract.Intent.PermissionRefreshed(
-                granted = context.hasNotificationPermission(),
+                granted = context.areNotificationsEnabled(),
                 isRuntimePermissionRequired = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU,
             ),
         )
@@ -40,10 +36,6 @@ fun NotificationSettingsRoute(
         viewModel.sideEffect.collect { effect ->
             when (effect) {
                 NotificationSettingsContract.SideEffect.NavigateBack -> onBack()
-
-                NotificationSettingsContract.SideEffect.OpenSystemNotificationSettings ->
-                    // 알림 설정 화면이 없는 기기가 있다 — 안내를 못 여는 것이 크래시보다 낫다.
-                    runCatching { context.startActivity(appNotificationSettingsIntent(context)) }
             }
         }
     }
@@ -53,12 +45,3 @@ fun NotificationSettingsRoute(
         onIntent = viewModel::handleIntent,
     )
 }
-
-/** Android 12 이하에는 런타임 알림 권한이 없어 늘 허용이다(minSdk 28). */
-private fun Context.hasNotificationPermission(): Boolean =
-    Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-        checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
-
-private fun appNotificationSettingsIntent(context: Context): Intent =
-    Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-        .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)

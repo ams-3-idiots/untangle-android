@@ -11,12 +11,16 @@
     <string name="timer_finish_button">完了にせず終了</string>
 
     <string name="timer_cd_close">閉じる</string>
+    <string name="timer_cd_keep_screen_on">画面を常にオン</string>
 
-    <string name="timer_mode_pomodoro">ポモドーロ</string>
+    <string name="timer_mode_pomodoro">タイマー</string>
     <string name="timer_mode_stopwatch">ストップウォッチ</string>
 
     <string name="timer_ready_subtitle">今始めると%1$sに終わります</string>
     <string name="timer_stopwatch_ready_subtitle">時間制限なしで集中した時間を記録します</string>
+
+    <string name="timer_keep_screen_on_enabled">画面常時オンを有効にしました</string>
+    <string name="timer_keep_screen_on_disabled">画面常時オンを解除しました</string>
 
     <string name="timer_paused_label">一時停止中</string>
     <string name="timer_minute_unit">分</string>
@@ -33,7 +37,7 @@
     <string name="timer_subtask_header">サブタスク</string>
     <string name="timer_subtask_count_format">%1$d / %2$d</string>
 
-    <string name="timer_finished_label">ポモドーロ完了</string>
+    <string name="timer_finished_label">タイマー完了</string>
     <string name="timer_finished_title">%1$d分間集中しました</string>
     <string name="timer_finished_question">%1$sも完了しましたか？</string>
     <string name="timer_break_title">少し休みましょう</string>

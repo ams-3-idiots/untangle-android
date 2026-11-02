@@ -2,8 +2,8 @@ package com.untangle.feature.chat.data.remote.service
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.chat.data.di.chatHttpClient
-import com.untangle.feature.chat.data.remote.dto.ChatTurnRequest
-import com.untangle.feature.chat.data.remote.dto.toRequestDto
+import com.untangle.feature.chat.data.mapper.toRequestDto
+import com.untangle.feature.chat.data.remote.dto.ChatRequestDto
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.QuestionAnswer
 import kotlinx.coroutines.test.runTest
@@ -46,15 +46,17 @@ class ChatSessionServiceTest {
             MockResponse().setBody(
                 """
                 {
-                  "type": "tasks",
-                  "outcome": "dumped",
+                  "type": "proposal",
                   "message": "할 일을 정리했어요.",
-                  "tasks": [{
-                    "id": "task-1",
-                    "title": "멘토링 준비하기",
+                  "proposals": [{
+                    "proposalId": "p-1",
+                    "proposalType": "create_todo",
                     "changeType": "created",
-                    "plannedFor": "2026-10-09",
-                    "plannedTime": "09:00"
+                    "after": {
+                      "title": "멘토링 준비하기",
+                      "plannedFor": "2026-10-09",
+                      "plannedTime": "09:00"
+                    }
                   }]
                 }
                 """.trimIndent(),
@@ -65,8 +67,9 @@ class ChatSessionServiceTest {
             sessionId = "session-1",
             key = "turn-key",
             timeZone = "Asia/Seoul",
+            language = "en-US",
             taskFlush = "flushed",
-            body = ChatTurnRequest(tasks = emptyList(), message = "내일 오전 9시에 멘토링 준비하기"),
+            body = ChatRequestDto(message = "내일 오전 9시에 멘토링 준비하기"),
         )
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
@@ -76,9 +79,10 @@ class ChatSessionServiceTest {
         assertThat(request.path).isEqualTo("/api/v1/ai-sessions/session-1/chat")
         assertThat(request.headers.values("X-Ai-Chat-Version")).containsExactly("3")
         assertThat(request.getHeader("X-Time-Zone")).isEqualTo("Asia/Seoul")
+        assertThat(request.getHeader("X-App-Language")).isEqualTo("en-US")
         assertThat(request.getHeader("X-Task-Flush")).isEqualTo("flushed")
         assertThat(request.getHeader("Idempotency-Key")).isEqualTo("turn-key")
-        val task = requireNotNull(response.body()?.tasks).single()
+        val task = requireNotNull(response.body()?.proposals?.single()?.after)
         assertThat(task.plannedFor).isEqualTo("2026-10-09")
         assertThat(task.plannedTime).isEqualTo("09:00")
     }
@@ -92,7 +96,7 @@ class ChatSessionServiceTest {
             QuestionAnswer.Skip(3),
         ).map { it.toRequestDto() }
 
-        service.chat("session-1", "submit-key", "Asia/Seoul", "none", ChatTurnRequest(tasks = emptyList(), questionSetId = "set-1", answers = answers))
+        service.chat("session-1", "submit-key", "Asia/Seoul", "ko", "none", ChatRequestDto(questionSetId = "set-1", answers = answers))
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertThat(request.body.readUtf8()).isEqualTo(
@@ -112,7 +116,7 @@ class ChatSessionServiceTest {
             ProposalResult.Rejected("p-3"),
         ).map { it.toRequestDto() }
 
-        service.chat("session-1", "turn-key", "Asia/Seoul", "none", ChatTurnRequest(tasks = emptyList(), message = "다음", proposalResults = results))
+        service.chat("session-1", "turn-key", "Asia/Seoul", "ko", "none", ChatRequestDto(message = "다음", proposalResults = results))
 
         val request = requireNotNull(server.takeRequest(5, TimeUnit.SECONDS))
         assertThat(request.body.readUtf8()).isEqualTo(

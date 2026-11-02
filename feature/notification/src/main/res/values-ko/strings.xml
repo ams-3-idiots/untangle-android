@@ -7,4 +7,6 @@
     <string name="notification_reminder_time_tomorrow">내일 %1$s</string>
     <string name="notification_reminder_lead_day">하루</string>
 
+    <!-- TODO(#853 논의 1): 채널 이름은 임시 문구 — Figma 확정 뒤 교체한다. -->
+    <string name="notification_push_channel_name">언탱글</string>
 </resources>

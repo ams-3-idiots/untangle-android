@@ -18,14 +18,16 @@
 | `app_user_id` | `app_user_Id` — 콘솔 등록값 그대로(대문자 `I`는 오타가 아니다). wire 이름은 소문자 `app_user_id` | 사용자 | _(등록됨 · 날짜 미기록)_ | 서버 `auth/guest` 201 응답의 `userId` (36자 UUID) — **재설치하면 새 값이 된다**(게스트에는 계정 복구 수단이 없다) | `MainActivityViewModel`이 `TokenManager.userId`를 관찰해 `setUserProperty` |
 | `entry_medium` | Entry medium | 사용자 | 2026-09-04 | `referral` \| `paid` \| `store_organic` \| `unknown` \| passthrough(#261 매핑) — iOS는 `unknown` | `InstallAttribution` (app) → `setUserProperty`, 설치당 1회 |
 | `entry_source` | Entry source | 사용자 | 2026-09-04 | `utm_source` 원값(`threads`·`instagram`·`google-play`…) \| `unknown` — iOS는 `appstore` | `InstallAttribution` (app), 설치당 1회 |
-| `widget_count` | Widget count | 사용자 | **_(미등록 — 배포와 같은 시점에 등록한다)_** | `0` \| `1` \| `2+` — 지금 홈 화면에 붙어 있는 위젯 개수를 세 값으로 접은 것 | `WidgetPresence`(`:feature:widget`) → `setUserProperty`. 앱 시작·첫 위젯 부착·위젯 삭제 시 **실제 개수를 읽어 덮어쓴다** |
+| `widget_count` | Widget count | 사용자 | **폐기 — 등록하지 않는다** | 보내지 않는다. 앱이 시작할 때마다 빈 값으로 설정해 업데이트 전의 마지막 값을 비운다 | `WidgetUpdates`(`:feature:widget`) → `setUserProperty(null)` |
+| `widget_kind` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `today` \| `today_plan` \| `inbox` \| `add` \| `voice` — 위젯 종류. `widget_placed`·`widget_removed`·`widget_last_removed`·`widget_opened`·`widget_add_opened`와 위젯 체크의 `task_status_changed` | `feature:widget` `WidgetAnalytics.kt` · `feature:plan` `PlanAnalytics.kt` · `feature:todo` `TodoAnalytics.kt` · `feature:chat` `ChatAnalytics.kt` · 값 목록은 `feature:widget` `WidgetKind` |
+| `add_target` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `widget_add_opened`: `today`(계획 탭 오늘 추가) \| `inbox`(할 일 탭 추가) | `feature:plan` `PlanAnalytics.kt` · `feature:todo` `TodoAnalytics.kt` |
 | `source` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — #191 이후 있던 키라 이미 등록됐을 수 있다)_ | `task_status_changed`: `timer` \| `widget`(위젯 스택 #433) \| `plan`(계획 탭 블록 체크·수정 시트 토글) \| 없음(목록 체크) · `task_detail_viewed`·`todo_edit_opened`·`task_edited`: `plan`(계획 탭 수정 시트, 알림·위젯 행으로 연 것 포함) \| 없음(할 일 탭) · `task_created`: `manual`(todo, 계획 탭 수정 시트의 하위 할 일) \| `dump` \| `split`(chat) \| `plan`(계획 탭 입력 시트, 위젯 +로 만든 것 포함) | `feature:todo` `TodoAnalytics.kt` · `feature:timer` `TimerAnalytics.kt` · `feature:widget` `WidgetAnalytics.kt` · `feature:plan` `PlanAnalytics.kt` · `feature:chat` `ChatAnalytics.kt` |
 | `is_sample` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `task_id`를 싣는 이벤트 전부: `true` \| `false`(설명용 할 일 여부. chat은 항상 `false`) | `feature:todo`·`timer`·`notification`·`widget`·`chat`의 `*Analytics.kt` |
 | `is_today` | _(미등록)_ | 이벤트 | _(미등록 — 새 wire 이름. 지표를 콘솔에서 거르려면 등록, BigQuery만 쓰면 불필요)_ | `task_created`: `true` \| `false`(고른 날이 **저장 시점** 논리적 오늘인가). 계획 탭 입력 시트 경로에만 실린다 — 키가 없는 것은 `false`가 아니다(할 일 탭·채팅 경로) | `feature:plan` `PlanAnalytics.kt` |
 | `has_start_time` | _(미등록)_ | 이벤트 | _(미등록 — `is_today`와 같음)_ | `task_created`: `true` \| `false`(시작 시각을 정해 저장했는가). `is_today`와 같은 경로에만 실린다 | `feature:plan` `PlanAnalytics.kt` |
 | `to` | _(등록 여부 미확인)_ | 이벤트 | _(미확인 — `source`와 같음)_ | `task_status_changed`: `active` \| `done` \| `archived`(기존 값 — 앱이 보내는 경로는 없다) · `plan_view_changed`: `list` \| `calendar`(바꾼 뒤의 보기) | `feature:todo` `TodoAnalytics.kt` · `feature:plan` `PlanAnalytics.kt` |
 
-`widget_count`는 **증감 누적이 아니라 그때그때 읽은 실제 개수**다. 플랫폼이 "인스턴스 하나가 새로 추가됨"을 정확히 알려주는 콜백을 주지 않고 갱신 콜백은 추가·복원·주기 갱신에 모두 불려, 그것으로 세면 보유 수가 실제보다 커지고 기기 복원이나 재설치 뒤에 그 오차가 영구히 남는다. 읽어 덮어쓰면 콜백을 몇 번 놓쳐도 다음 갱신에서 스스로 맞춰지고, "위젯을 가진 사용자"를 GA4 표준 리포트에서 바로 잘라 코호트 비교의 축으로 쓸 수 있다. 같은 이름이 `widget_placed`·`widget_removed`의 **이벤트 파라미터**로도 실린다 — 파라미터는 그 순간의 개수, 속성은 지금의 개수다. 사용자 속성은 마지막 값이라 기간 중간의 변화가 속성만으로는 보이지 않아 변화 이벤트를 함께 둔다. 이벤트 계약은 [planning-metrics.md](planning-metrics.md).
+`widget_count`는 위젯 종류가 늘며 보유 수를 세는 의미가 사라져 지웠다. 이미 기록된 값은 빈 값으로 덮어 비우지 않으면 분석 도구에 업데이트 전의 마지막 값이 남아 지금 보유 수처럼 읽힌다. 종류별 보유 여부는 `widget_placed`(그 종류의 첫 위젯 생성)와 `widget_last_removed`(그 종류의 마지막 위젯 삭제)를 짝지어 복원한다. 이벤트 계약은 [planning-metrics.md](planning-metrics.md).
 
 `entry_*` 두 값은 **양 플랫폼 공유 계약**이다(untangle-ios#200). Android `google-play`는 referrer 부재가 확인된 직접 설치에만 붙고 iOS `appstore`는 전원에 붙으므로, 두 값을 "스토어 설치"로 묶어 세지 않는다. GA4 내장 `first user source/medium`(SDK 자동 수집)은 원시 utm 어휘라 이 두 값과 어휘가 다르다 — 교차 검증용이지 같은 축이 아니다. 두 property는 첫 실행 뒤 비동기로 세팅되므로 SDK 자동 `first_open` 행에는 붙지 않는다 — GA4 UI 리포트는 사용자 범위 해석이라 영향이 없지만, BigQuery에서는 `user_properties`가 이벤트 행 스냅샷이라 `first_open`에 `entry_*` 키가 없다. 채널별 퍼널의 첫 단계는 `user_pseudo_id`로 뒤 이벤트의 값을 조인해서 센다.
 
@@ -41,7 +43,6 @@
 | wire 이름 | 권장 표시 이름 | 범위 | 등록일 | 값 |
 |---|---|---|---|---|
 | `source` | Source | 이벤트 | 미확인 | 이벤트별 어휘: 챗 진입 · 피드백 경로 · 권한 요청 경로 · 작업 생성/복원 경로 |
-| `card_type` | Card type | 이벤트 | 미확인 | `dump` · `split`(현재 편집은 `split`만) |
 | `chip` | Chat chip | 이벤트 | 미확인 | `dump` · `backlog` · `split` |
 | `choice` | Onboarding choice | 이벤트 | 미확인 | `room` · `mail` · `trip` · `custom` — `onboarding_pick`이 싣던 값이고, 그 이벤트는 새 버전에서 전송되지 않는다(폐기) |
 | `type` | Response or feedback type | 이벤트 | 미확인 | `chat_turn_received`는 `chat` · `question` · `tasks` · `unknown`, 피드백은 해당 신고 유형 |
@@ -53,7 +54,7 @@
 | `which` | Login link | 이벤트 | 미확인 | `terms` · `privacy` |
 | `notif_permission` | Notification permission | 사용자 | 미확인 | `granted` · `denied` · `n_a`(API 33 미만) |
 
-`source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `cards_saved` · `task_count` · `task_chip_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
+`source`와 `type`은 여러 이벤트가 재사용하므로 해당 이벤트명으로 필터한 뒤 해석한다. `session_id` · `turn_index` · `task_id` · `parent_id`는 BigQuery 조인용이며 맞춤 측정기준으로 일괄 등록하지 않는다. `elapsed_ms` · `text_length` · `memo_length` · `task_chip_count`는 숫자 파라미터다. GA4 UI 집계가 필요한 값만 기존 맞춤 측정항목을 확인해 등록한다.
 
 A/B 키·변형 문구와 서버 주제 라벨 계약이 없는 `onboarding_variant` · `chat_variant` · `topic`은 현재 코드에서 보내지 않는다. 실제 노출된 변형/서버 라벨과 연결한 뒤 등록한다.
 

@@ -22,6 +22,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class SettingsViewModelTest {
@@ -81,7 +82,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `피드백 전송 성공이 확정된 뒤 원문 없이 유형과 입력 길이만 기록한다`() = runTest {
-        val response = CompletableDeferred<Boolean>()
+        val response = CompletableDeferred<Unit>()
         val content = "개인적인 피드백 내용"
         coEvery { reportRepository.submit(ReportType.INCOMPLETE_RESPONSE, content) } coAnswers {
             response.await()
@@ -96,7 +97,7 @@ class SettingsViewModelTest {
         assertThat(effects).isEmpty()
         verify(exactly = 0) { analytics.logEvent(any(), any()) }
 
-        response.complete(true)
+        response.complete(Unit)
 
         verify(exactly = 1) {
             analytics.logEvent(
@@ -109,7 +110,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `피드백 전송 실패는 성공 이벤트를 남기지 않고 결과 메시지를 전달한다`() = runTest {
-        coEvery { reportRepository.submit(any(), any()) } returns false
+        coEvery { reportRepository.submit(any(), any()) } throws IOException()
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
@@ -122,7 +123,7 @@ class SettingsViewModelTest {
     @Test
     fun `긴 피드백 성공은 전송 한도인 이천 자까지만 기록하고 저장소 입력은 보존한다`() = runTest {
         val content = "  ${"가".repeat(2100)}  "
-        coEvery { reportRepository.submit(ReportType.OTHER, content) } returns true
+        coEvery { reportRepository.submit(ReportType.OTHER, content) } returns Unit
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = 3, detailText = content))
@@ -138,7 +139,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `입력 길이는 바깥 공백을 빼고 세며 공백만 있으면 폴백 코드 대신 영을 기록한다`() = runTest {
-        coEvery { reportRepository.submit(any(), any()) } returns true
+        coEvery { reportRepository.submit(any(), any()) } returns Unit
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = 3, detailText = "  의견  "))
@@ -160,7 +161,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `유형 선택은 고정된 wire 값으로 기록하고 내용 생략은 길이 영이다`() = runTest {
-        coEvery { reportRepository.submit(any(), any()) } returns true
+        coEvery { reportRepository.submit(any(), any()) } returns Unit
         val vm = viewModel()
 
         listOf("inaccurate", "incomplete_response", "content_report", "other").forEachIndexed { index, type ->
@@ -178,7 +179,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `잘못된 유형 인덱스는 실제 전송하는 기타 유형으로 기록한다`() = runTest {
-        coEvery { reportRepository.submit(ReportType.OTHER, "") } returns true
+        coEvery { reportRepository.submit(ReportType.OTHER, "") } returns Unit
         val vm = viewModel()
 
         vm.handleIntent(SettingsContract.Intent.SubmitFeedback(typeIndex = -1, detailText = null))
@@ -206,7 +207,7 @@ class SettingsViewModelTest {
 
     @Test
     fun `삭제 실패는 진행 상태를 풀고 재시도를 허용한다`() = runTest {
-        coEvery { accountRepository.deleteAccount() } returns false
+        coEvery { accountRepository.deleteAccount() } throws IOException()
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 

@@ -1,12 +1,11 @@
 package com.untangle.feature.chat
 
 import com.untangle.core.analytics.event.api.AnalyticsHelper
+import com.untangle.core.network.error.HttpResponseStatus
 import com.untangle.core.network.error.httpCodeOrNull
 import com.untangle.core.stt.VoiceFailure
-import com.untangle.feature.chat.domain.model.ChatOutcome
 import com.untangle.feature.chat.domain.model.CreatedTask
-import com.untangle.feature.chat.domain.model.TurnOutcome
-import com.untangle.feature.chat.domain.model.ChatTurn
+import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ReportType
 
 /**
@@ -19,18 +18,13 @@ import com.untangle.feature.chat.domain.model.ReportType
  * `false`지만, First value·Engaged의 `onboarding = false` 필터가 읽으므로 싣는다.
  */
 
-/** `card_type`과 그 카드가 만든 할 일의 `task_created.source`는 같은 값이다. */
-internal enum class CardType(val wire: String) {
-    Dump(SOURCE_DUMP),
-    Split(SOURCE_SPLIT),
-}
-
-internal fun AnalyticsHelper.logChatAiFailed(failure: ChatOutcome.Failure) = logEvent(
+/** [status] null은 HTTP 응답을 받지 못한 실패다. */
+internal fun AnalyticsHelper.logChatAiFailed(status: HttpResponseStatus?) = logEvent(
     type = EVENT_CHAT_AI_FAILED,
     params = mapOf(
         PARAM_ONBOARDING to false,
-        PARAM_STATUS to if (failure.quotaExceeded) STATUS_QUOTA_EXCEEDED else failure.status?.msg ?: STATUS_OFFLINE,
-        PARAM_HTTP_CODE to failure.status.httpCodeOrNull(),
+        PARAM_STATUS to (status?.msg ?: STATUS_OFFLINE),
+        PARAM_HTTP_CODE to status.httpCodeOrNull(),
     ),
 )
 
@@ -52,31 +46,12 @@ internal fun AnalyticsHelper.logChatTurnSent(
     ),
 )
 
-/**
- * "챗이 낸 제안 중 얼마가 기기로 갔나" — 카드 한 장이 한 행이다. 쪼개기 카드는 저장 때 고르는
- * 단계가 없어 [offeredCount]와 [savedCount]가 같다(빼는 쪽으로 고르는 것은 쏟아내기 카드뿐).
- */
-internal fun AnalyticsHelper.logChatCardSaved(
-    cardType: CardType,
-    offeredCount: Int,
-    savedCount: Int,
-) = logEvent(
-    type = EVENT_CHAT_CARD_SAVED,
-    params = mapOf(
-        PARAM_ONBOARDING to false,
-        PARAM_CARD_TYPE to cardType.wire,
-        PARAM_OFFERED_COUNT to offeredCount,
-        PARAM_SAVED_COUNT to savedCount,
-    ),
-)
-
-internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?) = logEvent(
+internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask) = logEvent(
     type = EVENT_TASK_CREATED,
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TASK_ID to task.id,
         PARAM_IS_SAMPLE to false,
-        PARAM_SOURCE to source?.wire,
         PARAM_SIZE_AT_CREATION to task.estimatedMinutes,
         PARAM_TITLE_LENGTH to task.titleLength,
         PARAM_PARENT_ID to task.parentId,
@@ -84,49 +59,16 @@ internal fun AnalyticsHelper.logTaskCreated(task: CreatedTask, source: CardType?
     ),
 )
 
-/**
- * North Star — 할 일 하나가 시작 가능한 크기로 갈라져 기기에 앉은 사건. [taskId]는 쪼갠 **부모**이고
- * 하위 단계 각각은 `task_created`가 따로 센다.
- */
-internal fun AnalyticsHelper.logTaskSplitSaved(
-    taskId: String,
-    subtaskCount: Int,
-) = logEvent(
-    type = EVENT_TASK_SPLIT_SAVED,
-    params = mapOf(
-        PARAM_ONBOARDING to false,
-        PARAM_TASK_ID to taskId,
-        PARAM_IS_SAMPLE to false,
-        PARAM_SUBTASK_COUNT to subtaskCount,
-    ),
-)
-
-/** [taskId]는 [더 쪼개기]를 누른 카드의 부모다. */
-internal fun AnalyticsHelper.logChatSplitMoreTapped(taskId: String) = logEvent(
-    type = EVENT_CHAT_SPLIT_MORE_TAPPED,
-    params = mapOf(
-        PARAM_ONBOARDING to false,
-        PARAM_TASK_ID to taskId,
-        PARAM_IS_SAMPLE to false,
-    ),
-)
-
 private const val EVENT_CHAT_AI_FAILED = "chat_ai_failed"
 private const val EVENT_CHAT_TURN_SENT = "chat_turn_sent"
-private const val EVENT_CHAT_CARD_SAVED = "chat_card_saved"
 private const val EVENT_TASK_CREATED = "task_created"
-private const val EVENT_TASK_SPLIT_SAVED = "task_split_saved"
-private const val EVENT_CHAT_SPLIT_MORE_TAPPED = "chat_split_more_tapped"
 
 private const val PARAM_ONBOARDING = "onboarding"
-private const val PARAM_SAVED_COUNT = "saved_count"
 private const val PARAM_STATUS = "status"
 private const val PARAM_HTTP_CODE = "http_code"
 private const val PARAM_TURN_INDEX = "turn_index"
 private const val PARAM_TEXT_LENGTH = "text_length"
 private const val PARAM_TASK_CHIP_COUNT = "task_chip_count"
-private const val PARAM_CARD_TYPE = "card_type"
-private const val PARAM_OFFERED_COUNT = "offered_count"
 private const val PARAM_TASK_ID = "task_id"
 
 // 항상 false — chat은 세션 목록에서 샘플을 뺀다.
@@ -139,19 +81,16 @@ private const val PARAM_TITLE_LENGTH = "title_length"
 private const val PARAM_SUBTASK_COUNT = "subtask_count"
 
 private const val STATUS_OFFLINE = "offline"
-private const val STATUS_QUOTA_EXCEEDED = "quota_exceeded"
 
-private const val SOURCE_DUMP = "dump"
 private const val SOURCE_SPLIT = "split"
 
 private const val EVENT_CHAT_AI_THUMBS_UP = "chat_ai_thumbs_up"
 
-internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatTurn, sessionId: String, turnIndex: Int) = logEvent(
+internal fun AnalyticsHelper.logChatTurnReceived(turn: ChatResponse, sessionId: String, turnIndex: Int) = logEvent(
     type = EVENT_CHAT_TURN_RECEIVED,
     params = mapOf(
         PARAM_ONBOARDING to false,
         PARAM_TYPE to turn.responseType.wire,
-        PARAM_TASK_COUNT to ((turn as? ChatTurn.Tasks)?.tasks?.size ?: 0),
         PARAM_SESSION_ID to sessionId,
         PARAM_TURN_INDEX to turnIndex,
     ),
@@ -184,15 +123,10 @@ internal fun AnalyticsHelper.logChatReportSubmitted(sessionId: String?, turnInde
 private const val EVENT_CHAT_TURN_RECEIVED = "chat_turn_received"
 private const val EVENT_CHAT_REPORT_SUBMITTED = "chat_report_submitted"
 private const val PARAM_TYPE = "type"
-private const val PARAM_TASK_COUNT = "task_count"
 private const val PARAM_SESSION_ID = "session_id"
 private const val PARAM_REPORT_TYPE = "report_type"
 
-internal enum class CardField(val wire: String) {
-    Title("title"), Estimate("estimate"), Reminder("reminder"), Subtask("subtask"), Memo("memo"),
-}
-
-/** 빈 대화의 네모 칩 — 결과 카드가 아니라 진입이라 [CardType]과 어휘를 따로 둔다. iOS와 같은 값이다. */
+/** 빈 대화의 네모 칩. iOS와 같은 값이다. */
 internal enum class ChatChip(val wire: String) {
     Dump("dump"), Split("split"), Backlog("backlog"),
 }
@@ -202,28 +136,22 @@ internal fun AnalyticsHelper.logChatChipTapped(chip: ChatChip) = logEvent(
     params = mapOf(PARAM_ONBOARDING to false, "chip" to chip.wire),
 )
 
-internal fun AnalyticsHelper.logChatCardEdited(cardType: CardType, field: CardField) = logEvent(
-    type = "chat_card_edited",
-    params = mapOf(PARAM_ONBOARDING to false, PARAM_CARD_TYPE to cardType.wire, "field" to field.wire),
-)
-
 internal const val SOURCE_FAB = "fab"
+
+internal const val SOURCE_LINK = "link"
+
+/** `feature:plan`의 같은 이벤트와 한 컬럼을 쓴다 — 탱글이 화면 진입은 `target=chat`이다. */
+internal fun AnalyticsHelper.logWidgetOpened(widgetKind: String) = logEvent(
+    type = "widget_opened",
+    params = mapOf("target" to "chat", "widget_kind" to widgetKind),
+)
 
 internal fun AnalyticsHelper.logChatOpened(source: String) = logEvent(
     type = "chat_opened",
     params = mapOf("source" to source, PARAM_ONBOARDING to false),
 )
 
-internal fun AnalyticsHelper.logChatClosed(cardsSaved: Int) = logEvent(
-    type = "chat_closed",
-    params = mapOf("cards_saved" to cardsSaved),
-)
-
-internal fun TurnOutcome.cardTypeOrNull(): CardType? = when (this) {
-    TurnOutcome.DUMPED -> CardType.Dump
-    TurnOutcome.SPLIT -> CardType.Split
-    TurnOutcome.UPDATED, TurnOutcome.UNKNOWN -> null
-}
+internal fun AnalyticsHelper.logChatClosed() = logEvent(type = "chat_closed")
 
 internal fun AnalyticsHelper.logCreatedSubtaskCompleted(task: CreatedTask) = logEvent(
     type = "task_status_changed",

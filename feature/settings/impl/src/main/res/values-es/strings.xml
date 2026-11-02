@@ -7,6 +7,7 @@
     <string name="settings_row_terms">Términos de servicio</string>
     <string name="settings_row_privacy">Privacidad</string>
     <string name="settings_row_delete_account">Restablecer la app</string>
+    <string name="settings_row_rate_app">Valorar la app</string>
 
     <string name="settings_delete_account_dialog_title">¿Restablecer la app?</string>
     <string name="settings_delete_account_dialog_body">Se eliminarán todas tus tareas, tu nombre y tu historial de conversaciones para empezar de nuevo. Esta acción no se puede deshacer.</string>
@@ -27,5 +28,6 @@
     <string name="settings_privacy_policy_link">Política de privacidad</string>
 
     <string name="settings_notification_reminder_title">Recordatorios de tareas</string>
+    <string name="settings_notification_marketing_title">Recibir información promocional</string>
 
 </resources>

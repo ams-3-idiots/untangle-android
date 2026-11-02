@@ -84,4 +84,7 @@
 
     <string name="ui_reminder_duration_before">%1$s vorher</string>
     <string name="ui_time_range">%1$s – %2$s</string>
+    <string name="ui_notification_permission_title">Benachrichtigungen erforderlich</string>
+    <string name="ui_notification_permission_body">Erlaube Untangle-Benachrichtigungen in den Einstellungen, um Aufgabenerinnerungen zu erhalten.</string>
+    <string name="ui_notification_permission_confirm">Zu den Einstellungen</string>
 </resources>
