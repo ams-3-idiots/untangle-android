@@ -23,7 +23,7 @@
     <string name="plan_snackbar_placed">Se agregó %1$s a %2$s</string>
     <string name="plan_snackbar_moved">Se movió a %1$s</string>
     <string name="plan_snackbar_moved_minute">Se movió a %1$s</string>
-    <string name="plan_snackbar_moved_anytime">Se movió a las tareas sin hora</string>
+    <string name="plan_snackbar_moved_anytime">Se movió a «En cualquier momento»</string>
     <string name="plan_snackbar_moved_day_ro">Se movió al %2$d/%1$d (%3$s)</string>
     <string name="plan_snackbar_moved_day_euro">Se movió al %2$d/%1$d (%3$s)</string>
     <string name="plan_snackbar_moved_count">Tareas movidas al %3$d/%2$d: %1$d</string>
