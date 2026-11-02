@@ -126,6 +126,23 @@ internal class EngagementDaoTest {
     }
 
     @Test
+    fun trimTo_keepsTheNewestSequences_includingRejectedOnes() = runTest {
+        dao.startSession("s", eventId = "e1", occurredAt = T0)
+        dao.endSession(eventId = "e2", occurredAt = T1)
+        dao.startSession("s2", eventId = "e3", occurredAt = T2)
+        dao.markRejected("e1", "invalid")
+        dao.markRejected("e3", "invalid")
+
+        dao.trimTo(2)
+
+        assertThat(dao.getPending(10).map { it.eventId }).containsExactly("e2")
+        dao.delete(listOf("e2"))
+        dao.trimTo(2)
+        dao.endSession(eventId = "e4", occurredAt = T2)
+        assertThat(dao.getPending(10).map { it.eventId to it.sequence }).containsExactly("e4" to 4L)
+    }
+
+    @Test
     fun activity_isObservedByKind_andClearedOnProcessStart() = runTest {
         dao.setActivity("todo_edit", "editing")
         dao.setActivity("timer", "focusing")

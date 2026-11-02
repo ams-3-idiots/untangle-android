@@ -60,6 +60,7 @@ private const val TYPE_TODAY_TASKS_VIEWED = "today_tasks_viewed"
 private const val TYPE_ENGAGEMENT_STATE = "engagement_state_observed"
 private const val TYPE_REMINDER_STATE = "reminder_state_observed"
 private const val MAX_BATCH = 100
+private const val MAX_QUEUE = 1000
 private val VIEWED_BATCH_WINDOW = 5.seconds
 private val STATE_INTERVAL = 5.minutes
 private val FIRST_BACKOFF = 30.seconds
@@ -193,11 +194,12 @@ class EngagementReporter @Inject internal constructor(
             if (runCatchingCancellable { onlyTodayTasksViewedPending() }.getOrDefault(false)) delay(VIEWED_BATCH_WINDOW)
             var attempt = 0
             while (true) {
+                runCatchingCancellable { engagementDao.trimTo(MAX_QUEUE) }.onFailure(crashReporter::recordException)
                 val error = runCatchingCancellable { flush() }.exceptionOrNull() ?: break
                 // 등록 전이다 — 등록 성공 신호가 다시 보낸다.
                 if (error is HttpResponseException && error.errorCode() == PROBLEM_INSTALLATION_NOT_FOUND) break
-                // 오프라인은 기록하지 않는다 — 재시도 간격마다 쌓인다.
-                if (error !is IOException) crashReporter.recordException(error)
+                // 오프라인·429는 기록하지 않는다 — 재시도 간격마다 쌓인다.
+                if (error !is IOException && error !is TooManyRequestsException) crashReporter.recordException(error)
                 delay(retryDelay(error, attempt++))
             }
         }

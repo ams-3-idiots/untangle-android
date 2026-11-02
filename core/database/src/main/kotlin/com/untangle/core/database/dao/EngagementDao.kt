@@ -28,6 +28,18 @@ abstract class EngagementDao {
     @Query("DELETE FROM engagement_events WHERE event_id IN (:eventIds)")
     abstract suspend fun delete(eventIds: List<String>)
 
+    /**
+     * 순번이 큰 [keep]건만 남긴다 — 설치가 없거나 오프라인이거나 거절된 행은 지워지지 않고 쌓인다. 거절 행도 다시
+     * 보내지 않으므로 서버는 이미 빠진 순번을 받는다.
+     */
+    @Query(
+        """
+        DELETE FROM engagement_events WHERE event_id NOT IN
+            (SELECT event_id FROM engagement_events ORDER BY sequence DESC LIMIT :keep)
+        """,
+    )
+    abstract suspend fun trimTo(keep: Int)
+
     @Query("UPDATE engagement_events SET rejected_reason = :reason WHERE event_id = :eventId")
     abstract suspend fun markRejected(eventId: String, reason: String)
 
