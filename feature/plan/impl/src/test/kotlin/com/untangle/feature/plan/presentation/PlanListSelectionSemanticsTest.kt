@@ -46,6 +46,7 @@ class PlanListSelectionSemanticsTest {
                     onOpenTask = {},
                     onToggleExpanded = {},
                     onCheckSubtask = { _, _ -> },
+                    onReorderAnytime = {},
                 )
             }
         }

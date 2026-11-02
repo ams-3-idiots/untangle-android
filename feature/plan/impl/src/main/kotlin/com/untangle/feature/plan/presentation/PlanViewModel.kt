@@ -204,6 +204,12 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ChangeViewMode -> changeViewMode(intent.mode, intent.isDragging)
             is PlanContract.Intent.ToggleListSection -> toggleListSection(intent.section)
             is PlanContract.Intent.ToggleTaskExpanded -> toggleTaskExpanded(intent.taskId)
+            // 화면은 놓은 순서를 들고 기다리고, 상태는 Room 재방출로만 바뀐다.
+            is PlanContract.Intent.ReorderAnytime ->
+                viewModelScope.launch {
+                    runCatchingCancellable { planRepository.reorder(intent.taskIds) }
+                        .onFailure { crashReporter.recordException(it) }
+                }
             is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
 
@@ -428,6 +434,7 @@ internal class PlanViewModel @Inject constructor(
         is PlanContract.Intent.ShowWeek,
         is PlanContract.Intent.ToggleDone,
         is PlanContract.Intent.ToggleTaskExpanded,
+        is PlanContract.Intent.ReorderAnytime,
         is PlanContract.Intent.CheckSubtask,
         is PlanContract.Intent.OpenTask,
         is PlanContract.Intent.ChangeViewMode,
