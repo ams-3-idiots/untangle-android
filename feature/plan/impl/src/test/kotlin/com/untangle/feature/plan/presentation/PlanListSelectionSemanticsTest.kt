@@ -57,10 +57,37 @@ class PlanListSelectionSemanticsTest {
         compose.onNode(card and hasStateDescription("선택됨")).assertExists()
     }
 
+    @Test
+    fun completingAnytimeCard_movesToDoneSectionWithoutDuplicateKey() {
+        val day = LocalDate.of(2026, 10, 23)
+        val list = mutableStateOf(planListUiState(day, listOf(task("a", day), task("b", day)), emptySet(), emptySet()))
+        compose.setContent {
+            UntangleTheme {
+                PlanListView(
+                    list = list.value,
+                    selectedIds = null,
+                    selectableIds = emptySet(),
+                    onToggleSelected = {},
+                    onToggleSection = {},
+                    onToggleDone = {},
+                    onOpenTask = {},
+                    onToggleExpanded = {},
+                    onCheckSubtask = { _, _ -> },
+                    onReorderAnytime = {},
+                )
+            }
+        }
+
+        list.value = planListUiState(day, listOf(task("a", day, isDone = true), task("b", day)), emptySet(), emptySet())
+
+        compose.onNodeWithText("a").assertExists()
+        compose.onNodeWithText("b").assertExists()
+    }
+
     private fun hasStateDescription(value: String) =
         SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, value)
 
-    private fun task(id: String, day: LocalDate) = PlanTask(
+    private fun task(id: String, day: LocalDate, isDone: Boolean = false) = PlanTask(
         id = id,
         title = id,
         plannedFor = day,
@@ -71,7 +98,7 @@ class PlanListSelectionSemanticsTest {
         isSample = false,
         createdAt = "2026-10-01T00:00:00.000Z",
         droppedAt = null,
-        isDone = false,
+        isDone = isDone,
         importance = null,
         sortOrder = 1024,
         subtasks = emptyList(),

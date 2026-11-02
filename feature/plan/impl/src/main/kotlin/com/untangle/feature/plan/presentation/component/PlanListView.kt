@@ -97,20 +97,18 @@ internal fun PlanListView(
     }
     val dimens = UntangleTheme.dimens
     val listState = rememberLazyListState()
-    // 끄는 동안의 아무 때나 순서는 화면이 든다(할 일 탭 보관함과 같다). 끄는 중에 온 방출은 내용만 받고 순서를 지킨다.
-    var anytime by remember { mutableStateOf(list.anytime) }
+    // 끄는 동안의 아무 때나 순서는 화면이 들고, 놓은 뒤 다음 방출에서 내려놓는다(할 일 탭 보관함과 같다).
+    // 순서만 들고 카드는 매 프레임 최신 목록에서 고른다 — 카드를 들면 완료한 카드가 한 프레임 동안 완료됨 섹션과
+    // 겹쳐 같은 key가 두 번 쓰인다.
+    var dragOrder by remember { mutableStateOf<Map<String, Int>?>(null) }
+    val anytime = dragOrder?.let { order -> list.anytime.sortedBy { order[it.task.id] ?: Int.MAX_VALUE } } ?: list.anytime
     val reorderState = rememberReorderableLazyListState(listState) { from, to ->
-        anytime = anytime.toMutableList().apply {
-            add(indexOfFirst { it.task.id == to.key }, removeAt(indexOfFirst { it.task.id == from.key }))
-        }
+        val ids = anytime.map { it.task.id }.toMutableList()
+        ids.add(ids.indexOf(to.key), ids.removeAt(ids.indexOf(from.key)))
+        dragOrder = ids.withIndex().associate { (i, id) -> id to i }
     }
     LaunchedEffect(list.anytime) {
-        val order = anytime.withIndex().associate { (i, card) -> card.task.id to i }
-        anytime = if (reorderState.isAnyItemDragging) {
-            list.anytime.sortedBy { order[it.task.id] ?: Int.MAX_VALUE }
-        } else {
-            list.anytime
-        }
+        if (!reorderState.isAnyItemDragging) dragOrder = null
     }
     LazyColumn(
         state = listState,
