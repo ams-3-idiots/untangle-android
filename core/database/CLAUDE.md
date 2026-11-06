@@ -4,7 +4,7 @@
 
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
-- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용).
+- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용) · `event`(연결한 캘린더의 회차 사본) · `event_sync_state`(그 사본을 맞춘 캘린더와 기간, 한 행).
 - 소비자: `feature:todo`·`chat`·`notification`·`timer`·`login`·`widget`·`plan`·`notice`와 `:sync`가 `implementation(projects.core.database)`로 직접 의존한다. `feature:notice`는 자기 DB를 소유하고 여기서는 `retryOnError`만 쓴다.
 
 ## 여기 두는 것
@@ -17,6 +17,7 @@
 | `dao/TaskDao`, `dao/FocusRecordDao` | public | Hilt 제공 대상이자 외부의 유일한 진입점(`UntangleDatabase` 직접 의존 금지). |
 | `TaskDao` 상태 래퍼 | public | 피처가 `status`를 바꾸는 길은 `updateStatus`·`updateStatusAndCompleteParent`·`transitionStatusOfPlannedParent`·`completeUndatedParent`뿐이고, done 전이마다 `task_completion_changed`를 같은 트랜잭션에 남긴다(원본 쿼리는 `internal`). `:sync` 내려받기는 `upsert`라 이벤트가 없다. |
 | `model/Engagement*Entity`, `dao/EngagementDao` | public | 이벤트 insert는 커서(`id = 0` 한 행)의 순번 올리기와 한 트랜잭션이다. `properties`는 서버 객체의 JSON 문자열이다. 순번·채택·세션 계약은 `EngagementDaoTest`가 잠근다. |
+| `model/EventEntities`, `dao/EventDao` | public | `tasks`와 나뉜 표라 할 일의 동기화 상태·revision을 쓰지 않고 할 일 동기화로 서버에 올라가지 않는다. 쓰기는 `replaceRange`(표 전체를 이번 기간의 회차로 바꾸고 맞춘 상태 행을 한 트랜잭션에 쓴다)이고, 읽는 쪽은 맞추기 완료 신호 없이 Flow만 본다. 맞춘 기간과 회차를 함께 읽을 때는 `observeSyncSnapshot`을 쓴다: 두 표를 따로 관찰해 합치면 새 기간과 옛 회차가 섞인다. |
 | `TaskDao.setPlannedDateTime` | public | `planned_for`·`planned_time`을 바꾸는 유일한 길. 시각은 이미 `HH:mm`인 문자열로 받고(변환은 `core:common`의 `toPlannedTimeKey`, DAO는 값을 만들지 않는다) 날짜 없는 시각은 `require`로 거절한다. 자체 트랜잭션이 아니라 다른 쓰기와 묶으려면 호출자가 연다. 날짜를 바꾸는 쓰기는 시각을 함께 비워야 한다 — 날짜가 바뀌면 서버가 시각을 지우므로 기기도 같은 결과여야 한다. |
 | `dao/TaskSyncStateDao` | public | 동기화 상태 읽기·쓰기. 미전송 행을 고르는 쿼리는 `tasks`가 주어라 `TaskDao.getPendingSync`가 갖고, 샘플 행은 빠진다(그 KDoc). |
 | `model/FocusRecordUploadStateEntity`, `dao/FocusRecordUploadStateDao` | public | 구간 업로드 확인 표식. `focus_records.id`에 `ON DELETE CASCADE` FK — 세션 폐기의 삭제가 구간을 지우면 표식도 함께 사라진다. 미업로드 구간을 고르는 쿼리는 `FocusRecordDao.getPendingUpload`가 갖고, root 할 일이 샘플인 구간은 빠진다(`tasks` 행이 없는 구간은 대상이다). |
@@ -24,9 +25,9 @@
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
 | `TaskFlusher`·`TaskFlushResult` | public | 미전송 할 일을 지금 올리는 seam. 구현은 `:sync`가 바인딩한다(소비처: `feature:chat`). 헤더 값은 `wire`이고 enum 이름으로 대신하지 않는다(R8이 바꾼다). |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). |
-| `UntangleDatabase` | internal | `@Database(version = 15)`. DI만 생성. |
+| `UntangleDatabase` | internal | `@Database(version = 16)`. DI만 생성. |
 | `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`와 engagement 대기열(`resetQueue`)을 한 트랜잭션으로 비우는 `CacheCleaner` — 대기열을 남기면 다음 계정의 설치가 앞 계정의 미전송 이벤트를 채택한다. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
-| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`14→15`). |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`15→16`). |
 
 컬럼별 의미는 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 말하고 동작 불변식은 `*DaoTest`(`TaskDao`는 쿼리 가족별 파일, 픽스처 `TaskDaoTestBase`)·`DatabaseMigrationPolicyTest`가 잠근다 — 산문으로 옮겨 적지 말 것.
 
@@ -57,7 +58,7 @@
 ## 스키마를 바꿀 때
 destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:
 
-1. `@Database(version)` ↑ (현재 **15**)
+1. `@Database(version)` ↑ (현재 **16**)
 2. `Migration` 객체 작성 + `buildUntangleDatabase`의 `addMigrations`에 등록
 3. 빌드로 나온 `schemas/com.untangle.core.database.UntangleDatabase/<version>.json`을 **커밋**. 마이그레이션이 만드는 DDL은 그 json의 `createSql`과 **글자 그대로** 같아야 한다 — Room이 마이그레이션 직후 스키마를 검증한다.
 4. `DatabaseMigrationPolicyTest.SHIPPED_VERSION_AHEAD_OF_CODE`를 **코드 version보다 앞서게** 올린다. 같아지면 그 판정이 vacuous해진다.
