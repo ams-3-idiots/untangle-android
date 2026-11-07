@@ -50,7 +50,6 @@ data class EventEntity(
 
 /**
  * 한 행(`id` = 0)뿐이다. 행이 없거나 식별이 지금 연결한 캘린더와 다르면 맞춘 적이 없는 것이고, 사본 올리기는 빈 표를 올리지 않는다.
- * `_SYNC_ID`가 없는 로컬 캘린더는 `calendar_sync_id`가 null이다.
  */
 @Entity(tableName = "event_sync_state", primaryKeys = ["id"])
 data class EventSyncStateEntity(
@@ -59,6 +58,7 @@ data class EventSyncStateEntity(
     val accountName: String,
     @ColumnInfo(name = "account_type")
     val accountType: String,
+    /** Google이면 `CAL_SYNC1`, 그 밖의 동기화 계정이면 캘린더 `_SYNC_ID`, 로컬 캘린더면 null이다. */
     @ColumnInfo(name = "calendar_sync_id")
     val calendarSyncId: String?,
     @ColumnInfo(name = "range_start_millis")
