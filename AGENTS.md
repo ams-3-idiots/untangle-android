@@ -57,7 +57,8 @@ ADHD 사용자의 "적어두기만 하고 시작 못 함"을 AI 생각정리로 
 - `app`이 `core:database`·`core:network`를 직접 의존하면 지적한다 — app은 조립 전용이라 제품 데이터 계층을 만지지 않는다. `app → core:datastore`로 제품 데이터를 읽고 쓰는 것도 같은 위반이다.
 - 알림·위젯처럼 앱 밖 표면에서 앱을 여는 피처가 `core:navigation`을 의존하면 지적한다 — 그 피처는 목적지의 키(api)를 모르고 `core:deeplink`로만 링크를 만든다.
 - `core:stt`가 화면·문구·계측(이벤트 이름·실패 `reason` wire 값)을 갖거나, 쓰는 피처가 인식 엔진·언어를 고르면 지적한다 — 인식기만 core에 있고 나머지는 쓰는 피처 소유다.
-- 새 core→core 엣지와 `:sync`의 새 core 의존(`core:common`·`core:datastore`·`core:database`·`core:network`·`core:auth` 밖)은 구조 결정이다. 그 결정이 `docs/decisions/changelog.md` 행과 소비자 모듈 `CLAUDE.md`의 `## 의존성` 절에 없으면 지적한다.
+- `core:calendar` 밖에서 캘린더 제공자를 조회·관찰·쓰거나, `:sync`가 캘린더 목록·쓰기를 부르거나, 피처가 회차 읽기·변경 관찰을 부르면 지적한다. 일정 표시는 `core:database`의 사본 표를 읽고, 피처는 결과 타입을 `data/`에서 자기 `domain/` 모델로 옮긴다.
+- 새 core→core 엣지와 `:sync`의 새 core 의존(`core:common`·`core:datastore`·`core:database`·`core:network`·`core:auth`·`core:cache`·`core:calendar` 밖)은 구조 결정이다. 그 결정이 `docs/decisions/changelog.md` 행과 소비자 모듈 `CLAUDE.md`의 `## 의존성` 절에 없으면 지적한다.
 - 쓰지 않는 의존 선언은 지적한다. 반대로 선언을 지운 것을 금지 규칙의 변경으로 읽지 않는다 — 허용 여부는 규칙이 정하고, 빌드 파일은 지금 쓰는 엣지만 보여 준다.
 - 공유 도메인 버킷(`core:model` 류)을 새로 만들지 않는다. 도메인은 피처 `domain/` 소유다.
 
