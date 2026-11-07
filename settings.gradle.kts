@@ -45,6 +45,7 @@ include(":core:network")
 include(":core:auth")
 include(":core:cache")
 include(":core:stt")
+include(":core:calendar")
 
 include(":feature:login:api")
 include(":feature:login:impl")
