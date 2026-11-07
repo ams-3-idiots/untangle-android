@@ -82,10 +82,12 @@ class AndroidDeviceCalendarDataSourceTest {
 
     @Test
     fun `로컬 캘린더는 기기 안 번호로 찾아 그 캘린더의 회차를 읽는다`() = runTest {
-        FakeCalendarProvider.instances += instance(eventId = 1)
+        FakeCalendarProvider.instances += instance(eventId = 1, calendarId = 1)
+        FakeCalendarProvider.instances += instance(eventId = 2, calendarId = 2)
 
-        assertThat(dataSource.readInstances(localRef, 0, 100)).isInstanceOf(CalendarResult.Success::class.java)
-        assertThat(FakeCalendarProvider.lastInstanceSelectionArgs).asList().containsExactly("2")
+        val result = (dataSource.readInstances(localRef, 0, 100) as CalendarResult.Success).value
+
+        assertThat(result.map { it.eventId }).containsExactly(2L)
     }
 
     @Test
@@ -250,7 +252,9 @@ class AndroidDeviceCalendarDataSourceTest {
         syncId: String? = null,
         allDay: Int = 0,
         timeZone: String? = "Asia/Seoul",
+        calendarId: Long = 1,
     ) = mapOf(
+        Instances.CALENDAR_ID to calendarId,
         Instances.EVENT_ID to eventId,
         Instances.BEGIN to begin,
         Instances.END to begin + 10,
@@ -278,8 +282,12 @@ class FakeCalendarProvider : ContentProvider() {
         return when {
             uri.toString().startsWith(Instances.CONTENT_URI.toString()) -> {
                 lastInstanceUri = uri
-                lastInstanceSelectionArgs = selectionArgs
-                if (returnNullInstances) null else cursor(projection!!, instances)
+                val rows = if (selection == "${Instances.CALENDAR_ID}=?") {
+                    instances.filter { it[Instances.CALENDAR_ID].toString() == selectionArgs!!.single() }
+                } else {
+                    instances
+                }
+                if (returnNullInstances) null else cursor(projection!!, rows)
             }
             uri == Calendars.CONTENT_URI -> cursor(projection!!, calendars)
             uri == Events.CONTENT_URI -> cursor(
@@ -307,7 +315,6 @@ class FakeCalendarProvider : ContentProvider() {
         val instances = mutableListOf<Map<String, Any?>>()
         val events = mutableMapOf<Long, String>()
         var lastInstanceUri: Uri? = null
-        var lastInstanceSelectionArgs: Array<out String>? = null
         var returnNullInstances = false
         var throwSecurityException = false
 
@@ -316,7 +323,6 @@ class FakeCalendarProvider : ContentProvider() {
             instances.clear()
             events.clear()
             lastInstanceUri = null
-            lastInstanceSelectionArgs = null
             returnNullInstances = false
             throwSecurityException = false
         }
