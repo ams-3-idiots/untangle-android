@@ -58,6 +58,9 @@ data class EventSyncStateEntity(
     val accountName: String,
     @ColumnInfo(name = "account_type")
     val accountType: String,
+    /** 캘린더 표의 `_ID`. 기기 안에서만 통하므로 서버로 보내지 않는다. `calendar_sync_id`가 없는 로컬 캘린더는 이 값으로 가른다. */
+    @ColumnInfo(name = "calendar_id")
+    val calendarId: Long,
     /** Google이면 `CAL_SYNC1`, 그 밖의 동기화 계정이면 캘린더 `_SYNC_ID`, 로컬 캘린더면 null이다. */
     @ColumnInfo(name = "calendar_sync_id")
     val calendarSyncId: String?,

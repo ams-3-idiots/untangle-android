@@ -134,6 +134,17 @@ internal class EventDaoTest {
     }
 
     @Test
+    fun syncState_tellsLocalCalendarsApartByCalendarId() = runTest {
+        val local = state(rangeStart = 0).copy(accountType = "LOCAL", calendarSyncId = null, calendarId = 3)
+
+        dao.replaceRange(local, emptyList())
+
+        val stored = dao.observeSyncState().first()
+        assertThat(stored?.calendarSyncId).isNull()
+        assertThat(stored?.calendarId).isEqualTo(3L)
+    }
+
+    @Test
     fun rowsKeepTheIdentityKeyAndItsKind() = runTest {
         val fallback = event(id = 1).copy(identityKey = "fallback", identityKeyKind = EventIdentityKeyKind.FALLBACK)
         val iCal = event(id = 2, begin = 20, end = 30)
@@ -154,6 +165,7 @@ internal class EventDaoTest {
     private fun state(rangeStart: Long) = EventSyncStateEntity(
         accountName = "me@example.com",
         accountType = "com.google",
+        calendarId = 7,
         calendarSyncId = "calendar",
         rangeStartMillis = rangeStart,
         rangeEndMillis = rangeStart + 1_000,

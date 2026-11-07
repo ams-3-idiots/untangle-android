@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "9240ab4cdaa2ec6e4f7a9b5c03a0ca38",
+    "identityHash": "5849201dbfb39b9e295cdb795c76b3ec",
     "entities": [
       {
         "tableName": "tasks",
@@ -613,7 +613,7 @@
       },
       {
         "tableName": "event_sync_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_sync_id` TEXT, `range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, `range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, `range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, `range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -631,6 +631,12 @@
             "fieldPath": "accountType",
             "columnName": "account_type",
             "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "calendarId",
+            "columnName": "calendar_id",
+            "affinity": "INTEGER",
             "notNull": true
           },
           {
@@ -672,7 +678,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9240ab4cdaa2ec6e4f7a9b5c03a0ca38')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5849201dbfb39b9e295cdb795c76b3ec')"
     ]
   }
 }
