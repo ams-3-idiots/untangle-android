@@ -14,7 +14,7 @@ import android.provider.CalendarContract.Instances
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.untangle.core.calendar.model.CalendarInstance
-import com.untangle.core.calendar.model.CalendarRef
+import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.IdentityKeyKind
 import com.google.common.truth.Truth.assertThat
 import java.util.TimeZone
@@ -36,8 +36,8 @@ class DeviceCalendarDataSourceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val dataSource = DeviceCalendarDataSource(app)
 
-    private val googleRef = CalendarRef("me@gmail.com", "com.google", "me@gmail.com", null)
-    private val localRef = CalendarRef("Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, null, 2L)
+    private val googleInfo = CalendarInfo("me@gmail.com", "com.google", "me@gmail.com", null)
+    private val localInfo = CalendarInfo("Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, null, 2L)
 
     @Before
     fun setUp() {
@@ -57,7 +57,7 @@ class DeviceCalendarDataSourceTest {
     fun `목록은 계정 유형과 쓰기 권한을 가리지 않고 읽을 수 있는 캘린더를 모두 돌려준다`() = runTest {
         val calendars = dataSource.listCalendars()
 
-        assertThat(calendars.map { it.ref.calendarSyncId ?: it.ref.deviceCalendarId?.toString() ?: "none" })
+        assertThat(calendars.map { it.info.calendarSyncId ?: it.info.deviceCalendarId?.toString() ?: "none" })
             .containsExactly("me@gmail.com", "2", "s-1", "holidays", "none")
         assertThat(calendars.map { it.isWritable }).containsExactly(true, true, true, false, true).inOrder()
         assertThat(calendars.map { it.isLocal }).containsExactly(false, true, false, false, false).inOrder()
@@ -68,20 +68,20 @@ class DeviceCalendarDataSourceTest {
     fun `조회는 목록과 같은 판정을 돌려준다`() = runTest {
         val calendars = dataSource.listCalendars()
 
-        calendars.filter { it.ref.calendarSyncId != null || it.ref.deviceCalendarId != null }.forEach {
-            assertThat(dataSource.findCalendar(it.ref)).isEqualTo(it)
+        calendars.filter { it.info.calendarSyncId != null || it.info.deviceCalendarId != null }.forEach {
+            assertThat(dataSource.findCalendar(it.info)).isEqualTo(it)
         }
     }
 
     @Test
     fun `목록에 들어가지 않거나 식별값이 없는 캘린더는 조회에서 null이다`() = runTest {
         listOf(
-            googleRef.copy(calendarSyncId = "busy"),
-            googleRef.copy(calendarSyncId = "gone"),
-            CalendarRef("ex", "com.exchange", null, null),
-            localRef.copy(deviceCalendarId = 99L),
+            googleInfo.copy(calendarSyncId = "busy"),
+            googleInfo.copy(calendarSyncId = "gone"),
+            CalendarInfo("ex", "com.exchange", null, null),
+            localInfo.copy(deviceCalendarId = 99L),
             // 번호가 다른 계정의 캘린더에 재사용되어도 계정이 다르면 찾지 않는다.
-            localRef.copy(accountName = "Other"),
+            localInfo.copy(accountName = "Other"),
         ).forEach { assertThat(dataSource.findCalendar(it)).isNull() }
     }
 
@@ -90,14 +90,14 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 1, calendarId = 1)
         FakeCalendarProvider.instances += instance(eventId = 2, calendarId = 2)
 
-        val result = dataSource.readInstances(localRef, 0, 100)!!
+        val result = dataSource.readInstances(localInfo, 0, 100)!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L)
     }
 
     @Test
     fun `회차 읽기는 끝을 포함하지 않는 기간을 제공자의 포함 범위로 바꾼다`() = runTest {
-        dataSource.readInstances(googleRef, 1_000, 2_000)
+        dataSource.readInstances(googleInfo, 1_000, 2_000)
 
         assertThat(FakeCalendarProvider.lastInstanceUri!!.pathSegments.takeLast(2)).containsExactly("1000", "1999").inOrder()
     }
@@ -141,7 +141,7 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 11, begin = 3, originalId = "10", originalInstanceTime = 3)
         FakeCalendarProvider.instances += instance(eventId = 12, begin = 4)
 
-        val result = dataSource.readInstances(googleRef, 0, 100)!!
+        val result = dataSource.readInstances(googleInfo, 0, 100)!!
 
         assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
         assertThat(result.take(3).map { it.identityKey }.toSet()).hasSize(1)
@@ -167,7 +167,7 @@ class DeviceCalendarDataSourceTest {
         try {
             listOf("Asia/Seoul", "Pacific/Honolulu").forEach { zone ->
                 TimeZone.setDefault(TimeZone.getTimeZone(zone))
-                val result = dataSource.readInstances(googleRef, 0, Long.MAX_VALUE)!!.single()
+                val result = dataSource.readInstances(googleInfo, 0, Long.MAX_VALUE)!!.single()
                 assertThat(result.beginMillis).isEqualTo(utcMidnight)
                 assertThat(result.isAllDay).isTrue()
             }
@@ -180,19 +180,19 @@ class DeviceCalendarDataSourceTest {
     fun `연결한 캘린더가 사라지면 빈 목록이 아니라 null이다`() = runTest {
         FakeCalendarProvider.calendars.clear()
 
-        assertThat(dataSource.readInstances(googleRef, 0, 100)).isNull()
+        assertThat(dataSource.readInstances(googleInfo, 0, 100)).isNull()
     }
 
     @Test
     fun `제공자가 응답하지 않으면 빈 목록이 아니라 예외다`() = runTest {
         FakeCalendarProvider.returnNullInstances = true
 
-        assertThrows(IllegalStateException::class.java) { runBlocking { dataSource.readInstances(googleRef, 0, 100) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { dataSource.readInstances(googleInfo, 0, 100) } }
     }
 
     @Test
     fun `일정이 없는 기간은 빈 목록이다`() = runTest {
-        assertThat(dataSource.readInstances(googleRef, 0, 100)).isEmpty()
+        assertThat(dataSource.readInstances(googleInfo, 0, 100)).isEmpty()
     }
 
     @Test
@@ -201,7 +201,7 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 2, begin = 100, end = 100)
         FakeCalendarProvider.instances += instance(eventId = 3, begin = 50, end = 150)
 
-        val result = dataSource.readInstances(googleRef, 100, 200)!!
+        val result = dataSource.readInstances(googleInfo, 100, 200)!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L, 3L)
     }
@@ -211,8 +211,8 @@ class DeviceCalendarDataSourceTest {
         shadowOf(app).denyPermissions(Manifest.permission.READ_CALENDAR)
 
         assertThrows(SecurityException::class.java) { runBlocking { dataSource.listCalendars() } }
-        assertThrows(SecurityException::class.java) { runBlocking { dataSource.findCalendar(googleRef) } }
-        assertThrows(SecurityException::class.java) { runBlocking { dataSource.readInstances(googleRef, 0, 100) } }
+        assertThrows(SecurityException::class.java) { runBlocking { dataSource.findCalendar(googleInfo) } }
+        assertThrows(SecurityException::class.java) { runBlocking { dataSource.readInstances(googleInfo, 0, 100) } }
         dataSource.observeChanges().test {
             assertThat(awaitError()).isInstanceOf(SecurityException::class.java)
         }
@@ -228,7 +228,7 @@ class DeviceCalendarDataSourceTest {
     }
 
     private suspend fun readOne(): CalendarInstance =
-        dataSource.readInstances(googleRef, 0, 1_000)!!.single()
+        dataSource.readInstances(googleInfo, 0, 1_000)!!.single()
 
     private fun calendar(
         id: Long,

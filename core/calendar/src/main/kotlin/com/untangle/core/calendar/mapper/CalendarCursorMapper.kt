@@ -6,8 +6,8 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import com.untangle.core.calendar.model.CalendarInstance
-import com.untangle.core.calendar.model.CalendarRef
-import com.untangle.core.calendar.model.DeviceCalendar
+import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.DeviceCalendarType
 import com.untangle.core.calendar.model.IdentityKeyKind
 import java.security.MessageDigest
 
@@ -43,7 +43,7 @@ internal val INSTANCE_COLUMNS = arrayOf(
     Events._SYNC_ID,
 )
 
-internal class CalendarRow(val id: Long, val calendar: DeviceCalendar)
+internal class CalendarRow(val id: Long, val calendar: DeviceCalendarType)
 
 /** 예외 회차의 iCalUID는 원래 일정을 한 번 더 읽어야 알 수 있어, 커서 행을 모아 둔 뒤 [toInstance]로 바꾼다. */
 internal class InstanceRow(
@@ -71,8 +71,8 @@ internal fun Cursor.toCalendarRow(): CalendarRow? {
     val isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL
     return CalendarRow(
         id = id,
-        calendar = DeviceCalendar(
-            ref = CalendarRef(
+        calendar = DeviceCalendarType(
+            info = CalendarInfo(
                 accountName = text(Calendars.ACCOUNT_NAME) ?: return null,
                 accountType = accountType,
                 calendarSyncId = when (accountType) {
@@ -109,7 +109,7 @@ internal fun Cursor.toInstanceRow() = InstanceRow(
     syncId = text(Events._SYNC_ID),
 )
 
-internal fun InstanceRow.toInstance(ref: CalendarRef, parentUids: Map<Long, String>): CalendarInstance {
+internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, String>): CalendarInstance {
     val icalUid = uid ?: originalId?.let(parentUids::get)
     val isRecurring = rrule != null || rdate != null || originalId != null
     return CalendarInstance(
@@ -118,7 +118,7 @@ internal fun InstanceRow.toInstance(ref: CalendarRef, parentUids: Map<Long, Stri
         endMillis = end,
         isAllDay = isAllDay,
         timeZone = timeZone,
-        identityKey = icalUid ?: fallbackKey(ref, originalId ?: eventId),
+        identityKey = icalUid ?: fallbackKey(info, originalId ?: eventId),
         identityKeyKind = if (icalUid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
         originalStartMillis = originalInstanceTime ?: begin.takeIf { isRecurring },
         syncId = syncId,
@@ -130,8 +130,8 @@ internal fun InstanceRow.toInstance(ref: CalendarRef, parentUids: Map<Long, Stri
 }
 
 /** 대체 키는 서버와 AI로 나가므로 계정 이름이 그대로 보이지 않게 캘린더 부분을 해시한다. */
-private fun fallbackKey(ref: CalendarRef, eventId: Long): String {
-    val calendar = listOf(ref.accountType, ref.accountName, ref.calendarSyncId ?: ref.deviceCalendarId)
+private fun fallbackKey(info: CalendarInfo, eventId: Long): String {
+    val calendar = listOf(info.accountType, info.accountName, info.calendarSyncId ?: info.deviceCalendarId)
         .joinToString("\n")
     val hash = MessageDigest.getInstance("SHA-256").digest(calendar.toByteArray())
         .take(16).joinToString("") { "%02x".format(it) }

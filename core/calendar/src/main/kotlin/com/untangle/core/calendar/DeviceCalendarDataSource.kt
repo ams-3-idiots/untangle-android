@@ -20,8 +20,8 @@ import com.untangle.core.calendar.mapper.toCalendarRow
 import com.untangle.core.calendar.mapper.toInstance
 import com.untangle.core.calendar.mapper.toInstanceRow
 import com.untangle.core.calendar.model.CalendarInstance
-import com.untangle.core.calendar.model.CalendarRef
-import com.untangle.core.calendar.model.DeviceCalendar
+import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.DeviceCalendarType
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -36,26 +36,26 @@ class DeviceCalendarDataSource @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    suspend fun listCalendars(): List<DeviceCalendar> = read { queryCalendars().map { it.calendar } }
+    suspend fun listCalendars(): List<DeviceCalendarType> = read { queryCalendars().map { it.calendar } }
 
     /** 목록에 들지 않거나 사라진 캘린더는 null이다. */
-    suspend fun findCalendar(ref: CalendarRef): DeviceCalendar? = read { findRow(ref)?.calendar }
+    suspend fun findCalendar(info: CalendarInfo): DeviceCalendarType? = read { findRow(info)?.calendar }
 
     /**
      * 끝은 포함하지 않는다. 시작이 끝보다 앞서야 한다.
      * 캘린더가 사라지면 null이다. 빈 목록은 기간 안에 일정이 없다는 뜻이다.
      */
     suspend fun readInstances(
-        ref: CalendarRef,
+        info: CalendarInfo,
         startMillis: Long,
         endMillisExclusive: Long,
     ): List<CalendarInstance>? {
         require(startMillis < endMillisExclusive) { "기간의 시작이 끝보다 앞서야 합니다" }
         return read {
-            val calendar = findRow(ref) ?: return@read null
+            val calendar = findRow(info) ?: return@read null
             val rows = queryInstances(calendar.id, startMillis, endMillisExclusive)
             val parentUids = queryParentUids(rows)
-            rows.map { it.toInstance(ref, parentUids) }
+            rows.map { it.toInstance(info, parentUids) }
         }
     }
 
@@ -82,9 +82,9 @@ class DeviceCalendarDataSource @Inject constructor(
         }
     }
 
-    private fun findRow(ref: CalendarRef): CalendarRow? {
-        if (ref.calendarSyncId == null && ref.deviceCalendarId == null) return null
-        return queryCalendars().firstOrNull { it.calendar.ref == ref }
+    private fun findRow(info: CalendarInfo): CalendarRow? {
+        if (info.calendarSyncId == null && info.deviceCalendarId == null) return null
+        return queryCalendars().firstOrNull { it.calendar.info == info }
     }
 
     private fun queryCalendars(): List<CalendarRow> =
