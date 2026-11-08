@@ -41,6 +41,7 @@ internal val INSTANCE_COLUMNS = arrayOf(
     Instances.ORIGINAL_INSTANCE_TIME,
     Instances.UID_2445,
     Events._SYNC_ID,
+    Instances.ORIGINAL_SYNC_ID,
 )
 
 internal class CalendarRow(val id: Long, val calendar: DeviceCalendarType)
@@ -61,6 +62,7 @@ internal class InstanceRow(
     val originalInstanceTime: Long?,
     val uid: String?,
     val syncId: String?,
+    val originalSyncId: String?,
 )
 
 internal fun Cursor.toCalendarRow(): CalendarRow? {
@@ -107,6 +109,7 @@ internal fun Cursor.toInstanceRow() = InstanceRow(
     originalInstanceTime = longOrNull(Instances.ORIGINAL_INSTANCE_TIME),
     uid = text(Instances.UID_2445),
     syncId = text(Events._SYNC_ID),
+    originalSyncId = text(Instances.ORIGINAL_SYNC_ID),
 )
 
 internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, String>): CalendarInstance {
@@ -118,7 +121,7 @@ internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, St
         endMillis = end,
         isAllDay = isAllDay,
         timeZone = timeZone,
-        identityKey = icalUid ?: fallbackKey(info, originalId ?: eventId),
+        identityKey = icalUid ?: fallbackKey(info),
         identityKeyKind = if (icalUid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
         originalStartMillis = originalInstanceTime ?: begin.takeIf { isRecurring },
         originalEventId = originalId,
@@ -130,13 +133,19 @@ internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, St
     )
 }
 
-/** 대체 키는 서버와 AI로 나가므로 계정 이름이 그대로 보이지 않게 캘린더 부분을 해시한다. */
-private fun fallbackKey(info: CalendarInfo, eventId: Long): String {
+/**
+ * 서버가 준 일정 식별값(`_SYNC_ID`)이 있으면 다른 기기에서도 같은 키가 나오고, 없을 때만 기기 안 번호를 쓴다.
+ * 예외 회차는 원래 반복 일정의 값을 써서 같은 반복의 회차가 한 키를 갖는다. 원래 일정의 식별값이 아직 없으면
+ * 자기 식별값으로 갈라지지 않게 기기 안 번호로 간다.
+ * 키는 서버와 AI로 나가므로 계정 이름이 보이지 않게 캘린더 부분을 해시한다.
+ */
+private fun InstanceRow.fallbackKey(info: CalendarInfo): String {
     val calendar = listOf(info.accountType, info.accountName, info.calendarSyncId ?: info.deviceCalendarId)
         .joinToString("\n")
     val hash = MessageDigest.getInstance("SHA-256").digest(calendar.toByteArray())
         .take(16).joinToString("") { "%02x".format(it) }
-    return "device-$hash-$eventId"
+    val seriesSyncId = if (originalId != null) originalSyncId else syncId
+    return seriesSyncId?.let { "sync-$hash-$it" } ?: "device-$hash-${originalId ?: eventId}"
 }
 
 internal fun <T> Cursor.rows(row: Cursor.() -> T): List<T> = buildList {

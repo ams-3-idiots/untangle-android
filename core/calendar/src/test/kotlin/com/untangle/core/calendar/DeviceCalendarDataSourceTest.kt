@@ -152,6 +152,21 @@ class DeviceCalendarDataSourceTest {
     }
 
     @Test
+    fun `iCalUID가 없으면 서버 식별값으로 키를 만들고 예외 회차는 원래 일정의 식별값을 쓴다`() = runTest {
+        FakeCalendarProvider.instances += instance(eventId = 10, begin = 1, rrule = "FREQ=DAILY", syncId = "g-10")
+        FakeCalendarProvider.instances += instance(eventId = 11, begin = 2, originalId = "10", originalInstanceTime = 2, syncId = "g-10_20251106", originalSyncId = "g-10")
+        FakeCalendarProvider.instances += instance(eventId = 12, begin = 3, originalId = "10", originalInstanceTime = 3, syncId = "g-12")
+
+        val result = dataSource.readInstances(googleInfo, 0, 100)!!
+
+        assertThat(result[0].identityKey).matches("sync-[0-9a-f]{32}-g-10")
+        assertThat(result[1].identityKey).isEqualTo(result[0].identityKey)
+        // 원래 일정의 식별값이 아직 없는 예외 회차는 자기 식별값이 아니라 기기 안 번호로 간다.
+        assertThat(result[2].identityKey).matches("device-[0-9a-f]{32}-10")
+        assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
+    }
+
+    @Test
     fun `대체 키를 단 일정에 iCalUID가 생기면 다음 읽기부터 iCalUID로 가린다`() = runTest {
         FakeCalendarProvider.instances += instance(eventId = 1)
         assertThat(readOne().identityKeyKind).isEqualTo(IdentityKeyKind.FALLBACK)
@@ -261,6 +276,7 @@ class DeviceCalendarDataSourceTest {
         originalId: String? = null,
         originalInstanceTime: Long? = null,
         syncId: String? = null,
+        originalSyncId: String? = null,
         allDay: Int = 0,
         timeZone: String? = "Asia/Seoul",
         calendarId: Long = 1,
@@ -276,6 +292,7 @@ class DeviceCalendarDataSourceTest {
         Instances.ORIGINAL_INSTANCE_TIME to originalInstanceTime,
         Instances.UID_2445 to uid,
         Events._SYNC_ID to syncId,
+        Instances.ORIGINAL_SYNC_ID to originalSyncId,
     )
 }
 
