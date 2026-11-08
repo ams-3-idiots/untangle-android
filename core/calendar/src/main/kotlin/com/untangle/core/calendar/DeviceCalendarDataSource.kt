@@ -10,16 +10,15 @@ import android.provider.CalendarContract.Instances
 import com.untangle.core.calendar.mapper.CALENDAR_COLUMNS
 import com.untangle.core.calendar.mapper.CalendarRow
 import com.untangle.core.calendar.mapper.INSTANCE_COLUMNS
-import com.untangle.core.calendar.mapper.InstanceRow
 import com.untangle.core.calendar.mapper.long
 import com.untangle.core.calendar.mapper.rows
 import com.untangle.core.calendar.mapper.text
 import com.untangle.core.calendar.mapper.toCalendarRow
 import com.untangle.core.calendar.mapper.toInstance
-import com.untangle.core.calendar.mapper.toInstanceRow
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeviceCalendarType
+import com.untangle.core.calendar.model.IdentityKeyKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -50,9 +49,13 @@ class DeviceCalendarDataSource @Inject constructor(
         require(startMillis < endMillisExclusive) { "기간의 시작이 끝보다 앞서야 합니다" }
         return read {
             val calendar = findRow(info) ?: return@read null
-            val rows = queryInstances(calendar.id, startMillis, endMillisExclusive)
-            val parentUids = queryParentUids(rows)
-            rows.map { it.toInstance(info, parentUids) }
+            val instances = queryInstances(calendar.id, startMillis, endMillisExclusive)
+            val parentUids = queryParentUids(instances)
+            instances.map { instance ->
+                val parentUid = instance.originalEventId?.let(parentUids::get)
+                if (parentUid == null || instance.identityKeyKind == IdentityKeyKind.ICAL_UID) instance
+                else instance.copy(identityKey = parentUid, identityKeyKind = IdentityKeyKind.ICAL_UID)
+            }
         }
     }
 
@@ -79,7 +82,7 @@ class DeviceCalendarDataSource @Inject constructor(
             ?.use { cursor -> cursor.rows { toCalendarRow() }.filterNotNull() }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
-    private fun queryInstances(calendarId: Long, startMillis: Long, endMillisExclusive: Long): List<InstanceRow> {
+    private fun queryInstances(calendarId: Long, startMillis: Long, endMillisExclusive: Long): List<CalendarInstance> {
         // 제공자는 범위의 양 끝을 포함한다. 끝은 1을 빼서 넘기고, 시작 시각에 끝난 회차는 거른다.
         val uri = Instances.CONTENT_URI.buildUpon()
             .also { ContentUris.appendId(it, startMillis) }
@@ -91,14 +94,15 @@ class DeviceCalendarDataSource @Inject constructor(
             "${Instances.CALENDAR_ID}=?",
             arrayOf(calendarId.toString()),
             "${Instances.BEGIN}, ${Instances.EVENT_ID}",
-        )?.use { cursor -> cursor.rows { toInstanceRow() } }
-            ?.filter { it.end > startMillis || it.begin == startMillis }
+        )?.use { cursor -> cursor.rows { toInstance() } }
+            ?.filter { it.endMillis > startMillis || it.beginMillis == startMillis }
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
 
     /** 예외 회차의 원래 일정은 회차가 기간 밖에 있을 수 있어 일정 표에서 읽는다. */
-    private fun queryParentUids(rows: List<InstanceRow>): Map<Long, String> {
-        val parentIds = rows.filter { it.uid == null }.mapNotNull { it.originalId }.distinct()
+    private fun queryParentUids(instances: List<CalendarInstance>): Map<Long, String> {
+        val parentIds = instances.filter { it.identityKeyKind == IdentityKeyKind.FALLBACK }
+            .mapNotNull { it.originalEventId }.distinct()
         return parentIds.chunked(MAX_QUERY_ARGS).flatMap { ids -> queryUids(ids) }.toMap()
     }
 

@@ -143,9 +143,7 @@ class DeviceCalendarDataSourceTest {
         val result = dataSource.readInstances(googleInfo, 0, 100)!!
 
         assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
-        assertThat(result.take(3).map { it.identityKey }.toSet()).hasSize(1)
-        assertThat(result[3].identityKey).isNotEqualTo(result[0].identityKey)
-        assertThat(result[0].identityKey).doesNotContain("gmail")
+        assertThat(result.map { it.identityKey }).containsExactly("10", "10", "10", "12").inOrder()
     }
 
     @Test
@@ -156,10 +154,8 @@ class DeviceCalendarDataSourceTest {
 
         val result = dataSource.readInstances(googleInfo, 0, 100)!!
 
-        assertThat(result[0].identityKey).matches("sync-[0-9a-f]{32}-g-10")
-        assertThat(result[1].identityKey).isEqualTo(result[0].identityKey)
-        // 원래 일정의 식별값이 아직 없는 예외 회차는 자기 식별값이 아니라 기기 안 번호로 간다.
-        assertThat(result[2].identityKey).matches("device-[0-9a-f]{32}-10")
+        // 원래 일정의 식별값이 아직 없는 예외 회차는 자기 식별값이 아니라 원래 일정 번호로 간다.
+        assertThat(result.map { it.identityKey }).containsExactly("g-10", "g-10", "10").inOrder()
         assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
     }
 

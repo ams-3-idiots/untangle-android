@@ -9,7 +9,6 @@ import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeviceCalendarType
 import com.untangle.core.calendar.model.IdentityKeyKind
-import java.security.MessageDigest
 
 private const val ACCOUNT_TYPE_GOOGLE = "com.google"
 
@@ -46,25 +45,6 @@ internal val INSTANCE_COLUMNS = arrayOf(
 
 internal class CalendarRow(val id: Long, val calendar: DeviceCalendarType)
 
-/** 예외 회차의 iCalUID는 원래 일정을 한 번 더 읽어야 알 수 있어, 커서 행을 모아 둔 뒤 [toInstance]로 바꾼다. */
-internal class InstanceRow(
-    val eventId: Long,
-    val begin: Long,
-    val end: Long,
-    val isAllDay: Boolean,
-    val timeZone: String?,
-    val title: String?,
-    val location: String?,
-    val description: String?,
-    val rrule: String?,
-    val rdate: String?,
-    val originalId: Long?,
-    val originalInstanceTime: Long?,
-    val uid: String?,
-    val syncId: String?,
-    val originalSyncId: String?,
-)
-
 internal fun Cursor.toCalendarRow(): CalendarRow? {
     val accessLevel = int(Calendars.CALENDAR_ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
     if (accessLevel < Calendars.CAL_ACCESS_READ || int(Calendars.DELETED) == 1) return null
@@ -94,58 +74,37 @@ internal fun Cursor.toCalendarRow(): CalendarRow? {
     )
 }
 
-internal fun Cursor.toInstanceRow() = InstanceRow(
-    eventId = long(Instances.EVENT_ID),
-    begin = long(Instances.BEGIN),
-    end = long(Instances.END),
-    isAllDay = int(Instances.ALL_DAY) == 1,
-    timeZone = text(Instances.EVENT_TIMEZONE),
-    title = text(Instances.TITLE),
-    location = text(Instances.EVENT_LOCATION),
-    description = text(Instances.DESCRIPTION),
-    rrule = text(Instances.RRULE),
-    rdate = text(Instances.RDATE),
-    originalId = text(Instances.ORIGINAL_ID)?.toLongOrNull(),
-    originalInstanceTime = longOrNull(Instances.ORIGINAL_INSTANCE_TIME),
-    uid = text(Instances.UID_2445),
-    syncId = text(Events._SYNC_ID),
-    originalSyncId = text(Instances.ORIGINAL_SYNC_ID),
-)
-
-internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, String>): CalendarInstance {
-    val icalUid = uid ?: originalId?.let(parentUids::get)
-    val isRecurring = rrule != null || rdate != null || originalId != null
+/**
+ * iCalUID가 없으면 서버 일정 식별값(`_SYNC_ID`), 그것도 없으면 기기 안 일정 번호를 키로 쓴다.
+ * 예외 회차는 원래 반복 일정의 값을 써서 같은 반복의 회차가 한 키를 갖는다. 원래 일정의 iCalUID는
+ * 일정 표를 한 번 더 읽어야 알 수 있어 부르는 쪽이 [IdentityKeyKind.FALLBACK]인 회차에 덮어쓴다.
+ */
+internal fun Cursor.toInstance(): CalendarInstance {
+    val eventId = long(Instances.EVENT_ID)
+    val begin = long(Instances.BEGIN)
+    val uid = text(Instances.UID_2445)
+    val rrule = text(Instances.RRULE)
+    val originalId = text(Instances.ORIGINAL_ID)?.toLongOrNull()
+    val syncId = text(Events._SYNC_ID)
+    // 예외 회차의 자기 식별값은 원래 일정과 달라, 원래 일정의 식별값이 없으면 원래 일정 번호로 간다.
+    val seriesKey = if (originalId != null) text(Instances.ORIGINAL_SYNC_ID) ?: originalId.toString() else syncId ?: eventId.toString()
+    val isRecurring = rrule != null || text(Instances.RDATE) != null || originalId != null
     return CalendarInstance(
         eventId = eventId,
         beginMillis = begin,
-        endMillis = end,
-        isAllDay = isAllDay,
-        timeZone = timeZone,
-        identityKey = icalUid ?: fallbackKey(info),
-        identityKeyKind = if (icalUid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
-        originalStartMillis = originalInstanceTime ?: begin.takeIf { isRecurring },
+        endMillis = long(Instances.END),
+        isAllDay = int(Instances.ALL_DAY) == 1,
+        timeZone = text(Instances.EVENT_TIMEZONE),
+        identityKey = uid ?: seriesKey,
+        identityKeyKind = if (uid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
+        originalStartMillis = longOrNull(Instances.ORIGINAL_INSTANCE_TIME) ?: begin.takeIf { isRecurring },
         originalEventId = originalId,
         syncId = syncId,
-        title = title,
-        location = location,
-        description = description,
+        title = text(Instances.TITLE),
+        location = text(Instances.EVENT_LOCATION),
+        description = text(Instances.DESCRIPTION),
         rrule = rrule,
     )
-}
-
-/**
- * 서버가 준 일정 식별값(`_SYNC_ID`)이 있으면 다른 기기에서도 같은 키가 나오고, 없을 때만 기기 안 번호를 쓴다.
- * 예외 회차는 원래 반복 일정의 값을 써서 같은 반복의 회차가 한 키를 갖는다. 원래 일정의 식별값이 아직 없으면
- * 자기 식별값으로 갈라지지 않게 기기 안 번호로 간다.
- * 키는 서버와 AI로 나가므로 계정 이름이 보이지 않게 캘린더 부분을 해시한다.
- */
-private fun InstanceRow.fallbackKey(info: CalendarInfo): String {
-    val calendar = listOf(info.accountType, info.accountName, info.calendarSyncId ?: info.deviceCalendarId)
-        .joinToString("\n")
-    val hash = MessageDigest.getInstance("SHA-256").digest(calendar.toByteArray())
-        .take(16).joinToString("") { "%02x".format(it) }
-    val seriesSyncId = if (originalId != null) originalSyncId else syncId
-    return seriesSyncId?.let { "sync-$hash-$it" } ?: "device-$hash-${originalId ?: eventId}"
 }
 
 internal fun <T> Cursor.rows(row: Cursor.() -> T): List<T> = buildList {
