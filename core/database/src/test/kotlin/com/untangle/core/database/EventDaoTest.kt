@@ -7,7 +7,6 @@ import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.EventEntity
-import com.untangle.core.database.model.EventIdentityKeyKind
 import com.untangle.core.database.model.EventSyncSnapshot
 import com.untangle.core.database.model.EventSyncStateEntity
 import kotlinx.coroutines.flow.first
@@ -145,8 +144,8 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun rowsKeepTheIdentityKeyAndItsKind() = runTest {
-        val fallback = event(id = 1).copy(identityKey = "fallback", identityKeyKind = EventIdentityKeyKind.FALLBACK)
+    fun rowsKeepTheIdentityKey() = runTest {
+        val fallback = event(id = 1).copy(identityKey = "fallback")
         val iCal = event(id = 2, begin = 20, end = 30)
 
         dao.replaceRange(state(rangeStart = 0), listOf(fallback, iCal))
@@ -180,7 +179,6 @@ internal class EventDaoTest {
         isAllDay = false,
         timeZone = "Asia/Seoul",
         identityKey = "uid-$id",
-        identityKeyKind = EventIdentityKeyKind.ICAL_UID,
         originalStartMillis = null,
         originalEventId = null,
         syncId = "sync-$id",

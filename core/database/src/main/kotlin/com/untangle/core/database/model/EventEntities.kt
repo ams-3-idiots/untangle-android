@@ -4,12 +4,6 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 
-/** 사본 올리기가 이 값으로 `iCalUid`와 `fallbackKey`를 가른다. */
-enum class EventIdentityKeyKind {
-    ICAL_UID,
-    FALLBACK,
-}
-
 /**
  * 연결한 캘린더의 회차 한 건. 시각은 UTC 밀리초뿐이다: 종일 일정은 UTC로, 나머지는 기기 시간대로 계산하며 `time_zone`은 쓰지 않는다.
  * 제목·장소·메모는 로그와 분석 이벤트에 싣지 않는다.
@@ -32,8 +26,6 @@ data class EventEntity(
     val timeZone: String?,
     @ColumnInfo(name = "identity_key")
     val identityKey: String,
-    @ColumnInfo(name = "identity_key_kind")
-    val identityKeyKind: EventIdentityKeyKind,
     @ColumnInfo(name = "original_start_millis")
     val originalStartMillis: Long?,
     /** 예외 회차가 속한 원래 반복 일정의 `_ID`. 예외 회차가 아니면 null이고, 기기 안에서만 통하므로 서버로 보내지 않는다. */
