@@ -36,6 +36,9 @@ data class EventEntity(
     val identityKeyKind: EventIdentityKeyKind,
     @ColumnInfo(name = "original_start_millis")
     val originalStartMillis: Long?,
+    /** 예외 회차가 속한 원래 반복 일정의 `_ID`. 예외 회차가 아니면 null이고, 기기 안에서만 통하므로 서버로 보내지 않는다. */
+    @ColumnInfo(name = "original_event_id")
+    val originalEventId: Long?,
     @ColumnInfo(name = "sync_id")
     val syncId: String?,
     val title: String?,

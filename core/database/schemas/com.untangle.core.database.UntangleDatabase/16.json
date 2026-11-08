@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "5849201dbfb39b9e295cdb795c76b3ec",
+    "identityHash": "fd0539bfb73ca72062e9d4f7e5bb8a76",
     "entities": [
       {
         "tableName": "tasks",
@@ -517,7 +517,7 @@
       },
       {
         "tableName": "event",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `identity_key` TEXT NOT NULL, `identity_key_kind` TEXT NOT NULL, `original_start_millis` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, PRIMARY KEY(`event_id`, `begin_millis`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `identity_key` TEXT NOT NULL, `identity_key_kind` TEXT NOT NULL, `original_start_millis` INTEGER, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, PRIMARY KEY(`event_id`, `begin_millis`))",
         "fields": [
           {
             "fieldPath": "eventId",
@@ -563,6 +563,11 @@
           {
             "fieldPath": "originalStartMillis",
             "columnName": "original_start_millis",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "originalEventId",
+            "columnName": "original_event_id",
             "affinity": "INTEGER"
           },
           {
@@ -678,7 +683,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '5849201dbfb39b9e295cdb795c76b3ec')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'fd0539bfb73ca72062e9d4f7e5bb8a76')"
     ]
   }
 }

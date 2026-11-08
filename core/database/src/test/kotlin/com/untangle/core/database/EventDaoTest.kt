@@ -182,6 +182,7 @@ internal class EventDaoTest {
         identityKey = "uid-$id",
         identityKeyKind = EventIdentityKeyKind.ICAL_UID,
         originalStartMillis = null,
+        originalEventId = null,
         syncId = "sync-$id",
         title = "title",
         location = null,
