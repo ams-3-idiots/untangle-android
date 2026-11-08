@@ -9,6 +9,8 @@ data class CalendarInstance(
     val identityKey: String,
     val identityKeyKind: IdentityKeyKind,
     val originalStartMillis: Long?,
+    /** 예외 회차가 속한 원래 반복 일정의 기기 안 번호. 예외 회차가 아니면 null이다. */
+    val originalEventId: Long?,
     val syncId: String?,
     val title: String?,
     val location: String?,

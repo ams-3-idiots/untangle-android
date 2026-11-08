@@ -121,6 +121,7 @@ internal fun InstanceRow.toInstance(info: CalendarInfo, parentUids: Map<Long, St
         identityKey = icalUid ?: fallbackKey(info, originalId ?: eventId),
         identityKeyKind = if (icalUid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
         originalStartMillis = originalInstanceTime ?: begin.takeIf { isRecurring },
+        originalEventId = originalId,
         syncId = syncId,
         title = title,
         location = location,

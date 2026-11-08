@@ -119,6 +119,7 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 1, uid = "uid-1")
 
         assertThat(readOne().originalStartMillis).isNull()
+        assertThat(readOne().originalEventId).isNull()
     }
 
     @Test
@@ -131,6 +132,7 @@ class DeviceCalendarDataSourceTest {
         assertThat(result.identityKey).isEqualTo("parent-uid")
         assertThat(result.identityKeyKind).isEqualTo(IdentityKeyKind.ICAL_UID)
         assertThat(result.originalStartMillis).isEqualTo(600)
+        assertThat(result.originalEventId).isEqualTo(10)
         assertThat(result.rrule).isNull()
     }
 
