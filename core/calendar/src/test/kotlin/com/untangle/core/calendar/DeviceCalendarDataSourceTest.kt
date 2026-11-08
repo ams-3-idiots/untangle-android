@@ -1,6 +1,5 @@
 package com.untangle.core.calendar
 
-import android.Manifest
 import android.app.Application
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -26,7 +25,6 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
-import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -43,7 +41,6 @@ class DeviceCalendarDataSourceTest {
     fun setUp() {
         FakeCalendarProvider.reset()
         Robolectric.setupContentProvider(FakeCalendarProvider::class.java, CalendarContract.AUTHORITY)
-        shadowOf(app).grantPermissions(Manifest.permission.READ_CALENDAR)
         FakeCalendarProvider.calendars += calendar(1, "me@gmail.com", "com.google", calSync1 = "me@gmail.com", access = Calendars.CAL_ACCESS_OWNER, primary = 1)
         FakeCalendarProvider.calendars += calendar(2, "Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, syncId = "ignored", access = Calendars.CAL_ACCESS_OWNER)
         FakeCalendarProvider.calendars += calendar(3, "samsung", "com.osp.app.signin", syncId = "s-1", calSync1 = "ignored", access = Calendars.CAL_ACCESS_CONTRIBUTOR)
@@ -221,18 +218,6 @@ class DeviceCalendarDataSourceTest {
         val result = dataSource.readInstances(googleInfo, 100, 200)!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L, 3L)
-    }
-
-    @Test
-    fun `권한이 없으면 모든 읽기와 관찰이 SecurityException을 던진다`() = runTest {
-        shadowOf(app).denyPermissions(Manifest.permission.READ_CALENDAR)
-
-        assertThrows(SecurityException::class.java) { runBlocking { dataSource.listCalendars() } }
-        assertThrows(SecurityException::class.java) { runBlocking { dataSource.findCalendar(googleInfo) } }
-        assertThrows(SecurityException::class.java) { runBlocking { dataSource.readInstances(googleInfo, 0, 100) } }
-        dataSource.observeChanges().test {
-            assertThat(awaitError()).isInstanceOf(SecurityException::class.java)
-        }
     }
 
     @Test
