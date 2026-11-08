@@ -28,11 +28,11 @@ abstract class EventDao {
     )
     abstract fun observeOverlapping(startMillis: Long, endMillis: Long): Flow<List<EventEntity>>
 
-    @Query("SELECT * FROM event_sync_state WHERE id = 0")
-    abstract fun observeSyncState(): Flow<EventSyncStateEntity?>
-
     /** 맞춘 적이 없으면 null이다. 두 표를 따로 관찰해 합치면 새 기간과 옛 회차가 섞여 나간다. */
     fun observeSyncSnapshot(): Flow<EventSyncSnapshot?> = observeSyncState().map { getSyncSnapshot() }
+
+    @Query("SELECT * FROM event_sync_state WHERE id = 0")
+    abstract fun observeSyncState(): Flow<EventSyncStateEntity?>
 
     @Transaction
     internal open suspend fun getSyncSnapshot(): EventSyncSnapshot? =
