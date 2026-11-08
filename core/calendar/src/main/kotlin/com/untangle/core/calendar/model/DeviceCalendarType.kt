@@ -2,6 +2,8 @@ package com.untangle.core.calendar.model
 
 data class DeviceCalendarType(
     val info: CalendarInfo,
+    /** 캘린더 표의 `_ID`. 기기 안에서만 통하고, 지웠다 만들면 재사용될 수 있다. */
+    val deviceCalendarId: Long,
     val displayName: String?,
     val color: Int?,
     val isWritable: Boolean,

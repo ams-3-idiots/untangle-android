@@ -7,7 +7,6 @@ data class CalendarInstance(
     val isAllDay: Boolean,
     val timeZone: String?,
     val identityKey: String,
-    val identityKeyKind: IdentityKeyKind,
     val originalStartMillis: Long?,
     /** 예외 회차가 속한 원래 반복 일정의 기기 안 번호. 예외 회차가 아니면 null이다. */
     val originalEventId: Long?,
@@ -17,5 +16,3 @@ data class CalendarInstance(
     val description: String?,
     val rrule: String?,
 )
-
-enum class IdentityKeyKind { ICAL_UID, FALLBACK }

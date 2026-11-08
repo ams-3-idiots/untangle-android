@@ -8,7 +8,6 @@ import android.provider.CalendarContract.Instances
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeviceCalendarType
-import com.untangle.core.calendar.model.IdentityKeyKind
 
 private const val ACCOUNT_TYPE_GOOGLE = "com.google"
 
@@ -43,41 +42,37 @@ internal val INSTANCE_COLUMNS = arrayOf(
     Instances.ORIGINAL_SYNC_ID,
 )
 
-internal class CalendarRow(val id: Long, val calendar: DeviceCalendarType)
-
-internal fun Cursor.toCalendarRow(): CalendarRow? {
+internal fun Cursor.toDeviceCalendarType(): DeviceCalendarType? {
     val accessLevel = int(Calendars.CALENDAR_ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
     if (accessLevel < Calendars.CAL_ACCESS_READ || int(Calendars.DELETED) == 1) return null
     val accountType = text(Calendars.ACCOUNT_TYPE) ?: return null
     val id = long(Calendars._ID)
     val isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL
-    return CalendarRow(
-        id = id,
-        calendar = DeviceCalendarType(
-            info = CalendarInfo(
-                accountName = text(Calendars.ACCOUNT_NAME) ?: return null,
-                accountType = accountType,
-                calendarSyncId = when (accountType) {
-                    CalendarContract.ACCOUNT_TYPE_LOCAL -> null
-                    // Google 캘린더는 기기에서 _SYNC_ID가 비고 CAL_SYNC1에 값이 있다.
-                    ACCOUNT_TYPE_GOOGLE -> text(Calendars.CAL_SYNC1)
-                    else -> text(Calendars._SYNC_ID)
-                },
-                deviceCalendarId = id.takeIf { isLocal },
-            ),
-            displayName = text(Calendars.CALENDAR_DISPLAY_NAME),
-            color = int(Calendars.CALENDAR_COLOR),
-            isWritable = accessLevel >= Calendars.CAL_ACCESS_CONTRIBUTOR,
-            isLocal = isLocal,
-            isPrimary = int(Calendars.IS_PRIMARY) == 1,
+    return DeviceCalendarType(
+        info = CalendarInfo(
+            accountName = text(Calendars.ACCOUNT_NAME) ?: return null,
+            accountType = accountType,
+            calendarSyncId = when (accountType) {
+                CalendarContract.ACCOUNT_TYPE_LOCAL -> null
+                // Google 캘린더는 기기에서 _SYNC_ID가 비고 CAL_SYNC1에 값이 있다.
+                ACCOUNT_TYPE_GOOGLE -> text(Calendars.CAL_SYNC1)
+                else -> text(Calendars._SYNC_ID)
+            },
+            deviceCalendarId = id.takeIf { isLocal },
         ),
+        displayName = text(Calendars.CALENDAR_DISPLAY_NAME),
+        color = int(Calendars.CALENDAR_COLOR),
+        isWritable = accessLevel >= Calendars.CAL_ACCESS_CONTRIBUTOR,
+        isLocal = isLocal,
+        isPrimary = int(Calendars.IS_PRIMARY) == 1,
+        deviceCalendarId = id,
     )
 }
 
 /**
  * iCalUID가 없으면 서버 일정 식별값(`_SYNC_ID`), 그것도 없으면 기기 안 일정 번호를 키로 쓴다.
  * 예외 회차는 원래 반복 일정의 값을 써서 같은 반복의 회차가 한 키를 갖는다. 원래 일정의 iCalUID는
- * 일정 표를 한 번 더 읽어야 알 수 있어 부르는 쪽이 [IdentityKeyKind.FALLBACK]인 회차에 덮어쓴다.
+ * 일정 표를 한 번 더 읽어야 알 수 있어 부르는 쪽이 덮어쓴다.
  */
 internal fun Cursor.toInstance(): CalendarInstance {
     val eventId = long(Instances.EVENT_ID)
@@ -96,7 +91,6 @@ internal fun Cursor.toInstance(): CalendarInstance {
         isAllDay = int(Instances.ALL_DAY) == 1,
         timeZone = text(Instances.EVENT_TIMEZONE),
         identityKey = uid ?: seriesKey,
-        identityKeyKind = if (uid != null) IdentityKeyKind.ICAL_UID else IdentityKeyKind.FALLBACK,
         originalStartMillis = longOrNull(Instances.ORIGINAL_INSTANCE_TIME) ?: begin.takeIf { isRecurring },
         originalEventId = originalId,
         syncId = syncId,

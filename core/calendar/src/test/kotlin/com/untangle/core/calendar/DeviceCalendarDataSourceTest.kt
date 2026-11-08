@@ -14,7 +14,6 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.CalendarInfo
-import com.untangle.core.calendar.model.IdentityKeyKind
 import com.google.common.truth.Truth.assertThat
 import java.util.TimeZone
 import kotlinx.coroutines.runBlocking
@@ -106,7 +105,6 @@ class DeviceCalendarDataSourceTest {
         val result = readOne()
 
         assertThat(result.identityKey).isEqualTo("uid-1")
-        assertThat(result.identityKeyKind).isEqualTo(IdentityKeyKind.ICAL_UID)
         assertThat(result.originalStartMillis).isEqualTo(500)
         assertThat(result.syncId).isEqualTo("sync-1")
     }
@@ -127,7 +125,6 @@ class DeviceCalendarDataSourceTest {
         val result = readOne()
 
         assertThat(result.identityKey).isEqualTo("parent-uid")
-        assertThat(result.identityKeyKind).isEqualTo(IdentityKeyKind.ICAL_UID)
         assertThat(result.originalStartMillis).isEqualTo(600)
         assertThat(result.originalEventId).isEqualTo(10)
         assertThat(result.rrule).isNull()
@@ -142,7 +139,6 @@ class DeviceCalendarDataSourceTest {
 
         val result = dataSource.readInstances(googleInfo, 0, 100)!!
 
-        assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
         assertThat(result.map { it.identityKey }).containsExactly("10", "10", "10", "12").inOrder()
     }
 
@@ -156,17 +152,16 @@ class DeviceCalendarDataSourceTest {
 
         // 원래 일정의 식별값이 아직 없는 예외 회차는 자기 식별값이 아니라 원래 일정 번호로 간다.
         assertThat(result.map { it.identityKey }).containsExactly("g-10", "g-10", "10").inOrder()
-        assertThat(result.map { it.identityKeyKind }.toSet()).containsExactly(IdentityKeyKind.FALLBACK)
     }
 
     @Test
     fun `대체 키를 단 일정에 iCalUID가 생기면 다음 읽기부터 iCalUID로 가린다`() = runTest {
         FakeCalendarProvider.instances += instance(eventId = 1)
-        assertThat(readOne().identityKeyKind).isEqualTo(IdentityKeyKind.FALLBACK)
+        assertThat(readOne().identityKey).isEqualTo("1")
 
         FakeCalendarProvider.instances.clear()
         FakeCalendarProvider.instances += instance(eventId = 1, uid = "uid-1")
-        assertThat(readOne().identityKeyKind).isEqualTo(IdentityKeyKind.ICAL_UID)
+        assertThat(readOne().identityKey).isEqualTo("uid-1")
     }
 
     @Test

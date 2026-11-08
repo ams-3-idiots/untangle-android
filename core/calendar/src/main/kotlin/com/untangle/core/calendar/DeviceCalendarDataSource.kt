@@ -8,17 +8,15 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import com.untangle.core.calendar.mapper.CALENDAR_COLUMNS
-import com.untangle.core.calendar.mapper.CalendarRow
 import com.untangle.core.calendar.mapper.INSTANCE_COLUMNS
 import com.untangle.core.calendar.mapper.long
 import com.untangle.core.calendar.mapper.rows
 import com.untangle.core.calendar.mapper.text
-import com.untangle.core.calendar.mapper.toCalendarRow
+import com.untangle.core.calendar.mapper.toDeviceCalendarType
 import com.untangle.core.calendar.mapper.toInstance
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeviceCalendarType
-import com.untangle.core.calendar.model.IdentityKeyKind
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -32,10 +30,10 @@ class DeviceCalendarDataSource @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    suspend fun listCalendars(): List<DeviceCalendarType> = read { queryCalendars().map { it.calendar } }
+    suspend fun listCalendars(): List<DeviceCalendarType> = read { queryCalendars() }
 
     /** 목록에 들지 않거나 사라진 캘린더는 null이다. */
-    suspend fun findCalendar(info: CalendarInfo): DeviceCalendarType? = read { findRow(info)?.calendar }
+    suspend fun findCalendar(info: CalendarInfo): DeviceCalendarType? = read { findRow(info) }
 
     /**
      * 끝은 포함하지 않는다. 시작이 끝보다 앞서야 한다.
@@ -49,12 +47,11 @@ class DeviceCalendarDataSource @Inject constructor(
         require(startMillis < endMillisExclusive) { "기간의 시작이 끝보다 앞서야 합니다" }
         return read {
             val calendar = findRow(info) ?: return@read null
-            val instances = queryInstances(calendar.id, startMillis, endMillisExclusive)
+            val instances = queryInstances(calendar.deviceCalendarId, startMillis, endMillisExclusive)
             val parentUids = queryParentUids(instances)
+            // 예외 회차의 iCalUID는 원래 일정과 같으므로(RFC 5545) 원래 일정의 값이 있으면 그것을 쓴다.
             instances.map { instance ->
-                val parentUid = instance.originalEventId?.let(parentUids::get)
-                if (parentUid == null || instance.identityKeyKind == IdentityKeyKind.ICAL_UID) instance
-                else instance.copy(identityKey = parentUid, identityKeyKind = IdentityKeyKind.ICAL_UID)
+                instance.originalEventId?.let(parentUids::get)?.let { instance.copy(identityKey = it) } ?: instance
             }
         }
     }
@@ -72,14 +69,14 @@ class DeviceCalendarDataSource @Inject constructor(
 
     private suspend fun <T> read(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
-    private fun findRow(info: CalendarInfo): CalendarRow? {
+    private fun findRow(info: CalendarInfo): DeviceCalendarType? {
         if (info.calendarSyncId == null && info.deviceCalendarId == null) return null
-        return queryCalendars().firstOrNull { it.calendar.info == info }
+        return queryCalendars().firstOrNull { it.info == info }
     }
 
-    private fun queryCalendars(): List<CalendarRow> =
+    private fun queryCalendars(): List<DeviceCalendarType> =
         context.contentResolver.query(Calendars.CONTENT_URI, CALENDAR_COLUMNS, null, null, null)
-            ?.use { cursor -> cursor.rows { toCalendarRow() }.filterNotNull() }
+            ?.use { cursor -> cursor.rows { toDeviceCalendarType() }.filterNotNull() }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     private fun queryInstances(calendarId: Long, startMillis: Long, endMillisExclusive: Long): List<CalendarInstance> {
@@ -101,8 +98,7 @@ class DeviceCalendarDataSource @Inject constructor(
 
     /** 예외 회차의 원래 일정은 회차가 기간 밖에 있을 수 있어 일정 표에서 읽는다. */
     private fun queryParentUids(instances: List<CalendarInstance>): Map<Long, String> {
-        val parentIds = instances.filter { it.identityKeyKind == IdentityKeyKind.FALLBACK }
-            .mapNotNull { it.originalEventId }.distinct()
+        val parentIds = instances.mapNotNull { it.originalEventId }.distinct()
         return parentIds.chunked(MAX_QUERY_ARGS).flatMap { ids -> queryUids(ids) }.toMap()
     }
 
