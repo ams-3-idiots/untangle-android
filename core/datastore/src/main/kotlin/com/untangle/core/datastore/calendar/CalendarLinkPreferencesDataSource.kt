@@ -6,10 +6,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.untangle.core.datastore.PreferencesStoreFactory
-import com.untangle.core.datastore.dataOrEmpty
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -28,8 +30,12 @@ class CalendarLinkPreferencesDataSource(private val dataStore: DataStore<Prefere
     @Inject
     internal constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
 
-    /** 연결하지 않았거나 연동을 껐으면 null이다. */
-    val linkedCalendar: Flow<LinkedCalendar?> = dataStore.dataOrEmpty()
+    /**
+     * 연결하지 않았거나 연동을 껐으면 null이다. 읽기 오류는 빈 값으로 내보내지 않고 다시 읽는다:
+     * 빈 값은 연동을 끈 것으로 읽혀 사본 표가 지워진다.
+     */
+    val linkedCalendar: Flow<LinkedCalendar?> = dataStore.data
+        .retryWhen { cause, _ -> (cause is IOException).also { if (it) delay(RETRY_DELAY_MS) } }
         .map { prefs ->
             val accountName = prefs[ACCOUNT_NAME] ?: return@map null
             val accountType = prefs[ACCOUNT_TYPE] ?: return@map null
@@ -44,6 +50,7 @@ class CalendarLinkPreferencesDataSource(private val dataStore: DataStore<Prefere
 
     private companion object {
         const val FILE = "untangle_calendar_link"
+        const val RETRY_DELAY_MS = 500L
         val ACCOUNT_NAME = stringPreferencesKey("accountName")
         val ACCOUNT_TYPE = stringPreferencesKey("accountType")
         val CALENDAR_SYNC_ID = stringPreferencesKey("calendarSyncId")
