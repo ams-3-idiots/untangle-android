@@ -91,7 +91,8 @@ internal fun Cursor.toInstance(): CalendarInstance {
         isAllDay = int(Instances.ALL_DAY) == 1,
         timeZone = text(Instances.EVENT_TIMEZONE),
         identityKey = uid ?: seriesKey,
-        originalStartMillis = longOrNull(Instances.ORIGINAL_INSTANCE_TIME) ?: begin.takeIf { isRecurring },
+        originalStartMillis = longOrNull(Instances.ORIGINAL_INSTANCE_TIME)
+            ?: if (isRecurring) begin else CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
         originalEventId = originalId,
         syncId = syncId,
         title = text(Instances.TITLE),

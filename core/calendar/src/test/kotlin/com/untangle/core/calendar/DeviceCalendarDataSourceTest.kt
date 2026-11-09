@@ -99,6 +99,13 @@ class DeviceCalendarDataSourceTest {
     }
 
     @Test
+    fun `회차 읽기는 일정 번호와 시작 시각 순으로 정렬해 달라고 요청한다`() = runTest {
+        dataSource.readInstances(googleInfo, 1_000, 2_000)
+
+        assertThat(FakeCalendarProvider.lastInstanceSortOrder).isEqualTo("${Instances.EVENT_ID}, ${Instances.BEGIN}")
+    }
+
+    @Test
     fun `iCalUID가 있는 반복 회차는 그 값과 자기 시작 시각으로 가린다`() = runTest {
         FakeCalendarProvider.instances += instance(eventId = 1, begin = 500, uid = "uid-1", rrule = "FREQ=DAILY", syncId = "sync-1")
 
@@ -110,10 +117,10 @@ class DeviceCalendarDataSourceTest {
     }
 
     @Test
-    fun `반복이 아닌 일정은 회차 원래 시작 시각이 비어 있다`() = runTest {
-        FakeCalendarProvider.instances += instance(eventId = 1, uid = "uid-1")
+    fun `반복이 아닌 일정은 회차 원래 시작 시각이 0이다`() = runTest {
+        FakeCalendarProvider.instances += instance(eventId = 1, begin = 500, uid = "uid-1")
 
-        assertThat(readOne().originalStartMillis).isNull()
+        assertThat(readOne().originalStartMillis).isEqualTo(CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT)
         assertThat(readOne().originalEventId).isNull()
     }
 
@@ -285,6 +292,7 @@ class FakeCalendarProvider : ContentProvider() {
         return when {
             uri.toString().startsWith(Instances.CONTENT_URI.toString()) -> {
                 lastInstanceUri = uri
+                lastInstanceSortOrder = sortOrder
                 val rows = if (selection == "${Instances.CALENDAR_ID}=?") {
                     instances.filter { it[Instances.CALENDAR_ID].toString() == selectionArgs!!.single() }
                 } else {
@@ -318,6 +326,7 @@ class FakeCalendarProvider : ContentProvider() {
         val instances = mutableListOf<Map<String, Any?>>()
         val events = mutableMapOf<Long, String>()
         var lastInstanceUri: Uri? = null
+        var lastInstanceSortOrder: String? = null
         var returnNullInstances = false
 
         fun reset() {
@@ -325,6 +334,7 @@ class FakeCalendarProvider : ContentProvider() {
             instances.clear()
             events.clear()
             lastInstanceUri = null
+            lastInstanceSortOrder = null
             returnNullInstances = false
         }
     }

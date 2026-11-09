@@ -38,6 +38,7 @@ class DeviceCalendarDataSource @Inject constructor(
     /**
      * 끝은 포함하지 않는다. 시작이 끝보다 앞서야 한다.
      * 캘린더가 사라지면 null이다. 빈 목록은 기간 안에 일정이 없다는 뜻이다.
+     * 회차는 (eventId, originalStartMillis) 순으로 돌아온다.
      */
     suspend fun readInstances(
         info: CalendarInfo,
@@ -90,7 +91,7 @@ class DeviceCalendarDataSource @Inject constructor(
             INSTANCE_COLUMNS,
             "${Instances.CALENDAR_ID}=?",
             arrayOf(calendarId.toString()),
-            "${Instances.BEGIN}, ${Instances.EVENT_ID}",
+            INSTANCE_KEY_ORDER,
         )?.use { cursor -> cursor.rows { toInstance() } }
             ?.filter { it.endMillis > startMillis || it.beginMillis == startMillis }
             ?: error("캘린더 제공자가 응답하지 않습니다")
@@ -115,5 +116,9 @@ class DeviceCalendarDataSource @Inject constructor(
 
     private companion object {
         const val MAX_QUERY_ARGS = 500
+
+        // 한 일정 번호에 회차가 여럿인 것은 아직 고치지 않은 반복 일정뿐이고, 그 회차의 원래 시작 시각이 BEGIN이다.
+        // 그래서 이 순서가 (eventId, originalStartMillis) 순서와 같다.
+        const val INSTANCE_KEY_ORDER = "${Instances.EVENT_ID}, ${Instances.BEGIN}"
     }
 }
