@@ -66,7 +66,7 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
         )
         val event = EventEntity(
             eventId = 1, originalStartMillis = 0, beginMillis = 10, endMillis = 20, isAllDay = false, timeZone = null,
-            identityKey = "uid", originalEventId = null, syncId = null, title = "title", location = null,
+            originalEventId = null, syncId = null, title = "title", location = null,
             description = null, rrule = null, contentHash = 1,
         )
         db.eventDao().replaceAllEvents(listOf(event), state)
