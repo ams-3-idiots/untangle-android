@@ -186,18 +186,18 @@ class CalendarEventReconcilerTest {
     }
 
     @Test
-    fun localCalendar_isIdentifiedByDeviceCalendarId() = runTest {
+    fun localCalendarWithoutICalUid_isIdentifiedByDeviceCalendarIdAndStored() = runTest {
         val local = LinkedCalendar("Phone", "LOCAL", calendarSyncId = null, deviceCalendarId = 3)
         link(local)
         stored(state(local, calendarId = 3), instance(1).toEntity())
-        calendarReturns(instance(1), instance(2, identityKey = "fallback-2"), linked = local, calendarId = 3)
+        calendarReturns(instance(1), instance(2, iCalUid = null), linked = local)
 
         reconcile()
 
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
         coVerify {
             eventDao.applyChangedEvents(
-                match { it.single().identityKey == "fallback-2" },
+                match { it.map(EventEntity::eventId) == listOf(2L) },
                 emptyList(),
                 match { it.calendarId == 3L && it.calendarSyncId == null },
             )
@@ -232,14 +232,13 @@ class CalendarEventReconcilerTest {
         coEvery { eventDao.getKeysAndContentHashes() } returns rows.map { EventKeyAndContentHash(it.key, it.contentHash) }
     }
 
-    private fun calendarReturns(vararg instances: CalendarInstance, linked: LinkedCalendar = GOOGLE, calendarId: Long = 7) {
+    private fun calendarReturns(vararg instances: CalendarInstance, linked: LinkedCalendar = GOOGLE, calendarId: Long = linked.deviceCalendarId) {
         coEvery { calendar.findCalendar(linked.info()) } returns device(linked, calendarId)
         coEvery { calendar.readInstances(linked.info(), any(), any()) } returns instances.toList()
     }
 
-    private fun device(linked: LinkedCalendar, calendarId: Long = 7) = DeviceCalendarType(
-        info = linked.info(),
-        deviceCalendarId = calendarId,
+    private fun device(linked: LinkedCalendar, calendarId: Long = linked.deviceCalendarId) = DeviceCalendarType(
+        info = linked.info().copy(deviceCalendarId = calendarId),
         displayName = "calendar",
         color = 0xFF0000,
         isWritable = false,
@@ -264,16 +263,17 @@ class CalendarEventReconcilerTest {
         )
     }
 
-    private fun instance(id: Long, title: String = "title", identityKey: String = "uid-$id") = CalendarInstance(
+    private fun instance(id: Long, title: String = "title", iCalUid: String? = "uid-$id") = CalendarInstance(
         eventId = id,
         beginMillis = 1_000L * id,
         endMillis = 1_000L * id + 500,
         isAllDay = false,
         timeZone = "Asia/Seoul",
-        identityKey = identityKey,
         originalStartMillis = CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
         originalEventId = null,
+        iCalUid = iCalUid,
         syncId = null,
+        originalSyncId = null,
         title = title,
         location = null,
         description = null,
@@ -283,6 +283,6 @@ class CalendarEventReconcilerTest {
     private companion object {
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
         val TODAY: LocalDate = LocalDate.of(2026, 11, 9)
-        val GOOGLE = LinkedCalendar("me@example.com", "com.google", calendarSyncId = "primary", deviceCalendarId = null)
+        val GOOGLE = LinkedCalendar("me@example.com", "com.google", calendarSyncId = "primary", deviceCalendarId = 7)
     }
 }

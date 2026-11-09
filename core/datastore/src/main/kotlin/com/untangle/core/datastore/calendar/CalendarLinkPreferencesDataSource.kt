@@ -18,7 +18,7 @@ data class LinkedCalendar(
     val accountName: String,
     val accountType: String,
     val calendarSyncId: String?,
-    val deviceCalendarId: Long?,
+    val deviceCalendarId: Long,
 )
 
 /** 이 기기의 캘린더 연결. 읽는 모듈은 `:sync`이고, 연결을 쓰는 화면은 연동 켜기·캘린더 고르기가 더한다. */
@@ -33,7 +33,8 @@ class CalendarLinkPreferencesDataSource(private val dataStore: DataStore<Prefere
         .map { prefs ->
             val accountName = prefs[ACCOUNT_NAME] ?: return@map null
             val accountType = prefs[ACCOUNT_TYPE] ?: return@map null
-            LinkedCalendar(accountName, accountType, prefs[CALENDAR_SYNC_ID], prefs[DEVICE_CALENDAR_ID])
+            val deviceCalendarId = prefs[DEVICE_CALENDAR_ID] ?: return@map null
+            LinkedCalendar(accountName, accountType, prefs[CALENDAR_SYNC_ID], deviceCalendarId)
         }
         .distinctUntilChanged()
 

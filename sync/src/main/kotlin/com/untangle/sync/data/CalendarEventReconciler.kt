@@ -57,7 +57,7 @@ internal class CalendarEventReconciler @Inject constructor(
         val newState = EventSyncStateEntity(
             accountName = link.accountName,
             accountType = link.accountType,
-            calendarId = found.deviceCalendarId,
+            calendarId = found.info.deviceCalendarId,
             calendarSyncId = link.calendarSyncId,
             rangeStartMillis = range.startMillis,
             rangeEndMillis = range.endMillisExclusive,
@@ -98,7 +98,6 @@ internal fun CalendarInstance.toEntity(): EventEntity {
         endMillis = endMillis,
         isAllDay = isAllDay,
         timeZone = timeZone,
-        identityKey = identityKey,
         originalEventId = originalEventId,
         syncId = syncId,
         title = title,
@@ -117,7 +116,7 @@ internal fun CalendarInstance.toEntity(): EventEntity {
 internal fun rowHash(row: EventEntity): Long = fnv1a(
     listOf(
         row.eventId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
-        row.identityKey, row.originalEventId, row.syncId, row.title, row.location, row.description, row.rrule,
+        row.originalEventId, row.syncId, row.title, row.location, row.description, row.rrule,
     ).joinToString(FIELD_SEPARATOR) { it?.toString() ?: NULL_MARK },
 )
 
