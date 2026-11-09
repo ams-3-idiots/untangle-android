@@ -4,7 +4,7 @@
 
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
-- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용) · `event`(연결한 캘린더의 회차 사본. `tasks`와 나뉘어 할 일 동기화로 서버에 올라가지 않는다) · `event_sync_state`(그 사본을 맞춘 캘린더와 기간, 한 행).
+- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용) · `event`(연결한 캘린더의 회차 사본. `tasks`와 나뉘어 할 일 동기화로 서버에 올라가지 않는다) · `event_sync_state`(그 사본을 맞춘 캘린더와 기간, 전체 해시, 한 행). `event`의 기본 키는 사본 맞추기가 짝짓는 키 `(event_id, original_start_millis)`이고, 쓰기는 바뀐 행만 넘긴다.
 - 소비자: `feature:todo`·`chat`·`notification`·`timer`·`login`·`widget`·`plan`·`notice`와 `:sync`가 `implementation(projects.core.database)`로 직접 의존한다. `feature:notice`는 자기 DB를 소유하고 여기서는 `retryOnError`만 쓴다.
 
 ## 여기 두는 것

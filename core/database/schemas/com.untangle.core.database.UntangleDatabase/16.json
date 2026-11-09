@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "9ac915008bb7334921a324c6a3838f94",
+    "identityHash": "ad25a0396b4aefff727554a53bd46c14",
     "entities": [
       {
         "tableName": "tasks",
@@ -517,11 +517,17 @@
       },
       {
         "tableName": "event",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `identity_key` TEXT NOT NULL, `original_start_millis` INTEGER, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, PRIMARY KEY(`event_id`, `begin_millis`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `identity_key` TEXT NOT NULL, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, PRIMARY KEY(`event_id`, `original_start_millis`))",
         "fields": [
           {
             "fieldPath": "eventId",
             "columnName": "event_id",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "originalStartMillis",
+            "columnName": "original_start_millis",
             "affinity": "INTEGER",
             "notNull": true
           },
@@ -555,11 +561,6 @@
             "notNull": true
           },
           {
-            "fieldPath": "originalStartMillis",
-            "columnName": "original_start_millis",
-            "affinity": "INTEGER"
-          },
-          {
             "fieldPath": "originalEventId",
             "columnName": "original_event_id",
             "affinity": "INTEGER"
@@ -588,13 +589,19 @@
             "fieldPath": "rrule",
             "columnName": "rrule",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "contentHash",
+            "columnName": "content_hash",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
           "autoGenerate": false,
           "columnNames": [
             "event_id",
-            "begin_millis"
+            "original_start_millis"
           ]
         },
         "indices": [
@@ -612,7 +619,7 @@
       },
       {
         "tableName": "event_sync_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, `range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, `range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, `range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, `range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, `full_hash` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -665,6 +672,12 @@
             "fieldPath": "calendarColor",
             "columnName": "calendar_color",
             "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "fullHash",
+            "columnName": "full_hash",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -677,7 +690,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '9ac915008bb7334921a324c6a3838f94')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad25a0396b4aefff727554a53bd46c14')"
     ]
   }
 }

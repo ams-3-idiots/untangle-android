@@ -271,11 +271,12 @@ private val MIGRATION_14_15 = object : Migration(14, 15) {
 private val MIGRATION_15_16 = object : Migration(15, 16) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
-            "CREATE TABLE IF NOT EXISTS `event` (`event_id` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, " +
+            "CREATE TABLE IF NOT EXISTS `event` (`event_id` INTEGER NOT NULL, " +
+                "`original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, " +
                 "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
-                "`identity_key` TEXT NOT NULL, `original_start_millis` INTEGER, " +
-                "`original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, " +
-                "PRIMARY KEY(`event_id`, `begin_millis`))",
+                "`identity_key` TEXT NOT NULL, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, " +
+                "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`event_id`, `original_start_millis`))",
         )
         db.execSQL(
             "CREATE INDEX IF NOT EXISTS `index_event_begin_millis_end_millis` ON `event` (`begin_millis`, `end_millis`)",
@@ -283,8 +284,8 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `event_sync_state` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
                 "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
-                "`range_start_millis` INTEGER NOT NULL, " +
-                "`range_end_millis` INTEGER NOT NULL, `range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, " +
+                "`range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, " +
+                "`range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, `full_hash` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))",
         )
     }
