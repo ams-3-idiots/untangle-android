@@ -77,12 +77,13 @@ internal fun Cursor.toDeviceCalendarType(): DeviceCalendarType? {
 internal fun Cursor.toInstance(): CalendarInstance {
     val eventId = long(Instances.EVENT_ID)
     val begin = long(Instances.BEGIN)
-    val uid = text(Instances.UID_2445)
+    val iCalUid = text(Instances.UID_2445)
     val rrule = text(Instances.RRULE)
     val originalId = text(Instances.ORIGINAL_ID)?.toLongOrNull()
     val syncId = text(Events._SYNC_ID)
+    val originalSyncId = text(Instances.ORIGINAL_SYNC_ID)
     // 예외 회차의 자기 식별값은 원래 일정과 달라, 원래 일정의 식별값이 없으면 원래 일정 번호로 간다.
-    val seriesKey = if (originalId != null) text(Instances.ORIGINAL_SYNC_ID) ?: originalId.toString() else syncId ?: eventId.toString()
+    val seriesKey = if (originalId != null) originalSyncId ?: originalId.toString() else syncId ?: eventId.toString()
     val isRecurring = rrule != null || text(Instances.RDATE) != null || originalId != null
     return CalendarInstance(
         eventId = eventId,
@@ -90,7 +91,7 @@ internal fun Cursor.toInstance(): CalendarInstance {
         endMillis = long(Instances.END),
         isAllDay = int(Instances.ALL_DAY) == 1,
         timeZone = text(Instances.EVENT_TIMEZONE),
-        identityKey = uid ?: seriesKey,
+        identityKey = iCalUid ?: seriesKey,
         originalStartMillis = longOrNull(Instances.ORIGINAL_INSTANCE_TIME)
             ?: if (isRecurring) begin else CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
         originalEventId = originalId,
