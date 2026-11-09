@@ -32,8 +32,14 @@ data class EventEntity(
     /** 예외 회차가 속한 원래 반복 일정의 `_ID`. 예외 회차가 아니면 null이고, 기기 안에서만 통하므로 서버로 보내지 않는다. */
     @ColumnInfo(name = "original_event_id")
     val originalEventId: Long?,
+    /** `UID_2445`. 가공하지 않고 싣기만 하며, Google 일정은 기기에서 비어 있다. */
+    @ColumnInfo(name = "ical_uid")
+    val iCalUid: String?,
     @ColumnInfo(name = "sync_id")
     val syncId: String?,
+    /** 예외 회차가 속한 원래 반복 일정의 `_SYNC_ID`. */
+    @ColumnInfo(name = "original_sync_id")
+    val originalSyncId: String?,
     val title: String?,
     val location: String?,
     val description: String?,

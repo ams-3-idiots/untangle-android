@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "af80730110338e87e3a01971656a9cda",
+    "identityHash": "be2418443b836c63dd82bdd50a807234",
     "entities": [
       {
         "tableName": "tasks",
@@ -517,7 +517,7 @@
       },
       {
         "tableName": "event",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, PRIMARY KEY(`event_id`, `original_start_millis`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `original_event_id` INTEGER, `ical_uid` TEXT, `sync_id` TEXT, `original_sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, PRIMARY KEY(`event_id`, `original_start_millis`))",
         "fields": [
           {
             "fieldPath": "eventId",
@@ -560,8 +560,18 @@
             "affinity": "INTEGER"
           },
           {
+            "fieldPath": "iCalUid",
+            "columnName": "ical_uid",
+            "affinity": "TEXT"
+          },
+          {
             "fieldPath": "syncId",
             "columnName": "sync_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "originalSyncId",
+            "columnName": "original_sync_id",
             "affinity": "TEXT"
           },
           {
@@ -684,7 +694,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'af80730110338e87e3a01971656a9cda')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'be2418443b836c63dd82bdd50a807234')"
     ]
   }
 }
