@@ -1,6 +1,8 @@
 package com.untangle.core.database
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.database.model.EventEntity
+import com.untangle.core.database.model.EventSyncStateEntity
 import com.untangle.core.database.model.FocusRecordEntity
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -54,5 +56,24 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
         assertThat(runCatching { TaskDataCleaner(db).clear() }.isFailure).isTrue()
         assertThat(dao.getAllIds()).containsExactly("p1")
         assertThat(db.focusRecordDao().getByTask("p1")).hasSize(1)
+    }
+
+    @Test
+    fun clear_emptiesEventCopyAndSyncState() = runTest {
+        val state = EventSyncStateEntity(
+            accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "calendar",
+            rangeStartMillis = 0, rangeEndMillis = 1_000, rangeTimeZone = "Asia/Seoul", calendarColor = null, fullHash = 1,
+        )
+        val event = EventEntity(
+            eventId = 1, originalStartMillis = 0, beginMillis = 10, endMillis = 20, isAllDay = false, timeZone = null,
+            identityKey = "uid", originalEventId = null, syncId = null, title = "title", location = null,
+            description = null, rrule = null, contentHash = 1,
+        )
+        db.eventDao().replaceAllEvents(listOf(event), state)
+
+        TaskDataCleaner(db).clear()
+
+        assertThat(db.eventDao().getKeysAndContentHashes()).isEmpty()
+        assertThat(db.eventDao().getSyncState()).isNull()
     }
 }
