@@ -33,7 +33,7 @@ class DeviceCalendarDataSourceTest {
     private val app = ApplicationProvider.getApplicationContext<Application>()
     private val dataSource = DeviceCalendarDataSource(app)
 
-    private val googleInfo = CalendarInfo("me@gmail.com", "com.google", "me@gmail.com", null)
+    private val googleInfo = CalendarInfo("me@gmail.com", "com.google", "me@gmail.com", 1L)
     private val localInfo = CalendarInfo("Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, null, 2L)
 
     @Before
@@ -53,8 +53,9 @@ class DeviceCalendarDataSourceTest {
     fun `목록은 계정 유형과 쓰기 권한을 가리지 않고 읽을 수 있는 캘린더를 모두 돌려준다`() = runTest {
         val calendars = dataSource.listCalendars()
 
-        assertThat(calendars.map { it.info.calendarSyncId ?: it.info.deviceCalendarId?.toString() ?: "none" })
-            .containsExactly("me@gmail.com", "2", "s-1", "holidays", "none")
+        assertThat(calendars.map { it.info.calendarSyncId })
+            .containsExactly("me@gmail.com", null, "s-1", "holidays", null).inOrder()
+        assertThat(calendars.map { it.info.deviceCalendarId }).containsExactly(1L, 2L, 3L, 4L, 7L).inOrder()
         assertThat(calendars.map { it.isWritable }).containsExactly(true, true, true, false, true).inOrder()
         assertThat(calendars.map { it.isLocal }).containsExactly(false, true, false, false, false).inOrder()
         assertThat(calendars.first().isPrimary).isTrue()
@@ -64,7 +65,7 @@ class DeviceCalendarDataSourceTest {
     fun `조회는 목록과 같은 판정을 돌려준다`() = runTest {
         val calendars = dataSource.listCalendars()
 
-        calendars.filter { it.info.calendarSyncId != null || it.info.deviceCalendarId != null }.forEach {
+        calendars.filter { it.isLocal || it.info.calendarSyncId != null }.forEach {
             assertThat(dataSource.findCalendar(it.info)).isEqualTo(it)
         }
     }
@@ -74,11 +75,16 @@ class DeviceCalendarDataSourceTest {
         listOf(
             googleInfo.copy(calendarSyncId = "busy"),
             googleInfo.copy(calendarSyncId = "gone"),
-            CalendarInfo("ex", "com.exchange", null, null),
+            CalendarInfo("ex", "com.exchange", null, 7L),
             localInfo.copy(deviceCalendarId = 99L),
             // 번호가 다른 계정의 캘린더에 재사용되어도 계정이 다르면 찾지 않는다.
             localInfo.copy(accountName = "Other"),
         ).forEach { assertThat(dataSource.findCalendar(it)).isNull() }
+    }
+
+    @Test
+    fun `동기화 계정 캘린더는 기기 안 번호가 바뀌어도 식별값으로 찾는다`() = runTest {
+        assertThat(dataSource.findCalendar(googleInfo.copy(deviceCalendarId = 42L))!!.info).isEqualTo(googleInfo)
     }
 
     @Test
@@ -106,14 +112,15 @@ class DeviceCalendarDataSourceTest {
     }
 
     @Test
-    fun `iCalUID가 있는 반복 회차는 그 값과 자기 시작 시각으로 가린다`() = runTest {
+    fun `반복 회차는 자기 시작 시각을 원래 시작 시각으로 쓰고 식별값을 그대로 싣는다`() = runTest {
         FakeCalendarProvider.instances += instance(eventId = 1, begin = 500, uid = "uid-1", rrule = "FREQ=DAILY", syncId = "sync-1")
 
         val result = readOne()
 
-        assertThat(result.identityKey).isEqualTo("uid-1")
         assertThat(result.originalStartMillis).isEqualTo(500)
+        assertThat(result.iCalUid).isEqualTo("uid-1")
         assertThat(result.syncId).isEqualTo("sync-1")
+        assertThat(result.originalSyncId).isNull()
     }
 
     @Test
@@ -125,50 +132,18 @@ class DeviceCalendarDataSourceTest {
     }
 
     @Test
-    fun `예외 회차는 원래 시작 시각과 원래 일정의 iCalUID를 쓴다`() = runTest {
-        FakeCalendarProvider.events[10L] = "parent-uid"
-        FakeCalendarProvider.instances += instance(eventId = 11, begin = 700, originalId = "10", originalInstanceTime = 600)
+    fun `예외 회차는 원래 시작 시각과 원래 일정의 번호·식별값을 싣는다`() = runTest {
+        FakeCalendarProvider.instances += instance(
+            eventId = 11, begin = 700, originalId = "10", originalInstanceTime = 600, syncId = "g-10_20251106", originalSyncId = "g-10",
+        )
 
         val result = readOne()
 
-        assertThat(result.identityKey).isEqualTo("parent-uid")
         assertThat(result.originalStartMillis).isEqualTo(600)
         assertThat(result.originalEventId).isEqualTo(10)
+        assertThat(result.syncId).isEqualTo("g-10_20251106")
+        assertThat(result.originalSyncId).isEqualTo("g-10")
         assertThat(result.rrule).isNull()
-    }
-
-    @Test
-    fun `같은 반복 일정의 회차와 예외 회차는 같은 대체 키를 갖는다`() = runTest {
-        FakeCalendarProvider.instances += instance(eventId = 10, begin = 1, rrule = "FREQ=DAILY")
-        FakeCalendarProvider.instances += instance(eventId = 10, begin = 2, rrule = "FREQ=DAILY")
-        FakeCalendarProvider.instances += instance(eventId = 11, begin = 3, originalId = "10", originalInstanceTime = 3)
-        FakeCalendarProvider.instances += instance(eventId = 12, begin = 4)
-
-        val result = dataSource.readInstances(googleInfo, 0, 100)!!
-
-        assertThat(result.map { it.identityKey }).containsExactly("10", "10", "10", "12").inOrder()
-    }
-
-    @Test
-    fun `iCalUID가 없으면 서버 식별값으로 키를 만들고 예외 회차는 원래 일정의 식별값을 쓴다`() = runTest {
-        FakeCalendarProvider.instances += instance(eventId = 10, begin = 1, rrule = "FREQ=DAILY", syncId = "g-10")
-        FakeCalendarProvider.instances += instance(eventId = 11, begin = 2, originalId = "10", originalInstanceTime = 2, syncId = "g-10_20251106", originalSyncId = "g-10")
-        FakeCalendarProvider.instances += instance(eventId = 12, begin = 3, originalId = "10", originalInstanceTime = 3, syncId = "g-12")
-
-        val result = dataSource.readInstances(googleInfo, 0, 100)!!
-
-        // 원래 일정의 식별값이 아직 없는 예외 회차는 자기 식별값이 아니라 원래 일정 번호로 간다.
-        assertThat(result.map { it.identityKey }).containsExactly("g-10", "g-10", "10").inOrder()
-    }
-
-    @Test
-    fun `대체 키를 단 일정에 iCalUID가 생기면 다음 읽기부터 iCalUID로 가린다`() = runTest {
-        FakeCalendarProvider.instances += instance(eventId = 1)
-        assertThat(readOne().identityKey).isEqualTo("1")
-
-        FakeCalendarProvider.instances.clear()
-        FakeCalendarProvider.instances += instance(eventId = 1, uid = "uid-1")
-        assertThat(readOne().identityKey).isEqualTo("uid-1")
     }
 
     @Test
@@ -301,12 +276,6 @@ class FakeCalendarProvider : ContentProvider() {
                 if (returnNullInstances) null else cursor(projection!!, rows)
             }
             uri == Calendars.CONTENT_URI -> cursor(projection!!, calendars)
-            uri == Events.CONTENT_URI -> cursor(
-                projection!!,
-                selectionArgs!!.mapNotNull { id ->
-                    events[id.toLong()]?.let { mapOf(Events._ID to id.toLong(), Events.UID_2445 to it) }
-                },
-            )
             else -> error("예상하지 않은 uri: $uri")
         }
     }
@@ -324,7 +293,6 @@ class FakeCalendarProvider : ContentProvider() {
     companion object {
         val calendars = mutableListOf<Map<String, Any?>>()
         val instances = mutableListOf<Map<String, Any?>>()
-        val events = mutableMapOf<Long, String>()
         var lastInstanceUri: Uri? = null
         var lastInstanceSortOrder: String? = null
         var returnNullInstances = false
@@ -332,7 +300,6 @@ class FakeCalendarProvider : ContentProvider() {
         fun reset() {
             calendars.clear()
             instances.clear()
-            events.clear()
             lastInstanceUri = null
             lastInstanceSortOrder = null
             returnNullInstances = false

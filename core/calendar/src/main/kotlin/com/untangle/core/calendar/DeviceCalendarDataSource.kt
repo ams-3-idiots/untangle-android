@@ -5,13 +5,10 @@ import android.content.Context
 import android.database.ContentObserver
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
-import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import com.untangle.core.calendar.mapper.CALENDAR_COLUMNS
 import com.untangle.core.calendar.mapper.INSTANCE_COLUMNS
-import com.untangle.core.calendar.mapper.long
 import com.untangle.core.calendar.mapper.rows
-import com.untangle.core.calendar.mapper.text
 import com.untangle.core.calendar.mapper.toDeviceCalendarType
 import com.untangle.core.calendar.mapper.toInstance
 import com.untangle.core.calendar.model.CalendarInstance
@@ -48,12 +45,7 @@ class DeviceCalendarDataSource @Inject constructor(
         require(startMillis < endMillisExclusive) { "기간의 시작이 끝보다 앞서야 합니다" }
         return read {
             val calendar = findRow(info) ?: return@read null
-            val instances = queryInstances(calendar.deviceCalendarId, startMillis, endMillisExclusive)
-            val parentUids = queryParentUids(instances)
-            // 예외 회차의 iCalUID는 원래 일정과 같으므로(RFC 5545) 원래 일정의 값이 있으면 그것을 쓴다.
-            instances.map { instance ->
-                instance.originalEventId?.let(parentUids::get)?.let { instance.copy(identityKey = it) } ?: instance
-            }
+            queryInstances(calendar.info.deviceCalendarId, startMillis, endMillisExclusive)
         }
     }
 
@@ -71,8 +63,13 @@ class DeviceCalendarDataSource @Inject constructor(
     private suspend fun <T> read(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     private fun findRow(info: CalendarInfo): DeviceCalendarType? {
-        if (info.calendarSyncId == null && info.deviceCalendarId == null) return null
-        return queryCalendars().firstOrNull { it.info == info }
+        val isLocal = info.accountType == CalendarContract.ACCOUNT_TYPE_LOCAL
+        if (!isLocal && info.calendarSyncId == null) return null
+        return queryCalendars().firstOrNull {
+            it.info.accountName == info.accountName &&
+                it.info.accountType == info.accountType &&
+                if (isLocal) it.info.deviceCalendarId == info.deviceCalendarId else it.info.calendarSyncId == info.calendarSyncId
+        }
     }
 
     private fun queryCalendars(): List<DeviceCalendarType> =
@@ -97,26 +94,7 @@ class DeviceCalendarDataSource @Inject constructor(
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
 
-    /** 예외 회차의 원래 일정은 회차가 기간 밖에 있을 수 있어 일정 표에서 읽는다. */
-    private fun queryParentUids(instances: List<CalendarInstance>): Map<Long, String> {
-        val parentIds = instances.mapNotNull { it.originalEventId }.distinct()
-        return parentIds.chunked(MAX_QUERY_ARGS).flatMap { ids -> queryUids(ids) }.toMap()
-    }
-
-    private fun queryUids(ids: List<Long>): List<Pair<Long, String>> =
-        context.contentResolver.query(
-            Events.CONTENT_URI,
-            arrayOf(Events._ID, Events.UID_2445),
-            "${Events._ID} IN (${ids.joinToString(",") { "?" }})",
-            ids.map(Long::toString).toTypedArray(),
-            null,
-        )?.use { cursor ->
-            cursor.rows { text(Events.UID_2445)?.let { uid -> long(Events._ID) to uid } }.filterNotNull()
-        }.orEmpty()
-
     private companion object {
-        const val MAX_QUERY_ARGS = 500
-
         // 한 일정 번호에 회차가 여럿인 것은 아직 고치지 않은 반복 일정뿐이고, 그 회차의 원래 시작 시각이 BEGIN이다.
         // 그래서 이 순서가 (eventId, originalStartMillis) 순서와 같다.
         const val INSTANCE_KEY_ORDER = "${Instances.EVENT_ID}, ${Instances.BEGIN}"
