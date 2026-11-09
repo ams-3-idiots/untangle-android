@@ -6,7 +6,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 import com.untangle.core.calendar.DeviceCalendarDataSource
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
-import com.untangle.core.datastore.calendar.CalendarLinkPreferencesDataSource
+import com.untangle.core.database.dao.EventDao
 import com.untangle.sync.data.CalendarEventReconciler
 import com.untangle.sync.data.CalendarReconcileResult
 import kotlinx.coroutines.CoroutineScope
@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -34,7 +35,7 @@ import javax.inject.Singleton
 class CalendarEventSync @Inject internal constructor(
     private val reconciler: CalendarEventReconciler,
     private val calendar: DeviceCalendarDataSource,
-    private val linkStore: CalendarLinkPreferencesDataSource,
+    private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
@@ -62,7 +63,7 @@ class CalendarEventSync @Inject internal constructor(
             },
         )
         // 연동을 끄거나 캘린더를 바꾸면 바로 비운다. 첫 값은 앱 시작 신호가 맡는다.
-        scope.launch { linkStore.linkedCalendar.drop(1).collect { reconcile() } }
+        scope.launch { eventDao.observeCalendarLink().distinctUntilChanged().drop(1).collect { reconcile() } }
     }
 
     @OptIn(FlowPreview::class)

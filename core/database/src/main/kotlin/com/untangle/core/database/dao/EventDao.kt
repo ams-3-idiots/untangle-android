@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Upsert
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
@@ -34,6 +35,10 @@ abstract class EventDao {
 
     @Query("SELECT * FROM event_sync_state WHERE id = ${EventSyncStateEntity.SINGLE_ROW_ID}")
     abstract suspend fun getSyncState(): EventSyncStateEntity?
+
+    /** 연결하지 않았거나 연동을 껐으면 null이다. */
+    @Query("SELECT * FROM calendar_link WHERE id = ${CalendarLinkEntity.SINGLE_ROW_ID}")
+    abstract fun observeCalendarLink(): Flow<CalendarLinkEntity?>
 
     @Query("SELECT event_id, original_start_millis, content_hash FROM event")
     abstract suspend fun getKeysAndContentHashes(): List<EventKeyAndContentHash>
@@ -85,4 +90,7 @@ abstract class EventDao {
 
     @Query("DELETE FROM event_sync_state")
     internal abstract suspend fun deleteSyncState()
+
+    @Query("DELETE FROM calendar_link")
+    internal abstract suspend fun deleteCalendarLink()
 }

@@ -287,5 +287,10 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
                 "`range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, `full_hash` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`id`))",
         )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `calendar_link` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
+                "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
+                "PRIMARY KEY(`id`))",
+        )
     }
 }

@@ -626,7 +626,7 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `a shipped version 15 database keeps its rows and gains empty event tables`() {
+    fun `a shipped version 15 database keeps its rows and gains empty event and calendar link tables`() {
         seedVersion12Database(ddl = VERSION_15_DDL, version = 15)
         val before = readSeededTasks()
 
@@ -635,7 +635,7 @@ class DatabaseMigrationPolicyTest {
             val db = database.openHelper.writableDatabase
             Pair(
                 db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
-                listOf("event", "event_sync_state").sumOf { table ->
+                listOf("event", "event_sync_state", "calendar_link").sumOf { table ->
                     db.query("SELECT COUNT(*) FROM $table").use { cursor ->
                         cursor.moveToFirst()
                         cursor.getInt(0)

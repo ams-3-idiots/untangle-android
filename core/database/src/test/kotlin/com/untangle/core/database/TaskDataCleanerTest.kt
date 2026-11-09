@@ -1,6 +1,7 @@
 package com.untangle.core.database
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventSyncStateEntity
 import com.untangle.core.database.model.FocusRecordEntity
@@ -59,7 +60,7 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
     }
 
     @Test
-    fun clear_emptiesEventCopyAndSyncState() = runTest {
+    fun clear_emptiesEventCopySyncStateAndCalendarLink() = runTest {
         val state = EventSyncStateEntity(
             accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "calendar",
             rangeStartMillis = 0, rangeEndMillis = 1_000, rangeTimeZone = "Asia/Seoul", calendarColor = null, fullHash = 1,
@@ -70,10 +71,14 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
             description = null, rrule = null, contentHash = 1,
         )
         db.eventDao().replaceAllEvents(listOf(event), state)
+        db.openHelper.writableDatabase.execSQL(
+            "INSERT INTO calendar_link (id, account_name, account_type, calendar_id) VALUES (0, 'me@example.com', 'com.google', 7)",
+        )
 
         TaskDataCleaner(db).clear()
 
         assertThat(db.eventDao().getKeysAndContentHashes()).isEmpty()
         assertThat(db.eventDao().getSyncState()).isNull()
+        assertThat(db.eventDao().observeCalendarLink().first()).isNull()
     }
 }
