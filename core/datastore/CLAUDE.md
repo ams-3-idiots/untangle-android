@@ -21,6 +21,7 @@
 | `untangle_notification_installation` | `feature:notification` | 설치 | 서버 설치 id와 그 id를 만든 계정 id, FCM 토큰이 살아 있는 계정 id(토큰 소유자) | **없음** — 계정이 바뀌면 새 id를 만들어 덮어쓴다 |
 | `untangle_sync` | `:sync` | 계정 | 마지막으로 동기화한 계정 | 세션 폐기(`CacheCleaner`) |
 | `untangle_sync_status` | 여기(`SyncStatusPreferencesDataSource`, 팩토리로 만든다) | 계정 | 마지막 동기화 성공 시각 | 세션 폐기(`:sync`가 `CacheCleaner`로 등록) |
+| `untangle_calendar_link` | 여기(`CalendarLinkPreferencesDataSource`, 팩토리로 만든다) | 계정 | 이 기기가 연결한 캘린더(계정 이름·유형, 캘린더 식별값, 기기 안 번호). `:sync`가 읽고, 쓰는 쪽은 연동 켜기·캘린더 고르기가 더한다 | 세션 폐기(`:sync`가 `CacheCleaner`로 등록) |
 | `untangle_entry_point` | `:app` | 설치 | 유입 경로 캡처 마커 | **없음** |
 
 - 파일 하나는 수명 하나다. 계정 수명 피처 파일은 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, 세션이 사라지면 `core:auth`가 등록된 파일을 모두 비운다. 비우는 쪽은 키를 가진 피처를 모른다. 지우지 않는 파일은 등록하지 않는다.

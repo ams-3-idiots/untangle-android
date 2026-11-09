@@ -1,0 +1,51 @@
+package com.untangle.core.datastore.calendar
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import com.untangle.core.datastore.PreferencesStoreFactory
+import com.untangle.core.datastore.dataOrEmpty
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** 이 기기가 연결한 캘린더. 값의 뜻은 `core:calendar`의 `CalendarInfo`와 같다. */
+data class LinkedCalendar(
+    val accountName: String,
+    val accountType: String,
+    val calendarSyncId: String?,
+    val deviceCalendarId: Long?,
+)
+
+/** 이 기기의 캘린더 연결. 읽는 모듈은 `:sync`이고, 연결을 쓰는 화면은 연동 켜기·캘린더 고르기가 더한다. */
+@Singleton
+class CalendarLinkPreferencesDataSource(private val dataStore: DataStore<Preferences>) {
+
+    @Inject
+    internal constructor(factory: PreferencesStoreFactory) : this(factory.create(FILE))
+
+    /** 연결하지 않았거나 연동을 껐으면 null이다. */
+    val linkedCalendar: Flow<LinkedCalendar?> = dataStore.dataOrEmpty()
+        .map { prefs ->
+            val accountName = prefs[ACCOUNT_NAME] ?: return@map null
+            val accountType = prefs[ACCOUNT_TYPE] ?: return@map null
+            LinkedCalendar(accountName, accountType, prefs[CALENDAR_SYNC_ID], prefs[DEVICE_CALENDAR_ID])
+        }
+        .distinctUntilChanged()
+
+    suspend fun clear() {
+        dataStore.edit { prefs -> prefs.clear() }
+    }
+
+    private companion object {
+        const val FILE = "untangle_calendar_link"
+        val ACCOUNT_NAME = stringPreferencesKey("accountName")
+        val ACCOUNT_TYPE = stringPreferencesKey("accountType")
+        val CALENDAR_SYNC_ID = stringPreferencesKey("calendarSyncId")
+        val DEVICE_CALENDAR_ID = longPreferencesKey("deviceCalendarId")
+    }
+}
