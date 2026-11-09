@@ -27,7 +27,7 @@ import javax.inject.Singleton
 
 /**
  * 일정 사본 표를 기기 캘린더에 맞추는 시작점. 사본 표에 쓰는 것은 이 맞추기와 세션 폐기 정리뿐이다.
- * 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰, 연결 바뀜, [reconcile]을 기다리는 호출자다.
+ * 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰, 연결 바뀜, AI 대화 요청 직전에 [reconcile]을 기다리는 사본 올리기다.
  */
 @Singleton
 class CalendarEventSync @Inject internal constructor(
