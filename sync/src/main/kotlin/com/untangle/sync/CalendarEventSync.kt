@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
@@ -66,7 +67,11 @@ class CalendarEventSync @Inject internal constructor(
 
     @OptIn(FlowPreview::class)
     private fun observeCalendarChanges(): Job = scope.launch {
-        calendar.observeChanges().debounce(CHANGE_DEBOUNCE_MS).collect { reconcile() }
+        calendar.observeChanges()
+            // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 전면으로 돌아오면 다시 구독한다.
+            .catch { if (it !is SecurityException) throw it }
+            .debounce(CHANGE_DEBOUNCE_MS)
+            .collect { reconcile() }
     }
 
     private fun request() {

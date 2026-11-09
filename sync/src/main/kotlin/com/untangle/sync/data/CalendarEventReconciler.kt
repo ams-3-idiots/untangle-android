@@ -1,8 +1,11 @@
 package com.untangle.sync.data
 
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.calendar.DeviceCalendarDataSource
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.CalendarInstance
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventSyncStateEntity
@@ -29,6 +32,8 @@ internal class CalendarEventReconciler @Inject constructor(
     private val linkStore: CalendarLinkPreferencesDataSource,
     private val calendar: DeviceCalendarDataSource,
     private val eventDao: EventDao,
+    private val tokenManager: TokenManager,
+    private val transactionRunner: TransactionRunner,
 ) {
 
     /** 실패와 멈춤에서는 표를 그대로 둔다. 빈 기간으로 읽어 비교하면 멈춤에서 보여야 할 마지막 값이 지워진다. */
@@ -40,6 +45,10 @@ internal class CalendarEventReconciler @Inject constructor(
             state = null
         }
         if (link == null) return CalendarReconcileResult.SKIPPED
+        // 콜드 스타트의 첫 전면 진입은 인증 하이드레이션보다 먼저 온다.
+        if (tokenManager.authState.first { it != AuthState.Loading } != AuthState.Authenticated) {
+            return CalendarReconcileResult.SKIPPED
+        }
 
         val info = link.toCalendarInfo()
         val range = syncRange(today, zone)
@@ -69,15 +78,21 @@ internal class CalendarEventReconciler @Inject constructor(
         if (state != null && state.hasSameRange(range.startMillis, range.endMillisExclusive) &&
             state.fullHash == newState.fullHash
         ) {
-            if (state != newState) eventDao.applyChangedEvents(emptyList(), emptyList(), newState)
-            return CalendarReconcileResult.SYNCED
+            if (state == newState) return CalendarReconcileResult.SYNCED
+            return writeIfSignedIn { eventDao.applyChangedEvents(emptyList(), emptyList(), newState) }
         }
 
         val stored = eventDao.getKeysAndContentHashes().associate { it.key to it.contentHash }
         val upserted = rows.filter { stored[it.key] != it.contentHash }
         val removed = stored.keys - rows.mapTo(HashSet()) { it.key }
-        eventDao.applyChangedEvents(upserted, removed.toList(), newState)
-        return CalendarReconcileResult.SYNCED
+        return writeIfSignedIn { eventDao.applyChangedEvents(upserted, removed.toList(), newState) }
+    }
+
+    /** 인증 확인과 쓰기가 한 트랜잭션이라, 세션 폐기가 표를 비운 뒤에 앞 계정의 회차를 다시 쓰지 않는다. */
+    private suspend fun writeIfSignedIn(write: suspend () -> Unit): CalendarReconcileResult = transactionRunner.run {
+        if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarReconcileResult.SKIPPED
+        write()
+        CalendarReconcileResult.SYNCED
     }
 }
 

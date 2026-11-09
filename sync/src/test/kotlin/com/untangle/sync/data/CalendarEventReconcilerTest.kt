@@ -1,10 +1,13 @@
 package com.untangle.sync.data
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.auth.AuthState
+import com.untangle.core.auth.TokenManager
 import com.untangle.core.calendar.DeviceCalendarDataSource
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.DeviceCalendarType
+import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
@@ -17,6 +20,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -29,7 +33,12 @@ class CalendarEventReconcilerTest {
     private val linkStore = mockk<CalendarLinkPreferencesDataSource>()
     private val calendar = mockk<DeviceCalendarDataSource>()
     private val eventDao = mockk<EventDao>(relaxed = true)
-    private val reconciler = CalendarEventReconciler(linkStore, calendar, eventDao)
+    private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
+    private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarEventReconcilerTest.authState }
+    private val transactionRunner = object : TransactionRunner {
+        override suspend fun <T> run(block: suspend () -> T): T = block()
+    }
+    private val reconciler = CalendarEventReconciler(linkStore, calendar, eventDao, tokenManager, transactionRunner)
 
     @Test
     fun range_isThirtyDaysBeforeTodayMidnightToOneEightyDaysAfter() {
@@ -213,6 +222,32 @@ class CalendarEventReconcilerTest {
         reconcile()
 
         coVerify { eventDao.clearEventsAndSyncState() }
+    }
+
+    @Test
+    fun sessionEndedWhileReading_doesNotWriteRows() = runTest {
+        link(GOOGLE)
+        stored()
+        coEvery { calendar.findCalendar(GOOGLE.info()) } returns device(GOOGLE)
+        coEvery { calendar.readInstances(GOOGLE.info(), any(), any()) } coAnswers {
+            authState.value = AuthState.Unauthenticated
+            listOf(instance(1))
+        }
+
+        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+
+        assertNoWrites()
+    }
+
+    @Test
+    fun signedOut_doesNotReadCalendar() = runTest {
+        link(GOOGLE)
+        stored()
+        authState.value = AuthState.Unauthenticated
+
+        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+
+        coVerify(exactly = 0) { calendar.findCalendar(any()) }
     }
 
     private suspend fun reconcile() = reconciler.reconcile(TODAY, ZONE)
