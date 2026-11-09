@@ -1,6 +1,7 @@
 package com.untangle.sync.data.di
 
 import com.untangle.core.cache.CacheCleaner
+import com.untangle.core.datastore.calendar.CalendarLinkPreferencesDataSource
 import com.untangle.core.datastore.sync.SyncStatusPreferencesDataSource
 import com.untangle.sync.data.local.SyncPreferencesDataSource
 import dagger.Binds
@@ -22,5 +23,9 @@ internal interface SyncCacheModule {
         @Provides
         @IntoSet
         fun provideSyncStatusCleaner(source: SyncStatusPreferencesDataSource): CacheCleaner = CacheCleaner(source::clear)
+
+        @Provides
+        @IntoSet
+        fun provideCalendarLinkCleaner(source: CalendarLinkPreferencesDataSource): CacheCleaner = CacheCleaner(source::clear)
     }
 }
