@@ -9,12 +9,11 @@ import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.calendar.model.DeviceCalendarType
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
 import com.untangle.core.database.model.EventSyncStateEntity
-import com.untangle.core.datastore.calendar.CalendarLinkPreferencesDataSource
-import com.untangle.core.datastore.calendar.LinkedCalendar
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -30,7 +29,6 @@ import java.time.ZonedDateTime
 
 class CalendarEventReconcilerTest {
 
-    private val linkStore = mockk<CalendarLinkPreferencesDataSource>()
     private val calendar = mockk<DeviceCalendarDataSource>()
     private val eventDao = mockk<EventDao>(relaxed = true)
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
@@ -38,7 +36,7 @@ class CalendarEventReconcilerTest {
     private val transactionRunner = object : TransactionRunner {
         override suspend fun <T> run(block: suspend () -> T): T = block()
     }
-    private val reconciler = CalendarEventReconciler(linkStore, calendar, eventDao, tokenManager, transactionRunner)
+    private val reconciler = CalendarEventReconciler(calendar, eventDao, tokenManager, transactionRunner)
 
     @Test
     fun range_isThirtyDaysBeforeTodayMidnightToOneEightyDaysAfter() {
@@ -196,7 +194,7 @@ class CalendarEventReconcilerTest {
 
     @Test
     fun localCalendarWithoutICalUid_isIdentifiedByDeviceCalendarIdAndStored() = runTest {
-        val local = LinkedCalendar("Phone", "LOCAL", calendarSyncId = null, deviceCalendarId = 3)
+        val local = local(calendarId = 3)
         link(local)
         stored(state(local, calendarId = 3), instance(1).toEntity())
         calendarReturns(instance(1), instance(2, iCalUid = null), linked = local)
@@ -215,8 +213,8 @@ class CalendarEventReconcilerTest {
 
     @Test
     fun localCalendarSwitchedToAnotherLocal_clearsTable() = runTest {
-        link(LinkedCalendar("Phone", "LOCAL", calendarSyncId = null, deviceCalendarId = 4))
-        stored(state(LinkedCalendar("Phone", "LOCAL", null, 3), calendarId = 3), instance(1).toEntity())
+        link(local(calendarId = 4))
+        stored(state(local(calendarId = 3), calendarId = 3), instance(1).toEntity())
         coEvery { calendar.findCalendar(any()) } returns null
 
         reconcile()
@@ -258,8 +256,8 @@ class CalendarEventReconcilerTest {
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
     }
 
-    private fun link(linked: LinkedCalendar?) {
-        every { linkStore.linkedCalendar } returns flowOf(linked)
+    private fun link(linked: CalendarLinkEntity?) {
+        every { eventDao.observeCalendarLink() } returns flowOf(linked)
     }
 
     private fun stored(state: EventSyncStateEntity? = null, vararg rows: EventEntity) {
@@ -267,12 +265,12 @@ class CalendarEventReconcilerTest {
         coEvery { eventDao.getKeysAndContentHashes() } returns rows.map { EventKeyAndContentHash(it.key, it.contentHash) }
     }
 
-    private fun calendarReturns(vararg instances: CalendarInstance, linked: LinkedCalendar = GOOGLE, calendarId: Long = linked.deviceCalendarId) {
+    private fun calendarReturns(vararg instances: CalendarInstance, linked: CalendarLinkEntity = GOOGLE, calendarId: Long = linked.calendarId) {
         coEvery { calendar.findCalendar(linked.info()) } returns device(linked, calendarId)
         coEvery { calendar.readInstances(linked.info(), any(), any()) } returns instances.toList()
     }
 
-    private fun device(linked: LinkedCalendar, calendarId: Long = linked.deviceCalendarId) = DeviceCalendarType(
+    private fun device(linked: CalendarLinkEntity, calendarId: Long = linked.calendarId) = DeviceCalendarType(
         info = linked.info().copy(deviceCalendarId = calendarId),
         displayName = "calendar",
         color = 0xFF0000,
@@ -281,9 +279,9 @@ class CalendarEventReconcilerTest {
         isPrimary = false,
     )
 
-    private fun LinkedCalendar.info() = CalendarInfo(accountName, accountType, calendarSyncId, deviceCalendarId)
+    private fun CalendarLinkEntity.info() = CalendarInfo(accountName, accountType, calendarSyncId, calendarId)
 
-    private fun state(linked: LinkedCalendar, calendarId: Long = 7, fullHash: Long = 0): EventSyncStateEntity {
+    private fun state(linked: CalendarLinkEntity, calendarId: Long = 7, fullHash: Long = 0): EventSyncStateEntity {
         val range = syncRange(TODAY, ZONE)
         return EventSyncStateEntity(
             accountName = linked.accountName,
@@ -318,6 +316,9 @@ class CalendarEventReconcilerTest {
     private companion object {
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
         val TODAY: LocalDate = LocalDate.of(2026, 11, 9)
-        val GOOGLE = LinkedCalendar("me@example.com", "com.google", calendarSyncId = "primary", deviceCalendarId = 7)
+        fun local(calendarId: Long) =
+            CalendarLinkEntity(accountName = "Phone", accountType = "LOCAL", calendarId = calendarId, calendarSyncId = null)
+
+        val GOOGLE = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "primary")
     }
 }

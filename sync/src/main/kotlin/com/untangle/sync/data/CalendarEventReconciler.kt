@@ -7,10 +7,9 @@ import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.CalendarInstance
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventSyncStateEntity
-import com.untangle.core.datastore.calendar.CalendarLinkPreferencesDataSource
-import com.untangle.core.datastore.calendar.LinkedCalendar
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
@@ -29,7 +28,6 @@ private const val RANGE_PAST_DAYS = 30L
 private const val RANGE_FUTURE_DAYS = 180L
 
 internal class CalendarEventReconciler @Inject constructor(
-    private val linkStore: CalendarLinkPreferencesDataSource,
     private val calendar: DeviceCalendarDataSource,
     private val eventDao: EventDao,
     private val tokenManager: TokenManager,
@@ -38,7 +36,7 @@ internal class CalendarEventReconciler @Inject constructor(
 
     /** 실패와 멈춤에서는 표를 그대로 둔다. 빈 기간으로 읽어 비교하면 멈춤에서 보여야 할 마지막 값이 지워진다. */
     suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
-        val link = linkStore.linkedCalendar.first()
+        val link = eventDao.observeCalendarLink().first()
         var state = eventDao.getSyncState()
         if (state != null && (link == null || !state.isSameCalendar(link))) {
             eventDao.clearEventsAndSyncState()
@@ -97,13 +95,13 @@ internal class CalendarEventReconciler @Inject constructor(
 }
 
 // 로컬 캘린더는 calendarSyncId가 없어 기기 안 번호로 가른다.
-private fun EventSyncStateEntity.isSameCalendar(link: LinkedCalendar): Boolean =
+private fun EventSyncStateEntity.isSameCalendar(link: CalendarLinkEntity): Boolean =
     accountName == link.accountName &&
         accountType == link.accountType &&
         calendarSyncId == link.calendarSyncId &&
-        (calendarSyncId != null || calendarId == link.deviceCalendarId)
+        (calendarSyncId != null || calendarId == link.calendarId)
 
-private fun LinkedCalendar.toCalendarInfo() = CalendarInfo(accountName, accountType, calendarSyncId, deviceCalendarId)
+private fun CalendarLinkEntity.toCalendarInfo() = CalendarInfo(accountName, accountType, calendarSyncId, calendarId)
 
 internal fun CalendarInstance.toEntity(): EventEntity {
     val row = EventEntity(

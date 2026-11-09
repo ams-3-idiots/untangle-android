@@ -8,6 +8,7 @@ import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.dao.TaskSyncStateDao
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EngagementActivityEntity
 import com.untangle.core.database.model.EngagementCursorEntity
 import com.untangle.core.database.model.EngagementEventEntity
@@ -31,6 +32,7 @@ import com.untangle.core.database.model.TaskSyncStateEntity
         EngagementActivityEntity::class,
         EventEntity::class,
         EventSyncStateEntity::class,
+        CalendarLinkEntity::class,
     ],
     version = 16,
     exportSchema = true,

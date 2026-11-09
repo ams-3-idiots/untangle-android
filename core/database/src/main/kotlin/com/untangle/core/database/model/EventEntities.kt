@@ -105,6 +105,28 @@ data class EventSyncStateEntity(
     }
 }
 
+/**
+ * 이 기기가 연결한 캘린더. 한 행(`id` = [SINGLE_ROW_ID])뿐이고 행이 없으면 연결하지 않았거나 연동을 끈 것이다.
+ * 사용자가 고른 값이라 맞춘 결과인 [EventSyncStateEntity]와 따로 둔다: 맞추기는 두 식별을 견줘 캘린더가 바뀐 것을 안다.
+ * 칸의 뜻은 [EventSyncStateEntity]의 같은 이름 칸과 같다.
+ */
+@Entity(tableName = "calendar_link", primaryKeys = ["id"])
+data class CalendarLinkEntity(
+    val id: Int = SINGLE_ROW_ID,
+    @ColumnInfo(name = "account_name")
+    val accountName: String,
+    @ColumnInfo(name = "account_type")
+    val accountType: String,
+    @ColumnInfo(name = "calendar_id")
+    val calendarId: Long,
+    @ColumnInfo(name = "calendar_sync_id")
+    val calendarSyncId: String?,
+) {
+    companion object {
+        const val SINGLE_ROW_ID = 0
+    }
+}
+
 /** 맞춘 상태와 그 기간의 회차를 한 시점에 읽은 값. 회차는 키 순서다. */
 data class EventSyncSnapshot(
     val state: EventSyncStateEntity,
