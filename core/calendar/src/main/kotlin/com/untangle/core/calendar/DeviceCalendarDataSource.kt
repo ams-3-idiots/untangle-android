@@ -27,10 +27,10 @@ class DeviceCalendarDataSource @Inject constructor(
     @ApplicationContext private val context: Context,
 ) {
 
-    suspend fun listCalendars(): List<DeviceCalendarType> = read { queryCalendars() }
+    suspend fun listCalendars(): List<DeviceCalendarType> = withContext(Dispatchers.IO) { queryCalendars() }
 
     /** 목록에 들지 않거나 사라진 캘린더는 null이다. */
-    suspend fun findCalendar(info: CalendarInfo): DeviceCalendarType? = read { findRow(info) }
+    suspend fun findCalendar(info: CalendarInfo): DeviceCalendarType? = withContext(Dispatchers.IO) { findRow(info) }
 
     /**
      * 끝은 포함하지 않는다. 시작이 끝보다 앞서야 한다.
@@ -43,9 +43,9 @@ class DeviceCalendarDataSource @Inject constructor(
         endMillisExclusive: Long,
     ): List<CalendarInstance>? {
         require(startMillis < endMillisExclusive) { "기간의 시작이 끝보다 앞서야 합니다" }
-        return read {
-            val calendar = findRow(info) ?: return@read null
-            queryInstances(calendar.info.deviceCalendarId, startMillis, endMillisExclusive)
+        return withContext(Dispatchers.IO) {
+            val selectedCalendar = findRow(info) ?: return@withContext null
+            queryInstances(selectedCalendar.info.deviceCalendarId, startMillis, endMillisExclusive)
         }
     }
 
@@ -59,8 +59,6 @@ class DeviceCalendarDataSource @Inject constructor(
         context.contentResolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
         awaitClose { context.contentResolver.unregisterContentObserver(observer) }
     }.conflate()
-
-    private suspend fun <T> read(block: () -> T): T = withContext(Dispatchers.IO) { block() }
 
     private fun findRow(info: CalendarInfo): DeviceCalendarType? {
         val isLocal = info.accountType == CalendarContract.ACCOUNT_TYPE_LOCAL
