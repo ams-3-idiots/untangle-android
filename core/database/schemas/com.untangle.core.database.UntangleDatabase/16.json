@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "ad25a0396b4aefff727554a53bd46c14",
+    "identityHash": "af80730110338e87e3a01971656a9cda",
     "entities": [
       {
         "tableName": "tasks",
@@ -517,7 +517,7 @@
       },
       {
         "tableName": "event",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `identity_key` TEXT NOT NULL, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, PRIMARY KEY(`event_id`, `original_start_millis`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`event_id` INTEGER NOT NULL, `original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, `end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, `location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, PRIMARY KEY(`event_id`, `original_start_millis`))",
         "fields": [
           {
             "fieldPath": "eventId",
@@ -553,12 +553,6 @@
             "fieldPath": "timeZone",
             "columnName": "time_zone",
             "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "identityKey",
-            "columnName": "identity_key",
-            "affinity": "TEXT",
-            "notNull": true
           },
           {
             "fieldPath": "originalEventId",
@@ -690,7 +684,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ad25a0396b4aefff727554a53bd46c14')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'af80730110338e87e3a01971656a9cda')"
     ]
   }
 }

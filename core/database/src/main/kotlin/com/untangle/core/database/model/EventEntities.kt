@@ -29,8 +29,6 @@ data class EventEntity(
     val isAllDay: Boolean,
     @ColumnInfo(name = "time_zone")
     val timeZone: String?,
-    @ColumnInfo(name = "identity_key")
-    val identityKey: String,
     /** 예외 회차가 속한 원래 반복 일정의 `_ID`. 예외 회차가 아니면 null이고, 기기 안에서만 통하므로 서버로 보내지 않는다. */
     @ColumnInfo(name = "original_event_id")
     val originalEventId: Long?,

@@ -274,7 +274,7 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
             "CREATE TABLE IF NOT EXISTS `event` (`event_id` INTEGER NOT NULL, " +
                 "`original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, " +
                 "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
-                "`identity_key` TEXT NOT NULL, `original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, " +
+                "`original_event_id` INTEGER, `sync_id` TEXT, `title` TEXT, " +
                 "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
                 "PRIMARY KEY(`event_id`, `original_start_millis`))",
         )

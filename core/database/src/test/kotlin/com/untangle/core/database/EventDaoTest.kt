@@ -248,16 +248,6 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun rowsKeepTheIdentityKey() = runTest {
-        val fallback = event(id = 1).copy(identityKey = "fallback")
-        val iCal = event(id = 2, begin = 20, end = 30)
-
-        dao.replaceAllEvents(listOf(fallback, iCal), state(rangeStart = 0))
-
-        assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE).first()).containsExactly(fallback, iCal).inOrder()
-    }
-
-    @Test
     fun isRecurring_coversSeriesAndMovedExceptions_butNotSingleEvents() {
         assertThat(event(id = 1).isRecurring).isFalse()
         assertThat(event(id = 1).copy(rrule = "").isRecurring).isFalse()
@@ -300,7 +290,6 @@ internal class EventDaoTest {
         endMillis = end,
         isAllDay = false,
         timeZone = "Asia/Seoul",
-        identityKey = "uid-$id",
         originalEventId = null,
         syncId = "sync-$id",
         title = "title",
