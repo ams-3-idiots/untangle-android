@@ -3,7 +3,7 @@ package com.untangle.sync
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.untangle.core.calendar.CalendarProviderReader
+import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
@@ -34,7 +34,7 @@ import javax.inject.Singleton
 @Singleton
 class CalendarEventSync @Inject internal constructor(
     private val reconciler: CalendarEventReconciler,
-    private val calendar: CalendarProviderReader,
+    private val calendarObserver: CalendarProviderObserver,
     private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -71,7 +71,7 @@ class CalendarEventSync @Inject internal constructor(
 
     @OptIn(FlowPreview::class)
     private fun observeCalendarChanges(): Job = scope.launch {
-        calendar.observeChanges()
+        calendarObserver.observeChanges()
             // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 전면으로 돌아오면 다시 구독한다.
             .catch { if (it !is SecurityException) throw it }
             .debounce(CHANGE_DEBOUNCE_MS)
