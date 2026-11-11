@@ -11,7 +11,6 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
-import android.provider.CalendarContract.Reminders
 import androidx.test.core.app.ApplicationProvider
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.CalendarInfo
@@ -266,35 +265,20 @@ class FakeCalendarProvider : ContentProvider() {
             }
             uri == Calendars.CONTENT_URI -> calendars
             uri == Events.CONTENT_URI -> events
-            uri == Reminders.CONTENT_URI -> reminders
             else -> error("예상하지 않은 uri: $uri")
         }
         return cursor(requireNotNull(projection), table.filter { it.matches(selection, selectionArgs) })
     }
 
+    /** 예외 회차만 만든다. */
     override fun insert(uri: Uri, values: ContentValues?): Uri? {
-        var row = requireNotNull(values).valueSet().associate { it.key to it.value }.toMutableMap()
-        when {
-            uri == Events.CONTENT_URI -> events += row
-            uri.toString().startsWith(Events.CONTENT_EXCEPTION_URI.toString()) -> {
-                val masterId = ContentUris.parseId(uri)
-                val master = events.single { it[Events._ID] == masterId }
-                require(PROVIDER_EXCEPTION_COLUMNS.containsAll(row.keys)) { "Exceptions can't overwrite ${row.keys - PROVIDER_EXCEPTION_COLUMNS}" }
-                if (master[Events.RRULE] == null) return null
-                row = exceptionRow(master, row)
-                events += row
-                row[Events._ID] = nextId++
-                reminders.filter { it[Reminders.EVENT_ID] == masterId }
-                    .forEach { reminders += (it + (Reminders.EVENT_ID to row[Events._ID])).toMutableMap() }
-                return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
-            }
-            uri == Reminders.CONTENT_URI -> {
-                reminders += row
-                return uri
-            }
-            else -> error("예상하지 않은 uri: $uri")
-        }
-        row[Events._ID] = nextId++
+        require(uri.toString().startsWith(Events.CONTENT_EXCEPTION_URI.toString())) { "예상하지 않은 uri: $uri" }
+        val mod = requireNotNull(values).valueSet().associate { it.key to it.value }
+        val master = events.single { it[Events._ID] == ContentUris.parseId(uri) }
+        require(PROVIDER_EXCEPTION_COLUMNS.containsAll(mod.keys)) { "Exceptions can't overwrite ${mod.keys - PROVIDER_EXCEPTION_COLUMNS}" }
+        if (master[Events.RRULE] == null) return null
+        val row = exceptionRow(master, mod).apply { put(Events._ID, nextId++) }
+        events += row
         return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
     }
 
@@ -306,11 +290,6 @@ class FakeCalendarProvider : ContentProvider() {
 
     /** 앱이 지우면 동기화 전까지 행이 지움 표시로 남고, 서버 식별값이 없는 예외 회차만 함께 지워진다. */
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
-        if (uri == Reminders.CONTENT_URI) {
-            val removed = reminders.filter { it.matches(selection, selectionArgs) }
-            reminders.removeAll(removed)
-            return removed.size
-        }
         val id = ContentUris.parseId(uri)
         val row = liveEvent(id) ?: return 0
         row[Events.DELETED] = 1
@@ -364,7 +343,6 @@ class FakeCalendarProvider : ContentProvider() {
         val calendars = mutableListOf<Map<String, Any?>>()
         val instances = mutableListOf<Map<String, Any?>>()
         val events = mutableListOf<MutableMap<String, Any?>>()
-        val reminders = mutableListOf<MutableMap<String, Any?>>()
         var nextId = 1_000L
         var lastInstanceUri: Uri? = null
         var lastInstanceSortOrder: String? = null
@@ -374,7 +352,6 @@ class FakeCalendarProvider : ContentProvider() {
             calendars.clear()
             instances.clear()
             events.clear()
-            reminders.clear()
             nextId = 1_000L
             lastInstanceUri = null
             lastInstanceSortOrder = null
