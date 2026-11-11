@@ -79,7 +79,7 @@ class CalendarProviderReader @Inject constructor(
         return resolver.query(
             uri,
             InstanceQuery.PROJECTION,
-            "${Instances.CALENDAR_ID}=?",
+            InstanceQuery.SELECTION,
             arrayOf(calendarId.toString()),
             InstanceQuery.SORT_ORDER,
         )?.use { cursor -> cursor.rows(InstanceQuery::toModel) }
@@ -173,6 +173,9 @@ class CalendarProviderReader @Inject constructor(
         const val UID = 12
         const val SYNC_ID = 13
         const val ORIGINAL_SYNC_ID = 14
+
+        // 값은 부를 때마다 달라 selectionArgs로 따로 넘긴다.
+        const val SELECTION = "${Instances.CALENDAR_ID}=?"
 
         // 한 일정 번호에 회차가 여럿인 것은 아직 고치지 않은 반복 일정뿐이고, 그 회차의 원래 시작 시각이 BEGIN이다.
         // 그래서 이 순서가 (eventId, originalStartMillis) 순서와 같다.
