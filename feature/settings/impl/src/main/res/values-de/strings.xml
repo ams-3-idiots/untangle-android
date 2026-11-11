@@ -30,4 +30,28 @@
     <string name="settings_notification_reminder_title">Aufgabenerinnerungen</string>
     <string name="settings_notification_marketing_title">Werbemitteilungen erhalten</string>
 
+    <string name="settings_row_calendar_link">Gerätekalender verbinden</string>
+    <string name="settings_calendar_unlink_offline">Du kannst das nur mit Internetverbindung ausschalten.</string>
+    <string name="settings_calendar_unlink_failure">Ausschalten fehlgeschlagen. Bitte versuch es noch einmal.</string>
+    <string name="settings_calendar_cd_close">Schließen</string>
+    <string name="settings_calendar_consent_title">Gerätekalender verbinden?</string>
+    <string name="settings_calendar_consent_subtitle">Termine aus dem einen Kalender, den du auswählst, erscheinen im Plan-Tab neben deinen Aufgaben, und Untangle plant Aufgaben um sie herum.</string>
+    <string name="settings_calendar_consent_stored">Beginn, Ende, Titel, Ort und Notizen jedes Termins sowie die zur Anzeige nötigen Informationen werden auf dem Untangle-Server gespeichert und von Untangle (KI) gelesen.</string>
+    <string name="settings_calendar_consent_past">Solange die Verbindung besteht, bleiben auch vergangene Termine auf dem Server gespeichert.</string>
+    <string name="settings_calendar_consent_attendees">Teilnehmende werden nicht auf den Server hochgeladen.</string>
+    <string name="settings_calendar_consent_unlink">Wenn du die Verbindung ausschaltest, werden die auf dem Server gespeicherten Termine sofort gelöscht.</string>
+    <string name="settings_calendar_consent_permission">Im nächsten Schritt fragen wir nach der Kalenderberechtigung.</string>
+    <string name="settings_calendar_consent_agreement">Mit Tippen auf [Verbinden] stimmst du dem oben Genannten zu.</string>
+    <string name="settings_calendar_consent_agree">Verbinden</string>
+    <string name="settings_calendar_permission_title">Kalenderberechtigung ist aus</string>
+    <string name="settings_calendar_permission_body">Erlaube die Kalenderberechtigung in den Einstellungen und komm zurück, um einen Kalender auszuwählen.</string>
+    <string name="settings_calendar_permission_open_settings">Zu den Einstellungen</string>
+    <string name="settings_calendar_picker_title">Kalender auswählen</string>
+    <string name="settings_calendar_picker_description">Du kannst einen der Kalender auf diesem Gerät verbinden.</string>
+    <string name="settings_calendar_picker_empty">Auf diesem Gerät gibt es keinen Kalender, den du verbinden kannst.</string>
+    <string name="settings_calendar_picker_load_failure">Die Kalenderliste konnte nicht geladen werden.</string>
+    <string name="settings_calendar_picker_confirm">Diesen Kalender verbinden</string>
+    <string name="settings_calendar_unnamed">Unbenannter Kalender</string>
+    <string name="settings_calendar_primary">Hauptkalender</string>
+    <string name="settings_calendar_link_failure">Der Kalender konnte nicht verbunden werden. Bitte versuch es noch einmal.</string>
 </resources>

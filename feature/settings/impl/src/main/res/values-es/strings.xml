@@ -30,4 +30,28 @@
     <string name="settings_notification_reminder_title">Recordatorios de tareas</string>
     <string name="settings_notification_marketing_title">Recibir información promocional</string>
 
+    <string name="settings_row_calendar_link">Sincronizar calendario del dispositivo</string>
+    <string name="settings_calendar_unlink_offline">Puedes desactivarlo cuando tengas conexión a internet.</string>
+    <string name="settings_calendar_unlink_failure">No se pudo desactivar. Inténtalo de nuevo.</string>
+    <string name="settings_calendar_cd_close">Cerrar</string>
+    <string name="settings_calendar_consent_title">¿Conectar el calendario del dispositivo?</string>
+    <string name="settings_calendar_consent_subtitle">Los eventos del calendario que elijas aparecerán en la pestaña Plan junto a tus tareas, y Tangle colocará las tareas evitando esos eventos.</string>
+    <string name="settings_calendar_consent_stored">El inicio, el fin, el título, el lugar y las notas de cada evento, junto con la información necesaria para mostrarlo, se guardan en el servidor de Untangle y Tangle (IA) los lee.</string>
+    <string name="settings_calendar_consent_past">Mientras la sincronización esté activa, los eventos pasados también se seguirán guardando en el servidor.</string>
+    <string name="settings_calendar_consent_attendees">Los asistentes no se suben al servidor.</string>
+    <string name="settings_calendar_consent_unlink">Al desactivar la sincronización, los eventos guardados en el servidor se eliminan de inmediato.</string>
+    <string name="settings_calendar_consent_permission">En el siguiente paso te pediremos permiso para el calendario.</string>
+    <string name="settings_calendar_consent_agreement">Al tocar [Conectar], aceptas lo anterior.</string>
+    <string name="settings_calendar_consent_agree">Conectar</string>
+    <string name="settings_calendar_permission_title">El permiso de calendario está desactivado</string>
+    <string name="settings_calendar_permission_body">Permite el acceso al calendario en Ajustes y vuelve para elegir un calendario.</string>
+    <string name="settings_calendar_permission_open_settings">Ir a Ajustes</string>
+    <string name="settings_calendar_picker_title">Elegir un calendario</string>
+    <string name="settings_calendar_picker_description">Puedes conectar uno de los calendarios de este dispositivo.</string>
+    <string name="settings_calendar_picker_empty">No hay calendarios en este dispositivo para conectar.</string>
+    <string name="settings_calendar_picker_load_failure">No se pudo cargar la lista de calendarios.</string>
+    <string name="settings_calendar_picker_confirm">Conectar este calendario</string>
+    <string name="settings_calendar_unnamed">Calendario sin nombre</string>
+    <string name="settings_calendar_primary">Calendario principal</string>
+    <string name="settings_calendar_link_failure">No se pudo conectar el calendario. Inténtalo de nuevo.</string>
 </resources>
