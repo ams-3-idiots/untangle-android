@@ -2,6 +2,7 @@ package com.untangle.core.calendar
 
 import android.app.Application
 import android.content.ContentProvider
+import android.content.ContentUris
 import android.content.ContentValues
 import android.database.Cursor
 import android.database.MatrixCursor
@@ -10,6 +11,7 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
+import android.provider.CalendarContract.Reminders
 import androidx.test.core.app.ApplicationProvider
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.CalendarInfo
@@ -255,35 +257,115 @@ class FakeCalendarProvider : ContentProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): Cursor? {
-        return when {
+        val table = when {
             uri.toString().startsWith(Instances.CONTENT_URI.toString()) -> {
                 lastInstanceUri = uri
                 lastInstanceSortOrder = sortOrder
-                val rows = if (selection == "${Instances.CALENDAR_ID}=?") {
-                    instances.filter { it[Instances.CALENDAR_ID].toString() == selectionArgs!!.single() }
-                } else {
-                    instances
-                }
-                if (returnNullInstances) null else cursor(projection!!, rows)
+                if (returnNullInstances) return null
+                instances
             }
-            uri == Calendars.CONTENT_URI -> cursor(projection!!, calendars)
+            uri == Calendars.CONTENT_URI -> calendars
+            uri == Events.CONTENT_URI -> events
+            uri == Reminders.CONTENT_URI -> reminders
             else -> error("예상하지 않은 uri: $uri")
         }
+        return cursor(requireNotNull(projection), table.filter { it.matches(selection, selectionArgs) })
     }
+
+    override fun insert(uri: Uri, values: ContentValues?): Uri? {
+        var row = requireNotNull(values).valueSet().associate { it.key to it.value }.toMutableMap()
+        when {
+            uri == Events.CONTENT_URI -> events += row
+            uri.toString().startsWith(Events.CONTENT_EXCEPTION_URI.toString()) -> {
+                val masterId = ContentUris.parseId(uri)
+                val master = events.single { it[Events._ID] == masterId }
+                require(PROVIDER_EXCEPTION_COLUMNS.containsAll(row.keys)) { "Exceptions can't overwrite ${row.keys - PROVIDER_EXCEPTION_COLUMNS}" }
+                if (master[Events.RRULE] == null) return null
+                row = exceptionRow(master, row)
+                events += row
+                row[Events._ID] = nextId++
+                reminders.filter { it[Reminders.EVENT_ID] == masterId }
+                    .forEach { reminders += (it + (Reminders.EVENT_ID to row[Events._ID])).toMutableMap() }
+                return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
+            }
+            uri == Reminders.CONTENT_URI -> {
+                reminders += row
+                return uri
+            }
+            else -> error("예상하지 않은 uri: $uri")
+        }
+        row[Events._ID] = nextId++
+        return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
+    }
+
+    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
+        val row = liveEvent(ContentUris.parseId(uri)) ?: return 0
+        requireNotNull(values).valueSet().forEach { row[it.key] = it.value }
+        return 1
+    }
+
+    /** 앱이 지우면 동기화 전까지 행이 지움 표시로 남고, 서버 식별값이 없는 예외 회차만 함께 지워진다. */
+    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+        if (uri == Reminders.CONTENT_URI) {
+            val removed = reminders.filter { it.matches(selection, selectionArgs) }
+            reminders.removeAll(removed)
+            return removed.size
+        }
+        val id = ContentUris.parseId(uri)
+        val row = liveEvent(id) ?: return 0
+        row[Events.DELETED] = 1
+        events.filter { it[Events.ORIGINAL_ID] == id.toString() && it[Events._SYNC_ID] == null }.forEach { it[Events.DELETED] = 1 }
+        return 1
+    }
+
+    override fun getType(uri: Uri): String? = null
+
+    /**
+     * 제공자처럼 원래 일정의 값을 복사하고 넘긴 값을 덮어쓴다. 상태를 넘기지 않으면 미정이고,
+     * 끝은 넘긴 값과 관계없이 시작에 원래 일정의 길이를 더한 값이다.
+     */
+    private fun exceptionRow(master: Map<String, Any?>, mod: Map<String, Any?>): MutableMap<String, Any?> {
+        val row = (master - listOf(Events._ID, Events.RRULE, Events.RDATE, Events.EXRULE, Events.EXDATE)).toMutableMap()
+        row.putAll(mod)
+        row[Events.ORIGINAL_ID] = master[Events._ID].toString()
+        row.putIfAbsent(Events.STATUS, Events.STATUS_TENTATIVE)
+        if (!mod.containsKey(Events.DTSTART)) row[Events.DTSTART] = mod[Events.ORIGINAL_INSTANCE_TIME]
+        val seconds = master[Events.DURATION].toString().removePrefix("P").removeSuffix("S").toLong()
+        row[Events.DTEND] = row[Events.DTSTART].toString().toLong() + seconds * 1_000
+        row.remove(Events.DURATION)
+        return row
+    }
+
+    private fun liveEvent(id: Long) = events.singleOrNull { it[Events._ID] == id && it[Events.DELETED] != 1 }
 
     private fun cursor(projection: Array<out String>, rows: List<Map<String, Any?>>) =
         MatrixCursor(projection).apply {
             rows.forEach { row -> addRow(projection.map { row[it] }) }
         }
 
-    override fun getType(uri: Uri): String? = null
-    override fun insert(uri: Uri, values: ContentValues?): Uri? = null
-    override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
-    override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    /** 접근 계층이 쓰는 `열=?`과 `열 IN (?,…)`을 AND로 이은 조건만 푼다. */
+    private fun Map<String, Any?>.matches(selection: String?, args: Array<out String>?): Boolean {
+        if (selection == null) return true
+        val values = requireNotNull(args).iterator()
+        return selection.split(" AND ").all { clause ->
+            val (column, operand) = clause.split(Regex("\\s*(=| IN )\\s*"), limit = 2)
+            val expected = List(operand.count { it == '?' }) { values.next() }
+            this[column.trim()]?.toString() in expected
+        }
+    }
 
     companion object {
+        /** 제공자 `ALLOWED_IN_EXCEPTION`에서 이 테스트가 닿는 열이다. */
+        val PROVIDER_EXCEPTION_COLUMNS = setOf(
+            Events.TITLE, Events.EVENT_LOCATION, Events.DESCRIPTION, Events.STATUS, Events.DTSTART,
+            Events.EVENT_TIMEZONE, Events.EVENT_END_TIMEZONE, Events.DURATION, Events.ALL_DAY, Events.AVAILABILITY,
+            Events.RRULE, Events.RDATE, Events.EXRULE, Events.EXDATE, Events.ORIGINAL_INSTANCE_TIME, Events.UID_2445,
+        )
         val calendars = mutableListOf<Map<String, Any?>>()
         val instances = mutableListOf<Map<String, Any?>>()
+        val events = mutableListOf<MutableMap<String, Any?>>()
+        val reminders = mutableListOf<MutableMap<String, Any?>>()
+        var nextId = 1_000L
         var lastInstanceUri: Uri? = null
         var lastInstanceSortOrder: String? = null
         var returnNullInstances = false
@@ -291,6 +373,9 @@ class FakeCalendarProvider : ContentProvider() {
         fun reset() {
             calendars.clear()
             instances.clear()
+            events.clear()
+            reminders.clear()
+            nextId = 1_000L
             lastInstanceUri = null
             lastInstanceSortOrder = null
             returnNullInstances = false
