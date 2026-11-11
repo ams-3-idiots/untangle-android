@@ -20,7 +20,6 @@ import io.mockk.every
 import io.mockk.mockk
 import io.mockk.slot
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.time.LocalDate
@@ -83,6 +82,25 @@ class CalendarEventReconcilerTest {
                 any(),
             )
         }
+    }
+
+    @Test
+    fun linkChangedWhileReading_doesNotWriteReadInstances() = runTest {
+        coEvery { eventDao.getCalendarLink() } returnsMany listOf(GOOGLE, null)
+        stored()
+        calendarReturns(instance(1))
+
+        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+
+        assertNoWrites()
+    }
+
+    @Test
+    fun rowHash_separatorInsideValue_doesNotMoveFieldBoundary() {
+        val a = instance(1, title = "a\u001Fb").copy(location = "c").toEntity(7)
+        val b = instance(1, title = "a").copy(location = "b\u001Fc").toEntity(7)
+
+        assertThat(a.contentHash).isNotEqualTo(b.contentHash)
     }
 
     @Test
@@ -252,7 +270,7 @@ class CalendarEventReconcilerTest {
     }
 
     private fun link(linked: CalendarLinkEntity?) {
-        every { eventDao.observeCalendarLink() } returns flowOf(linked)
+        coEvery { eventDao.getCalendarLink() } returns linked
     }
 
     private fun stored(state: EventSyncStateEntity? = null, vararg rows: EventEntity) {
