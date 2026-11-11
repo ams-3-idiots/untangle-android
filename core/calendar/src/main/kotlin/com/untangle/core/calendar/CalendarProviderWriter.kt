@@ -30,7 +30,7 @@ class CalendarProviderWriter @Inject constructor(
         val values = change.toEventValues()
         require(values.size() > 0) { "고칠 항목이 없습니다" }
         write(info) { calendarId ->
-            val target = reader.locate(calendarId, key) ?: throw CalendarEventNotFoundException()
+            val target = reader.lookupOccurrence(calendarId, key) ?: throw CalendarEventNotFoundException()
             val start = target.start
             val written = when {
                 target.exception != null -> updateRow(target.exception.id, values)
@@ -50,7 +50,7 @@ class CalendarProviderWriter @Inject constructor(
 
     /** 반복이 아닌 일정은 [scope]와 관계없이 그 일정을 지운다. */
     suspend fun deleteEvent(info: CalendarInfo, key: EventKey, scope: DeleteScope): Unit = write(info) { calendarId ->
-        val target = reader.locate(calendarId, key) ?: throw CalendarEventNotFoundException()
+        val target = reader.lookupOccurrence(calendarId, key) ?: throw CalendarEventNotFoundException()
         val start = target.start
         if (start != null && scope == DeleteScope.OCCURRENCE) {
             val canceled = ContentValues().withStatus(Events.STATUS_CANCELED)
@@ -65,7 +65,7 @@ class CalendarProviderWriter @Inject constructor(
         val masterId = target.master.id
         // 앱이 동기화된 원래 일정을 지우면 제공자는 서버 식별값이 없는 예외 회차만 지우고, 동기화된 예외 회차는
         // 다음 동기화까지 회차로 남긴다. 그래서 예외 회차를 먼저 직접 지운다.
-        if (start != null) reader.queryEvents("${Events.ORIGINAL_ID}=?", masterId).forEach { deleteRow(it.id) }
+        if (start != null) reader.loadEvents("${Events.ORIGINAL_ID}=?", masterId).forEach { deleteRow(it.id) }
         if (!deleteRow(masterId)) throw CalendarEventNotFoundException()
     }
 

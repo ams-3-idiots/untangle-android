@@ -13,6 +13,7 @@ import androidx.core.database.getStringOrNull
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.calendar.model.ProviderCalendar
+import com.untangle.core.calendar.model.ProviderEvent
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.TimeRange
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -46,35 +47,36 @@ class CalendarProviderReader @Inject constructor(
     /** 쓰기 직전에 그 회차의 지금 값을 다시 읽는다. 캘린더나 회차가 없으면 null이다. 비교와 다시 묻기는 부르는 쪽이 한다. */
     suspend fun lookupEvent(info: CalendarInfo, key: EventKey): ProviderInstance? = withContext(Dispatchers.IO) {
         val selectedCalendar = lookupCalendar(info) ?: return@withContext null
-        locate(selectedCalendar.info.deviceCalendarId, key)?.instance
+        lookupOccurrence(selectedCalendar.info.deviceCalendarId, key)?.instance
     }
 
-    /** [start]는 반복 일정 회차의 원래 시작 시각이고, 반복이 아닌 일정은 null이다. */
-    internal class Target(val master: EventRow, val exception: EventRow?, val start: Long?, val instance: ProviderInstance)
+    /**
+     * 고치거나 지울 회차 하나와 그 회차가 속한 일정 행들이다. [start]는 반복 일정 회차의 원래 시작 시각이고,
+     * 반복이 아닌 일정은 null이다. [exception]은 그 회차가 이미 예외 회차일 때만 있다.
+     */
+    internal class Occurrence(val master: ProviderEvent, val exception: ProviderEvent?, val start: Long?, val instance: ProviderInstance)
 
     /** 예외 회차의 일정 번호로 찾아도 원래 일정에서 다시 찾으므로, 읽은 뒤 생긴 예외 회차도 같은 회차로 찾는다. */
-    internal fun locate(calendarId: Long, key: EventKey): Target? {
-        val row = queryEvent(calendarId, key.eventId) ?: return null
-        val master = row.originalId?.let { queryEvent(calendarId, it) } ?: row.takeIf { it.originalId == null } ?: return null
+    internal fun lookupOccurrence(calendarId: Long, key: EventKey): Occurrence? {
+        fun lookup(eventId: Long) = loadEvents("${Events._ID}=? AND ${Events.CALENDAR_ID}=?", eventId, calendarId).firstOrNull()
+        val row = lookup(key.eventId) ?: return null
+        val master = row.originalId?.let(::lookup) ?: row.takeIf { it.originalId == null } ?: return null
         val start = key.originalStartMillis.takeIf { master.isRecurring }
         if (start == null && key.originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT) return null
         val exception = start?.let {
-            queryEvents("${Events.ORIGINAL_ID}=? AND ${Events.ORIGINAL_INSTANCE_TIME}=?", master.id, it).firstOrNull()
+            loadEvents("${Events.ORIGINAL_ID}=? AND ${Events.ORIGINAL_INSTANCE_TIME}=?", master.id, it).firstOrNull()
         }
         // 예외 회차의 번호는 그 회차의 원래 시작 시각과 함께일 때만 받는다.
         if (exception?.status == Events.STATUS_CANCELED || (row.originalId != null && exception?.id != row.id)) return null
         val shown = exception ?: master
-        val instance = queryInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart) ?: return null
-        return Target(master, exception, start, instance)
+        val instance = lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart) ?: return null
+        return Occurrence(master, exception, start, instance)
     }
 
-    private fun queryEvent(calendarId: Long, eventId: Long): EventRow? =
-        queryEvents("${Events._ID}=? AND ${Events.CALENDAR_ID}=?", eventId, calendarId).firstOrNull()
-
-    internal fun queryEvents(selection: String, vararg args: Any): List<EventRow> =
+    /** 지움 표시 행은 거른다. */
+    internal fun loadEvents(selection: String, vararg args: Any): List<ProviderEvent> =
         resolver.query(Events.CONTENT_URI, EventQuery.PROJECTION, selection, args.map(Any::toString).toTypedArray(), null)
             ?.use { cursor -> cursor.buildList(EventQuery::toModel) }
-            ?.filterNot { it.deleted }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     private fun queryCalendars(): List<ProviderCalendar> =
@@ -83,10 +85,11 @@ class CalendarProviderReader @Inject constructor(
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     /** [eventId] 일정의 회차 가운데 [beginMillis]에 시작하는 것이다. 그 시각에 걸친 다른 일정의 회차는 거른다. */
-    private fun queryInstance(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
-        queryInstances(calendarId, TimeRange(beginMillis, beginMillis + 1), eventId).firstOrNull { it.beginMillis == beginMillis }
+    private fun lookupInstance(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
+        queryInstances(calendarId, TimeRange(beginMillis, beginMillis + 1))
+            .firstOrNull { it.eventId == eventId && it.beginMillis == beginMillis }
 
-    private fun queryInstances(calendarId: Long, range: TimeRange, eventId: Long? = null): List<ProviderInstance> {
+    private fun queryInstances(calendarId: Long, range: TimeRange): List<ProviderInstance> {
         val uri = Instances.CONTENT_URI.buildUpon()
             .also { ContentUris.appendId(it, range.startMillis) }
             .also { ContentUris.appendId(it, range.endMillisExclusive - 1) }
@@ -94,22 +97,13 @@ class CalendarProviderReader @Inject constructor(
         return resolver.query(
             uri,
             InstanceQuery.PROJECTION,
-            InstanceQuery.SELECTION + if (eventId != null) " AND ${Instances.EVENT_ID}=?" else "",
-            listOfNotNull(calendarId, eventId).map(Long::toString).toTypedArray(),
+            InstanceQuery.SELECTION,
+            arrayOf(calendarId.toString()),
             InstanceQuery.SORT_ORDER,
         )?.use { cursor -> cursor.buildList(InstanceQuery::toModel) }
             ?.filter { it.endMillis > range.startMillis || it.beginMillis == range.startMillis }
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
-
-    internal class EventRow(
-        val id: Long,
-        val dtStart: Long,
-        val status: Int?,
-        val isRecurring: Boolean,
-        val originalId: Long?,
-        val deleted: Boolean,
-    )
 
     /** 순번은 [PROJECTION]의 열 순서다. 열을 더하거나 옮기면 순번도 함께 고친다. */
     private object EventQuery {
@@ -130,13 +124,12 @@ class CalendarProviderReader @Inject constructor(
         const val ORIGINAL_ID = 5
         const val DELETED = 6
 
-        fun toModel(c: Cursor) = EventRow(
+        fun toModel(c: Cursor): ProviderEvent? = if (c.getIntOrNull(DELETED) == 1) null else ProviderEvent(
             id = c.getLong(ID),
             dtStart = c.getLong(DTSTART),
             status = c.getIntOrNull(STATUS),
             isRecurring = c.text(RRULE) != null || c.text(RDATE) != null,
             originalId = c.getLongOrNull(ORIGINAL_ID),
-            deleted = c.getIntOrNull(DELETED) == 1,
         )
     }
 
@@ -253,10 +246,9 @@ class CalendarProviderReader @Inject constructor(
     }
 }
 
-internal fun <T : Any> Cursor.buildList(toModel: (Cursor) -> T?): List<T> {
+private fun <T : Any> Cursor.buildList(toModel: (Cursor) -> T?): List<T> {
     val cursor = this
     return kotlin.collections.buildList { while (cursor.moveToNext()) toModel(cursor)?.let(::add) }
 }
 
-internal fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
-
+private fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
