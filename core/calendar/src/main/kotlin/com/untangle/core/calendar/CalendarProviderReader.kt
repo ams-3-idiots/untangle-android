@@ -191,7 +191,9 @@ class CalendarProviderReader @Inject constructor(
     }
 }
 
-private fun <T : Any> Cursor.buildList(toModel: (Cursor) -> T?): List<T> =
-    kotlin.collections.buildList { while (moveToNext()) toModel(this@buildList)?.let(::add) }
+private fun <T : Any> Cursor.buildList(toModel: (Cursor) -> T?): List<T> {
+    val cursor = this
+    return kotlin.collections.buildList { while (cursor.moveToNext()) toModel(cursor)?.let(::add) }
+}
 
 private fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
