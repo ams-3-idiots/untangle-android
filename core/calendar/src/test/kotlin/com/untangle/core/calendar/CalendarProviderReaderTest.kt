@@ -11,7 +11,6 @@ import android.provider.CalendarContract.Calendars
 import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.test.core.app.ApplicationProvider
-import app.cash.turbine.test
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.TimeRange
@@ -192,15 +191,6 @@ class CalendarProviderReaderTest {
         val result = reader.loadInstances(googleInfo, TimeRange(100, 200))!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L, 3L)
-    }
-
-    @Test
-    fun `일정이 바뀌면 내용 없이 신호만 내놓는다`() = runTest {
-        reader.observeChanges().test {
-            app.contentResolver.notifyChange(CalendarContract.CONTENT_URI, null)
-            assertThat(awaitItem()).isEqualTo(Unit)
-            cancelAndIgnoreRemainingEvents()
-        }
     }
 
     private suspend fun readOne(): ProviderInstance =

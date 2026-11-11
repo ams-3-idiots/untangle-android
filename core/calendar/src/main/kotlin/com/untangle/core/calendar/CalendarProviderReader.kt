@@ -2,7 +2,6 @@ package com.untangle.core.calendar
 
 import android.content.ContentUris
 import android.content.Context
-import android.database.ContentObserver
 import android.database.Cursor
 import android.provider.CalendarContract
 import android.provider.CalendarContract.Calendars
@@ -18,10 +17,6 @@ import com.untangle.core.calendar.model.TimeRange
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.channels.awaitClose
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.callbackFlow
-import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.withContext
 
 class CalendarProviderReader @Inject constructor(
@@ -46,16 +41,6 @@ class CalendarProviderReader @Inject constructor(
             val selectedCalendar = lookupCalendar(info) ?: return@withContext null
             queryInstances(selectedCalendar.info.deviceCalendarId, range)
         }
-
-    fun observeChanges(): Flow<Unit> = callbackFlow {
-        val observer = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) {
-                trySend(Unit)
-            }
-        }
-        resolver.registerContentObserver(CalendarContract.CONTENT_URI, true, observer)
-        awaitClose { resolver.unregisterContentObserver(observer) }
-    }.conflate()
 
     private fun queryCalendars(): List<ProviderCalendar> =
         resolver.query(Calendars.CONTENT_URI, CalendarQuery.PROJECTION, null, null, null)
