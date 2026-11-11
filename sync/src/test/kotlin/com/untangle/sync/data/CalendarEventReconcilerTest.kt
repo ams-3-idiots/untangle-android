@@ -57,9 +57,6 @@ class CalendarEventReconcilerTest {
         val state = slot<EventSyncStateEntity>()
         coVerify { eventDao.applyChangedEvents(match { it.map(EventEntity::eventId) == listOf(1L, 2L) }, emptyList(), capture(state)) }
         val range = syncRange(TODAY, ZONE)
-        assertThat(state.captured.accountName).isEqualTo(GOOGLE.accountName)
-        assertThat(state.captured.accountType).isEqualTo(GOOGLE.accountType)
-        assertThat(state.captured.calendarSyncId).isEqualTo(GOOGLE.calendarSyncId)
         assertThat(state.captured.rangeStartMillis).isEqualTo(range.startMillis)
         assertThat(state.captured.rangeEndMillis).isEqualTo(range.endMillisExclusive)
         assertThat(state.captured.rangeTimeZone).isEqualTo(ZONE.id)
@@ -70,10 +67,10 @@ class CalendarEventReconcilerTest {
         link(GOOGLE)
         val unchanged = instance(1)
         stored(
-            state(GOOGLE, fullHash = 0),
-            unchanged.toEntity(),
-            instance(2, title = "old").toEntity(),
-            instance(3).toEntity(),
+            state(fullHash = 0),
+            unchanged.toEntity(7),
+            instance(2, title = "old").toEntity(7),
+            instance(3).toEntity(7),
         )
         calendarReturns(unchanged, instance(2, title = "new"))
 
@@ -91,8 +88,8 @@ class CalendarEventReconcilerTest {
     @Test
     fun sameRangeAndFullHash_skipsRowComparisonAndWrites() = runTest {
         link(GOOGLE)
-        val rows = listOf(instance(1).toEntity(), instance(2).toEntity())
-        stored(state(GOOGLE, fullHash = fullHash(rows)), *rows.toTypedArray())
+        val rows = listOf(instance(1).toEntity(7), instance(2).toEntity(7))
+        stored(state(fullHash = fullHash(rows)), *rows.toTypedArray())
         calendarReturns(instance(1), instance(2))
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SYNCED)
@@ -103,18 +100,19 @@ class CalendarEventReconcilerTest {
 
     @Test
     fun rowHash_isStableAndChangesWithAnyStoredField() {
-        val row = instance(1).toEntity()
+        val row = instance(1).toEntity(7)
 
-        assertThat(instance(1).toEntity().contentHash).isEqualTo(row.contentHash)
-        assertThat(instance(1, title = "other").toEntity().contentHash).isNotEqualTo(row.contentHash)
-        assertThat(instance(1).copy(description = "memo").toEntity().contentHash).isNotEqualTo(row.contentHash)
-        assertThat(instance(1).copy(endMillis = 99).toEntity().contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1).toEntity(7).contentHash).isEqualTo(row.contentHash)
+        assertThat(instance(1, title = "other").toEntity(7).contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1).copy(description = "memo").toEntity(7).contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1).copy(endMillis = 99).toEntity(7).contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1).toEntity(8).contentHash).isNotEqualTo(row.contentHash)
     }
 
     @Test
     fun permissionDenied_keepsTableAndState() = runTest {
         link(GOOGLE)
-        stored(state(GOOGLE), instance(1).toEntity())
+        stored(state(), instance(1).toEntity(7))
         coEvery { calendar.findCalendar(any()) } throws SecurityException()
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
@@ -125,7 +123,7 @@ class CalendarEventReconcilerTest {
     @Test
     fun calendarMissing_keepsTableAndState() = runTest {
         link(GOOGLE)
-        stored(state(GOOGLE), instance(1).toEntity())
+        stored(state(), instance(1).toEntity(7))
         coEvery { calendar.findCalendar(any()) } returns null
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
@@ -136,7 +134,7 @@ class CalendarEventReconcilerTest {
     @Test
     fun readFailure_keepsTableAndPropagates() = runTest {
         link(GOOGLE)
-        stored(state(GOOGLE), instance(1).toEntity())
+        stored(state(), instance(1).toEntity(7))
         coEvery { calendar.findCalendar(any()) } returns device(GOOGLE)
         coEvery { calendar.readInstances(any(), any(), any()) } throws IllegalStateException("provider")
 
@@ -160,7 +158,7 @@ class CalendarEventReconcilerTest {
     @Test
     fun linkTurnedOff_clearsTableAndState() = runTest {
         link(null)
-        stored(state(GOOGLE), instance(1).toEntity())
+        stored(state(), instance(1).toEntity(7))
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
@@ -169,34 +167,40 @@ class CalendarEventReconcilerTest {
     }
 
     @Test
-    fun linkedCalendarChanged_clearsThenFillsFromNewCalendar() = runTest {
-        val other = GOOGLE.copy(calendarSyncId = "other")
+    fun linkedCalendarChanged_removesOldCalendarRowsAndKeepsOnlyNewOnesWithoutClearing() = runTest {
+        val other = GOOGLE.copy(calendarId = 8, calendarSyncId = "other")
         link(other)
-        stored(state(GOOGLE), instance(1).toEntity())
-        calendarReturns(instance(5), linked = other)
+        stored(state(), instance(1).toEntity(7), instance(2).toEntity(7))
+        calendarReturns(instance(5), instance(6), linked = other)
 
         reconcile()
 
-        coVerify { eventDao.clearEventsAndSyncState() }
-        coVerify { eventDao.applyChangedEvents(match { it.map(EventEntity::eventId) == listOf(5L) }, any(), any()) }
+        coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
+        coVerify {
+            eventDao.applyChangedEvents(
+                match { rows -> rows.map(EventEntity::eventId) == listOf(5L, 6L) && rows.all { it.calendarId == 8L } },
+                match { removed -> removed.toSet() == setOf(EventKey(1, 0), EventKey(2, 0)) },
+                any(),
+            )
+        }
     }
 
     @Test
-    fun linkedCalendarChanged_clearsEvenWhenNewCalendarCannotBeRead() = runTest {
-        link(GOOGLE.copy(calendarSyncId = "other"))
-        stored(state(GOOGLE), instance(1).toEntity())
+    fun linkedCalendarChanged_keepsTableWhenNewCalendarCannotBeRead() = runTest {
+        link(GOOGLE.copy(calendarId = 8, calendarSyncId = "other"))
+        stored(state(), instance(1).toEntity(7))
         coEvery { calendar.findCalendar(any()) } throws SecurityException()
 
         reconcile()
 
-        coVerify { eventDao.clearEventsAndSyncState() }
+        assertNoWrites()
     }
 
     @Test
     fun localCalendarWithoutICalUid_isIdentifiedByDeviceCalendarIdAndStored() = runTest {
         val local = local(calendarId = 3)
         link(local)
-        stored(state(local, calendarId = 3), instance(1).toEntity())
+        stored(state(), instance(1).toEntity(3))
         calendarReturns(instance(1), instance(2, iCalUid = null), linked = local)
 
         reconcile()
@@ -204,22 +208,11 @@ class CalendarEventReconcilerTest {
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
         coVerify {
             eventDao.applyChangedEvents(
-                match { it.map(EventEntity::eventId) == listOf(2L) },
+                match { rows -> rows.map(EventEntity::eventId) == listOf(2L) && rows.single().calendarId == 3L },
                 emptyList(),
-                match { it.calendarId == 3L && it.calendarSyncId == null },
+                any(),
             )
         }
-    }
-
-    @Test
-    fun localCalendarSwitchedToAnotherLocal_clearsTable() = runTest {
-        link(local(calendarId = 4))
-        stored(state(local(calendarId = 3), calendarId = 3), instance(1).toEntity())
-        coEvery { calendar.findCalendar(any()) } returns null
-
-        reconcile()
-
-        coVerify { eventDao.clearEventsAndSyncState() }
     }
 
     @Test
@@ -281,13 +274,9 @@ class CalendarEventReconcilerTest {
 
     private fun CalendarLinkEntity.info() = CalendarInfo(accountName, accountType, calendarSyncId, calendarId)
 
-    private fun state(linked: CalendarLinkEntity, calendarId: Long = 7, fullHash: Long = 0): EventSyncStateEntity {
+    private fun state(fullHash: Long = 0): EventSyncStateEntity {
         val range = syncRange(TODAY, ZONE)
         return EventSyncStateEntity(
-            accountName = linked.accountName,
-            accountType = linked.accountType,
-            calendarId = calendarId,
-            calendarSyncId = linked.calendarSyncId,
             rangeStartMillis = range.startMillis,
             rangeEndMillis = range.endMillisExclusive,
             rangeTimeZone = ZONE.id,

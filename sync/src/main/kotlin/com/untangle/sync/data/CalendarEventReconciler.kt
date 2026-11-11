@@ -37,12 +37,12 @@ internal class CalendarEventReconciler @Inject constructor(
     /** 실패와 멈춤에서는 표를 그대로 둔다. 빈 기간으로 읽어 비교하면 멈춤에서 보여야 할 마지막 값이 지워진다. */
     suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
         val link = eventDao.observeCalendarLink().first()
-        var state = eventDao.getSyncState()
-        if (state != null && (link == null || !state.isSameCalendar(link))) {
-            eventDao.clearEventsAndSyncState()
-            state = null
+        val state = eventDao.getSyncState()
+        if (link == null) {
+            // 연동을 끈 것만 비운다. 캘린더가 바뀐 것은 아래 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣는다.
+            if (state != null) eventDao.clearEventsAndSyncState()
+            return CalendarReconcileResult.SKIPPED
         }
-        if (link == null) return CalendarReconcileResult.SKIPPED
         // 콜드 스타트의 첫 전면 진입은 인증 하이드레이션보다 먼저 온다.
         if (tokenManager.authState.first { it != AuthState.Loading } != AuthState.Authenticated) {
             return CalendarReconcileResult.SKIPPED
@@ -60,12 +60,8 @@ internal class CalendarEventReconciler @Inject constructor(
         }
         val (found, instances) = read
 
-        val rows = instances.map { it.toEntity() }
+        val rows = instances.map { it.toEntity(link.calendarId) }
         val newState = EventSyncStateEntity(
-            accountName = link.accountName,
-            accountType = link.accountType,
-            calendarId = found.info.deviceCalendarId,
-            calendarSyncId = link.calendarSyncId,
             rangeStartMillis = range.startMillis,
             rangeEndMillis = range.endMillisExclusive,
             rangeTimeZone = zone.id,
@@ -94,18 +90,12 @@ internal class CalendarEventReconciler @Inject constructor(
     }
 }
 
-// 로컬 캘린더는 calendarSyncId가 없어 기기 안 번호로 가른다.
-private fun EventSyncStateEntity.isSameCalendar(link: CalendarLinkEntity): Boolean =
-    accountName == link.accountName &&
-        accountType == link.accountType &&
-        calendarSyncId == link.calendarSyncId &&
-        (calendarSyncId != null || calendarId == link.calendarId)
-
 private fun CalendarLinkEntity.toCalendarInfo() = CalendarInfo(accountName, accountType, calendarSyncId, calendarId)
 
-internal fun CalendarInstance.toEntity(): EventEntity {
+internal fun CalendarInstance.toEntity(calendarId: Long): EventEntity {
     val row = EventEntity(
         eventId = eventId,
+        calendarId = calendarId,
         originalStartMillis = originalStartMillis,
         beginMillis = beginMillis,
         endMillis = endMillis,
@@ -128,7 +118,7 @@ internal fun CalendarInstance.toEntity(): EventEntity {
  */
 internal fun rowHash(row: EventEntity): Long = fnv1a(
     listOf(
-        row.eventId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
+        row.eventId, row.calendarId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
         row.originalEventId, row.syncId, row.title, row.location, row.description, row.rrule,
     ).joinToString(FIELD_SEPARATOR) { it?.toString() ?: NULL_MARK },
 )

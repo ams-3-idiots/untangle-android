@@ -62,9 +62,12 @@ class CalendarEventSync @Inject internal constructor(
                 }
             },
         )
-        // 연동을 끄거나 캘린더를 바꾸면 바로 비운다. 첫 값은 앱 시작 신호가 맡는다.
-        scope.launch { eventDao.observeCalendarLink().distinctUntilChanged().drop(1).collect { reconcile() } }
+        observeCalendarLink()
     }
+
+    /** 연동을 끄거나 캘린더를 바꾸면 바로 맞춘다. 첫 값은 앱 시작 신호가 맡는다. */
+    internal fun observeCalendarLink(): Job =
+        scope.launch { eventDao.observeCalendarLink().distinctUntilChanged().drop(1).collect { reconcile() } }
 
     @OptIn(FlowPreview::class)
     private fun observeCalendarChanges(): Job = scope.launch {

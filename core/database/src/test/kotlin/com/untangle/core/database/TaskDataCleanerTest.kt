@@ -62,11 +62,10 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
     @Test
     fun clear_emptiesEventCopySyncStateAndCalendarLink() = runTest {
         val state = EventSyncStateEntity(
-            accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "calendar",
             rangeStartMillis = 0, rangeEndMillis = 1_000, rangeTimeZone = "Asia/Seoul", calendarColor = null, fullHash = 1,
         )
         val event = EventEntity(
-            eventId = 1, originalStartMillis = 0, beginMillis = 10, endMillis = 20, isAllDay = false, timeZone = null,
+            eventId = 1, calendarId = 7, originalStartMillis = 0, beginMillis = 10, endMillis = 20, isAllDay = false, timeZone = null,
             originalEventId = null, syncId = null, title = "title", location = null,
             description = null, rrule = null, contentHash = 1,
         )
