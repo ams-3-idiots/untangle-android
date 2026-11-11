@@ -14,7 +14,7 @@ import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.ProviderInstance.Companion.ORIGINAL_START_OF_NON_RECURRING_EVENT as NOT_RECURRING
 import com.untangle.core.calendar.model.DeleteScope
-import com.untangle.core.calendar.model.EventChange
+import com.untangle.core.calendar.model.ChangedEvent
 import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.calendar.model.TimeRange
 import kotlinx.coroutines.test.runTest
@@ -72,7 +72,7 @@ class CalendarProviderWriteTest {
         assertThat(read.originalStartMillis).isEqualTo(600)
         assertThat(read.rrule).isEqualTo("FREQ=DAILY")
 
-        writer.updateEvent(googleInfo, EventChange(key, title = "새 제목"))
+        writer.updateEvent(googleInfo, ChangedEvent(key, title = "새 제목"))
         assertThat(exceptionOf(10).single()[Events.TITLE]).isEqualTo("새 제목")
     }
 
@@ -81,7 +81,7 @@ class CalendarProviderWriteTest {
         recurring(id = 10, uid = "r", begins = listOf(100, 600))
         val before = event(10).toMap()
 
-        writer.updateEvent(googleInfo, EventChange(EventKey(10, 600, null), startMillis = 650, endMillis = 700))
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), startMillis = 650, endMillis = 700))
 
         assertThat(event(10)).isEqualTo(before)
         val exception = exceptionOf(10).single()
@@ -96,7 +96,7 @@ class CalendarProviderWriteTest {
     fun `반복 회차의 제목만 고치면 그 회차의 시작과 끝은 그대로다`() = runTest {
         recurring(id = 10, uid = "r", begins = listOf(100, 600))
 
-        writer.updateEvent(googleInfo, EventChange(EventKey(10, 600, null), title = "새 제목"))
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), title = "새 제목"))
 
         val exception = exceptionOf(10).single()
         assertThat(exception.strings(Events.DTSTART, Events.DTEND, Events.TITLE)).containsExactly("600", "610", "새 제목").inOrder()
@@ -106,7 +106,7 @@ class CalendarProviderWriteTest {
     fun `반복 회차의 시작만 고치면 끝은 지금 회차의 값으로 둔다`() = runTest {
         recurring(id = 10, uid = "r", begins = listOf(100, 600))
 
-        writer.updateEvent(googleInfo, EventChange(EventKey(10, 600, null), startMillis = 605))
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), startMillis = 605))
 
         assertThat(exceptionOf(10).single().strings(Events.DTSTART, Events.DTEND)).containsExactly("605", "610").inOrder()
     }
@@ -118,7 +118,7 @@ class CalendarProviderWriteTest {
         event(10)[Events.RDATE] = "19700101T000000Z"
 
         assertFails<CalendarEventNotFoundException> {
-            writer.updateEvent(googleInfo, EventChange(EventKey(10, 600, null), title = "x"))
+            writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), title = "x"))
         }
     }
 
@@ -127,7 +127,7 @@ class CalendarProviderWriteTest {
         recurring(id = 10, uid = "r", begins = listOf(100))
         exception(id = 11, masterId = 10, originalStart = 600, begin = 700)
 
-        writer.updateEvent(googleInfo, EventChange(EventKey(11, 600, 10), title = "예외 고침"))
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(11, 600, 10), title = "예외 고침"))
 
         assertThat(event(11)[Events.TITLE]).isEqualTo("예외 고침")
         assertThat(exceptionOf(10)).hasSize(1)
@@ -140,7 +140,7 @@ class CalendarProviderWriteTest {
         val snapshot = FakeCalendarProvider.events.map { it.toMap() }
 
         assertFails<CalendarEventNotFoundException> {
-            writer.updateEvent(googleInfo, EventChange(EventKey(10, 600, null), title = "x"))
+            writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), title = "x"))
         }
         assertFails<CalendarEventNotFoundException> {
             writer.deleteEvent(googleInfo, EventKey(10, 600, null), DeleteScope.OCCURRENCE)
@@ -152,7 +152,7 @@ class CalendarProviderWriteTest {
     fun `반복이 아닌 일정은 넘긴 항목만 고친다`() = runTest {
         single(id = 1, uid = "u1")
 
-        writer.updateEvent(googleInfo, EventChange(EventKey(1, NOT_RECURRING, null), description = "메모"))
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(1, NOT_RECURRING, null), description = "메모"))
 
         assertThat(event(1)[Events.DESCRIPTION]).isEqualTo("메모")
         assertThat(event(1)[Events.TITLE]).isEqualTo("제목")
@@ -174,7 +174,7 @@ class CalendarProviderWriteTest {
             EventKey(99, NOT_RECURRING, null),
         ).forEach { key ->
             assertThat(reader.lookupEvent(googleInfo, key)).isNull()
-            assertFails<CalendarEventNotFoundException> { writer.updateEvent(googleInfo, EventChange(key, title = "x")) }
+            assertFails<CalendarEventNotFoundException> { writer.updateEvent(googleInfo, ChangedEvent(key, title = "x")) }
             assertFails<CalendarEventNotFoundException> { writer.deleteEvent(googleInfo, key, DeleteScope.OCCURRENCE) }
         }
         listOf(EventKey(1, NOT_RECURRING, null), EventKey(99, NOT_RECURRING, null)).forEach { key ->
@@ -191,7 +191,7 @@ class CalendarProviderWriteTest {
             .single { it.eventId == 2L }.key()
 
         listOf(EventKey(1, NOT_RECURRING, null), otherKey).forEach { key ->
-            assertFails<CalendarEventNotFoundException> { writer.updateEvent(googleInfo, EventChange(key, title = "x")) }
+            assertFails<CalendarEventNotFoundException> { writer.updateEvent(googleInfo, ChangedEvent(key, title = "x")) }
             assertFails<CalendarEventNotFoundException> { writer.deleteEvent(googleInfo, key, DeleteScope.OCCURRENCE) }
         }
         assertThat(event(1)[Events.TITLE]).isEqualTo("제목")
@@ -207,7 +207,7 @@ class CalendarProviderWriteTest {
         suspend fun assertBlocked() {
             listOf(googleInfo to 1L, samsungInfo to 2L).forEach { (ref, eventId) ->
                 val key = EventKey(eventId, NOT_RECURRING, null)
-                assertFails<CalendarSyncDisabledException> { writer.updateEvent(ref, EventChange(key, title = "x")) }
+                assertFails<CalendarSyncDisabledException> { writer.updateEvent(ref, ChangedEvent(key, title = "x")) }
                 assertFails<CalendarSyncDisabledException> { writer.deleteEvent(ref, key, DeleteScope.SERIES) }
             }
             assertThat(FakeCalendarProvider.events.map { it.toMap() }).isEqualTo(snapshot)
@@ -229,7 +229,7 @@ class CalendarProviderWriteTest {
         single(id = 1, uid = "l", calendarId = 2)
         val key = EventKey(1, NOT_RECURRING, null)
 
-        writer.updateEvent(localInfo, EventChange(key, title = "고침"))
+        writer.updateEvent(localInfo, ChangedEvent(key, title = "고침"))
         writer.deleteEvent(localInfo, key, DeleteScope.SERIES)
 
         assertThat(event(1)[Events.DELETED]).isEqualTo(1)

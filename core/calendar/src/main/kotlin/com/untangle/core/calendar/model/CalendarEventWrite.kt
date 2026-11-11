@@ -8,7 +8,7 @@ data class EventKey(
 )
 
 /** [key] 회차에서 null인 항목은 그대로 둔다. 참석자·알림·반복 규칙은 고치지 않는다. */
-data class EventChange(
+data class ChangedEvent(
     val key: EventKey,
     val startMillis: Long? = null,
     val endMillis: Long? = null,

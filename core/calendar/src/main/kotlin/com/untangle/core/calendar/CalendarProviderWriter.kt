@@ -9,7 +9,7 @@ import android.provider.CalendarContract
 import android.provider.CalendarContract.Events
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeleteScope
-import com.untangle.core.calendar.model.EventChange
+import com.untangle.core.calendar.model.ChangedEvent
 import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.calendar.model.ProviderInstance
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -27,7 +27,7 @@ class CalendarProviderWriter @Inject constructor(
     private val resolver = context.contentResolver
 
     /** 반복 일정이면 그 회차의 예외 회차만 고친다. */
-    suspend fun updateEvent(info: CalendarInfo, change: EventChange) {
+    suspend fun updateEvent(info: CalendarInfo, change: ChangedEvent) {
         val values = change.toEventValues()
         require(values.size() > 0) { "고칠 항목이 없습니다" }
         val key = change.key
@@ -128,7 +128,7 @@ class CalendarProviderWriter @Inject constructor(
 private val EventKey.isMasterOccurrence
     get() = originalEventId == null && originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT
 
-private fun EventChange.toEventValues() = ContentValues().apply {
+private fun ChangedEvent.toEventValues() = ContentValues().apply {
     startMillis?.let { put(Events.DTSTART, it) }
     endMillis?.let { put(Events.DTEND, it) }
     title?.let { put(Events.TITLE, it) }
