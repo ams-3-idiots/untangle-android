@@ -67,7 +67,7 @@ class CalendarProviderReader @Inject constructor(
 
     private fun queryCalendars(): List<ProviderCalendar> =
         resolver.query(Calendars.CONTENT_URI, CalendarQuery.PROJECTION, null, null, null)
-            ?.use { cursor -> cursor.rows { readCalendar() }.filterNotNull() }
+            ?.use { cursor -> cursor.rows(CalendarQuery::toModel).filterNotNull() }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     private fun queryInstances(calendarId: Long, range: TimeRange): List<ProviderInstance> {
@@ -82,63 +82,10 @@ class CalendarProviderReader @Inject constructor(
             "${Instances.CALENDAR_ID}=?",
             arrayOf(calendarId.toString()),
             InstanceQuery.SORT_ORDER,
-        )?.use { cursor -> cursor.rows { readInstance() } }
+        )?.use { cursor -> cursor.rows(InstanceQuery::toModel) }
             ?.filter { it.endMillis > range.startMillis || it.beginMillis == range.startMillis }
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
-
-    private fun Cursor.readCalendar(): ProviderCalendar? {
-        val accessLevel = getIntOrNull(CalendarQuery.ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
-        if (accessLevel < Calendars.CAL_ACCESS_READ || getIntOrNull(CalendarQuery.DELETED) == 1) return null
-        val accountType = text(CalendarQuery.ACCOUNT_TYPE) ?: return null
-        return ProviderCalendar(
-            info = CalendarInfo(
-                accountName = text(CalendarQuery.ACCOUNT_NAME) ?: return null,
-                accountType = accountType,
-                calendarSyncId = when (accountType) {
-                    CalendarContract.ACCOUNT_TYPE_LOCAL -> null
-                    // Google 캘린더는 기기에서 _SYNC_ID가 비고 CAL_SYNC1에 값이 있다.
-                    ACCOUNT_TYPE_GOOGLE -> text(CalendarQuery.CAL_SYNC1)
-                    else -> text(CalendarQuery.SYNC_ID)
-                },
-                deviceCalendarId = getLong(CalendarQuery.ID),
-            ),
-            displayName = text(CalendarQuery.DISPLAY_NAME),
-            color = getIntOrNull(CalendarQuery.COLOR),
-            isWritable = accessLevel >= Calendars.CAL_ACCESS_CONTRIBUTOR,
-            isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL,
-            isPrimary = getIntOrNull(CalendarQuery.IS_PRIMARY) == 1,
-        )
-    }
-
-    private fun Cursor.readInstance(): ProviderInstance {
-        val begin = getLong(InstanceQuery.BEGIN)
-        val rrule = text(InstanceQuery.RRULE)
-        val originalId = getLongOrNull(InstanceQuery.ORIGINAL_ID)
-        val isRecurring = rrule != null || text(InstanceQuery.RDATE) != null || originalId != null
-        return ProviderInstance(
-            eventId = getLong(InstanceQuery.EVENT_ID),
-            beginMillis = begin,
-            endMillis = getLong(InstanceQuery.END),
-            isAllDay = getIntOrNull(InstanceQuery.ALL_DAY) == 1,
-            timeZone = text(InstanceQuery.TIME_ZONE),
-            originalStartMillis = getLongOrNull(InstanceQuery.ORIGINAL_INSTANCE_TIME)
-                ?: if (isRecurring) begin else ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
-            originalEventId = originalId,
-            iCalUid = text(InstanceQuery.UID),
-            syncId = text(InstanceQuery.SYNC_ID),
-            originalSyncId = text(InstanceQuery.ORIGINAL_SYNC_ID),
-            title = text(InstanceQuery.TITLE),
-            location = text(InstanceQuery.LOCATION),
-            description = text(InstanceQuery.DESCRIPTION),
-            rrule = rrule,
-        )
-    }
-
-    private fun <T> Cursor.rows(row: Cursor.() -> T): List<T> = buildList { while (moveToNext()) add(row()) }
-
-    // 제공자가 빈 문자열로 둔 칸도 값이 없는 것으로 본다.
-    private fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
 
     /** 순번은 [PROJECTION]의 열 순서다. 열을 더하거나 옮기면 순번도 함께 고친다. */
     private object CalendarQuery {
@@ -164,6 +111,31 @@ class CalendarProviderReader @Inject constructor(
         const val ACCESS_LEVEL = 7
         const val IS_PRIMARY = 8
         const val DELETED = 9
+        private const val ACCOUNT_TYPE_GOOGLE = "com.google"
+
+        fun toModel(c: Cursor): ProviderCalendar? {
+            val accessLevel = c.getIntOrNull(ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
+            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1) return null
+            val accountType = c.text(ACCOUNT_TYPE) ?: return null
+            return ProviderCalendar(
+                info = CalendarInfo(
+                    accountName = c.text(ACCOUNT_NAME) ?: return null,
+                    accountType = accountType,
+                    calendarSyncId = when (accountType) {
+                        CalendarContract.ACCOUNT_TYPE_LOCAL -> null
+                        // Google 캘린더는 기기에서 _SYNC_ID가 비고 CAL_SYNC1에 값이 있다.
+                        ACCOUNT_TYPE_GOOGLE -> c.text(CAL_SYNC1)
+                        else -> c.text(SYNC_ID)
+                    },
+                    deviceCalendarId = c.getLong(ID),
+                ),
+                displayName = c.text(DISPLAY_NAME),
+                color = c.getIntOrNull(COLOR),
+                isWritable = accessLevel >= Calendars.CAL_ACCESS_CONTRIBUTOR,
+                isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL,
+                isPrimary = c.getIntOrNull(IS_PRIMARY) == 1,
+            )
+        }
     }
 
     /** 순번은 [PROJECTION]의 열 순서다. 열을 더하거나 옮기면 순번도 함께 고친다. */
@@ -205,9 +177,34 @@ class CalendarProviderReader @Inject constructor(
         // 한 일정 번호에 회차가 여럿인 것은 아직 고치지 않은 반복 일정뿐이고, 그 회차의 원래 시작 시각이 BEGIN이다.
         // 그래서 이 순서가 (eventId, originalStartMillis) 순서와 같다.
         const val SORT_ORDER = "${Instances.EVENT_ID}, ${Instances.BEGIN}"
-    }
 
-    private companion object {
-        const val ACCOUNT_TYPE_GOOGLE = "com.google"
+        fun toModel(c: Cursor): ProviderInstance {
+            val begin = c.getLong(BEGIN)
+            val rrule = c.text(RRULE)
+            val originalId = c.getLongOrNull(ORIGINAL_ID)
+            val isRecurring = rrule != null || c.text(RDATE) != null || originalId != null
+            return ProviderInstance(
+                eventId = c.getLong(EVENT_ID),
+                beginMillis = begin,
+                endMillis = c.getLong(END),
+                isAllDay = c.getIntOrNull(ALL_DAY) == 1,
+                timeZone = c.text(TIME_ZONE),
+                originalStartMillis = c.getLongOrNull(ORIGINAL_INSTANCE_TIME)
+                    ?: if (isRecurring) begin else ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
+                originalEventId = originalId,
+                iCalUid = c.text(UID),
+                syncId = c.text(SYNC_ID),
+                originalSyncId = c.text(ORIGINAL_SYNC_ID),
+                title = c.text(TITLE),
+                location = c.text(LOCATION),
+                description = c.text(DESCRIPTION),
+                rrule = rrule,
+            )
+        }
     }
 }
+
+private fun <T> Cursor.rows(toModel: (Cursor) -> T): List<T> = buildList { while (moveToNext()) add(toModel(this@rows)) }
+
+// 제공자가 빈 문자열로 둔 칸도 값이 없는 것으로 본다.
+private fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
