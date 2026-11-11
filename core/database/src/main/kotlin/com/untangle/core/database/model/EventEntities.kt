@@ -105,11 +105,7 @@ data class EventSyncStateEntity(
     }
 }
 
-/**
- * 이 기기가 연결한 캘린더. 한 행(`id` = [SINGLE_ROW_ID])뿐이고 행이 없으면 연결하지 않았거나 연동을 끈 것이다.
- * 사용자가 고른 값이라 맞춘 결과인 [EventSyncStateEntity]와 따로 둔다: 맞추기는 두 식별을 견줘 캘린더가 바뀐 것을 안다.
- * 칸의 뜻은 [EventSyncStateEntity]의 같은 이름 칸과 같다.
- */
+/** 행이 없으면 연결하지 않았거나 연동을 끈 것이다. */
 @Entity(tableName = "calendar_link", primaryKeys = ["id"])
 data class CalendarLinkEntity(
     val id: Int = SINGLE_ROW_ID,

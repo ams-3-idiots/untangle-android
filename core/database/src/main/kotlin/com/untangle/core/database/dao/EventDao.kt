@@ -36,7 +36,6 @@ abstract class EventDao {
     @Query("SELECT * FROM event_sync_state WHERE id = ${EventSyncStateEntity.SINGLE_ROW_ID}")
     abstract suspend fun getSyncState(): EventSyncStateEntity?
 
-    /** 연결하지 않았거나 연동을 껐으면 null이다. */
     @Query("SELECT * FROM calendar_link WHERE id = ${CalendarLinkEntity.SINGLE_ROW_ID}")
     abstract fun observeCalendarLink(): Flow<CalendarLinkEntity?>
 

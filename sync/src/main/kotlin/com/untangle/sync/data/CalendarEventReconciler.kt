@@ -33,7 +33,6 @@ internal class CalendarEventReconciler @Inject constructor(
     private val transactionRunner: TransactionRunner,
 ) {
 
-    /** 실패와 멈춤에서는 표를 그대로 둔다. 빈 기간으로 읽어 비교하면 멈춤에서 보여야 할 마지막 값이 지워진다. */
     suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
         val link = eventDao.observeCalendarLink().first()
         val state = eventDao.getSyncState()
@@ -113,10 +112,6 @@ internal fun ProviderInstance.toEntity(calendarId: Long): EventEntity {
     return row.copy(contentHash = rowHash(row))
 }
 
-/**
- * 다음 실행에서도 같은 값이 나와야 해서 칸 순서·구분자·빈 값 표기를 고정한 FNV-1a 64비트다.
- * 칸을 더하면 그 칸도 넣는다. 빠진 칸은 기기 캘린더에서 바뀌어도 사본에 들어오지 않는다.
- */
 internal fun rowHash(row: EventEntity): Long = fnv1a(
     listOf(
         row.eventId, row.calendarId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
@@ -124,7 +119,6 @@ internal fun rowHash(row: EventEntity): Long = fnv1a(
     ).joinToString(FIELD_SEPARATOR) { it?.toString() ?: NULL_MARK },
 )
 
-/** 행은 쿼리가 키 순서로 돌려준 순서 그대로 잇는다. */
 internal fun fullHash(rows: List<EventEntity>): Long =
     fnv1a(rows.joinToString(FIELD_SEPARATOR) { it.contentHash.toString() })
 
