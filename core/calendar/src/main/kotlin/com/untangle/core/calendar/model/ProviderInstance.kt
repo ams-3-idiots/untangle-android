@@ -1,7 +1,7 @@
 package com.untangle.core.calendar.model
 
 /** 회차 하나는 ([eventId], [originalStartMillis])로 가린다. 둘 다 기기 안에서만 통한다. */
-data class CalendarInstance(
+data class ProviderInstance(
     val eventId: Long,
     val beginMillis: Long,
     val endMillis: Long,

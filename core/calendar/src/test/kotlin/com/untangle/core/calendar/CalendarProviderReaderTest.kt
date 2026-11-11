@@ -12,8 +12,9 @@ import android.provider.CalendarContract.Events
 import android.provider.CalendarContract.Instances
 import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
-import com.untangle.core.calendar.model.CalendarInstance
+import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.TimeRange
 import com.google.common.truth.Truth.assertThat
 import java.util.TimeZone
 import kotlinx.coroutines.runBlocking
@@ -28,10 +29,10 @@ import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
-class DeviceCalendarDataSourceTest {
+class CalendarProviderReaderTest {
 
     private val app = ApplicationProvider.getApplicationContext<Application>()
-    private val dataSource = DeviceCalendarDataSource(app)
+    private val reader = CalendarProviderReader(app)
 
     private val googleInfo = CalendarInfo("me@gmail.com", "com.google", "me@gmail.com", 1L)
     private val localInfo = CalendarInfo("Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, null, 2L)
@@ -51,7 +52,7 @@ class DeviceCalendarDataSourceTest {
 
     @Test
     fun `목록은 계정 유형과 쓰기 권한을 가리지 않고 읽을 수 있는 캘린더를 모두 돌려준다`() = runTest {
-        val calendars = dataSource.listCalendars()
+        val calendars = reader.loadCalendars()
 
         assertThat(calendars.map { it.info.calendarSyncId })
             .containsExactly("me@gmail.com", null, "s-1", "holidays", null).inOrder()
@@ -63,10 +64,10 @@ class DeviceCalendarDataSourceTest {
 
     @Test
     fun `조회는 목록과 같은 판정을 돌려준다`() = runTest {
-        val calendars = dataSource.listCalendars()
+        val calendars = reader.loadCalendars()
 
         calendars.filter { it.isLocal || it.info.calendarSyncId != null }.forEach {
-            assertThat(dataSource.findCalendar(it.info)).isEqualTo(it)
+            assertThat(reader.lookupCalendar(it.info)).isEqualTo(it)
         }
     }
 
@@ -79,12 +80,12 @@ class DeviceCalendarDataSourceTest {
             localInfo.copy(deviceCalendarId = 99L),
             // 번호가 다른 계정의 캘린더에 재사용되어도 계정이 다르면 찾지 않는다.
             localInfo.copy(accountName = "Other"),
-        ).forEach { assertThat(dataSource.findCalendar(it)).isNull() }
+        ).forEach { assertThat(reader.lookupCalendar(it)).isNull() }
     }
 
     @Test
     fun `동기화 계정 캘린더는 기기 안 번호가 바뀌어도 식별값으로 찾는다`() = runTest {
-        assertThat(dataSource.findCalendar(googleInfo.copy(deviceCalendarId = 42L))!!.info).isEqualTo(googleInfo)
+        assertThat(reader.lookupCalendar(googleInfo.copy(deviceCalendarId = 42L))!!.info).isEqualTo(googleInfo)
     }
 
     @Test
@@ -92,21 +93,21 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 1, calendarId = 1)
         FakeCalendarProvider.instances += instance(eventId = 2, calendarId = 2)
 
-        val result = dataSource.readInstances(localInfo, 0, 100)!!
+        val result = reader.loadInstances(localInfo, TimeRange(0, 100))!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L)
     }
 
     @Test
     fun `회차 읽기는 끝을 포함하지 않는 기간을 제공자의 포함 범위로 바꾼다`() = runTest {
-        dataSource.readInstances(googleInfo, 1_000, 2_000)
+        reader.loadInstances(googleInfo, TimeRange(1_000, 2_000))
 
         assertThat(FakeCalendarProvider.lastInstanceUri!!.pathSegments.takeLast(2)).containsExactly("1000", "1999").inOrder()
     }
 
     @Test
     fun `회차 읽기는 일정 번호와 시작 시각 순으로 정렬해 달라고 요청한다`() = runTest {
-        dataSource.readInstances(googleInfo, 1_000, 2_000)
+        reader.loadInstances(googleInfo, TimeRange(1_000, 2_000))
 
         assertThat(FakeCalendarProvider.lastInstanceSortOrder).isEqualTo("${Instances.EVENT_ID}, ${Instances.BEGIN}")
     }
@@ -127,7 +128,7 @@ class DeviceCalendarDataSourceTest {
     fun `반복이 아닌 일정은 회차 원래 시작 시각이 0이다`() = runTest {
         FakeCalendarProvider.instances += instance(eventId = 1, begin = 500, uid = "uid-1")
 
-        assertThat(readOne().originalStartMillis).isEqualTo(CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT)
+        assertThat(readOne().originalStartMillis).isEqualTo(ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT)
         assertThat(readOne().originalEventId).isNull()
     }
 
@@ -154,7 +155,7 @@ class DeviceCalendarDataSourceTest {
         try {
             listOf("Asia/Seoul", "Pacific/Honolulu").forEach { zone ->
                 TimeZone.setDefault(TimeZone.getTimeZone(zone))
-                val result = dataSource.readInstances(googleInfo, 0, Long.MAX_VALUE)!!.single()
+                val result = reader.loadInstances(googleInfo, TimeRange(0, Long.MAX_VALUE))!!.single()
                 assertThat(result.beginMillis).isEqualTo(utcMidnight)
                 assertThat(result.isAllDay).isTrue()
             }
@@ -167,19 +168,19 @@ class DeviceCalendarDataSourceTest {
     fun `연결한 캘린더가 사라지면 빈 목록이 아니라 null이다`() = runTest {
         FakeCalendarProvider.calendars.clear()
 
-        assertThat(dataSource.readInstances(googleInfo, 0, 100)).isNull()
+        assertThat(reader.loadInstances(googleInfo, TimeRange(0, 100))).isNull()
     }
 
     @Test
     fun `제공자가 응답하지 않으면 빈 목록이 아니라 예외다`() = runTest {
         FakeCalendarProvider.returnNullInstances = true
 
-        assertThrows(IllegalStateException::class.java) { runBlocking { dataSource.readInstances(googleInfo, 0, 100) } }
+        assertThrows(IllegalStateException::class.java) { runBlocking { reader.loadInstances(googleInfo, TimeRange(0, 100)) } }
     }
 
     @Test
     fun `일정이 없는 기간은 빈 목록이다`() = runTest {
-        assertThat(dataSource.readInstances(googleInfo, 0, 100)).isEmpty()
+        assertThat(reader.loadInstances(googleInfo, TimeRange(0, 100))).isEmpty()
     }
 
     @Test
@@ -188,22 +189,22 @@ class DeviceCalendarDataSourceTest {
         FakeCalendarProvider.instances += instance(eventId = 2, begin = 100, end = 100)
         FakeCalendarProvider.instances += instance(eventId = 3, begin = 50, end = 150)
 
-        val result = dataSource.readInstances(googleInfo, 100, 200)!!
+        val result = reader.loadInstances(googleInfo, TimeRange(100, 200))!!
 
         assertThat(result.map { it.eventId }).containsExactly(2L, 3L)
     }
 
     @Test
     fun `일정이 바뀌면 내용 없이 신호만 내놓는다`() = runTest {
-        dataSource.observeChanges().test {
+        reader.observeChanges().test {
             app.contentResolver.notifyChange(CalendarContract.CONTENT_URI, null)
             assertThat(awaitItem()).isEqualTo(Unit)
             cancelAndIgnoreRemainingEvents()
         }
     }
 
-    private suspend fun readOne(): CalendarInstance =
-        dataSource.readInstances(googleInfo, 0, 1_000)!!.single()
+    private suspend fun readOne(): ProviderInstance =
+        reader.loadInstances(googleInfo, TimeRange(0, 1_000))!!.single()
 
     private fun calendar(
         id: Long,
