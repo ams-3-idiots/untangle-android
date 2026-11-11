@@ -34,7 +34,7 @@ internal class CalendarEventReconciler @Inject constructor(
 ) {
 
     suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
-        val link = eventDao.observeCalendarLink().first()
+        val link = eventDao.getCalendarLink()
         val state = eventDao.getSyncState()
         if (link == null) {
             // 연동을 끈 것만 비운다. 캘린더가 바뀐 것은 아래 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣는다.
@@ -71,18 +71,19 @@ internal class CalendarEventReconciler @Inject constructor(
             state.fullHash == newState.fullHash
         ) {
             if (state == newState) return CalendarReconcileResult.SYNCED
-            return writeIfSignedIn { eventDao.applyChangedEvents(emptyList(), emptyList(), newState) }
+            return writeIfStillLinked(link) { eventDao.applyChangedEvents(emptyList(), emptyList(), newState) }
         }
 
         val stored = eventDao.getKeysAndContentHashes().associate { it.key to it.contentHash }
         val upserted = rows.filter { stored[it.key] != it.contentHash }
         val removed = stored.keys - rows.mapTo(HashSet()) { it.key }
-        return writeIfSignedIn { eventDao.applyChangedEvents(upserted, removed.toList(), newState) }
+        return writeIfStillLinked(link) { eventDao.applyChangedEvents(upserted, removed.toList(), newState) }
     }
 
-    /** 인증 확인과 쓰기가 한 트랜잭션이라, 세션 폐기가 표를 비운 뒤에 앞 계정의 회차를 다시 쓰지 않는다. */
-    private suspend fun writeIfSignedIn(write: suspend () -> Unit): CalendarReconcileResult = transactionRunner.run {
+    /** 인증과 연결 확인이 쓰기와 한 트랜잭션이라, 회차를 읽는 동안 세션 폐기나 연결 바뀜이 있었으면 읽은 회차를 쓰지 않는다. */
+    private suspend fun writeIfStillLinked(link: CalendarLinkEntity, write: suspend () -> Unit): CalendarReconcileResult = transactionRunner.run {
         if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarReconcileResult.SKIPPED
+        if (eventDao.getCalendarLink() != link) return@run CalendarReconcileResult.SKIPPED
         write()
         CalendarReconcileResult.SYNCED
     }
@@ -116,7 +117,8 @@ internal fun rowHash(row: EventEntity): Long = fnv1a(
     listOf(
         row.eventId, row.calendarId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
         row.originalEventId, row.iCalUid, row.syncId, row.originalSyncId, row.title, row.location, row.description, row.rrule,
-    ).joinToString(FIELD_SEPARATOR) { it?.toString() ?: NULL_MARK },
+    // 길이를 앞에 붙여, 값에 구분자가 들어 있어도 칸 경계가 다른 두 행이 같은 문자열이 되지 않는다.
+    ).joinToString(FIELD_SEPARATOR) { it?.toString()?.let { s -> "${s.length}:$s" } ?: NULL_MARK },
 )
 
 internal fun fullHash(rows: List<EventEntity>): Long =
