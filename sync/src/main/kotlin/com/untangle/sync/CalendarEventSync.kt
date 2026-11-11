@@ -27,10 +27,6 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/**
- * 일정 사본 표를 기기 캘린더에 맞추는 시작점. 사본 표에 쓰는 것은 이 맞추기와 세션 폐기 정리뿐이다.
- * 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰, 연결 바뀜, AI 대화 요청 직전에 [reconcile]을 기다리는 사본 올리기다.
- */
 @Singleton
 class CalendarEventSync @Inject internal constructor(
     private val reconciler: CalendarEventReconciler,
@@ -46,7 +42,6 @@ class CalendarEventSync @Inject internal constructor(
     private var lastResult = CalendarReconcileResult.SKIPPED
     private var observeJob: Job? = null
 
-    /** 컴포지션 루트가 부른다. 두 번째 호출부터는 무시된다. */
     fun start() {
         if (!started.compareAndSet(false, true)) return
         ProcessLifecycleOwner.get().lifecycle.addObserver(
@@ -65,7 +60,6 @@ class CalendarEventSync @Inject internal constructor(
         observeCalendarLink()
     }
 
-    /** 연동을 끄거나 캘린더를 바꾸면 바로 맞춘다. 첫 값은 앱 시작 신호가 맡는다. */
     internal fun observeCalendarLink(): Job =
         scope.launch { eventDao.observeCalendarLink().distinctUntilChanged().drop(1).collect { reconcile() } }
 
@@ -82,11 +76,7 @@ class CalendarEventSync @Inject internal constructor(
         scope.launch { reconcile() }
     }
 
-    /**
-     * 한 번에 하나만 돈다. 도는 동안 온 요청은 버리지 않고 그 실행이 끝난 뒤 한 번 더 돌며, 기다린 요청끼리는 그 한 번을 함께 쓴다.
-     * 버리면 실행이 회차를 읽은 뒤에 쓴 변경이 다음 신호까지 표에 들어오지 않는다.
-     * 부른 쪽이 취소돼도 실행은 끝까지 간다.
-     */
+    /** 부른 쪽이 취소돼도 실행은 끝까지 간다. */
     internal suspend fun reconcile(): CalendarReconcileResult {
         val ticket = requested.incrementAndGet()
         return scope.async {
