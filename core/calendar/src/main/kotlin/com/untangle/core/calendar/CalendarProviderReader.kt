@@ -50,7 +50,6 @@ class CalendarProviderReader @Inject constructor(
         lookupOccurrence(selectedCalendar.info.deviceCalendarId, key)
     }
 
-    /** 예외 회차의 일정 번호로 찾아도 원래 일정에서 다시 찾으므로, 읽은 뒤 생긴 예외 회차도 같은 회차로 찾는다. */
     private fun lookupOccurrence(calendarId: Long, key: EventKey): ProviderInstance? {
         fun lookup(eventId: Long) = loadEvents("${Events._ID}=? AND ${Events.CALENDAR_ID}=?", eventId, calendarId).firstOrNull()
         val row = lookup(key.eventId) ?: return null
@@ -66,7 +65,6 @@ class CalendarProviderReader @Inject constructor(
         return lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart)
     }
 
-    /** 지움 표시 행은 거른다. */
     private fun loadEvents(selection: String, vararg args: Any): List<ProviderEvent> =
         resolver.query(Events.CONTENT_URI, EventQuery.PROJECTION, selection, args.map(Any::toString).toTypedArray(), null)
             ?.use { cursor -> cursor.buildList(EventQuery::toModel) }
@@ -77,7 +75,6 @@ class CalendarProviderReader @Inject constructor(
             ?.use { cursor -> cursor.buildList(CalendarQuery::toModel) }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
-    /** [eventId] 일정의 회차 가운데 [beginMillis]에 시작하는 것이다. 그 시각에 걸친 다른 일정의 회차는 거른다. */
     internal fun lookupInstance(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
         queryInstances(calendarId, TimeRange(beginMillis, beginMillis + 1))
             .firstOrNull { it.eventId == eventId && it.beginMillis == beginMillis }
@@ -98,7 +95,6 @@ class CalendarProviderReader @Inject constructor(
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
 
-    /** 순번은 [PROJECTION]의 열 순서다. 열을 더하거나 옮기면 순번도 함께 고친다. */
     private object EventQuery {
         val PROJECTION = arrayOf(
             Events._ID,

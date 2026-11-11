@@ -38,7 +38,7 @@ class CalendarProviderWriter @Inject constructor(
                     ContentValues(values).apply { if (!containsKey(Events.DTEND)) put(Events.DTEND, instance.endMillis) }
                 }
             } else {
-                updateRow(calendarId, key, values)
+                patchEvent(calendarId, key, values)
             }
             if (!written) throw CalendarEventNotFoundException()
         }
@@ -56,7 +56,7 @@ class CalendarProviderWriter @Inject constructor(
                 resolver.delete(Events.CONTENT_URI, "$ID=? AND $LIVE_IN_CALENDAR", arrayOf("$masterId", "$calendarId")) > 0
             }
             key.isMasterOccurrence -> insertExceptionEvent(calendarId, key) { canceled }
-            else -> updateRow(calendarId, key, canceled)
+            else -> patchEvent(calendarId, key, canceled)
         }
         if (!written) throw CalendarEventNotFoundException()
     }
@@ -71,8 +71,7 @@ class CalendarProviderWriter @Inject constructor(
         ContentResolver.getMasterSyncAutomatically() &&
             ContentResolver.getSyncAutomatically(Account(info.accountName, info.accountType), CalendarContract.AUTHORITY)
 
-    /** 연결한 캘린더의 지우지 않은 행만 쓴다. 예외 회차는 키의 원래 일정과 원래 시작 시각까지 맞아야 쓴다. */
-    private fun updateRow(calendarId: Long, key: EventKey, values: ContentValues): Boolean {
+    private fun patchEvent(calendarId: Long, key: EventKey, values: ContentValues): Boolean {
         val (selection, args) = when (val masterId = key.originalEventId) {
             null -> "$ID=? AND $LIVE_IN_CALENDAR" to arrayOf("${key.eventId}", "$calendarId")
             else -> "$ID=? AND $ORIGINAL_ID=? AND $ORIGINAL_INSTANCE_TIME=? AND $LIVE_IN_CALENDAR" to
@@ -81,12 +80,7 @@ class CalendarProviderWriter @Inject constructor(
         return resolver.update(Events.CONTENT_URI, values, selection, args) > 0
     }
 
-    /**
-     * 제공자는 그 시각에 회차가 있는지, 이미 예외 회차가 있는지 확인하지 않고 예외 회차를 만든다. 그래서 그 시각에
-     * 원래 일정의 회차가 남아 있을 때만 만든다. 예외 회차가 생긴 회차는 원래 일정의 회차로 읽히지 않는다.
-     * 제공자는 예외 회차 삽입에서 허용하지 않는 열(DTEND 등)을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로,
-     * 나머지 열은 만든 뒤 고친다. 상태를 넘기지 않으면 미정이 되므로, 넘긴 상태가 없으면 원래 일정의 상태를 옮긴다.
-     */
+    /** 제공자는 예외 회차 삽입에서 DTEND 등을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로, 그 열은 만든 뒤 고친다. */
     private fun insertExceptionEvent(calendarId: Long, key: EventKey, toValues: (ProviderInstance) -> ContentValues): Boolean {
         val instance = reader.lookupInstance(calendarId, key.eventId, key.originalStartMillis) ?: return false
         val values = toValues(instance)
@@ -98,7 +92,7 @@ class CalendarProviderWriter @Inject constructor(
         val rest = ContentValues(values).apply { keySet().removeAll(EXCEPTION_INSERT_COLUMNS) }
         val exceptionUri = ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, key.eventId)
         val id = resolver.insert(exceptionUri, allowed)?.let(ContentUris::parseId) ?: return false
-        return rest.size() == 0 || updateRow(calendarId, EventKey(id, ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT, null), rest)
+        return rest.size() == 0 || patchEvent(calendarId, EventKey(id, ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT, null), rest)
     }
 
     private companion object {
@@ -124,7 +118,6 @@ class CalendarProviderWriter @Inject constructor(
     }
 }
 
-/** 반복 일정에서 아직 예외 회차가 아닌 회차다. */
 private val EventKey.isMasterOccurrence
     get() = originalEventId == null && originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT
 
