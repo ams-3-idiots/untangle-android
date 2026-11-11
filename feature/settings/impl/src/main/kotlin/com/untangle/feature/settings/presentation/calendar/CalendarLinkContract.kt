@@ -13,6 +13,7 @@ internal interface CalendarLinkContract {
         val step: Step = Step.None,
         val calendars: List<DeviceCalendar> = emptyList(),
         val selectedId: Long? = null,
+        val isRequestingPermission: Boolean = false,
         val isLoadFailed: Boolean = false,
         val isSettingsGuideOpen: Boolean = false,
         val isAwaitingSettingsReturn: Boolean = false,
@@ -44,6 +45,10 @@ internal interface CalendarLinkContract {
     sealed interface Event : BaseContract.ReducerEvent {
 
         data class Started(val step: Step) : Event
+
+        data object PermissionRequested : Event
+
+        data object PermissionAnswered : Event
 
         data class CalendarsLoaded(val calendars: List<DeviceCalendar>, val selectedId: Long?) : Event
 

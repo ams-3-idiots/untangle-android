@@ -14,7 +14,6 @@ import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Step
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 @HiltViewModel
@@ -29,18 +28,22 @@ internal class CalendarLinkViewModel @Inject constructor(
                 if (currentState.step != Step.None) return
                 if (intent.changeCalendar) {
                     dispatch(Event.Started(Step.Permission))
-                    setSideEffect(SideEffect.RequestPermission)
+                    requestPermission()
                 } else {
                     dispatch(Event.Started(Step.Consent))
                 }
             }
 
-            Intent.Agree -> setSideEffect(SideEffect.RequestPermission)
+            // 창이 떠 있는 동안 다시 요청하면 빈 결과가 바로 돌아와 거절로 읽힌다.
+            Intent.Agree -> if (!currentState.isRequestingPermission) requestPermission()
 
-            is Intent.PermissionResult -> when {
-                intent.granted -> loadCalendars()
-                intent.canAskAgain -> setSideEffect(SideEffect.Close)
-                else -> dispatch(Event.SettingsGuideOpened)
+            is Intent.PermissionResult -> {
+                dispatch(Event.PermissionAnswered)
+                when {
+                    intent.granted -> loadCalendars()
+                    intent.canAskAgain -> setSideEffect(SideEffect.Close)
+                    else -> dispatch(Event.SettingsGuideOpened)
+                }
             }
 
             Intent.OpenAppSettings -> {
@@ -76,11 +79,16 @@ internal class CalendarLinkViewModel @Inject constructor(
         }
     }
 
+    private fun requestPermission() {
+        dispatch(Event.PermissionRequested)
+        setSideEffect(SideEffect.RequestPermission)
+    }
+
     private fun loadCalendars() {
         viewModelScope.launch {
             runCatchingCancellable {
                 val calendars = calendarLinkRepository.loadCalendars()
-                val linkedId = calendarLinkRepository.observeLinkedCalendar().first()?.id
+                val linkedId = calendarLinkRepository.linkedCalendarId()
                 Event.CalendarsLoaded(calendars, initialSelection(calendars, linkedId))
             }
                 .onSuccess(::dispatch)
@@ -90,6 +98,8 @@ internal class CalendarLinkViewModel @Inject constructor(
 
     override fun reduce(state: State, event: Event): State = when (event) {
         is Event.Started -> state.copy(step = event.step)
+        Event.PermissionRequested -> state.copy(isRequestingPermission = true)
+        Event.PermissionAnswered -> state.copy(isRequestingPermission = false)
         is Event.CalendarsLoaded -> state.copy(
             step = Step.Picker,
             calendars = event.calendars,

@@ -2,18 +2,15 @@ package com.untangle.feature.settings.presentation.calendar
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.settings.domain.model.DeviceCalendar
-import com.untangle.feature.settings.domain.model.LinkedCalendar
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.SideEffect
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Step
 import io.mockk.coEvery
 import io.mockk.coVerify
-import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -28,9 +25,8 @@ import java.io.IOException
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalendarLinkViewModelTest {
 
-    private val linkedCalendar = MutableStateFlow<LinkedCalendar?>(null)
     private val calendarLinkRepository: CalendarLinkRepository = mockk(relaxUnitFun = true) {
-        every { observeLinkedCalendar() } returns linkedCalendar
+        coEvery { linkedCalendarId() } returns null
         coEvery { loadCalendars() } returns listOf(GOOGLE_PRIMARY, GOOGLE_OTHER)
     }
 
@@ -56,6 +52,18 @@ class CalendarLinkViewModelTest {
         assertThat(effects).isEmpty()
 
         vm.handleIntent(Intent.Agree)
+        assertThat(effects).containsExactly(SideEffect.RequestPermission)
+    }
+
+    @Test
+    fun `권한 창이 떠 있는 동안 연동하기를 다시 눌러도 권한을 한 번만 요청한다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(Intent.Start(changeCalendar = false))
+
+        vm.handleIntent(Intent.Agree)
+        vm.handleIntent(Intent.Agree)
+
         assertThat(effects).containsExactly(SideEffect.RequestPermission)
     }
 
@@ -160,7 +168,7 @@ class CalendarLinkViewModelTest {
 
     @Test
     fun `캘린더를 바꿀 때는 지금 연결한 캘린더를 골라 둔다`() = runTest {
-        linkedCalendar.value = LinkedCalendar(id = GOOGLE_OTHER.id, accountName = "me@gmail.com", displayName = null)
+        coEvery { calendarLinkRepository.linkedCalendarId() } returns GOOGLE_OTHER.id
 
         val vm = pickerWith(listOf(GOOGLE_PRIMARY, GOOGLE_OTHER))
 
