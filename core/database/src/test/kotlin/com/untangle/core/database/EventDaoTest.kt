@@ -69,7 +69,7 @@ internal class EventDaoTest {
     fun replaceAllEvents_neverEmitsTheEmptiedTable() = runTest {
         dao.replaceAllEvents(listOf(event(id = 1)), state(rangeStart = 0))
 
-        dao.observeEventsOverlapping(0, Long.MAX_VALUE).test {
+        dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).test {
             assertThat(awaitItem().map { it.eventId }).containsExactly(1L)
 
             dao.replaceAllEvents(listOf(event(id = 2)), state(rangeStart = 100))
@@ -91,7 +91,7 @@ internal class EventDaoTest {
             syncState = state(rangeStart = 0),
         )
 
-        val rows = dao.observeEventsOverlapping(0, Long.MAX_VALUE).first()
+        val rows = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first()
         assertThat(rows.map { it.eventId }).containsExactly(3L, 4L, 1L).inOrder()
         assertThat(rows.single { it.eventId == 1L }).isEqualTo(moved)
     }
@@ -109,14 +109,14 @@ internal class EventDaoTest {
             syncState = state(rangeStart = 0),
         )
 
-        assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE).first().single().beginMillis).isEqualTo(30L)
+        assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first().single().beginMillis).isEqualTo(30L)
     }
 
     @Test
     fun applyChangedEvents_withOnlyTheStateDoesNotReEmitTheEvents() = runTest {
         dao.replaceAllEvents(listOf(event(id = 1)), state(rangeStart = 0))
 
-        dao.observeEventsOverlapping(0, Long.MAX_VALUE).test {
+        dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).test {
             awaitItem()
 
             val next = state(rangeStart = 0).copy(fullHash = 99)
@@ -185,7 +185,7 @@ internal class EventDaoTest {
             state(rangeStart = 0),
         )
 
-        val ids = dao.observeEventsOverlapping(startMillis = 100, endMillis = 200).first().map { it.eventId }
+        val ids = dao.observeEventsOverlapping(startMillis = 100, endMillis = 200, calendarId = CALENDAR_ID).first().map { it.eventId }
 
         assertThat(ids).containsExactly(2L, 3L, 4L).inOrder()
     }
@@ -200,7 +200,7 @@ internal class EventDaoTest {
             state(rangeStart = 0),
         )
 
-        assertThat(dao.observeEventsOverlapping(0, 100).first().map { it.beginMillis })
+        assertThat(dao.observeEventsOverlapping(0, 100, calendarId = CALENDAR_ID).first().map { it.beginMillis })
             .containsExactly(10L, 30L).inOrder()
     }
 
@@ -229,14 +229,19 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun syncState_tellsLocalCalendarsApartByCalendarId() = runTest {
-        val local = state(rangeStart = 0).copy(accountType = "LOCAL", calendarSyncId = null, calendarId = 3)
+    fun observeEventsOverlapping_doesNotReadOccurrencesOfAnotherCalendar() = runTest {
+        dao.replaceAllEvents(
+            listOf(
+                event(id = 1),
+                event(id = 2, calendarId = CALENDAR_ID + 1),
+            ),
+            state(rangeStart = 0),
+        )
 
-        dao.replaceAllEvents(emptyList(), local)
-
-        val stored = dao.getSyncState()
-        assertThat(stored?.calendarSyncId).isNull()
-        assertThat(stored?.calendarId).isEqualTo(3L)
+        assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first().map { it.eventId })
+            .containsExactly(1L)
+        assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID + 1).first().map { it.eventId })
+            .containsExactly(2L)
     }
 
     @Test
@@ -255,7 +260,7 @@ internal class EventDaoTest {
         assertThat(event(id = 1).copy(originalEventId = 5, originalStartMillis = 600).isRecurring).isTrue()
     }
 
-    private suspend fun allEventIds() = dao.observeEventsOverlapping(0, Long.MAX_VALUE).first().map { it.eventId }
+    private suspend fun allEventIds() = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first().map { it.eventId }
 
     private fun rejectSyncStateUpdates() {
         db.openHelper.writableDatabase.execSQL(
@@ -265,10 +270,6 @@ internal class EventDaoTest {
     }
 
     private fun state(rangeStart: Long) = EventSyncStateEntity(
-        accountName = "me@example.com",
-        accountType = "com.google",
-        calendarId = 7,
-        calendarSyncId = "calendar",
         rangeStartMillis = rangeStart,
         rangeEndMillis = rangeStart + 1_000,
         rangeTimeZone = "Asia/Seoul",
@@ -278,6 +279,7 @@ internal class EventDaoTest {
 
     private fun event(
         id: Long,
+        calendarId: Long = CALENDAR_ID,
         begin: Long = 10,
         end: Long = 20,
         originalStart: Long = EventEntity.ORIGINAL_START_OF_NON_RECURRING_EVENT,
@@ -285,6 +287,7 @@ internal class EventDaoTest {
         contentHash: Long = 1,
     ) = EventEntity(
         eventId = id,
+        calendarId = calendarId,
         originalStartMillis = originalStart,
         beginMillis = begin,
         endMillis = end,
@@ -300,4 +303,8 @@ internal class EventDaoTest {
         rrule = rrule,
         contentHash = contentHash,
     )
+
+    private companion object {
+        const val CALENDAR_ID = 7L
+    }
 }

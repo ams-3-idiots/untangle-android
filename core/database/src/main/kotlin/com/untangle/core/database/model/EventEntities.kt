@@ -18,6 +18,9 @@ import androidx.room.Index
 data class EventEntity(
     @ColumnInfo(name = "event_id")
     val eventId: Long,
+    /** 캘린더 표의 `_ID`. 회차가 어느 캘린더의 것인지 담아 읽는 쪽이 연결한 캘린더의 행만 보게 하며, 기기 안에서만 통하므로 서버로 보내지 않는다. */
+    @ColumnInfo(name = "calendar_id")
+    val calendarId: Long,
     /** 예외 회차는 `ORIGINAL_INSTANCE_TIME`, 반복 일정의 회차는 `BEGIN`, 반복이 아닌 일정은 [ORIGINAL_START_OF_NON_RECURRING_EVENT]다. */
     @ColumnInfo(name = "original_start_millis")
     val originalStartMillis: Long,
@@ -75,21 +78,12 @@ data class EventKeyAndContentHash(
 )
 
 /**
- * 한 행(`id` = [SINGLE_ROW_ID])뿐이다. 행이 없거나 식별이 지금 연결한 캘린더와 다르면 맞춘 적이 없는 것이고, 사본 올리기는 빈 표를 올리지 않는다.
+ * 한 행(`id` = [SINGLE_ROW_ID])뿐이다. 행이 없으면 맞춘 적이 없는 것이고, 사본 올리기는 빈 표를 올리지 않는다.
+ * 어느 캘린더를 맞췄는지는 담지 않는다: 연결한 캘린더는 `calendar_link`가 정하고, 캘린더가 바뀌면 맞추기의 짝짓기가 옛 캘린더 행을 지운다.
  */
 @Entity(tableName = "event_sync_state", primaryKeys = ["id"])
 data class EventSyncStateEntity(
     val id: Int = SINGLE_ROW_ID,
-    @ColumnInfo(name = "account_name")
-    val accountName: String,
-    @ColumnInfo(name = "account_type")
-    val accountType: String,
-    /** 캘린더 표의 `_ID`. 기기 안에서만 통하므로 서버로 보내지 않는다. `calendar_sync_id`가 없는 로컬 캘린더는 이 값으로 가른다. */
-    @ColumnInfo(name = "calendar_id")
-    val calendarId: Long,
-    /** Google이면 `CAL_SYNC1`, 그 밖의 동기화 계정이면 캘린더 `_SYNC_ID`, 로컬 캘린더면 null이다. */
-    @ColumnInfo(name = "calendar_sync_id")
-    val calendarSyncId: String?,
     @ColumnInfo(name = "range_start_millis")
     val rangeStartMillis: Long,
     /** 포함하지 않는다. */
