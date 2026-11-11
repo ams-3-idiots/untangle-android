@@ -3,16 +3,20 @@ package com.untangle.feature.settings.presentation
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.settings.domain.model.ReportType
+import com.untangle.feature.settings.domain.model.LinkedCalendar
 import com.untangle.feature.settings.domain.repository.AccountRepository
+import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
 import io.mockk.coEvery
 import io.mockk.coVerify
+import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -30,6 +34,10 @@ class SettingsViewModelTest {
     private val reportRepository: ReportRepository = mockk()
     private val accountRepository: AccountRepository = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
+    private val linkedCalendar = MutableStateFlow<LinkedCalendar?>(null)
+    private val calendarLinkRepository: CalendarLinkRepository = mockk {
+        every { observeLinkedCalendar() } returns linkedCalendar
+    }
 
     @Before
     fun setUp() {
@@ -44,8 +52,68 @@ class SettingsViewModelTest {
     private fun viewModel() = SettingsViewModel(
         reportRepository = reportRepository,
         accountRepository = accountRepository,
+        calendarLinkRepository = calendarLinkRepository,
         analytics = analytics,
     )
+
+    @Test
+    fun `꺼진 연동을 켜면 안내 화면부터 시작하는 연동 화면으로 간다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.CalendarLinkToggled(checked = true, isOnline = false))
+
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = false))
+    }
+
+    @Test
+    fun `켜진 연동의 항목을 누르면 캘린더 바꾸기로 간다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.ChangeCalendar)
+
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = true))
+    }
+
+    @Test
+    fun `토글은 연결한 캘린더를 관찰해 켜지고 끄는 처리가 성공한 뒤에 꺼진다`() = runTest {
+        linkedCalendar.value = LINKED
+        coEvery { calendarLinkRepository.unlink() } coAnswers { linkedCalendar.value = null }
+        val vm = viewModel()
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(LINKED)
+
+        vm.handleIntent(SettingsContract.Intent.CalendarLinkToggled(checked = false, isOnline = true))
+
+        coVerify(exactly = 1) { calendarLinkRepository.unlink() }
+        assertThat(vm.uiState.value.linkedCalendar).isNull()
+    }
+
+    @Test
+    fun `오프라인에서 끄면 처리를 부르지 않고 안내하며 토글은 그대로다`() = runTest {
+        linkedCalendar.value = LINKED
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.CalendarLinkToggled(checked = false, isOnline = false))
+
+        coVerify(exactly = 0) { calendarLinkRepository.unlink() }
+        assertThat(effects.single()).isInstanceOf(SettingsContract.SideEffect.ShowMessage::class.java)
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(LINKED)
+    }
+
+    @Test
+    fun `끄는 처리가 실패하면 다시 시도하라고 안내하고 토글은 켜진 채다`() = runTest {
+        linkedCalendar.value = LINKED
+        coEvery { calendarLinkRepository.unlink() } throws IOException("disk")
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.CalendarLinkToggled(checked = false, isOnline = true))
+
+        assertThat(effects.single()).isInstanceOf(SettingsContract.SideEffect.ShowMessage::class.java)
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(LINKED)
+    }
 
     @Test
     fun `개인정보 처리 행은 개인정보 처리 열기를 알린다`() = runTest {
@@ -225,5 +293,9 @@ class SettingsViewModelTest {
             vm.sideEffect.collect { effects += it }
         }
         return effects
+    }
+
+    private companion object {
+        val LINKED = LinkedCalendar(id = 7, accountName = "me@example.com", displayName = "내 캘린더")
     }
 }
