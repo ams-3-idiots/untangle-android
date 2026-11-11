@@ -1,6 +1,7 @@
 package com.untangle.sync
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.sync.data.CalendarEventReconciler
 import com.untangle.sync.data.CalendarReconcileResult
 import com.untangle.core.database.dao.EventDao
@@ -9,11 +10,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.verify
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -101,9 +106,55 @@ class CalendarEventSyncTest {
         coVerify(exactly = 2) { reconciler.reconcile(any(), any()) }
     }
 
+    @Test
+    fun linkChangeInForeground_resubscribesObservationEndedByMissingPermission() = runTest(StandardTestDispatcher()) {
+        val link = MutableStateFlow<CalendarLinkEntity?>(null)
+        val eventDao = mockk<EventDao> { every { observeCalendarLink() } returns link }
+        val observer = mockk<CalendarProviderObserver> { every { observeChanges() } returns flow { throw SecurityException() } }
+        coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
+        val sync = CalendarEventSync(reconciler, observer, eventDao, backgroundScope)
+        sync.observeCalendarLink()
+        sync.onForeground()
+        runCurrent()
+
+        link.value = CALENDAR_A
+        runCurrent()
+        verify(exactly = 2) { observer.observeChanges() }
+
+        sync.onBackground()
+        link.value = CALENDAR_B
+        runCurrent()
+        verify(exactly = 2) { observer.observeChanges() }
+    }
+
+    @Test
+    fun calendarLinkReadFailure_resubscribesAndStillSeesLaterChanges() = runTest(StandardTestDispatcher()) {
+        val link = MutableStateFlow<CalendarLinkEntity?>(CALENDAR_A)
+        var subscriptions = 0
+        val eventDao = mockk<EventDao> {
+            every { observeCalendarLink() } returns flow {
+                if (subscriptions++ == 0) throw IllegalStateException("sqlite")
+                emitAll(link)
+            }
+        }
+        coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
+        val sync = CalendarEventSync(reconciler, mockk(), eventDao, backgroundScope)
+        sync.observeCalendarLink()
+        advanceTimeBy(RETRY_DELAY_MS)
+        runCurrent()
+
+        link.value = CALENDAR_B
+        runCurrent()
+
+        coVerify(exactly = 1) { reconciler.reconcile(any(), any()) }
+    }
+
     private fun TestScope.sync() = CalendarEventSync(reconciler, mockk(), mockk(), backgroundScope)
 
     private companion object {
+        // retryOnError의 첫 재시도 지연(500ms)을 넘긴다.
+        const val RETRY_DELAY_MS = 1_000L
+
         val CALENDAR_A = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "a")
         val CALENDAR_B = CALENDAR_A.copy(calendarId = 8, calendarSyncId = "b")
     }
