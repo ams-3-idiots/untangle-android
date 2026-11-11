@@ -326,8 +326,8 @@ class CalendarEventReconcilerTest {
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
         val TODAY: LocalDate = LocalDate.of(2026, 11, 9)
         fun local(calendarId: Long) =
-            CalendarLinkEntity(accountName = "Phone", accountType = "LOCAL", calendarId = calendarId, calendarSyncId = null)
+            CalendarLinkEntity(accountName = "Phone", accountType = "LOCAL", calendarId = calendarId, calendarSyncId = null, isWritable = true)
 
-        val GOOGLE = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "primary")
+        val GOOGLE = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "primary", isWritable = true)
     }
 }

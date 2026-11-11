@@ -93,6 +93,9 @@ abstract class EventDao {
     @Query("DELETE FROM event_sync_state")
     internal abstract suspend fun deleteSyncState()
 
+    @Upsert
+    abstract suspend fun upsertCalendarLink(link: CalendarLinkEntity)
+
     @Query("DELETE FROM calendar_link")
-    internal abstract suspend fun deleteCalendarLink()
+    abstract suspend fun deleteCalendarLink()
 }

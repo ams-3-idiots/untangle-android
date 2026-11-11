@@ -71,7 +71,7 @@ internal class TaskDataCleanerTest : TaskDaoTestBase() {
         )
         db.eventDao().replaceAllEvents(listOf(event), state)
         db.openHelper.writableDatabase.execSQL(
-            "INSERT INTO calendar_link (id, account_name, account_type, calendar_id) VALUES (0, 'me@example.com', 'com.google', 7)",
+            "INSERT INTO calendar_link (id, account_name, account_type, calendar_id, is_writable) VALUES (0, 'me@example.com', 'com.google', 7, 1)",
         )
 
         TaskDataCleaner(db).clear()

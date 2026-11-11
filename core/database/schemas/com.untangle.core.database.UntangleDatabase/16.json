@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 16,
-    "identityHash": "a662471ba38224296926efd969ece165",
+    "identityHash": "8199d18a568f31a007221b2d301162f7",
     "entities": [
       {
         "tableName": "tasks",
@@ -676,7 +676,7 @@
       },
       {
         "tableName": "calendar_link",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, `account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, `is_writable` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -706,6 +706,12 @@
             "fieldPath": "calendarSyncId",
             "columnName": "calendar_sync_id",
             "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "isWritable",
+            "columnName": "is_writable",
+            "affinity": "INTEGER",
+            "notNull": true
           }
         ],
         "primaryKey": {
@@ -718,7 +724,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a662471ba38224296926efd969ece165')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8199d18a568f31a007221b2d301162f7')"
     ]
   }
 }
