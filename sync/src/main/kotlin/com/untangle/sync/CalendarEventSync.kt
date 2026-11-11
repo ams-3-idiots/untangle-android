@@ -7,6 +7,7 @@ import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
+import com.untangle.core.database.retryOnError
 import com.untangle.sync.data.CalendarEventReconciler
 import com.untangle.sync.data.CalendarReconcileResult
 import kotlinx.coroutines.CoroutineScope
@@ -47,26 +48,49 @@ class CalendarEventSync @Inject internal constructor(
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
-                    observeJob = observeCalendarChanges()
+                    onForeground()
                     request()
                 }
 
-                override fun onStop(owner: LifecycleOwner) {
-                    observeJob?.cancel()
-                    observeJob = null
-                }
+                override fun onStop(owner: LifecycleOwner) = onBackground()
             },
         )
         observeCalendarLink()
     }
 
-    internal fun observeCalendarLink(): Job =
-        scope.launch { eventDao.observeCalendarLink().distinctUntilChanged().drop(1).collect { reconcile() } }
+    // 전면에 있는 동안 observeJob이 null이 아니다. 권한이 없어 관찰이 끝났어도 그대로 두어 연결이 바뀌면 다시 구독한다.
+    @Synchronized
+    internal fun onForeground() {
+        observeJob?.cancel()
+        observeJob = observeCalendarChanges()
+    }
+
+    @Synchronized
+    internal fun onBackground() {
+        observeJob?.cancel()
+        observeJob = null
+    }
+
+    @Synchronized
+    private fun resubscribeIfForeground() {
+        if (observeJob != null) onForeground()
+    }
+
+    internal fun observeCalendarLink(): Job = scope.launch {
+        eventDao.observeCalendarLink()
+            .retryOnError {}
+            .distinctUntilChanged()
+            .drop(1)
+            .collect {
+                resubscribeIfForeground()
+                reconcile()
+            }
+    }
 
     @OptIn(FlowPreview::class)
     private fun observeCalendarChanges(): Job = scope.launch {
         calendarObserver.observeChanges()
-            // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 전면으로 돌아오면 다시 구독한다.
+            // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 연결이 바뀌거나 전면으로 돌아오면 다시 구독한다.
             .catch { if (it !is SecurityException) throw it }
             .debounce(CHANGE_DEBOUNCE_MS)
             .collect { reconcile() }
