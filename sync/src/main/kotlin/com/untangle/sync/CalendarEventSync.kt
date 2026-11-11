@@ -3,7 +3,7 @@ package com.untangle.sync
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.untangle.core.calendar.DeviceCalendarDataSource
+import com.untangle.core.calendar.CalendarProviderReader
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
@@ -34,7 +34,7 @@ import javax.inject.Singleton
 @Singleton
 class CalendarEventSync @Inject internal constructor(
     private val reconciler: CalendarEventReconciler,
-    private val calendar: DeviceCalendarDataSource,
+    private val calendar: CalendarProviderReader,
     private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {

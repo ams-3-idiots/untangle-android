@@ -2,9 +2,10 @@ package com.untangle.sync.data
 
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.calendar.DeviceCalendarDataSource
+import com.untangle.core.calendar.CalendarProviderReader
 import com.untangle.core.calendar.model.CalendarInfo
-import com.untangle.core.calendar.model.CalendarInstance
+import com.untangle.core.calendar.model.ProviderInstance
+import com.untangle.core.calendar.model.TimeRange
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
@@ -17,9 +18,7 @@ import javax.inject.Inject
 
 internal enum class CalendarReconcileResult { SYNCED, SKIPPED, FAILED }
 
-internal data class SyncRange(val startMillis: Long, val endMillisExclusive: Long)
-
-internal fun syncRange(today: LocalDate, zone: ZoneId): SyncRange = SyncRange(
+internal fun syncRange(today: LocalDate, zone: ZoneId): TimeRange = TimeRange(
     startMillis = today.minusDays(RANGE_PAST_DAYS).atStartOfDay(zone).toInstant().toEpochMilli(),
     endMillisExclusive = today.plusDays(RANGE_FUTURE_DAYS).atStartOfDay(zone).toInstant().toEpochMilli(),
 )
@@ -28,7 +27,7 @@ private const val RANGE_PAST_DAYS = 30L
 private const val RANGE_FUTURE_DAYS = 180L
 
 internal class CalendarEventReconciler @Inject constructor(
-    private val calendar: DeviceCalendarDataSource,
+    private val calendar: CalendarProviderReader,
     private val eventDao: EventDao,
     private val tokenManager: TokenManager,
     private val transactionRunner: TransactionRunner,
@@ -51,8 +50,8 @@ internal class CalendarEventReconciler @Inject constructor(
         val info = link.toCalendarInfo()
         val range = syncRange(today, zone)
         val read = try {
-            val found = calendar.findCalendar(info) ?: return CalendarReconcileResult.SKIPPED
-            val instances = calendar.readInstances(info, range.startMillis, range.endMillisExclusive)
+            val found = calendar.lookupCalendar(info) ?: return CalendarReconcileResult.SKIPPED
+            val instances = calendar.loadInstances(info, range)
                 ?: return CalendarReconcileResult.SKIPPED
             found to instances
         } catch (_: SecurityException) {
@@ -92,7 +91,7 @@ internal class CalendarEventReconciler @Inject constructor(
 
 private fun CalendarLinkEntity.toCalendarInfo() = CalendarInfo(accountName, accountType, calendarSyncId, calendarId)
 
-internal fun CalendarInstance.toEntity(calendarId: Long): EventEntity {
+internal fun ProviderInstance.toEntity(calendarId: Long): EventEntity {
     val row = EventEntity(
         eventId = eventId,
         calendarId = calendarId,
@@ -102,7 +101,9 @@ internal fun CalendarInstance.toEntity(calendarId: Long): EventEntity {
         isAllDay = isAllDay,
         timeZone = timeZone,
         originalEventId = originalEventId,
+        iCalUid = iCalUid,
         syncId = syncId,
+        originalSyncId = originalSyncId,
         title = title,
         location = location,
         description = description,
@@ -119,7 +120,7 @@ internal fun CalendarInstance.toEntity(calendarId: Long): EventEntity {
 internal fun rowHash(row: EventEntity): Long = fnv1a(
     listOf(
         row.eventId, row.calendarId, row.originalStartMillis, row.beginMillis, row.endMillis, row.isAllDay, row.timeZone,
-        row.originalEventId, row.syncId, row.title, row.location, row.description, row.rrule,
+        row.originalEventId, row.iCalUid, row.syncId, row.originalSyncId, row.title, row.location, row.description, row.rrule,
     ).joinToString(FIELD_SEPARATOR) { it?.toString() ?: NULL_MARK },
 )
 
