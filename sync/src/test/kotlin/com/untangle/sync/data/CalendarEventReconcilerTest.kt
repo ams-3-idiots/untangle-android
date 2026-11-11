@@ -3,10 +3,10 @@ package com.untangle.sync.data
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
-import com.untangle.core.calendar.DeviceCalendarDataSource
+import com.untangle.core.calendar.CalendarProviderReader
 import com.untangle.core.calendar.model.CalendarInfo
-import com.untangle.core.calendar.model.CalendarInstance
-import com.untangle.core.calendar.model.DeviceCalendarType
+import com.untangle.core.calendar.model.ProviderInstance
+import com.untangle.core.calendar.model.ProviderCalendar
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
@@ -29,7 +29,7 @@ import java.time.ZonedDateTime
 
 class CalendarEventReconcilerTest {
 
-    private val calendar = mockk<DeviceCalendarDataSource>()
+    private val calendar = mockk<CalendarProviderReader>()
     private val eventDao = mockk<EventDao>(relaxed = true)
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarEventReconcilerTest.authState }
@@ -107,13 +107,15 @@ class CalendarEventReconcilerTest {
         assertThat(instance(1).copy(description = "memo").toEntity(7).contentHash).isNotEqualTo(row.contentHash)
         assertThat(instance(1).copy(endMillis = 99).toEntity(7).contentHash).isNotEqualTo(row.contentHash)
         assertThat(instance(1).toEntity(8).contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1, iCalUid = "other").toEntity(7).contentHash).isNotEqualTo(row.contentHash)
+        assertThat(instance(1).copy(originalSyncId = "series").toEntity(7).contentHash).isNotEqualTo(row.contentHash)
     }
 
     @Test
     fun permissionDenied_keepsTableAndState() = runTest {
         link(GOOGLE)
         stored(state(), instance(1).toEntity(7))
-        coEvery { calendar.findCalendar(any()) } throws SecurityException()
+        coEvery { calendar.lookupCalendar(any()) } throws SecurityException()
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
@@ -124,7 +126,7 @@ class CalendarEventReconcilerTest {
     fun calendarMissing_keepsTableAndState() = runTest {
         link(GOOGLE)
         stored(state(), instance(1).toEntity(7))
-        coEvery { calendar.findCalendar(any()) } returns null
+        coEvery { calendar.lookupCalendar(any()) } returns null
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
@@ -135,8 +137,8 @@ class CalendarEventReconcilerTest {
     fun readFailure_keepsTableAndPropagates() = runTest {
         link(GOOGLE)
         stored(state(), instance(1).toEntity(7))
-        coEvery { calendar.findCalendar(any()) } returns device(GOOGLE)
-        coEvery { calendar.readInstances(any(), any(), any()) } throws IllegalStateException("provider")
+        coEvery { calendar.lookupCalendar(any()) } returns device(GOOGLE)
+        coEvery { calendar.loadInstances(any(), any()) } throws IllegalStateException("provider")
 
         assertThat(runCatching { reconcile() }.isFailure).isTrue()
 
@@ -150,8 +152,8 @@ class CalendarEventReconcilerTest {
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
-        coVerify(exactly = 0) { calendar.findCalendar(any()) }
-        coVerify(exactly = 0) { calendar.readInstances(any(), any(), any()) }
+        coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
+        coVerify(exactly = 0) { calendar.loadInstances(any(), any()) }
         assertNoWrites()
     }
 
@@ -163,7 +165,7 @@ class CalendarEventReconcilerTest {
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
         coVerify { eventDao.clearEventsAndSyncState() }
-        coVerify(exactly = 0) { calendar.findCalendar(any()) }
+        coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
     }
 
     @Test
@@ -189,7 +191,7 @@ class CalendarEventReconcilerTest {
     fun linkedCalendarChanged_keepsTableWhenNewCalendarCannotBeRead() = runTest {
         link(GOOGLE.copy(calendarId = 8, calendarSyncId = "other"))
         stored(state(), instance(1).toEntity(7))
-        coEvery { calendar.findCalendar(any()) } throws SecurityException()
+        coEvery { calendar.lookupCalendar(any()) } throws SecurityException()
 
         reconcile()
 
@@ -219,8 +221,8 @@ class CalendarEventReconcilerTest {
     fun sessionEndedWhileReading_doesNotWriteRows() = runTest {
         link(GOOGLE)
         stored()
-        coEvery { calendar.findCalendar(GOOGLE.info()) } returns device(GOOGLE)
-        coEvery { calendar.readInstances(GOOGLE.info(), any(), any()) } coAnswers {
+        coEvery { calendar.lookupCalendar(GOOGLE.info()) } returns device(GOOGLE)
+        coEvery { calendar.loadInstances(GOOGLE.info(), any()) } coAnswers {
             authState.value = AuthState.Unauthenticated
             listOf(instance(1))
         }
@@ -238,7 +240,7 @@ class CalendarEventReconcilerTest {
 
         assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
 
-        coVerify(exactly = 0) { calendar.findCalendar(any()) }
+        coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
     }
 
     private suspend fun reconcile() = reconciler.reconcile(TODAY, ZONE)
@@ -258,12 +260,12 @@ class CalendarEventReconcilerTest {
         coEvery { eventDao.getKeysAndContentHashes() } returns rows.map { EventKeyAndContentHash(it.key, it.contentHash) }
     }
 
-    private fun calendarReturns(vararg instances: CalendarInstance, linked: CalendarLinkEntity = GOOGLE, calendarId: Long = linked.calendarId) {
-        coEvery { calendar.findCalendar(linked.info()) } returns device(linked, calendarId)
-        coEvery { calendar.readInstances(linked.info(), any(), any()) } returns instances.toList()
+    private fun calendarReturns(vararg instances: ProviderInstance, linked: CalendarLinkEntity = GOOGLE, calendarId: Long = linked.calendarId) {
+        coEvery { calendar.lookupCalendar(linked.info()) } returns device(linked, calendarId)
+        coEvery { calendar.loadInstances(linked.info(), any()) } returns instances.toList()
     }
 
-    private fun device(linked: CalendarLinkEntity, calendarId: Long = linked.calendarId) = DeviceCalendarType(
+    private fun device(linked: CalendarLinkEntity, calendarId: Long = linked.calendarId) = ProviderCalendar(
         info = linked.info().copy(deviceCalendarId = calendarId),
         displayName = "calendar",
         color = 0xFF0000,
@@ -285,13 +287,13 @@ class CalendarEventReconcilerTest {
         )
     }
 
-    private fun instance(id: Long, title: String = "title", iCalUid: String? = "uid-$id") = CalendarInstance(
+    private fun instance(id: Long, title: String = "title", iCalUid: String? = "uid-$id") = ProviderInstance(
         eventId = id,
         beginMillis = 1_000L * id,
         endMillis = 1_000L * id + 500,
         isAllDay = false,
         timeZone = "Asia/Seoul",
-        originalStartMillis = CalendarInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
+        originalStartMillis = ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT,
         originalEventId = null,
         iCalUid = iCalUid,
         syncId = null,
