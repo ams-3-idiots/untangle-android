@@ -59,7 +59,7 @@ class CalendarProviderReader @Inject constructor(
 
     private fun queryCalendars(): List<ProviderCalendar> =
         resolver.query(Calendars.CONTENT_URI, CalendarQuery.PROJECTION, null, null, null)
-            ?.use { cursor -> buildList { while (cursor.moveToNext()) CalendarQuery.toModel(cursor)?.let(::add) } }
+            ?.use { cursor -> cursor.buildList(CalendarQuery::toModel) }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     private fun queryInstances(calendarId: Long, range: TimeRange): List<ProviderInstance> {
@@ -73,7 +73,7 @@ class CalendarProviderReader @Inject constructor(
             InstanceQuery.SELECTION,
             arrayOf(calendarId.toString()),
             InstanceQuery.SORT_ORDER,
-        )?.use { cursor -> buildList { while (cursor.moveToNext()) add(InstanceQuery.toModel(cursor)) } }
+        )?.use { cursor -> cursor.buildList(InstanceQuery::toModel) }
             ?.filter { it.endMillis > range.startMillis || it.beginMillis == range.startMillis }
             ?: error("캘린더 제공자가 응답하지 않습니다")
     }
@@ -190,5 +190,8 @@ class CalendarProviderReader @Inject constructor(
         }
     }
 }
+
+private fun <T : Any> Cursor.buildList(toModel: (Cursor) -> T?): List<T> =
+    kotlin.collections.buildList { while (moveToNext()) toModel(this@buildList)?.let(::add) }
 
 private fun Cursor.text(index: Int): String? = getStringOrNull(index)?.takeIf(String::isNotBlank)
