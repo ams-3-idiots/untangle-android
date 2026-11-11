@@ -192,6 +192,7 @@ class CalendarProviderReader @Inject constructor(
             Instances.UID_2445,
             Events._SYNC_ID,
             Instances.ORIGINAL_SYNC_ID,
+            Instances.STATUS,
         )
         const val EVENT_ID = 0
         const val BEGIN = 1
@@ -208,6 +209,7 @@ class CalendarProviderReader @Inject constructor(
         const val UID = 12
         const val SYNC_ID = 13
         const val ORIGINAL_SYNC_ID = 14
+        const val STATUS = 15
 
         const val SELECTION = "${Instances.CALENDAR_ID}=?"
 
@@ -234,6 +236,7 @@ class CalendarProviderReader @Inject constructor(
                 location = c.text(LOCATION),
                 description = c.text(DESCRIPTION),
                 rrule = rrule,
+                status = c.getIntOrNull(STATUS),
             )
         }
     }

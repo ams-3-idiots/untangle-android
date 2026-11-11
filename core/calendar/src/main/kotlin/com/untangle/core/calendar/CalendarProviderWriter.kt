@@ -85,14 +85,14 @@ class CalendarProviderWriter @Inject constructor(
      * 제공자는 그 시각에 회차가 있는지, 이미 예외 회차가 있는지 확인하지 않고 예외 회차를 만든다. 그래서 그 시각에
      * 원래 일정의 회차가 남아 있을 때만 만든다. 예외 회차가 생긴 회차는 원래 일정의 회차로 읽히지 않는다.
      * 제공자는 예외 회차 삽입에서 허용하지 않는 열(DTEND 등)을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로,
-     * 나머지 열은 만든 뒤 고친다. 상태를 넘기지 않으면 미정이 되므로, 넘긴 상태가 없으면 확정으로 둔다.
+     * 나머지 열은 만든 뒤 고친다. 상태를 넘기지 않으면 미정이 되므로, 넘긴 상태가 없으면 원래 일정의 상태를 옮긴다.
      */
     private fun insertExceptionEvent(calendarId: Long, key: EventKey, toValues: (ProviderInstance) -> ContentValues): Boolean {
         val instance = reader.lookupInstance(calendarId, key.eventId, key.originalStartMillis) ?: return false
         val values = toValues(instance)
         val allowed = ContentValues(values).apply {
             keySet().retainAll(EXCEPTION_INSERT_COLUMNS)
-            if (!containsKey(Events.STATUS)) put(Events.STATUS, Events.STATUS_CONFIRMED)
+            if (!containsKey(Events.STATUS)) put(Events.STATUS, instance.status)
             put(Events.ORIGINAL_INSTANCE_TIME, key.originalStartMillis)
         }
         val rest = ContentValues(values).apply { keySet().removeAll(EXCEPTION_INSERT_COLUMNS) }

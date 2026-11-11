@@ -93,6 +93,15 @@ class CalendarProviderWriteTest {
     }
 
     @Test
+    fun `미정인 반복 일정의 회차를 고치면 예외 회차도 미정이다`() = runTest {
+        recurring(id = 10, uid = "r", begins = listOf(100, 600), status = Events.STATUS_TENTATIVE)
+
+        writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), title = "새 제목"))
+
+        assertThat(exceptionOf(10).single()[Events.STATUS]).isEqualTo(Events.STATUS_TENTATIVE)
+    }
+
+    @Test
     fun `반복 회차의 제목만 고치면 그 회차의 시작과 끝은 그대로다`() = runTest {
         recurring(id = 10, uid = "r", begins = listOf(100, 600))
 
@@ -307,7 +316,7 @@ class CalendarProviderWriteTest {
         FakeCalendarProvider.instances += instance(id, calendarId, begin = 100, uid = uid)
     }
 
-    private fun recurring(id: Long, uid: String?, begins: List<Long>) {
+    private fun recurring(id: Long, uid: String?, begins: List<Long>, status: Int = Events.STATUS_CONFIRMED) {
         FakeCalendarProvider.events += mutableMapOf(
             Events._ID to id,
             Events.CALENDAR_ID to 1L,
@@ -316,10 +325,10 @@ class CalendarProviderWriteTest {
             Events.EVENT_TIMEZONE to "Asia/Seoul",
             Events.TITLE to "반복",
             Events.RRULE to "FREQ=DAILY",
-            Events.STATUS to Events.STATUS_CONFIRMED,
+            Events.STATUS to status,
             Events.UID_2445 to uid,
         )
-        begins.forEach { FakeCalendarProvider.instances += instance(id, 1, it, uid, rrule = "FREQ=DAILY") }
+        begins.forEach { FakeCalendarProvider.instances += instance(id, 1, it, uid, rrule = "FREQ=DAILY", status = status) }
     }
 
     private fun exception(id: Long, masterId: Long, originalStart: Long, begin: Long, status: Int = Events.STATUS_CONFIRMED) {
@@ -347,6 +356,7 @@ class CalendarProviderWriteTest {
         rrule: String? = null,
         originalId: Long? = null,
         originalStart: Long? = null,
+        status: Int? = null,
     ) = mapOf(
         Instances.CALENDAR_ID to calendarId,
         Instances.EVENT_ID to eventId,
@@ -357,6 +367,7 @@ class CalendarProviderWriteTest {
         Instances.ORIGINAL_ID to originalId?.toString(),
         Instances.ORIGINAL_INSTANCE_TIME to originalStart,
         Instances.UID_2445 to uid,
+        Instances.STATUS to status,
     )
 
     private fun calendar(id: Long, info: CalendarInfo, syncId: String? = null, calSync1: String? = null) = mapOf(
