@@ -11,6 +11,7 @@ import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.DeleteScope
 import com.untangle.core.calendar.model.EventChange
 import com.untangle.core.calendar.model.EventKey
+import com.untangle.core.calendar.model.ProviderInstance
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -26,23 +27,18 @@ class CalendarProviderWriter @Inject constructor(
     private val resolver = context.contentResolver
 
     /** 반복 일정이면 그 회차의 예외 회차만 고친다. */
-    suspend fun updateEvent(info: CalendarInfo, key: EventKey, change: EventChange) {
+    suspend fun updateEvent(info: CalendarInfo, change: EventChange) {
         val values = change.toEventValues()
         require(values.size() > 0) { "고칠 항목이 없습니다" }
+        val key = change.key
         write(info) { calendarId ->
-            val target = reader.lookupOccurrence(calendarId, key) ?: throw CalendarEventNotFoundException()
-            val start = target.start
-            val written = when {
-                target.exception != null -> updateRow(target.exception.id, values)
-                start == null -> updateRow(target.master.id, values)
-                // 상태를 넘기지 않으면 제공자가 새 예외 회차를 미정으로 둔다. 바꾸지 않은 끝은 지금 회차의 값으로 둔다.
-                else -> insertExceptionEvent(
-                    target.master.id,
-                    start,
-                    ContentValues(values).withStatus(target.master.status).apply {
-                        if (!containsKey(Events.DTEND)) put(Events.DTEND, target.instance.endMillis)
-                    },
-                ) != null
+            val written = if (key.isMasterOccurrence) {
+                // 바꾸지 않은 끝은 지금 회차의 값으로 둔다.
+                insertExceptionEvent(calendarId, key) { instance ->
+                    ContentValues(values).apply { if (!containsKey(Events.DTEND)) put(Events.DTEND, instance.endMillis) }
+                }
+            } else {
+                updateRow(calendarId, key, values)
             }
             if (!written) throw CalendarEventNotFoundException()
         }
@@ -50,23 +46,19 @@ class CalendarProviderWriter @Inject constructor(
 
     /** 반복이 아닌 일정은 [scope]와 관계없이 그 일정을 지운다. */
     suspend fun deleteEvent(info: CalendarInfo, key: EventKey, scope: DeleteScope): Unit = write(info) { calendarId ->
-        val target = reader.lookupOccurrence(calendarId, key) ?: throw CalendarEventNotFoundException()
-        val start = target.start
-        if (start != null && scope == DeleteScope.OCCURRENCE) {
-            val canceled = ContentValues().withStatus(Events.STATUS_CANCELED)
-            val written = if (target.exception != null) {
-                updateRow(target.exception.id, canceled)
-            } else {
-                insertExceptionEvent(target.master.id, start, canceled) != null
+        val canceled = ContentValues().apply { put(Events.STATUS, Events.STATUS_CANCELED) }
+        val written = when {
+            scope == DeleteScope.SERIES || key.originalStartMillis == ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT -> {
+                val masterId = key.originalEventId ?: key.eventId
+                // 앱이 동기화된 원래 일정을 지우면 제공자는 서버 식별값이 없는 예외 회차만 지우고, 동기화된 예외 회차는
+                // 다음 동기화까지 회차로 남긴다. 그래서 예외 회차를 먼저 직접 지운다.
+                resolver.delete(Events.CONTENT_URI, "$ORIGINAL_ID=? AND $LIVE_IN_CALENDAR", arrayOf("$masterId", "$calendarId"))
+                resolver.delete(Events.CONTENT_URI, "$ID=? AND $LIVE_IN_CALENDAR", arrayOf("$masterId", "$calendarId")) > 0
             }
-            if (!written) throw CalendarEventNotFoundException()
-            return@write
+            key.isMasterOccurrence -> insertExceptionEvent(calendarId, key) { canceled }
+            else -> updateRow(calendarId, key, canceled)
         }
-        val masterId = target.master.id
-        // 앱이 동기화된 원래 일정을 지우면 제공자는 서버 식별값이 없는 예외 회차만 지우고, 동기화된 예외 회차는
-        // 다음 동기화까지 회차로 남긴다. 그래서 예외 회차를 먼저 직접 지운다.
-        if (start != null) reader.loadEvents("${Events.ORIGINAL_ID}=?", masterId).forEach { deleteRow(it.id) }
-        if (!deleteRow(masterId)) throw CalendarEventNotFoundException()
+        if (!written) throw CalendarEventNotFoundException()
     }
 
     private suspend fun <T> write(info: CalendarInfo, block: (calendarId: Long) -> T): T = withContext(Dispatchers.IO) {
@@ -79,25 +71,42 @@ class CalendarProviderWriter @Inject constructor(
         ContentResolver.getMasterSyncAutomatically() &&
             ContentResolver.getSyncAutomatically(Account(info.accountName, info.accountType), CalendarContract.AUTHORITY)
 
-    private fun updateRow(eventId: Long, values: ContentValues): Boolean =
-        resolver.update(ContentUris.withAppendedId(Events.CONTENT_URI, eventId), values, null, null) > 0
+    /** 연결한 캘린더의 지우지 않은 행만 쓴다. 예외 회차는 키의 원래 일정과 원래 시작 시각까지 맞아야 쓴다. */
+    private fun updateRow(calendarId: Long, key: EventKey, values: ContentValues): Boolean {
+        val (selection, args) = when (val masterId = key.originalEventId) {
+            null -> "$ID=? AND $LIVE_IN_CALENDAR" to arrayOf("${key.eventId}", "$calendarId")
+            else -> "$ID=? AND $ORIGINAL_ID=? AND $ORIGINAL_INSTANCE_TIME=? AND $LIVE_IN_CALENDAR" to
+                arrayOf("${key.eventId}", "$masterId", "${key.originalStartMillis}", "$calendarId")
+        }
+        return resolver.update(Events.CONTENT_URI, values, selection, args) > 0
+    }
 
-    private fun deleteRow(eventId: Long): Boolean =
-        resolver.delete(ContentUris.withAppendedId(Events.CONTENT_URI, eventId), null, null) > 0
-
-    /** 제공자는 예외 회차 삽입에서 허용하지 않는 열(DTEND 등)을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로, 나머지 열은 만든 뒤 고친다. */
-    private fun insertExceptionEvent(masterId: Long, originalStart: Long, values: ContentValues): Long? {
+    /**
+     * 제공자는 그 시각에 회차가 있는지, 이미 예외 회차가 있는지 확인하지 않고 예외 회차를 만든다. 그래서 그 시각에
+     * 원래 일정의 회차가 남아 있을 때만 만든다. 예외 회차가 생긴 회차는 원래 일정의 회차로 읽히지 않는다.
+     * 제공자는 예외 회차 삽입에서 허용하지 않는 열(DTEND 등)을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로,
+     * 나머지 열은 만든 뒤 고친다. 상태를 넘기지 않으면 미정이 되므로, 넘긴 상태가 없으면 확정으로 둔다.
+     */
+    private fun insertExceptionEvent(calendarId: Long, key: EventKey, toValues: (ProviderInstance) -> ContentValues): Boolean {
+        val instance = reader.lookupInstance(calendarId, key.eventId, key.originalStartMillis) ?: return false
+        val values = toValues(instance)
         val allowed = ContentValues(values).apply {
             keySet().retainAll(EXCEPTION_INSERT_COLUMNS)
-            put(Events.ORIGINAL_INSTANCE_TIME, originalStart)
+            if (!containsKey(Events.STATUS)) put(Events.STATUS, Events.STATUS_CONFIRMED)
+            put(Events.ORIGINAL_INSTANCE_TIME, key.originalStartMillis)
         }
         val rest = ContentValues(values).apply { keySet().removeAll(EXCEPTION_INSERT_COLUMNS) }
-        val exceptionUri = ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, masterId)
-        val id = resolver.insert(exceptionUri, allowed)?.let(ContentUris::parseId) ?: return null
-        return id.takeIf { rest.size() == 0 || updateRow(id, rest) }
+        val exceptionUri = ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, key.eventId)
+        val id = resolver.insert(exceptionUri, allowed)?.let(ContentUris::parseId) ?: return false
+        return rest.size() == 0 || updateRow(calendarId, EventKey(id, ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT, null), rest)
     }
 
     private companion object {
+        const val ID = Events._ID
+        const val ORIGINAL_ID = Events.ORIGINAL_ID
+        const val ORIGINAL_INSTANCE_TIME = Events.ORIGINAL_INSTANCE_TIME
+        const val LIVE_IN_CALENDAR = "${Events.CALENDAR_ID}=? AND ${Events.DELETED}=0"
+
         /** 제공자(`CalendarProvider2.ALLOWED_IN_EXCEPTION`)가 예외 회차 삽입에서 받는 열 가운데 여기서 쓰는 것이다. */
         val EXCEPTION_INSERT_COLUMNS = setOf(
             Events.DTSTART,
@@ -115,7 +124,9 @@ class CalendarProviderWriter @Inject constructor(
     }
 }
 
-private fun ContentValues.withStatus(status: Int?) = apply { put(Events.STATUS, status) }
+/** 반복 일정에서 아직 예외 회차가 아닌 회차다. */
+private val EventKey.isMasterOccurrence
+    get() = originalEventId == null && originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT
 
 private fun EventChange.toEventValues() = ContentValues().apply {
     startMillis?.let { put(Events.DTSTART, it) }

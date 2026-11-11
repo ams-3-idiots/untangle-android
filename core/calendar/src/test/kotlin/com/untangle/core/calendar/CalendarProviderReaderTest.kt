@@ -282,19 +282,22 @@ class FakeCalendarProvider : ContentProvider() {
         return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
     }
 
+    /** 접근 계층처럼 번호 없는 URI와 조건으로만 쓴다. */
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
-        val row = liveEvent(ContentUris.parseId(uri)) ?: return 0
-        requireNotNull(values).valueSet().forEach { row[it.key] = it.value }
-        return 1
+        val rows = selected(uri, selection, selectionArgs)
+        rows.forEach { row -> requireNotNull(values).valueSet().forEach { row[it.key] = it.value } }
+        return rows.size
     }
 
     /** 앱이 지우면 동기화 전까지 행이 지움 표시로 남고, 서버 식별값이 없는 예외 회차만 함께 지워진다. */
     override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
-        val id = ContentUris.parseId(uri)
-        val row = liveEvent(id) ?: return 0
-        row[Events.DELETED] = 1
-        events.filter { it[Events.ORIGINAL_ID] == id.toString() && it[Events._SYNC_ID] == null }.forEach { it[Events.DELETED] = 1 }
-        return 1
+        val rows = selected(uri, selection, selectionArgs)
+        rows.forEach { row ->
+            row[Events.DELETED] = 1
+            events.filter { it[Events.ORIGINAL_ID] == row[Events._ID].toString() && it[Events._SYNC_ID] == null }
+                .forEach { it[Events.DELETED] = 1 }
+        }
+        return rows.size
     }
 
     override fun getType(uri: Uri): String? = null
@@ -315,21 +318,25 @@ class FakeCalendarProvider : ContentProvider() {
         return row
     }
 
-    private fun liveEvent(id: Long) = events.singleOrNull { it[Events._ID] == id && it[Events.DELETED] != 1 }
+    private fun selected(uri: Uri, selection: String?, args: Array<out String>?): List<MutableMap<String, Any?>> {
+        require(uri == Events.CONTENT_URI && selection != null) { "예상하지 않은 쓰기: $uri $selection" }
+        return events.filter { it.matches(selection, args) }
+    }
 
     private fun cursor(projection: Array<out String>, rows: List<Map<String, Any?>>) =
         MatrixCursor(projection).apply {
             rows.forEach { row -> addRow(projection.map { row[it] }) }
         }
 
-    /** 접근 계층이 쓰는 `열=?`과 `열 IN (?,…)`을 AND로 이은 조건만 푼다. */
+    /** 접근 계층이 쓰는 `열=?`·`열=숫자`·`열 IN (?,…)`을 AND로 이은 조건만 푼다. 지움 표시가 없는 행은 0이다. */
     private fun Map<String, Any?>.matches(selection: String?, args: Array<out String>?): Boolean {
         if (selection == null) return true
         val values = requireNotNull(args).iterator()
         return selection.split(" AND ").all { clause ->
             val (column, operand) = clause.split(Regex("\\s*(=| IN )\\s*"), limit = 2)
-            val expected = List(operand.count { it == '?' }) { values.next() }
-            this[column.trim()]?.toString() in expected
+            val expected = operand.trim().toIntOrNull()?.let { listOf("$it") } ?: List(operand.count { it == '?' }) { values.next() }
+            val name = column.trim()
+            (this[name] ?: 0.takeIf { name == Events.DELETED })?.toString() in expected
         }
     }
 

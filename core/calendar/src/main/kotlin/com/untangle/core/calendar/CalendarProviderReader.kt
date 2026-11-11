@@ -47,17 +47,11 @@ class CalendarProviderReader @Inject constructor(
     /** 쓰기 직전에 그 회차의 지금 값을 다시 읽는다. 캘린더나 회차가 없으면 null이다. 비교와 다시 묻기는 부르는 쪽이 한다. */
     suspend fun lookupEvent(info: CalendarInfo, key: EventKey): ProviderInstance? = withContext(Dispatchers.IO) {
         val selectedCalendar = lookupCalendar(info) ?: return@withContext null
-        lookupOccurrence(selectedCalendar.info.deviceCalendarId, key)?.instance
+        lookupOccurrence(selectedCalendar.info.deviceCalendarId, key)
     }
 
-    /**
-     * 고치거나 지울 회차 하나와 그 회차가 속한 일정 행들이다. [start]는 반복 일정 회차의 원래 시작 시각이고,
-     * 반복이 아닌 일정은 null이다. [exception]은 그 회차가 이미 예외 회차일 때만 있다.
-     */
-    internal class Occurrence(val master: ProviderEvent, val exception: ProviderEvent?, val start: Long?, val instance: ProviderInstance)
-
     /** 예외 회차의 일정 번호로 찾아도 원래 일정에서 다시 찾으므로, 읽은 뒤 생긴 예외 회차도 같은 회차로 찾는다. */
-    internal fun lookupOccurrence(calendarId: Long, key: EventKey): Occurrence? {
+    private fun lookupOccurrence(calendarId: Long, key: EventKey): ProviderInstance? {
         fun lookup(eventId: Long) = loadEvents("${Events._ID}=? AND ${Events.CALENDAR_ID}=?", eventId, calendarId).firstOrNull()
         val row = lookup(key.eventId) ?: return null
         val master = row.originalId?.let(::lookup) ?: row.takeIf { it.originalId == null } ?: return null
@@ -69,12 +63,11 @@ class CalendarProviderReader @Inject constructor(
         // 예외 회차의 번호는 그 회차의 원래 시작 시각과 함께일 때만 받는다.
         if (exception?.status == Events.STATUS_CANCELED || (row.originalId != null && exception?.id != row.id)) return null
         val shown = exception ?: master
-        val instance = lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart) ?: return null
-        return Occurrence(master, exception, start, instance)
+        return lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart)
     }
 
     /** 지움 표시 행은 거른다. */
-    internal fun loadEvents(selection: String, vararg args: Any): List<ProviderEvent> =
+    private fun loadEvents(selection: String, vararg args: Any): List<ProviderEvent> =
         resolver.query(Events.CONTENT_URI, EventQuery.PROJECTION, selection, args.map(Any::toString).toTypedArray(), null)
             ?.use { cursor -> cursor.buildList(EventQuery::toModel) }
             ?: error("캘린더 제공자가 응답하지 않습니다")
@@ -85,7 +78,7 @@ class CalendarProviderReader @Inject constructor(
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
     /** [eventId] 일정의 회차 가운데 [beginMillis]에 시작하는 것이다. 그 시각에 걸친 다른 일정의 회차는 거른다. */
-    private fun lookupInstance(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
+    internal fun lookupInstance(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
         queryInstances(calendarId, TimeRange(beginMillis, beginMillis + 1))
             .firstOrNull { it.eventId == eventId && it.beginMillis == beginMillis }
 
