@@ -12,6 +12,7 @@ import com.untangle.core.database.TaskDataCleaner
 import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.UntangleDatabase
 import com.untangle.core.database.dao.EngagementDao
+import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
@@ -54,6 +55,9 @@ internal object DatabaseModule {
     fun provideEngagementDao(database: UntangleDatabase): EngagementDao = database.engagementDao()
 
     @Provides
+    fun provideEventDao(database: UntangleDatabase): EventDao = database.eventDao()
+
+    @Provides
     fun provideTransactionRunner(database: UntangleDatabase): TransactionRunner =
         object : TransactionRunner {
             override suspend fun <T> run(block: suspend () -> T): T =
@@ -93,6 +97,7 @@ internal fun buildUntangleDatabase(
         MIGRATION_12_13,
         MIGRATION_13_14,
         MIGRATION_14_15,
+        MIGRATION_15_16,
     )
     .build()
 
@@ -259,6 +264,28 @@ private val MIGRATION_14_15 = object : Migration(14, 15) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `engagement_activity` (`source` TEXT NOT NULL, " +
                 "`kind` TEXT NOT NULL, PRIMARY KEY(`source`))",
+        )
+    }
+}
+
+private val MIGRATION_15_16 = object : Migration(15, 16) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `event` (`event_id` INTEGER NOT NULL, `calendar_id` INTEGER NOT NULL, " +
+                "`original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, " +
+                "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
+                "`original_event_id` INTEGER, `ical_uid` TEXT, `sync_id` TEXT, `original_sync_id` TEXT, `title` TEXT, " +
+                "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`event_id`, `original_start_millis`))",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_event_begin_millis_end_millis` ON `event` (`begin_millis`, `end_millis`)",
+        )
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `event_sync_state` (`id` INTEGER NOT NULL, " +
+                "`range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, " +
+                "`range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, `full_hash` INTEGER NOT NULL, " +
+                "PRIMARY KEY(`id`))",
         )
     }
 }
