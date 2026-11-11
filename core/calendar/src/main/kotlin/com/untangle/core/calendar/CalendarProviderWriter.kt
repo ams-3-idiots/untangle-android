@@ -15,7 +15,6 @@ import com.untangle.core.calendar.model.DeleteScope
 import com.untangle.core.calendar.model.EventChange
 import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.calendar.model.ProviderInstance
-import com.untangle.core.calendar.model.TimeRange
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Dispatchers
@@ -105,9 +104,7 @@ class CalendarProviderWriter @Inject constructor(
         // 예외 회차의 번호는 그 회차의 원래 시작 시각과 함께일 때만 받는다.
         if (exception?.status == Events.STATUS_CANCELED || (row.originalId != null && exception?.id != row.id)) return null
         val shown = exception ?: master
-        val begin = exception?.dtStart ?: start ?: master.dtStart
-        val instance = reader.queryInstances(calendarId, TimeRange(begin, begin + 1), shown.id)
-            .firstOrNull { it.beginMillis == begin } ?: return null
+        val instance = reader.lookupEvent(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart) ?: return null
         return Target(master, exception, start, instance)
     }
 

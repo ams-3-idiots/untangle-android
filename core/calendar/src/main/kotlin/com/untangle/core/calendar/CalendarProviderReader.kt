@@ -47,7 +47,11 @@ class CalendarProviderReader @Inject constructor(
             ?.use { cursor -> cursor.buildList(CalendarQuery::toModel) }
             ?: error("캘린더 제공자가 응답하지 않습니다")
 
-    internal fun queryInstances(calendarId: Long, range: TimeRange, eventId: Long? = null): List<ProviderInstance> {
+    /** [eventId] 일정의 회차 가운데 [beginMillis]에 시작하는 것이다. 그 시각에 걸친 다른 일정의 회차는 거른다. */
+    internal fun lookupEvent(calendarId: Long, eventId: Long, beginMillis: Long): ProviderInstance? =
+        queryInstances(calendarId, TimeRange(beginMillis, beginMillis + 1), eventId).firstOrNull { it.beginMillis == beginMillis }
+
+    private fun queryInstances(calendarId: Long, range: TimeRange, eventId: Long? = null): List<ProviderInstance> {
         val uri = Instances.CONTENT_URI.buildUpon()
             .also { ContentUris.appendId(it, range.startMillis) }
             .also { ContentUris.appendId(it, range.endMillisExclusive - 1) }
