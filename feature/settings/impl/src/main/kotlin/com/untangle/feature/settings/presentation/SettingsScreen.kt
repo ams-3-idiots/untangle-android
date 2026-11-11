@@ -36,6 +36,7 @@ import com.untangle.feature.settings.presentation.component.DangerActionRow
 import com.untangle.feature.settings.presentation.component.ExternalLinkRow
 import com.untangle.feature.settings.presentation.component.SettingsGroup
 import com.untangle.feature.settings.presentation.component.SettingsNavRow
+import com.untangle.feature.settings.presentation.component.SettingsToggleRow
 
 @Composable
 private fun feedbackTypeOptions(): List<String> = listOf(
@@ -54,6 +55,7 @@ private fun feedbackTypeOptions(): List<String> = listOf(
 internal fun SettingsScreen(
     state: SettingsContract.State,
     onIntent: (SettingsContract.Intent) -> Unit,
+    isOnline: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
     val colors = UntangleTheme.colors
@@ -90,6 +92,28 @@ internal fun SettingsScreen(
                     .padding(top = dimens.space3),
                 verticalArrangement = Arrangement.spacedBy(dimens.space4),
             ) {
+                val linkedCalendar = state.linkedCalendar
+                SettingsToggleRow(
+                    title = stringResource(R.string.settings_row_calendar_link),
+                    icon = UntangleIcons.Calendar,
+                    checked = linkedCalendar != null,
+                    onCheckedChange = { onIntent(SettingsContract.Intent.CalendarLinkToggled(it, isOnline())) },
+                    modifier = groupModifier,
+                    body = linkedCalendar?.let {
+                        it.displayName?.let { name ->
+                            stringResource(R.string.settings_calendar_link_body, it.accountName, name)
+                        } ?: it.accountName
+                    },
+                    // 켜진 채 항목을 누르면 연결한 캘린더를 바꾼다.
+                    onClick = {
+                        if (linkedCalendar == null) {
+                            onIntent(SettingsContract.Intent.CalendarLinkToggled(checked = true, isOnline = isOnline()))
+                        } else {
+                            onIntent(SettingsContract.Intent.ChangeCalendar)
+                        }
+                    },
+                )
+
                 SettingsGroup(
                     modifier = groupModifier,
                     rows = listOf(

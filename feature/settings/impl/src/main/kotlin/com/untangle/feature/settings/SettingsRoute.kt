@@ -1,5 +1,6 @@
 package com.untangle.feature.settings
 
+import android.net.ConnectivityManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +18,7 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onNavigateToNotificationSettings: () -> Unit,
     onNavigateToPrivacy: () -> Unit,
+    onNavigateToCalendarLink: (changeCalendar: Boolean) -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -30,6 +32,7 @@ fun SettingsRoute(
                 is SettingsContract.SideEffect.NavigateBack -> onBack()
                 SettingsContract.SideEffect.NavigateToNotificationSettings -> onNavigateToNotificationSettings()
                 SettingsContract.SideEffect.NavigateToPrivacy -> onNavigateToPrivacy()
+                is SettingsContract.SideEffect.NavigateToCalendarLink -> onNavigateToCalendarLink(effect.changeCalendar)
                 is SettingsContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message.resolve(context), null)
             }
@@ -39,5 +42,6 @@ fun SettingsRoute(
     SettingsScreen(
         state = state,
         onIntent = viewModel::handleIntent,
+        isOnline = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null },
     )
 }
