@@ -56,7 +56,7 @@ class CalendarProviderWriteTest {
     fun `iCalUID로 반복이 아닌 일정의 지금 값을 다시 읽는다`() = runTest {
         single(id = 1, uid = "u1")
 
-        val result = checkNotNull(writer.lookupEvent(googleInfo, EventKey(1, NOT_RECURRING)))
+        val result = checkNotNull(reader.lookupEvent(googleInfo, EventKey(1, NOT_RECURRING)))
 
         assertThat(result.title).isEqualTo("제목")
         assertThat(result.beginMillis).isEqualTo(100)
@@ -68,7 +68,7 @@ class CalendarProviderWriteTest {
         recurring(id = 10, uid = null, begins = listOf(100, 600))
         val key = checkNotNull(reader.loadInstances(googleInfo, TimeRange(0, 1_000)))[1].key()
 
-        val read = checkNotNull(writer.lookupEvent(googleInfo, key))
+        val read = checkNotNull(reader.lookupEvent(googleInfo, key))
         assertThat(read.originalStartMillis).isEqualTo(600)
         assertThat(read.rrule).isEqualTo("FREQ=DAILY")
 
@@ -160,7 +160,7 @@ class CalendarProviderWriteTest {
             EventKey(1, NOT_RECURRING),
             EventKey(99, NOT_RECURRING),
         ).forEach { key ->
-            assertThat(writer.lookupEvent(googleInfo, key)).isNull()
+            assertThat(reader.lookupEvent(googleInfo, key)).isNull()
             assertFails<CalendarEventNotFoundException> { writer.updateEvent(googleInfo, key, EventChange(title = "x")) }
             assertFails<CalendarEventNotFoundException> { writer.deleteEvent(googleInfo, key, DeleteScope.SERIES) }
         }
