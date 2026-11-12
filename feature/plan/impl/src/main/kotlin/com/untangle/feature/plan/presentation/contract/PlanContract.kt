@@ -187,9 +187,7 @@ internal interface PlanContract {
     )
 
     data class EventBlock(
-        val key: String,
-        val title: String?,
-        val color: Int?,
+        val event: PlanCalendarEvent,
         val topDp: Float,
         val heightDp: Float,
         val column: Int,
@@ -449,9 +447,7 @@ internal interface PlanContract {
 
 private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent): PlanContract.EventBlock =
     PlanContract.EventBlock(
-        key = event.key,
-        title = event.title,
-        color = event.color,
+        event = event,
         topDp = blockTopDp(startMinute),
         heightDp = blockHeightDp(endMinute - startMinute),
         column = column,

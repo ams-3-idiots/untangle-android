@@ -46,10 +46,10 @@
     <string name="plan_list_empty_description">＋をタップしてタスクを追加しましょう</string>
     <string name="plan_list_card_cd_collapse_subtasks">サブタスクを非表示</string>
     <string name="plan_event_untitled">(タイトルなし)</string>
-    <string name="plan_event_all_day">終日</string>
     <string name="plan_event_all_day_on">終日 · %1$s</string>
     <string name="plan_event_range">%1$s – %2$s</string>
     <string name="plan_event_open_in_calendar">カレンダーアプリで開く</string>
     <string name="plan_event_open_failed">カレンダーアプリを開けませんでした</string>
     <string name="plan_event_cd_calendar">カレンダーの予定</string>
+    <string name="plan_event_cd_repeat">繰り返しの予定</string>
 </resources>

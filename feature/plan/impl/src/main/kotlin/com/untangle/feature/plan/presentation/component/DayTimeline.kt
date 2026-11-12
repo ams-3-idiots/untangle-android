@@ -302,16 +302,15 @@ private fun DayTimelineBody(
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
             DropZone(drag)
             val gap = COLUMN_GAP_DP.dp
-            for (event in eventBlocks) {
-                key(event.key) {
-                    val width = (maxWidth - gap * (event.columnCount - 1)) / event.columnCount
+            for (block in eventBlocks) {
+                key(block.event.key) {
+                    val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
                     EventBlockCard(
-                        title = event.title,
-                        color = event.color,
-                        onClick = { onOpenEvent(event.key) },
+                        event = block.event,
+                        onClick = { onOpenEvent(block.event.key) },
                         modifier = Modifier
-                            .offset(x = (width + gap) * event.column, y = event.topDp.dp)
-                            .size(width, event.heightDp.dp),
+                            .offset(x = (width + gap) * block.column, y = block.topDp.dp)
+                            .size(width, block.heightDp.dp),
                     )
                 }
             }
