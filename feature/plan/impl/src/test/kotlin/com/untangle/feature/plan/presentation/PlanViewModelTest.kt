@@ -5198,6 +5198,18 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `연동을 끌 때 남긴 회차는 그리기만 하고 눌러도 시트가 열리지 않는다`() {
+        val retained = event(7, "${DAY}T10:00", "${DAY}T11:00").copy(isRetained = true)
+        eventFlow(DAY).value = listOf(retained)
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.OpenEvent(retained.key))
+
+        assertThat(viewModel.state.eventBlocks.map { it.event }).containsExactly(retained)
+        assertThat(viewModel.state.openEventKey).isNull()
+    }
+
+    @Test
     fun `외부 요청이 오면 열린 일정 시트를 닫는다`() {
         val shown = event(7, "${DAY}T10:00", "${DAY}T11:00")
         eventFlow(DAY).value = listOf(shown)

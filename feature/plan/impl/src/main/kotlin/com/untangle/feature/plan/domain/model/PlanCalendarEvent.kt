@@ -18,6 +18,8 @@ internal data class PlanCalendarEvent(
     val description: String?,
     val color: Int?,
     val isRecurring: Boolean,
+    /** 연동을 끌 때 남긴 지난 회차다. 그리기만 하고 누를 수 없다. */
+    val isRetained: Boolean = false,
 ) {
     val key: String get() = "event:$eventId:$originalStartMillis"
 }

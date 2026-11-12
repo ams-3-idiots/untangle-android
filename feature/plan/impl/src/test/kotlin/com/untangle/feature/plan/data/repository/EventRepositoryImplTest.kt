@@ -29,6 +29,7 @@ private val SEOUL = ZoneId.of("Asia/Seoul")
 private val DAY = LocalDate.of(2026, 10, 5)
 private const val CALENDAR_ID = 3L
 private const val COLOR = 0xFF3366
+private const val RETAINED_COLOR = 0x33AA66
 
 class EventRepositoryImplTest {
 
@@ -43,6 +44,7 @@ class EventRepositoryImplTest {
         TimeZone.setDefault(TimeZone.getTimeZone(SEOUL))
         every { eventDao.observeCalendarLink() } returns flowOf(link())
         every { eventDao.observeSyncState() } returns flowOf(syncState(DAY.minusDays(30), DAY.plusDays(180)))
+        every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(emptyList())
     }
 
     @After
@@ -80,11 +82,12 @@ class EventRepositoryImplTest {
 
         val events = repository.observeEvents(DAY).first()
 
-        assertThat(events.map { it.eventId }).containsExactly(1L, 3L).inOrder()
-        assertThat(events[0].start).isEqualTo(DAY.atTime(10, 0))
-        assertThat(events[0].color).isEqualTo(COLOR)
-        assertThat(events[1].start).isEqualTo(DAY.atStartOfDay())
-        assertThat(events[1].end).isEqualTo(DAY.plusDays(1).atStartOfDay())
+        // 종일 일정의 시작(UTC 0시)은 서울 9시라 10시 일정보다 앞이다.
+        assertThat(events.map { it.eventId }).containsExactly(3L, 1L).inOrder()
+        assertThat(events[1].start).isEqualTo(DAY.atTime(10, 0))
+        assertThat(events[1].color).isEqualTo(COLOR)
+        assertThat(events[0].start).isEqualTo(DAY.atStartOfDay())
+        assertThat(events[0].end).isEqualTo(DAY.plusDays(1).atStartOfDay())
         val dayStart = at(DAY, 0)
         val dayEnd = at(DAY.plusDays(1), 0)
         val dayMillis = dayEnd - dayStart
@@ -127,6 +130,33 @@ class EventRepositoryImplTest {
         val utcStart = utc(DAY)
         val dayMillis = utc(DAY.plusDays(1)) - utcStart
         verify { eventDao.observeEventsOverlapping(utcStart - dayMillis, utcStart + 2 * dayMillis, CALENDAR_ID) }
+    }
+
+    @Test
+    fun `연동을 끈 뒤에도 남긴 회차는 자기 색으로 내고 남김 표시를 붙인다`() = runTest {
+        every { eventDao.observeCalendarLink() } returns flowOf(null)
+        every { eventDao.observeSyncState() } returns flowOf(null)
+        val retained = row(1, at(DAY, 9), at(DAY, 10)).copy(isRetained = true, retainedColor = RETAINED_COLOR)
+        every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(listOf(retained))
+
+        val event = repository.observeEvents(DAY).first().single()
+
+        assertThat(event.isRetained).isTrue()
+        assertThat(event.color).isEqualTo(RETAINED_COLOR)
+        val dayMillis = at(DAY.plusDays(1), 0) - at(DAY, 0)
+        verify { eventDao.observeRetainedEventsOverlapping(at(DAY, 0) - dayMillis, at(DAY.plusDays(1), 0) + dayMillis) }
+    }
+
+    @Test
+    fun `연결한 캘린더의 회차와 남긴 회차를 시작 순으로 함께 낸다`() = runTest {
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(2, at(DAY, 11), at(DAY, 12))))
+        val retained = row(1, at(DAY, 9), at(DAY, 10)).copy(calendarId = CALENDAR_ID + 1, isRetained = true, retainedColor = RETAINED_COLOR)
+        every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(listOf(retained))
+
+        val events = repository.observeEvents(DAY).first()
+
+        assertThat(events.map { Triple(it.eventId, it.isRetained, it.color) })
+            .containsExactly(Triple(1L, true, RETAINED_COLOR), Triple(2L, false, COLOR)).inOrder()
     }
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()

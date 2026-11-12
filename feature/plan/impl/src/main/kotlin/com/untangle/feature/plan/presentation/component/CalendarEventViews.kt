@@ -94,7 +94,7 @@ internal fun EventBlockCard(
     BoxWithConstraints(
         modifier = modifier
             .clip(EventBlockShape)
-            .clickable(onClick = onClick)
+            .clickable(enabled = !event.isRetained, onClick = onClick)
             .background(colors.container),
     ) {
         val twoLines = maxHeight >= TwoLineMinHeight
@@ -163,7 +163,7 @@ internal fun AllDayEventCard(
             .fillMaxWidth()
             .height(AnytimeCardHeight)
             .clip(UntangleTheme.shapes.xxs)
-            .clickable(onClick = onClick)
+            .clickable(enabled = !event.isRetained, onClick = onClick)
             .background(colors.container),
     ) {
         EventBar(colors.bar)

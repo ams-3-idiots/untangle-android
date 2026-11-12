@@ -7,7 +7,8 @@ import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 
-internal fun EventEntity.toPlanCalendarEvent(zone: ZoneId, color: Int?): PlanCalendarEvent {
+// 남긴 회차는 끈 뒤 맞춘 상태가 없어 자기 행에 옮겨 둔 색을 쓴다.
+internal fun EventEntity.toPlanCalendarEvent(zone: ZoneId, linkedColor: Int?): PlanCalendarEvent {
     val wallZone = if (isAllDay) ZoneOffset.UTC else zone
     return PlanCalendarEvent(
         eventId = eventId,
@@ -20,7 +21,8 @@ internal fun EventEntity.toPlanCalendarEvent(zone: ZoneId, color: Int?): PlanCal
         title = title,
         location = location,
         description = description,
-        color = color,
+        color = if (isRetained) retainedColor else linkedColor,
         isRecurring = isRecurring,
+        isRetained = isRetained,
     )
 }

@@ -217,7 +217,9 @@ internal class PlanViewModel @Inject constructor(
                 }
             is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
-            is PlanContract.Intent.OpenEvent -> dispatch(PlanContract.Event.EventSheetChanged(intent.key))
+            is PlanContract.Intent.OpenEvent -> currentState.events.firstOrNull { it.key == intent.key }
+                ?.takeUnless { it.isRetained }
+                ?.let { dispatch(PlanContract.Event.EventSheetChanged(it.key)) }
             PlanContract.Intent.CloseEvent -> dispatch(PlanContract.Event.EventSheetChanged(null))
             PlanContract.Intent.OpenEventInCalendar -> currentState.openEvent?.let {
                 setSideEffect(PlanContract.SideEffect.OpenCalendarEvent(it.eventId, it.beginMillis, it.endMillis))
