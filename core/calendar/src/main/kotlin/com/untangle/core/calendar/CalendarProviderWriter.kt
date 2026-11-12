@@ -61,10 +61,20 @@ class CalendarProviderWriter @Inject constructor(
         if (!written) throw CalendarEventNotFoundException()
     }
 
+    /** 쓰기와 같은 실패를 쓰지 않고 던진다. */
+    internal suspend fun checkWritable(info: CalendarInfo, key: EventKey): Unit = withContext(Dispatchers.IO) {
+        writableCalendarId(info)
+        reader.lookupEvent(info, key) ?: throw CalendarEventNotFoundException()
+    }
+
     private suspend fun <T> write(info: CalendarInfo, block: (calendarId: Long) -> T): T = withContext(Dispatchers.IO) {
+        block(writableCalendarId(info))
+    }
+
+    private suspend fun writableCalendarId(info: CalendarInfo): Long {
         val selectedCalendar = reader.lookupCalendar(info) ?: throw CalendarEventNotFoundException()
         if (!selectedCalendar.isLocal && !isSyncEnabled(info)) throw CalendarSyncDisabledException()
-        block(selectedCalendar.info.deviceCalendarId)
+        return selectedCalendar.info.deviceCalendarId
     }
 
     private fun isSyncEnabled(info: CalendarInfo): Boolean =
