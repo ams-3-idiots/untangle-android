@@ -49,6 +49,7 @@ import com.untangle.feature.chat.presentation.component.ChatHeader
 import com.untangle.feature.chat.presentation.component.ChatInputStrip
 import com.untangle.feature.chat.presentation.component.ChatMessageItem
 import com.untangle.feature.chat.presentation.component.ProposalEditSheet
+import com.untangle.feature.chat.presentation.component.eventChangeLines
 import com.untangle.feature.chat.presentation.component.SplitOptionsPanel
 import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.ChatContract
@@ -278,6 +279,22 @@ internal fun ChatScreen(
                 onDismiss = { editingCardId = null },
             )
         }
+    }
+
+    state.eventConfirm?.let { confirm ->
+        val current = confirm.current.run {
+            copy(title = title.orEmpty(), location = location.orEmpty(), description = description.orEmpty())
+        }
+        val lines = eventChangeLines(confirm.seen, current).map {
+            stringResource(R.string.chat_event_confirm_line, stringResource(it.label), it.value)
+        }
+        UntangleDialog(
+            title = stringResource(R.string.chat_event_confirm_title),
+            onConfirm = { onIntent(ChatContract.Intent.ConfirmEventProposal) },
+            onDismissRequest = { onIntent(ChatContract.Intent.DismissEventConfirm) },
+            text = (listOf(stringResource(R.string.chat_event_confirm_body)) + lines).joinToString("\n"),
+            confirmLabel = stringResource(R.string.chat_event_apply),
+        )
     }
 
     if (state.restartDialogVisible) {

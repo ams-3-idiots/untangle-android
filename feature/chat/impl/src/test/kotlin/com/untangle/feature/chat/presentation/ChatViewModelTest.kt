@@ -17,8 +17,10 @@ import com.untangle.feature.chat.domain.model.StoredMessage
 import com.untangle.feature.chat.domain.model.StoredRow
 import com.untangle.feature.chat.domain.model.Task
 import com.untangle.feature.chat.domain.model.TaskProposal
+import com.untangle.feature.chat.domain.repository.CalendarEventRepository
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.domain.usecase.ApplyEventProposalUseCase
 import com.untangle.feature.chat.presentation.contract.ChatContract
 import com.untangle.feature.chat.presentation.contract.state.BriefingUiState
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
@@ -67,6 +69,7 @@ class ChatViewModelTest {
     private val reportRepository: ReportRepository = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val tti: TtiTracker = mockk(relaxed = true)
+    private val calendarEventRepository: CalendarEventRepository = mockk()
 
     /** 지워지지 않은 할 일의 지금 제목 — 바꾸면 관찰 중인 VM에 그대로 흘러간다. */
     private val liveTitles = MutableStateFlow(mapOf("a" to "보고서", "b" to "장보기", "c" to "빨래"))
@@ -84,6 +87,8 @@ class ChatViewModelTest {
         coEvery { chatRepository.setTurnSeq(any(), any()) } just Runs
         coEvery { chatRepository.markDone(any()) } returns emptyList()
         coEvery { chatRepository.sendMessage(any(), any()) } returns ChatResponse.Chat("응", emptyList())
+        coEvery { chatRepository.recordProposalResult(any(), any()) } just Runs
+        coEvery { calendarEventRepository.isLinkedCalendarWritable() } returns true
     }
 
     @After
@@ -104,7 +109,7 @@ class ChatViewModelTest {
             messages = listOf(StoredRow(seq = 1, message = cardInTranscript.toStored())),
         )
         coEvery { chatRepository.observeConversation(any()) } returns flowOf(window)
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, savedState, mockk(relaxed = true), calendarEventRepository, ApplyEventProposalUseCase(calendarEventRepository))
             .also { it.onShown(request) }
     }
 
@@ -459,7 +464,7 @@ class ChatViewModelTest {
         val ai = StoredRow(seq = 1, message = MessageUiState.Ai("t1", "안녕하세요").toStored())
         val window = MutableStateFlow(SessionHistoryWindow(CONVERSATION_ID, null, 1, listOf(ai)))
         coEvery { chatRepository.observeConversation(any()) } returns window
-        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        val viewModel = ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true), calendarEventRepository, ApplyEventProposalUseCase(calendarEventRepository))
             .also { it.onShown(null) }
 
         assertThat(viewModel.uiState.value.undoVisible).isFalse()
@@ -739,7 +744,7 @@ class ChatViewModelTest {
             pointer.value = conversation("c2")
             "c2"
         }
-        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true))
+        return ChatViewModel(chatRepository, reportRepository, analytics, tti, SavedStateHandle(), mockk(relaxed = true), calendarEventRepository, ApplyEventProposalUseCase(calendarEventRepository))
             .also { it.onShown(null) }
     }
 

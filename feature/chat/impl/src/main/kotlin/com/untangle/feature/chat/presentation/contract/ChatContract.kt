@@ -8,6 +8,7 @@ import com.untangle.feature.chat.domain.model.SessionHistoryWindow
 import com.untangle.feature.chat.presentation.activeSegment
 import com.untangle.feature.chat.presentation.contract.constants.BUNDLE_SKIPPED
 import com.untangle.feature.chat.presentation.contract.constants.bundleAnswerText
+import com.untangle.feature.chat.presentation.contract.state.EventValuesUiState
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ReportTargetUiState
 import com.untangle.feature.chat.presentation.contract.state.SessionHistoryUiState
@@ -37,6 +38,10 @@ internal interface ChatContract {
         /** 활성 묶음을 받은 지 24시간이 지났다고 VM이 이 시계로 읽은 값 — 저장하지 않아 시계가 되돌아오면 풀린다. */
         val bundleExpired: Boolean = false,
         val voiceRequestId: String? = null,
+        /** 이 VM이 마지막으로 쓰기를 시작한 일정 카드. 쓰기 중으로 저장된 다른 카드는 앱이 닫혀 결과를 모르는 카드다. */
+        val applyingEventCardId: String? = null,
+        /** 기기의 지금 값이 AI가 본 값과 달라 "그래도 적용할까요?"를 묻는 중이다. */
+        val eventConfirm: EventConfirmUiState? = null,
     ) : BaseContract.State {
 
         val inputChipIds: List<String> get() = taskChipIds.filter { taskTitles[it] != null }
@@ -103,6 +108,15 @@ internal interface ChatContract {
         data class UndoProposal(val cardId: String) : Intent
 
         data class ReopenProposal(val cardId: String) : Intent
+
+        /** 일정 카드의 [적용]·[다시 시도](`apply`)와 [건너뛰기]. */
+        data class DecideEventProposal(val cardId: String, val apply: Boolean) : Intent
+
+        /** "그래도 적용할까요?"의 적용 — 비교하지 않고 쓴다. */
+        data object ConfirmEventProposal : Intent
+
+        /** "그래도 적용할까요?"의 취소 — 카드는 결정 전 그대로다. */
+        data object DismissEventConfirm : Intent
 
         /** 수정 시트가 확정한 값 — 결정 전 카드의 제안 값만 바꾸고, 수락이 그 값을 반영한다. */
         data class EditProposal(
@@ -179,6 +193,8 @@ internal interface ChatContract {
         data class VoiceRequested(val requestId: String?) : Event
 
         data class TaskChipsReplaced(val ids: List<String>) : Event
+        data class EventApplying(val cardId: String) : Event
+        data class EventConfirmChanged(val confirm: EventConfirmUiState?) : Event
         data class BundleProgressChanged(val progress: BundleProgressUiState) : Event
     }
 
@@ -224,6 +240,12 @@ internal sealed interface BundleAnswer {
 }
 
 internal enum class BundlePanel { OPEN, CLOSED }
+
+internal data class EventConfirmUiState(
+    val cardId: String,
+    val seen: EventValuesUiState,
+    val current: EventValuesUiState,
+)
 
 /** 묶음 답에 실릴 답 — 건너뛰었거나 비어 있으면 null. 줄바꿈은 [bundleAnswerText]가 편다. */
 internal fun BundleAnswer?.answerText(): String? = when (this) {

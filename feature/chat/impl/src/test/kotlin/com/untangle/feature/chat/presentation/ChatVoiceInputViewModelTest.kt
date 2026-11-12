@@ -78,6 +78,8 @@ class ChatVoiceInputViewModelTest {
         mockk(relaxed = true),
         savedStateHandle,
         recognizer,
+        mockk(),
+        mockk(),
     ).also { it.onShown(null) }
 
     private val widgetStartMic = ChatRequest.StartMic(id = "w1", source = "widget", widgetKind = "voice")

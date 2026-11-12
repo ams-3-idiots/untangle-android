@@ -70,8 +70,8 @@
     <string name="chat_voice_error_other">Voice input isn’t available right now. Please type your message.</string>
     <string name="chat_bundle_page" translatable="false">%1$d / %2$d</string>
     <string name="chat_bundle_write">Write my own</string>
-    <string name="chat_bundle_skip">Skip</string>
-    <string name="chat_bundle_skipped">Skipped</string>
+    <string name="chat_skip">Skip</string>
+    <string name="chat_skipped">Skipped</string>
     <string name="chat_bundle_done">Done</string>
     <string name="chat_bundle_reopen">Review questions (%1$d)</string>
     <string name="chat_bundle_cd_previous">Previous question</string>
@@ -101,6 +101,22 @@
     <string name="chat_proposal_line_estimate">Estimated time</string>
     <string name="chat_proposal_line_subtasks">Subtasks</string>
     <string name="chat_proposal_subtask_count">%1$d</string>
+    <!-- 일정 변경안 카드와 "그래도 적용할까요?" 대화상자. -->
+    <string name="chat_event_apply">Apply</string>
+    <string name="chat_event_applied">Applied</string>
+    <string name="chat_event_applying">Applying…</string>
+    <string name="chat_event_retry">Try again</string>
+    <string name="chat_event_read_only">This calendar can’t be changed from Untangle, so this change can’t be applied.</string>
+    <string name="chat_event_failure_permission">Calendar access is off, so the change couldn’t be applied.</string>
+    <string name="chat_event_failure_calendar_missing">The connected calendar couldn’t be found.</string>
+    <string name="chat_event_failure_event_missing">The event couldn’t be found.</string>
+    <string name="chat_event_failure_sync_off">Sync is off. Turn on auto-sync on your device and calendar sync for this account.</string>
+    <string name="chat_event_failure_unknown_result">The app closed before the change finished. It may not have been applied.</string>
+    <string name="chat_event_line_location">Location</string>
+    <string name="chat_event_line_memo">Notes</string>
+    <string name="chat_event_confirm_title">Apply anyway?</string>
+    <string name="chat_event_confirm_body">This event changed after the AI made the suggestion. It now looks like this:</string>
+    <string name="chat_event_confirm_line" translatable="false">%1$s: %2$s</string>
 
     <string name="chat_preset_split_intro">What task feels hard to start?</string>
     <string name="chat_preset_sample_split_intro">Tell me one task you need to do today. I’ll break it down for you!</string>

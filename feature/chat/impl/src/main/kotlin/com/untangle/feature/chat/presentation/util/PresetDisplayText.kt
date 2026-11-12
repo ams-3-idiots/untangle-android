@@ -58,4 +58,4 @@ internal fun MessageUiState.User.displayText(locale: Locale, joinsWithComma: Boo
 
 // 묶음 답은 표시 전용 기록이라 건너뛴 답만 표시 언어로 바꾼다.
 internal fun bundleAnswerDisplay(answer: String): UiText =
-    if (answer == BUNDLE_SKIPPED) uiText(R.string.chat_bundle_skipped) else UiText.Raw(answer)
+    if (answer == BUNDLE_SKIPPED) uiText(R.string.chat_skipped) else UiText.Raw(answer)
