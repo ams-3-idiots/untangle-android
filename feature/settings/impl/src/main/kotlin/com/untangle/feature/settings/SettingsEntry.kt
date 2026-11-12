@@ -19,7 +19,7 @@ fun EntryProviderScope<NavKey>.settingsEntry(
             onBack = navigator::goBack,
             onNavigateToNotificationSettings = navigator::navigateToNotificationSettings,
             onNavigateToPrivacy = navigator::navigateToPrivacy,
-            onNavigateToCalendarLink = { navigator.navigate(CalendarLinkNavKey(it)) },
+            onNavigateToCalendarLink = { navigator.navigate(CalendarLinkNavKey) },
             onShowSnackbar = onShowSnackbar,
         )
     }
@@ -29,9 +29,8 @@ fun EntryProviderScope<NavKey>.settingsEntry(
     entry<NotificationSettingsNavKey> {
         NotificationSettingsRoute(onBack = navigator::goBack)
     }
-    entry<CalendarLinkNavKey> { key ->
+    entry<CalendarLinkNavKey> {
         CalendarLinkRoute(
-            changeCalendar = key.changeCalendar,
             onClose = navigator::goBack,
             onShowSnackbar = onShowSnackbar,
         )

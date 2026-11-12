@@ -156,13 +156,12 @@ internal fun SettingsToggleRow(
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
     body: String? = null,
-    onClick: () -> Unit = { onCheckedChange(!checked) },
 ) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
 
     UntangleCard(
-        onClick = onClick,
+        onClick = { onCheckedChange(!checked) },
         modifier = modifier.fillMaxWidth(),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

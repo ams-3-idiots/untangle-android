@@ -1,40 +1,29 @@
 package com.untangle.feature.settings.data.repository
 
-import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.calendar.CalendarProviderReader
+import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.ProviderCalendar
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
-import com.untangle.core.database.retryOnError
 import com.untangle.feature.settings.domain.model.DeviceCalendar
-import com.untangle.feature.settings.domain.model.LinkedCalendar
+import com.untangle.feature.settings.domain.model.UnlinkScope
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import javax.inject.Inject
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.map
 
 internal class CalendarLinkRepositoryImpl @Inject constructor(
     private val eventDao: EventDao,
     private val calendarProviderReader: CalendarProviderReader,
-    private val crashReporter: CrashReporter,
 ) : CalendarLinkRepository {
 
-    override fun observeLinkedCalendar(): Flow<LinkedCalendar?> =
-        eventDao.observeCalendarLink()
-            .retryOnError(crashReporter::recordException)
-            .map { link ->
-                link?.let {
-                    // 이름은 표시용이라, 목록을 읽지 못해도 연동은 켜진 것으로 보인다.
-                    val displayName = runCatchingCancellable { calendarProviderReader.loadCalendars() }
-                        .getOrNull()
-                        ?.firstOrNull { calendar -> calendar.info.deviceCalendarId == it.calendarId }
-                        ?.displayName
-                    LinkedCalendar(id = it.calendarId, accountName = it.accountName, displayName = displayName)
-                }
-            }
-
-    override suspend fun linkedCalendarId(): Long? = eventDao.getCalendarLink()?.calendarId
+    // 동기화 계정의 캘린더는 계정을 다시 추가하면 기기 안 번호가 바뀌므로 :sync와 같은 규칙으로 다시 찾는다.
+    // 권한이 없거나 찾지 못하면 저장한 번호를 쓴다.
+    override suspend fun linkedCalendarId(): Long? {
+        val link = eventDao.getLinkedCalendar() ?: return null
+        val info = CalendarInfo(link.accountName, link.accountType, link.calendarSyncId, link.calendarId)
+        return runCatchingCancellable { calendarProviderReader.lookupCalendar(info) }.getOrNull()
+            ?.info?.deviceCalendarId ?: link.calendarId
+    }
 
     override suspend fun loadCalendars(): List<DeviceCalendar> =
         calendarProviderReader.loadCalendars().map { it.toDomain() }
@@ -51,8 +40,13 @@ internal class CalendarLinkRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun unlink() {
-        eventDao.deleteCalendarLink()
+    override suspend fun unlink(scope: UnlinkScope) {
+        eventDao.unlinkCalendar(
+            keepStartedBeforeMillis = when (scope) {
+                UnlinkScope.FROM_NOW -> System.currentTimeMillis()
+                UnlinkScope.ALL -> null
+            },
+        )
     }
 }
 
@@ -64,5 +58,4 @@ private fun ProviderCalendar.toDomain() = DeviceCalendar(
     displayName = displayName,
     color = color,
     isWritable = isWritable,
-    isPrimary = isPrimary,
 )

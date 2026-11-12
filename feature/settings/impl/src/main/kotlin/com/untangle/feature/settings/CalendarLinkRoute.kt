@@ -4,16 +4,15 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -26,14 +25,11 @@ import kotlinx.coroutines.launch
 
 private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 
-/** 연동 안내, 권한 요청, 캘린더 고르기를 한 화면에서 차례로 보인다. [onClose]로 나가면 연동은 그대로다. */
 @Composable
 fun CalendarLinkRoute(
-    changeCalendar: Boolean,
     onClose: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
-    val activity = checkNotNull(LocalActivity.current)
     val context = LocalContext.current
     val viewModel: CalendarLinkViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -42,16 +38,8 @@ fun CalendarLinkRoute(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         viewModel.handleIntent(
-            CalendarLinkContract.Intent.PermissionResult(
-                granted = result.isNotEmpty() && result.values.all { it },
-                // 거절 뒤 근거를 보일 수 없으면 다음 요청은 창 없이 거절로 돌아온다.
-                canAskAgain = CALENDAR_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) },
-            ),
+            CalendarLinkContract.Intent.PermissionResult(granted = result.isNotEmpty() && result.values.all { it }),
         )
-    }
-
-    LaunchedEffect(viewModel) {
-        viewModel.handleIntent(CalendarLinkContract.Intent.Start(changeCalendar))
     }
 
     // 시스템 설정에서 권한을 바꾸고 돌아오는 경로가 있어 화면이 보일 때마다 다시 읽는다.
@@ -79,6 +67,8 @@ fun CalendarLinkRoute(
     CalendarLinkScreen(
         state = state,
         onIntent = viewModel::handleIntent,
+        hasPermission = { context.hasCalendarPermission() },
+        isOnline = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null },
     )
 }
 

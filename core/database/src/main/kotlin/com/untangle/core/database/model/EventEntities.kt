@@ -50,6 +50,15 @@ data class EventEntity(
     /** 사본 맞추기가 만든 행 해시. Kotlin `hashCode`처럼 실행마다 달라질 수 있는 값을 쓰지 않는다. */
     @ColumnInfo(name = "content_hash")
     val contentHash: Long,
+    /**
+     * 연동을 끌 때 "오늘 이후 일정 제거"로 남긴 지난 회차다. 맞추기는 이 행을 지우지 않고, 같은 키를 다시 읽으면 새 행으로 바꾼다.
+     * 계획 탭은 그리기만 하고 누를 수 없게 한다. 지우는 것은 세션 폐기뿐이다.
+     */
+    @ColumnInfo(name = "is_retained", defaultValue = "0")
+    val isRetained: Boolean = false,
+    /** 남긴 행을 그릴 캘린더 색. 끈 뒤에는 `event_sync_state`가 없어 색을 행에 옮겨 둔다. */
+    @ColumnInfo(name = "retained_color")
+    val retainedColor: Int? = null,
 ) {
     val key: EventKey
         get() = EventKey(eventId, originalStartMillis)
@@ -117,7 +126,6 @@ data class CalendarLinkEntity(
     val calendarId: Long,
     @ColumnInfo(name = "calendar_sync_id")
     val calendarSyncId: String?,
-    /** 고를 때 `core:calendar`가 캘린더 목록에 담은 값 그대로다. 거짓이면 일정을 고치는 입구를 닫는다. */
     @ColumnInfo(name = "is_writable")
     val isWritable: Boolean,
 ) {
