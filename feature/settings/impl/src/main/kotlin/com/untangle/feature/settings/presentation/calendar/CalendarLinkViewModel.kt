@@ -30,9 +30,18 @@ internal class CalendarLinkViewModel @Inject constructor(
 
     override fun handleIntent(intent: Intent) {
         when (intent) {
-            is Intent.PermissionResult -> if (intent.granted && currentState.linkedId != null) enable()
+            is Intent.PermissionResult -> if (intent.granted && currentState.linkedId != null) {
+                // 권한이 생긴 뒤에야 연결한 캘린더를 지금 목록의 번호로 다시 찾을 수 있다.
+                viewModelScope.launch {
+                    runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull()
+                        ?.let { dispatch(Event.LinkLoaded(it)) }
+                    enable()
+                }
+            }
 
             is Intent.Toggle -> when {
+                // 저장이 끝나기 전에 끄면 연결 행이 저장 뒤에 남는다.
+                currentState.isSaving -> Unit
                 intent.checked && intent.granted -> enable()
                 intent.checked -> dispatch(Event.SettingsGuideOpened)
                 currentState.linkedId == null -> dispatch(Event.Disabled)

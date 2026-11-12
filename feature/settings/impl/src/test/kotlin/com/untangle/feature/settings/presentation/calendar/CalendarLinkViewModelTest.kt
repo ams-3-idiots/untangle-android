@@ -12,6 +12,7 @@ import io.mockk.coVerify
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -66,6 +67,17 @@ class CalendarLinkViewModelTest {
         assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
         assertThat(vm.uiState.value.linkedCalendar).isEqualTo(GOOGLE_OTHER)
         assertThat(vm.uiState.value.canSave).isFalse()
+    }
+
+    @Test
+    fun `권한을 허락하면 연결한 캘린더를 다시 찾아 바뀐 번호로 골라 둔다`() = runTest {
+        coEvery { calendarLinkRepository.linkedCalendarId() } returnsMany listOf(99L, GOOGLE_OTHER.id)
+        val vm = viewModel()
+
+        vm.handleIntent(Intent.PermissionResult(granted = true))
+
+        assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(GOOGLE_OTHER)
     }
 
     @Test
@@ -152,6 +164,19 @@ class CalendarLinkViewModelTest {
         )
         assertThat(vm.uiState.value.linkedCalendar).isEqualTo(HOLIDAYS)
         assertThat(vm.uiState.value.canSave).isFalse()
+    }
+
+    @Test
+    fun `저장하는 동안 끄면 무시하고 켜진 채 남는다`() = runTest {
+        coEvery { calendarLinkRepository.link(any()) } coAnswers { awaitCancellation() }
+        val vm = openedWith(listOf(GOOGLE_PRIMARY))
+        vm.handleIntent(Intent.Select(GOOGLE_PRIMARY.id))
+        vm.handleIntent(Intent.Save)
+
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+        assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_PRIMARY.id)
     }
 
     @Test
