@@ -34,7 +34,7 @@ internal class CalendarLinkRepositoryImpl @Inject constructor(
                 }
             }
 
-    override suspend fun linkedCalendarId(): Long? = eventDao.getCalendarLink()?.calendarId
+    override suspend fun linkedCalendarId(): Long? = eventDao.getLinkedCalendar()?.calendarId
 
     override suspend fun loadCalendars(): List<DeviceCalendar> =
         calendarProviderReader.loadCalendars().map { it.toDomain() }

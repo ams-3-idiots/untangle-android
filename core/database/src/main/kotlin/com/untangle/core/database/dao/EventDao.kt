@@ -40,7 +40,7 @@ abstract class EventDao {
     abstract fun observeCalendarLink(): Flow<CalendarLinkEntity?>
 
     @Query("SELECT * FROM calendar_link WHERE id = ${CalendarLinkEntity.SINGLE_ROW_ID}")
-    abstract suspend fun getCalendarLink(): CalendarLinkEntity?
+    abstract suspend fun getLinkedCalendar(): CalendarLinkEntity?
 
     @Query("SELECT event_id, original_start_millis, content_hash FROM event")
     abstract suspend fun getKeysAndContentHashes(): List<EventKeyAndContentHash>

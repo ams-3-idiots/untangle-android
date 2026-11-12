@@ -34,7 +34,7 @@ internal class CalendarEventReconciler @Inject constructor(
 ) {
 
     suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
-        val link = eventDao.getCalendarLink()
+        val link = eventDao.getLinkedCalendar()
         val state = eventDao.getSyncState()
         if (link == null) {
             // 연동을 끈 것만 비운다. 캘린더가 바뀐 것은 아래 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣는다.
@@ -83,7 +83,7 @@ internal class CalendarEventReconciler @Inject constructor(
     /** 인증과 연결 확인이 쓰기와 한 트랜잭션이라, 회차를 읽는 동안 세션 폐기나 연결 바뀜이 있었으면 읽은 회차를 쓰지 않는다. */
     private suspend fun writeIfStillLinked(link: CalendarLinkEntity, write: suspend () -> Unit): CalendarReconcileResult = transactionRunner.run {
         if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarReconcileResult.SKIPPED
-        if (eventDao.getCalendarLink() != link) return@run CalendarReconcileResult.SKIPPED
+        if (eventDao.getLinkedCalendar() != link) return@run CalendarReconcileResult.SKIPPED
         write()
         CalendarReconcileResult.SYNCED
     }
