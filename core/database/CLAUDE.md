@@ -24,9 +24,9 @@
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
 | `TaskFlusher`·`TaskFlushResult` | public | 미전송 할 일을 지금 올리는 seam. 구현은 `:sync`가 바인딩한다(소비처: `feature:chat`). 헤더 값은 `wire`이고 enum 이름으로 대신하지 않는다(R8이 바꾼다). |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). |
-| `UntangleDatabase` | internal | `@Database(version = 17)`. DI만 생성. |
+| `UntangleDatabase` | internal | `@Database(version = 16)`. DI만 생성. |
 | `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`와 engagement 대기열(`resetQueue`)을 한 트랜잭션으로 비우는 `CacheCleaner` — 대기열을 남기면 다음 계정의 설치가 앞 계정의 미전송 이벤트를 채택한다. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
-| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`16→17`). |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`15→16`). |
 
 컬럼별 의미는 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 말하고 동작 불변식은 `*DaoTest`(`TaskDao`는 쿼리 가족별 파일, 픽스처 `TaskDaoTestBase`)·`DatabaseMigrationPolicyTest`가 잠근다 — 산문으로 옮겨 적지 말 것.
 
@@ -57,7 +57,7 @@
 ## 스키마를 바꿀 때
 destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:
 
-1. `@Database(version)` ↑ (현재 **17**)
+1. `@Database(version)` ↑ (현재 **16**)
 2. `Migration` 객체 작성 + `buildUntangleDatabase`의 `addMigrations`에 등록
 3. 빌드로 나온 `schemas/com.untangle.core.database.UntangleDatabase/<version>.json`을 **커밋**. 마이그레이션이 만드는 DDL은 그 json의 `createSql`과 **글자 그대로** 같아야 한다 — Room이 마이그레이션 직후 스키마를 검증한다.
 4. `DatabaseMigrationPolicyTest.SHIPPED_VERSION_AHEAD_OF_CODE`를 **코드 version보다 앞서게** 올린다. 같아지면 그 판정이 vacuous해진다.
