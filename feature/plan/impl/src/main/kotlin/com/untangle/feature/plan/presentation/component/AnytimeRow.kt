@@ -67,6 +67,7 @@ internal fun AnytimeRow(
     onToggleCollapsed: () -> Unit,
     onToggleDone: (String) -> Unit,
     onOpenTask: (String) -> Unit,
+    onOpenEvent: (String) -> Unit,
     onDropTask: (String, LocalTime) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -142,8 +143,13 @@ internal fun AnytimeRow(
                         .verticalScroll(rememberScrollState()),
                 ) {
                     CompositionLocalProvider(LocalPlanCardViewport provides cardViewport) {
+                        anytime.events.forEach { event ->
+                            key(event.key) {
+                                AllDayEventCard(event = event, onClick = { onOpenEvent(event.key) })
+                            }
+                        }
                         anytime.tasks.forEach { task ->
-                            key(task.id) {
+                            key("task:${task.id}") {
                                 AnytimeCard(
                                     title = task.title,
                                     isDone = task.isDone,

@@ -45,4 +45,11 @@
     <string name="plan_list_section_cd_expand">Expand %1$s</string>
     <string name="plan_list_empty_description">Tap + to add a task</string>
     <string name="plan_list_card_cd_collapse_subtasks">Hide subtasks</string>
+    <string name="plan_event_untitled">(No title)</string>
+    <string name="plan_event_all_day">All day</string>
+    <string name="plan_event_all_day_on">All day · %1$s</string>
+    <string name="plan_event_range">%1$s – %2$s</string>
+    <string name="plan_event_open_in_calendar">Open in calendar app</string>
+    <string name="plan_event_open_failed">Couldn\'t open the calendar app</string>
+    <string name="plan_event_cd_calendar">Calendar event</string>
 </resources>

@@ -1,6 +1,10 @@
 package com.untangle.feature.plan
 
+import android.content.ActivityNotFoundException
+import android.content.ContentUris
 import android.content.Context
+import android.content.Intent
+import android.provider.CalendarContract
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.Composable
@@ -48,6 +52,7 @@ fun PlanRoute(
     val context = LocalContext.current
     val undoLabel = stringResource(R.string.plan_snackbar_undo)
     val undoFailedText = stringResource(R.string.plan_snackbar_undo_failed)
+    val eventOpenFailedText = stringResource(R.string.plan_event_open_failed)
 
     LifecycleResumeEffect(viewModel) {
         viewModel.handleIntent(PlanContract.Intent.Resumed)
@@ -85,6 +90,9 @@ fun PlanRoute(
                     PlanContract.SideEffect.NavigateToSettings -> onNavigateToSettings()
                     is PlanContract.SideEffect.NavigateToChat -> onNavigateToChat(effect.toRequest(newRequestId()))
                     is PlanContract.SideEffect.NavigateToTimer -> onNavigateToTimer(effect.taskId)
+                    is PlanContract.SideEffect.OpenCalendarEvent -> if (!context.openCalendarEvent(effect)) {
+                        activity.lifecycleScope.launch { onShowSnackbar(eventOpenFailedText, null) }
+                    }
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
                     is PlanContract.SideEffect.DropFailed -> {
@@ -176,3 +184,16 @@ private fun PlanContract.SideEffect.NavigateToChat.toRequest(id: String): ChatRe
     is PlanContract.SideEffect.NavigateToChat.SplitTask -> ChatRequest.SplitTask(taskId, id, source)
     is PlanContract.SideEffect.NavigateToChat.AttachTasks -> ChatRequest.AttachTasks(taskIds, id, source)
 }
+
+// 사본 행의 일정 번호는 이 기기 안의 값이라 기기의 캘린더 앱이 그대로 연다. 반복 일정은 시각을 실어야 그 회차가 열린다.
+private fun Context.openCalendarEvent(effect: PlanContract.SideEffect.OpenCalendarEvent): Boolean =
+    try {
+        startActivity(
+            Intent(Intent.ACTION_VIEW, ContentUris.withAppendedId(CalendarContract.Events.CONTENT_URI, effect.eventId))
+                .putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, effect.beginMillis)
+                .putExtra(CalendarContract.EXTRA_EVENT_END_TIME, effect.endMillis),
+        )
+        true
+    } catch (_: ActivityNotFoundException) {
+        false
+    }

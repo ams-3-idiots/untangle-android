@@ -42,6 +42,7 @@ import com.untangle.feature.plan.presentation.component.BlockDragOverlay
 import com.untangle.feature.plan.presentation.component.BlockDragState
 import com.untangle.feature.plan.presentation.component.DayTimeline
 import com.untangle.feature.plan.presentation.component.LocalPlanViewTransition
+import com.untangle.feature.plan.presentation.component.EventSheet
 import com.untangle.feature.plan.presentation.component.PlanAddSheet
 import com.untangle.feature.plan.presentation.component.PlanHeader
 import com.untangle.feature.plan.presentation.component.PlanListView
@@ -189,6 +190,14 @@ internal fun PlanScreen(
         }
     }
 
+    state.openEvent?.let { event ->
+        EventSheet(
+            event = event,
+            onOpenInCalendar = { onIntent(PlanContract.Intent.OpenEventInCalendar) },
+            onDismiss = { onIntent(PlanContract.Intent.CloseEvent) },
+        )
+    }
+
     state.add?.let { add ->
         key(state.addSheetKey) {
             PlanAddSheet(
@@ -282,7 +291,7 @@ private fun PlanListBody(
 @Composable
 private fun PlanCalendarBody(state: PlanContract.State, onIntent: (PlanContract.Intent) -> Unit, drag: BlockDragState) {
     Column(modifier = Modifier.fillMaxSize()) {
-        val anytime = remember(state.day, state.tasks, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
+        val anytime = remember(state.day, state.tasks, state.events, state.anytimeCollapsed, state.pendingStarts) { state.anytime }
         // 날짜마다 목록 스크롤을 새로 만든다(DayTimeline과 같다).
         key(state.day) {
             val anchor = remember { AnytimeHeightAnchor() }
@@ -292,6 +301,7 @@ private fun PlanCalendarBody(state: PlanContract.State, onIntent: (PlanContract.
                 onToggleCollapsed = { onIntent(PlanContract.Intent.ToggleAnytime) },
                 onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
                 onOpenTask = { onIntent(PlanContract.Intent.OpenTask(it)) },
+                onOpenEvent = { onIntent(PlanContract.Intent.OpenEvent(it)) },
                 onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
                 // 바뀌는 내용의 부모라 자식의 현재 높이를 본다. 놓기 직후의 변화만 넘기고, Column이 weight 없는 줄을 타임라인보다 먼저 측정해 같은 패스에서 갚힌다.
                 modifier = Modifier.layout { measurable, constraints ->
