@@ -2,8 +2,8 @@ package com.untangle.sync
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.calendar.CalendarProviderObserver
-import com.untangle.sync.data.CalendarEventReconciler
-import com.untangle.sync.data.CalendarReconcileResult
+import com.untangle.sync.data.CalendarSyncAdapter
+import com.untangle.sync.data.CalendarSyncResult
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
 import io.mockk.coEvery
@@ -25,23 +25,23 @@ import org.junit.Test
 
 class CalendarEventSyncTest {
 
-    private val reconciler = mockk<CalendarEventReconciler>()
+    private val syncAdapter = mockk<CalendarSyncAdapter>()
 
     @Test
     fun requestsDuringRun_runOnceMoreAfterItAndShareThatRun() = runTest(StandardTestDispatcher()) {
         val sync = sync()
         val gate = CompletableDeferred<Unit>()
         var runs = 0
-        coEvery { reconciler.reconcile(any(), any()) } coAnswers {
+        coEvery { syncAdapter.sync(any(), any()) } coAnswers {
             runs++
             if (runs == 1) gate.await()
-            CalendarReconcileResult.SYNCED
+            CalendarSyncResult.SYNCED
         }
 
-        val first = async { sync.reconcile() }
+        val first = async { sync.sync() }
         runCurrent()
-        val second = async { sync.reconcile() }
-        val third = async { sync.reconcile() }
+        val second = async { sync.sync() }
+        val third = async { sync.sync() }
         runCurrent()
         assertThat(runs).isEqualTo(1)
 
@@ -49,9 +49,9 @@ class CalendarEventSyncTest {
         runCurrent()
 
         assertThat(listOf(first.await(), second.await(), third.await())).containsExactly(
-            CalendarReconcileResult.SYNCED,
-            CalendarReconcileResult.SYNCED,
-            CalendarReconcileResult.SYNCED,
+            CalendarSyncResult.SYNCED,
+            CalendarSyncResult.SYNCED,
+            CalendarSyncResult.SYNCED,
         )
         assertThat(runs).isEqualTo(2)
     }
@@ -60,50 +60,50 @@ class CalendarEventSyncTest {
     fun caller_waitsUntilRunFinishesAndGetsItsResult() = runTest(StandardTestDispatcher()) {
         val sync = sync()
         val gate = CompletableDeferred<Unit>()
-        coEvery { reconciler.reconcile(any(), any()) } coAnswers {
+        coEvery { syncAdapter.sync(any(), any()) } coAnswers {
             gate.await()
-            CalendarReconcileResult.SKIPPED
+            CalendarSyncResult.SKIPPED
         }
 
-        val result = async { sync.reconcile() }
+        val result = async { sync.sync() }
         runCurrent()
         assertThat(result.isCompleted).isFalse()
 
         gate.complete(Unit)
 
-        assertThat(result.await()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(result.await()).isEqualTo(CalendarSyncResult.SKIPPED)
     }
 
     @Test
     fun failedRun_returnsFailed() = runTest(StandardTestDispatcher()) {
         val sync = sync()
-        coEvery { reconciler.reconcile(any(), any()) } throws IllegalStateException("provider")
+        coEvery { syncAdapter.sync(any(), any()) } throws IllegalStateException("provider")
 
-        assertThat(sync.reconcile()).isEqualTo(CalendarReconcileResult.FAILED)
-        coVerify(exactly = 1) { reconciler.reconcile(any(), any()) }
+        assertThat(sync.sync()).isEqualTo(CalendarSyncResult.FAILED)
+        coVerify(exactly = 1) { syncAdapter.sync(any(), any()) }
     }
 
     @Test
-    fun calendarLinkChange_requestsReconcileButTheFirstValueAndSameValueDoNot() = runTest(StandardTestDispatcher()) {
+    fun calendarLinkChange_requestsSyncButTheFirstValueAndSameValueDoNot() = runTest(StandardTestDispatcher()) {
         val link = MutableStateFlow<CalendarLinkEntity?>(CALENDAR_A)
         val eventDao = mockk<EventDao> { every { observeCalendarLink() } returns link }
-        coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, mockk(), eventDao, backgroundScope)
+        coEvery { syncAdapter.sync(any(), any()) } returns CalendarSyncResult.SYNCED
+        val sync = CalendarSyncManager(syncAdapter, mockk(), eventDao, backgroundScope)
         sync.observeCalendarLink()
         runCurrent()
-        coVerify(exactly = 0) { reconciler.reconcile(any(), any()) }
+        coVerify(exactly = 0) { syncAdapter.sync(any(), any()) }
 
         link.value = CALENDAR_A.copy()
         runCurrent()
-        coVerify(exactly = 0) { reconciler.reconcile(any(), any()) }
+        coVerify(exactly = 0) { syncAdapter.sync(any(), any()) }
 
         link.value = CALENDAR_B
         runCurrent()
-        coVerify(exactly = 1) { reconciler.reconcile(any(), any()) }
+        coVerify(exactly = 1) { syncAdapter.sync(any(), any()) }
 
         link.value = null
         runCurrent()
-        coVerify(exactly = 2) { reconciler.reconcile(any(), any()) }
+        coVerify(exactly = 2) { syncAdapter.sync(any(), any()) }
     }
 
     @Test
@@ -111,8 +111,8 @@ class CalendarEventSyncTest {
         val link = MutableStateFlow<CalendarLinkEntity?>(null)
         val eventDao = mockk<EventDao> { every { observeCalendarLink() } returns link }
         val observer = mockk<CalendarProviderObserver> { every { observeChanges() } returns flow { throw SecurityException() } }
-        coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, observer, eventDao, backgroundScope)
+        coEvery { syncAdapter.sync(any(), any()) } returns CalendarSyncResult.SYNCED
+        val sync = CalendarSyncManager(syncAdapter, observer, eventDao, backgroundScope)
         sync.observeCalendarLink()
         sync.onForeground()
         runCurrent()
@@ -137,8 +137,8 @@ class CalendarEventSyncTest {
                 emitAll(link)
             }
         }
-        coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, mockk(), eventDao, backgroundScope)
+        coEvery { syncAdapter.sync(any(), any()) } returns CalendarSyncResult.SYNCED
+        val sync = CalendarSyncManager(syncAdapter, mockk(), eventDao, backgroundScope)
         sync.observeCalendarLink()
         advanceTimeBy(RETRY_DELAY_MS)
         runCurrent()
@@ -146,10 +146,10 @@ class CalendarEventSyncTest {
         link.value = CALENDAR_B
         runCurrent()
 
-        coVerify(exactly = 1) { reconciler.reconcile(any(), any()) }
+        coVerify(exactly = 1) { syncAdapter.sync(any(), any()) }
     }
 
-    private fun TestScope.sync() = CalendarEventSync(reconciler, mockk(), mockk(), backgroundScope)
+    private fun TestScope.sync() = CalendarSyncManager(syncAdapter, mockk(), mockk(), backgroundScope)
 
     private companion object {
         // retryOnError의 첫 재시도 지연(500ms)을 넘긴다.

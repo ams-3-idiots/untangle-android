@@ -58,14 +58,6 @@ abstract class EventDao {
         upsertSyncState(syncState)
     }
 
-    /** 표에는 넘긴 회차만 남는다. 지운 뒤 아직 넣지 않은 상태는 Flow로 나가지 않는다. */
-    @Transaction
-    open suspend fun replaceAllEvents(events: List<EventEntity>, syncState: EventSyncStateEntity) {
-        deleteAllEvents()
-        upsertEvents(events)
-        upsertSyncState(syncState)
-    }
-
     @Transaction
     open suspend fun clearEventsAndSyncState() {
         deleteLiveEvents()
