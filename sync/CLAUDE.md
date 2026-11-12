@@ -50,4 +50,4 @@
 
 ## 의존성
 - **`untangle.android.feature` 는 쓰지 않고 `untangle.android.library` 를 쓴다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
-- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore` · `core:cache`(동기화 기록 파일 등록). 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
+- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore` · `core:cache`(동기화 기록 파일 등록) · `core:calendar`(회차 읽기·변경 관찰·연결한 캘린더 조회만). 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.

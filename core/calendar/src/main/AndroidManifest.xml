@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 연결한 캘린더의 회차와 연결할 수 있는 캘린더 목록을 읽는다. -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
+    <!-- 쓸 수 있는 캘린더의 일정을 고치고 지운다. -->
+    <uses-permission android:name="android.permission.WRITE_CALENDAR" />
+
+    <!-- 동기화 계정의 캘린더에 쓰기 전에 그 계정의 동기화가 켜져 있는지 확인한다. 끈 채로 쓰면 서버에 닿지 않는다. -->
+    <uses-permission android:name="android.permission.READ_SYNC_SETTINGS" />
+</manifest>
