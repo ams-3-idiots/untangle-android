@@ -96,8 +96,8 @@ class CalendarCommandQueue internal constructor(
     }
 
     private companion object {
-        // ponytail: 화면이 스낵바 닫힘에 commit(id)을 부르는 것이 주된 쓰기 시점이고, 이 값은 그 신호가 오지 않을 때의 상한이다.
-        // 접근성 설정이 스낵바를 늘려도 그 전에 쓰지 않도록 스낵바(3초)보다 길게 둔다.
-        const val UNDO_WINDOW_MS = 10_000L
+        // ponytail: 앱 스낵바 표시 시간(UntangleSnackbar 3초)과 같다. 접근성 설정이 스낵바를 늘리면 스낵바가 떠 있는 동안 쓰여
+        // 실행 취소가 아무것도 하지 않는다. 그 경우가 문제 되면 부르는 쪽이 늘어난 시간을 넘기게 한다.
+        const val UNDO_WINDOW_MS = 3_000L
     }
 }
