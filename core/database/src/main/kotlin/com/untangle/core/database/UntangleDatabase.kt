@@ -34,7 +34,7 @@ import com.untangle.core.database.model.TaskSyncStateEntity
         EventSyncStateEntity::class,
         CalendarLinkEntity::class,
     ],
-    version = 17,
+    version = 16,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {
