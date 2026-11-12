@@ -134,6 +134,7 @@ class CalendarProviderReader @Inject constructor(
             Calendars.CALENDAR_ACCESS_LEVEL,
             Calendars.IS_PRIMARY,
             Calendars.DELETED,
+            Calendars.SYNC_EVENTS,
         )
         const val ID = 0
         const val ACCOUNT_NAME = 1
@@ -145,11 +146,13 @@ class CalendarProviderReader @Inject constructor(
         const val ACCESS_LEVEL = 7
         const val IS_PRIMARY = 8
         const val DELETED = 9
+        const val SYNC_EVENTS = 10
         private const val ACCOUNT_TYPE_GOOGLE = "com.google"
 
         fun toModel(c: Cursor): ProviderCalendar? {
             val accessLevel = c.getIntOrNull(ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
-            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1) return null
+            // 동기화를 끈 캘린더는 기기에 일정이 내려오지 않는다.
+            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1 || c.getIntOrNull(SYNC_EVENTS) == 0) return null
             val accountType = c.text(ACCOUNT_TYPE) ?: return null
             return ProviderCalendar(
                 info = CalendarInfo(
