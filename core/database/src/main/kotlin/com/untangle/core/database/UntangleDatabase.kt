@@ -3,6 +3,7 @@ package com.untangle.core.database
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.untangle.core.database.dao.EngagementDao
+import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.dao.FocusRecordDao
 import com.untangle.core.database.dao.FocusRecordUploadStateDao
 import com.untangle.core.database.dao.TaskDao
@@ -10,6 +11,8 @@ import com.untangle.core.database.dao.TaskSyncStateDao
 import com.untangle.core.database.model.EngagementActivityEntity
 import com.untangle.core.database.model.EngagementCursorEntity
 import com.untangle.core.database.model.EngagementEventEntity
+import com.untangle.core.database.model.EventEntity
+import com.untangle.core.database.model.EventSyncStateEntity
 import com.untangle.core.database.model.FocusRecordEntity
 import com.untangle.core.database.model.FocusRecordUploadStateEntity
 import com.untangle.core.database.model.TaskDropStateEntity
@@ -26,8 +29,10 @@ import com.untangle.core.database.model.TaskSyncStateEntity
         EngagementEventEntity::class,
         EngagementCursorEntity::class,
         EngagementActivityEntity::class,
+        EventEntity::class,
+        EventSyncStateEntity::class,
     ],
-    version = 15,
+    version = 16,
     exportSchema = true,
 )
 internal abstract class UntangleDatabase : RoomDatabase() {
@@ -40,4 +45,6 @@ internal abstract class UntangleDatabase : RoomDatabase() {
     abstract fun focusRecordUploadStateDao(): FocusRecordUploadStateDao
 
     abstract fun engagementDao(): EngagementDao
+
+    abstract fun eventDao(): EventDao
 }
