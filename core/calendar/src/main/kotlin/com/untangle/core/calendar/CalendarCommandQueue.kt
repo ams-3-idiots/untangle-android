@@ -46,7 +46,7 @@ class CalendarCommandQueue internal constructor(
 
     private val _failures = MutableSharedFlow<CalendarCommandFailure>(extraBufferCapacity = 8)
 
-    /** 넣은 뒤 쓰는 시점의 실패. 그 명령은 [pending]에서 걷힌다. */
+    /** 넣은 뒤 쓰는 시점의 실패. 그 명령은 [pending]에서 걷힌다. 구독 중일 때만 전달되고, 화면을 떠난 뒤의 실패는 버린다. */
     val failures: SharedFlow<CalendarCommandFailure> = _failures.asSharedFlow()
 
     /**
@@ -92,7 +92,7 @@ class CalendarCommandQueue internal constructor(
             CalendarCommandFailure(pending, e)
         }
         _pending.value = null
-        failure?.let { _failures.emit(it) }
+        failure?.let(_failures::tryEmit)
     }
 
     private companion object {
