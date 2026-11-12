@@ -5214,6 +5214,7 @@ class PlanViewModelTest {
             location = null,
             description = null,
             color = null,
+            isRecurring = false,
         )
     }
 

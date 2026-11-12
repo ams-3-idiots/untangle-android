@@ -98,6 +98,16 @@ class PlanCalendarRepositoryImplTest {
         assertThat(repository.observeEvents(DAY.minusDays(1)).first()).isEmpty()
     }
 
+    @Test
+    fun `반복 회차와 회차 하나만 옮긴 예외 회차를 반복 일정으로 낸다`() = runTest {
+        val single = row(1, at(DAY, 9), at(DAY, 10))
+        val recurring = row(2, at(DAY, 10), at(DAY, 11)).copy(rrule = "FREQ=WEEKLY")
+        val exception = row(3, at(DAY, 11), at(DAY, 12)).copy(originalEventId = 2L)
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(single, recurring, exception))
+
+        assertThat(repository.observeEvents(DAY).first().map { it.isRecurring }).containsExactly(false, true, true).inOrder()
+    }
+
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()
 
     private fun utc(day: LocalDate): Long = Instant.parse("${day}T00:00:00Z").toEpochMilli()

@@ -17,6 +17,7 @@ internal data class PlanCalendarEvent(
     val location: String?,
     val description: String?,
     val color: Int?,
+    val isRecurring: Boolean,
 ) {
     val key: String get() = "event:$eventId:$originalStartMillis"
 }

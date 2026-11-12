@@ -71,6 +71,7 @@ private fun EventEntity.toPlanCalendarEvent(zone: ZoneId, color: Int?): PlanCale
         location = location,
         description = description,
         color = color,
+        isRecurring = isRecurring,
     )
 }
 
