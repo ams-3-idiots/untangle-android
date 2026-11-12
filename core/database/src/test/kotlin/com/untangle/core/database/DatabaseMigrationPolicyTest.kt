@@ -650,43 +650,6 @@ class DatabaseMigrationPolicyTest {
         assertThat(eventRows).isEqualTo(0)
     }
 
-    @Test
-    fun `a version 16 database keeps its event rows as linked rows and its link as read-only when upgraded`() {
-        seedVersion12Database(ddl = VERSION_16_DDL, version = 16)
-        SQLiteDatabase.openDatabase(context.getDatabasePath(DB_NAME).path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
-            db.execSQL(
-                "INSERT INTO event (event_id, calendar_id, original_start_millis, begin_millis, end_millis, is_all_day, " +
-                    "content_hash) VALUES (7, 1, 0, 100, 200, 0, 42)",
-            )
-            db.execSQL(
-                "INSERT INTO calendar_link (id, account_name, account_type, calendar_id) VALUES (0, 'me', 'com.google', 1)",
-            )
-        }
-        val before = readSeededTasks()
-
-        val database = buildUntangleDatabase(context, DB_NAME)
-        val (after, event, isWritable) = try {
-            val db = database.openHelper.writableDatabase
-            Triple(
-                db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
-                db.query("SELECT event_id, is_retained, retained_color FROM event").use { cursor ->
-                    cursor.moveToFirst()
-                    Triple(cursor.getLong(0), cursor.getInt(1), cursor.isNull(2))
-                },
-                db.query("SELECT is_writable FROM calendar_link").use { cursor ->
-                    cursor.moveToFirst()
-                    cursor.getInt(0)
-                },
-            )
-        } finally {
-            database.close()
-        }
-
-        assertThat(after).isEqualTo(before)
-        assertThat(event).isEqualTo(Triple(7L, 0, true))
-        assertThat(isWritable).isEqualTo(0)
-    }
-
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -1051,7 +1014,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 18
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 17
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -1187,23 +1150,6 @@ class DatabaseMigrationPolicyTest {
                 "`next_sequence` INTEGER NOT NULL, `session_id` TEXT, PRIMARY KEY(`id`))",
             "CREATE TABLE IF NOT EXISTS `engagement_activity` (`source` TEXT NOT NULL, " +
                 "`kind` TEXT NOT NULL, PRIMARY KEY(`source`))",
-        )
-
-        val VERSION_16_DDL = VERSION_15_DDL + listOf(
-            "CREATE TABLE IF NOT EXISTS `event` (`event_id` INTEGER NOT NULL, `calendar_id` INTEGER NOT NULL, " +
-                "`original_start_millis` INTEGER NOT NULL, `begin_millis` INTEGER NOT NULL, " +
-                "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
-                "`original_event_id` INTEGER, `ical_uid` TEXT, `sync_id` TEXT, `original_sync_id` TEXT, `title` TEXT, " +
-                "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`event_id`, `original_start_millis`))",
-            "CREATE INDEX IF NOT EXISTS `index_event_begin_millis_end_millis` ON `event` (`begin_millis`, `end_millis`)",
-            "CREATE TABLE IF NOT EXISTS `event_sync_state` (`id` INTEGER NOT NULL, " +
-                "`range_start_millis` INTEGER NOT NULL, `range_end_millis` INTEGER NOT NULL, " +
-                "`range_time_zone` TEXT NOT NULL, `calendar_color` INTEGER, `full_hash` INTEGER NOT NULL, " +
-                "PRIMARY KEY(`id`))",
-            "CREATE TABLE IF NOT EXISTS `calendar_link` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
-                "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
-                "PRIMARY KEY(`id`))",
         )
     }
 }
