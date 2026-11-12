@@ -19,7 +19,7 @@
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라간다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지운다(놓기 결과로 알리지 않는다). 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드는 `untangle_plan`의 할 일 id 집합(`planExpandedTaskIds`)이다. `observeExpandedTaskIds`가 active이고 지워지지 않은 id만 내고 나머지는 그 자리에서 저장에서 뺀다 — 지우고 완료하는 쓰기가 여러 모듈에 흩어져 있다. 빼기(`removeExpandedTaskIds`)는 키가 없으면 쓰지 않아 세션 폐기 뒤 늦게 온 관찰 결과가 옛 계정의 id를 되살리지 않는다.
-- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표만 읽는다(기기 캘린더와 `core:calendar`는 모른다). `calendar_link` 행이 없거나 그날이 `event_sync_state` 기간 밖이면 연결한 캘린더의 회차는 읽지 않는다. 연동을 끌 때 남긴 회차(`is_retained`)는 그와 관계없이 `observeRetainedEventsOverlapping`으로 함께 읽고 행에 옮겨 둔 색(`retained_color`)으로 그린다. 종일 일정의 시각은 UTC 날짜라 앞뒤 하루를 넓혀 읽고 날짜로 거른다.
+- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표만 읽는다(`core:calendar`는 모른다). 연결한 캘린더의 회차는 `calendar_link` 행이 있고 `event_sync_state` 기간 안인 날에만 내고, 연동을 끌 때 남긴 회차(`is_retained`)는 그와 관계없이 내며 `retained_color`로 그린다. 종일 일정은 UTC 날짜라 앞뒤 하루를 넓혀 읽고 날짜로 거른다. 날짜 줄의 점은 할 일이 있는 날과 일정이 걸친 날(`observeDaysWithEvents`)의 합이다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 쓰지 않아 끌고 있는 사이 동기화가 바꾼 값을 옛 값이 덮지 않고, `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰며 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`, 소요시간·하위 합이 없는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
