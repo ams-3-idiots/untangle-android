@@ -1,0 +1,139 @@
+package com.untangle.feature.plan.data.repository
+
+import com.google.common.truth.Truth.assertThat
+import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.database.dao.EventDao
+import com.untangle.core.database.model.CalendarLinkEntity
+import com.untangle.core.database.model.EventEntity
+import com.untangle.core.database.model.EventSyncStateEntity
+import io.mockk.every
+import io.mockk.mockk
+import io.mockk.verify
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.LocalTime
+import java.time.ZoneId
+import java.util.TimeZone
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.runTest
+import org.junit.After
+import org.junit.Before
+import org.junit.Test
+
+// 서울(UTC+9)로 고정해 종일 일정의 UTC 날짜와 기기 하루가 어긋나는 경우를 만든다.
+private val SEOUL = ZoneId.of("Asia/Seoul")
+private val DAY = LocalDate.of(2026, 10, 5)
+private const val CALENDAR_ID = 3L
+private const val COLOR = 0xFF3366
+
+class PlanCalendarRepositoryImplTest {
+
+    private val eventDao: EventDao = mockk()
+    private val crashReporter: CrashReporter = mockk(relaxed = true)
+    private val repository = PlanCalendarRepositoryImpl(eventDao, crashReporter)
+    private lateinit var savedZone: TimeZone
+
+    @Before
+    fun setUp() {
+        savedZone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone(SEOUL))
+        every { eventDao.observeCalendarLink() } returns flowOf(link())
+        every { eventDao.observeSyncState() } returns flowOf(syncState(DAY.minusDays(30), DAY.plusDays(180)))
+    }
+
+    @After
+    fun tearDown() {
+        TimeZone.setDefault(savedZone)
+    }
+
+    @Test
+    fun `연결 행이 없으면 사본을 읽지 않고 빈 목록을 낸다`() = runTest {
+        every { eventDao.observeCalendarLink() } returns flowOf(null)
+
+        assertThat(repository.observeEvents(DAY).first()).isEmpty()
+        verify(exactly = 0) { eventDao.observeEventsOverlapping(any(), any(), any()) }
+    }
+
+    @Test
+    fun `맞춘 적이 없거나 맞춘 기간 밖의 날은 빈 목록을 낸다`() = runTest {
+        every { eventDao.observeSyncState() } returns flowOf(null)
+        assertThat(repository.observeEvents(DAY).first()).isEmpty()
+
+        every { eventDao.observeSyncState() } returns flowOf(syncState(DAY.plusDays(1), DAY.plusDays(10)))
+        assertThat(repository.observeEvents(DAY).first()).isEmpty()
+        verify(exactly = 0) { eventDao.observeEventsOverlapping(any(), any(), any()) }
+    }
+
+    @Test
+    fun `연결한 캘린더를 앞뒤 하루씩 넓혀 읽고 그날에 걸친 일정만 낸다`() = runTest {
+        val timed = row(1, at(DAY, 10), at(DAY, 11))
+        val endsAtMidnight = row(2, at(DAY.minusDays(1), 23), at(DAY, 0))
+        val allDayToday = row(3, utc(DAY), utc(DAY.plusDays(1)), isAllDay = true)
+        // 서울 기준으로는 오늘 09시까지 걸치지만, 종일 일정은 UTC 날짜로 보아 어제 일정이다.
+        val allDayYesterday = row(4, utc(DAY.minusDays(1)), utc(DAY), isAllDay = true)
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns
+            flowOf(listOf(endsAtMidnight, allDayYesterday, timed, allDayToday))
+
+        val events = repository.observeEvents(DAY).first()
+
+        assertThat(events.map { it.eventId }).containsExactly(1L, 3L).inOrder()
+        assertThat(events[0].start).isEqualTo(DAY.atTime(10, 0))
+        assertThat(events[0].color).isEqualTo(COLOR)
+        assertThat(events[1].start).isEqualTo(DAY.atStartOfDay())
+        assertThat(events[1].end).isEqualTo(DAY.plusDays(1).atStartOfDay())
+        val dayStart = at(DAY, 0)
+        val dayEnd = at(DAY.plusDays(1), 0)
+        val dayMillis = dayEnd - dayStart
+        verify { eventDao.observeEventsOverlapping(dayStart - dayMillis, dayEnd + dayMillis, CALENDAR_ID) }
+    }
+
+    @Test
+    fun `길이가 0인 일정은 시작한 날에만 낸다`() = runTest {
+        val zero = row(1, at(DAY, 0), at(DAY, 0))
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(zero))
+
+        assertThat(repository.observeEvents(DAY).first()).hasSize(1)
+        assertThat(repository.observeEvents(DAY.minusDays(1)).first()).isEmpty()
+    }
+
+    private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()
+
+    private fun utc(day: LocalDate): Long = Instant.parse("${day}T00:00:00Z").toEpochMilli()
+
+    private fun link() = CalendarLinkEntity(
+        accountName = "a",
+        accountType = "com.google",
+        calendarId = CALENDAR_ID,
+        calendarSyncId = null,
+        isWritable = true,
+    )
+
+    private fun syncState(from: LocalDate, until: LocalDate) = EventSyncStateEntity(
+        rangeStartMillis = at(from, 0),
+        rangeEndMillis = at(until, 0),
+        rangeTimeZone = SEOUL.id,
+        calendarColor = COLOR,
+        fullHash = 0,
+    )
+
+    private fun row(id: Long, begin: Long, end: Long, isAllDay: Boolean = false) = EventEntity(
+        eventId = id,
+        calendarId = CALENDAR_ID,
+        originalStartMillis = EventEntity.ORIGINAL_START_OF_NON_RECURRING_EVENT,
+        beginMillis = begin,
+        endMillis = end,
+        isAllDay = isAllDay,
+        timeZone = null,
+        originalEventId = null,
+        iCalUid = null,
+        syncId = null,
+        originalSyncId = null,
+        title = "e$id",
+        location = null,
+        description = null,
+        rrule = null,
+        contentHash = 0,
+    )
+}
