@@ -61,10 +61,14 @@ class CalendarProviderWriter @Inject constructor(
         if (!written) throw CalendarEventNotFoundException()
     }
 
-    /** 쓰기와 같은 실패를 쓰지 않고 던진다. */
-    internal suspend fun checkWritable(info: CalendarInfo, key: EventKey): Unit = withContext(Dispatchers.IO) {
+    /**
+     * 쓰기와 같은 실패를 쓰지 않고 던지고, 지금 그 회차를 가리키는 키를 돌려준다. 읽은 뒤 예외 회차가 생긴 반복 회차는
+     * 예외 회차의 키가 된다.
+     */
+    internal suspend fun lookupWritableKey(info: CalendarInfo, key: EventKey): EventKey = withContext(Dispatchers.IO) {
         writableCalendarId(info)
-        reader.lookupEvent(info, key) ?: throw CalendarEventNotFoundException()
+        val instance = reader.lookupEvent(info, key) ?: throw CalendarEventNotFoundException()
+        EventKey(instance.eventId, instance.originalStartMillis, instance.originalEventId)
     }
 
     private suspend fun <T> write(info: CalendarInfo, block: (calendarId: Long) -> T): T = withContext(Dispatchers.IO) {

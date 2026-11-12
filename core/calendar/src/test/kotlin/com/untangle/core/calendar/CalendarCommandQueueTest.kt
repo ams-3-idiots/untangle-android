@@ -195,6 +195,43 @@ class CalendarCommandQueueTest {
         assertThat(title()).isEqualTo("C")
     }
 
+    @Test
+    fun `같은 반복 회차를 연달아 고치면 뒤 명령은 앞 명령이 만든 예외 회차를 고친다`() = runTest {
+        FakeCalendarProvider.events += mutableMapOf(
+            Events._ID to 10L,
+            Events.CALENDAR_ID to 1L,
+            Events.DTSTART to 100L,
+            Events.DURATION to "P10S",
+            Events.EVENT_TIMEZONE to "Asia/Seoul",
+            Events.TITLE to "반복",
+            Events.RRULE to "FREQ=DAILY",
+            Events.STATUS to Events.STATUS_CONFIRMED,
+        )
+        listOf(100L, 600L).forEach {
+            FakeCalendarProvider.instances += mapOf(
+                Instances.CALENDAR_ID to 1L,
+                Instances.EVENT_ID to 10L,
+                Instances.BEGIN to it,
+                Instances.END to it + 10,
+                Instances.TITLE to "반복",
+                Instances.RRULE to "FREQ=DAILY",
+                Instances.STATUS to Events.STATUS_CONFIRMED,
+            )
+        }
+        val occurrence = EventKey(10, 600, null)
+        val queue = queue()
+
+        queue.submit(CalendarCommand.Update(info, ChangedEvent(occurrence, title = "A")))
+        queue.submit(CalendarCommand.Update(info, ChangedEvent(occurrence, title = "B")))
+        val exception = FakeCalendarProvider.events.single { it[Events.ORIGINAL_ID] == "10" }
+        assertThat(queue.pending.value?.command?.key).isEqualTo(EventKey(exception[Events._ID] as Long, 600, 10))
+
+        queue.commitAllNow()
+
+        assertThat(exception[Events.TITLE]).isEqualTo("B")
+        assertThat(FakeCalendarProvider.events.count { it[Events.ORIGINAL_ID] == "10" }).isEqualTo(1)
+    }
+
     private fun TestScope.queue() = CalendarCommandQueue(writer, backgroundScope, WINDOW_MS)
 
     private fun rename(title: String) = CalendarCommand.Update(info, ChangedEvent(key, title = title))

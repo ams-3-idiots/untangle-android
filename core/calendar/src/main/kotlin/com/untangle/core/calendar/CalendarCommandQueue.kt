@@ -2,6 +2,7 @@ package com.untangle.core.calendar
 
 import com.untangle.core.calendar.model.CalendarCommand
 import com.untangle.core.calendar.model.CalendarCommandFailure
+import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.calendar.model.PendingCommand
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -52,11 +53,13 @@ class CalendarCommandQueue internal constructor(
     /**
      * 기다리던 명령을 먼저 쓰고 [command]를 기다리게 한다. 그 뒤에도 회차가 없거나 동기화가 꺼져 있으면
      * 넣지 않고 [CalendarEventNotFoundException]·[CalendarSyncDisabledException]을 던진다.
+     * [pending]의 명령은 그 회차를 지금 가리키는 키를 담으므로, 넣은 명령과 키가 다를 수 있다.
      */
     suspend fun submit(command: CalendarCommand): Long = lock.withLock {
         writePending()
-        writer.checkWritable(command.info, command.key)
-        val pending = PendingCommand(++nextId, command)
+        // 앞 명령이 같은 반복 회차의 예외 회차를 만들었으면 부르는 쪽의 키가 낡았으므로, 지금 키로 바꿔 넣는다.
+        val key = writer.lookupWritableKey(command.info, command.key)
+        val pending = PendingCommand(++nextId, command.withKey(key))
         _pending.value = pending
         timer = scope.launch {
             delay(undoWindowMillis)
@@ -93,6 +96,11 @@ class CalendarCommandQueue internal constructor(
         }
         _pending.value = null
         failure?.let(_failures::tryEmit)
+    }
+
+    private fun CalendarCommand.withKey(key: EventKey) = when (this) {
+        is CalendarCommand.Update -> copy(change = change.copy(key = key))
+        is CalendarCommand.Delete -> copy(key = key)
     }
 
     private companion object {
