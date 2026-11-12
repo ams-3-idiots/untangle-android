@@ -8,6 +8,7 @@ import java.time.LocalDateTime
 internal data class PlanCalendarEvent(
     val eventId: Long,
     val originalStartMillis: Long,
+    val originalEventId: Long?,
     val beginMillis: Long,
     val endMillis: Long,
     val start: LocalDateTime,
@@ -17,6 +18,22 @@ internal data class PlanCalendarEvent(
     val location: String?,
     val description: String?,
     val color: Int?,
+    // 연결한 캘린더를 고를 때 판정한 값이다. 거짓이면 끌지 않는다.
+    val isWritable: Boolean,
 ) {
     val key: String get() = "event:$eventId:$originalStartMillis"
+
+    val ref: PlanCalendarEventRef get() = PlanCalendarEventRef(eventId, originalStartMillis, originalEventId)
+}
+
+/** 기기 캘린더에서 쓸 회차 하나다. 예외 회차면 [originalEventId]가 그 원래 반복 일정의 번호다. */
+internal data class PlanCalendarEventRef(
+    val eventId: Long,
+    val originalStartMillis: Long,
+    val originalEventId: Long?,
+)
+
+/** 기기 캘린더에 쓰지 못한 이유다. 권한이 없으면 이 예외가 아니라 SecurityException이다. */
+internal class PlanCalendarWriteException(val reason: Reason, cause: Throwable? = null) : IllegalStateException(reason.name, cause) {
+    enum class Reason { CALENDAR_MISSING, EVENT_MISSING, SYNC_OFF }
 }

@@ -2,10 +2,21 @@ package com.untangle.feature.plan.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.calendar.CalendarEventNotFoundException
+import com.untangle.core.calendar.CalendarNotFoundException
+import com.untangle.core.calendar.CalendarProviderWriter
+import com.untangle.core.calendar.CalendarSyncDisabledException
+import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.ChangedEvent
+import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventSyncStateEntity
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -32,7 +43,8 @@ class PlanCalendarRepositoryImplTest {
 
     private val eventDao: EventDao = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = PlanCalendarRepositoryImpl(eventDao, crashReporter)
+    private val writer: CalendarProviderWriter = mockk()
+    private val repository = PlanCalendarRepositoryImpl(eventDao, writer, crashReporter)
     private lateinit var savedZone: TimeZone
 
     @Before
@@ -97,6 +109,54 @@ class PlanCalendarRepositoryImplTest {
         assertThat(repository.observeEvents(DAY).first()).hasSize(1)
         assertThat(repository.observeEvents(DAY.minusDays(1)).first()).isEmpty()
     }
+
+    @Test
+    fun `읽기 전용으로 연결한 캘린더의 일정은 쓸 수 없는 일정으로 낸다`() = runTest {
+        every { eventDao.observeCalendarLink() } returns flowOf(link().copy(isWritable = false))
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(1, at(DAY, 10), at(DAY, 11))))
+
+        assertThat(repository.observeEvents(DAY).first().single().isWritable).isFalse()
+    }
+
+    @Test
+    fun `시각 쓰기는 연결한 캘린더의 그 회차에 시작과 끝만 쓰고 고친 행의 키를 돌려준다`() = runTest {
+        coEvery { eventDao.getCalendarLink() } returns link()
+        coEvery { writer.updateEvent(any(), any()) } returns EventKey(9, 100, 1)
+
+        val written = repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300)
+
+        assertThat(written).isEqualTo(PlanCalendarEventRef(9, 100, 1))
+        coVerify {
+            writer.updateEvent(
+                CalendarInfo("a", "com.google", null, CALENDAR_ID),
+                ChangedEvent(EventKey(1, 100, null), startMillis = 200, endMillis = 300),
+            )
+        }
+    }
+
+    @Test
+    fun `쓰기 실패는 이유를 가진 도메인 예외로 옮기고 권한 없음은 그대로 던진다`() = runTest {
+        coEvery { eventDao.getCalendarLink() } returns null
+        assertThat(writeFailure()).isEqualTo(PlanCalendarWriteException.Reason.CALENDAR_MISSING)
+
+        coEvery { eventDao.getCalendarLink() } returns link()
+        mapOf(
+            CalendarNotFoundException() to PlanCalendarWriteException.Reason.CALENDAR_MISSING,
+            CalendarEventNotFoundException() to PlanCalendarWriteException.Reason.EVENT_MISSING,
+            CalendarSyncDisabledException() to PlanCalendarWriteException.Reason.SYNC_OFF,
+        ).forEach { (thrown, reason) ->
+            coEvery { writer.updateEvent(any(), any()) } throws thrown
+            assertThat(writeFailure()).isEqualTo(reason)
+        }
+
+        val denied = SecurityException("permission")
+        coEvery { writer.updateEvent(any(), any()) } throws denied
+        assertThat(runCatching { repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300) }.exceptionOrNull())
+            .isSameInstanceAs(denied)
+    }
+
+    private suspend fun writeFailure(): PlanCalendarWriteException.Reason? =
+        (runCatching { repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300) }.exceptionOrNull() as? PlanCalendarWriteException)?.reason
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()
 
