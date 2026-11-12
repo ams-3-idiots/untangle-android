@@ -93,13 +93,10 @@ data class EventSyncStateEntity(
     val rangeTimeZone: String,
     @ColumnInfo(name = "calendar_color")
     val calendarColor: Int?,
-    /** 이 기간의 행 해시를 키 순서로 이어 만든 값. 기간이 다른 값과는 비교하지 않는다. */
+    /** 이 기간에 읽은 회차의 행 해시를 이어 만든 값. */
     @ColumnInfo(name = "full_hash")
     val fullHash: Long,
 ) {
-    fun hasSameRange(startMillis: Long, endMillis: Long): Boolean =
-        rangeStartMillis == startMillis && rangeEndMillis == endMillis
-
     companion object {
         const val SINGLE_ROW_ID = 0
     }
