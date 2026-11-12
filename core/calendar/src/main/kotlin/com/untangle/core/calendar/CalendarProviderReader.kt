@@ -46,23 +46,19 @@ class CalendarProviderReader @Inject constructor(
 
     /** 쓰기 직전에 그 회차의 지금 값을 다시 읽는다. 캘린더나 회차가 없으면 null이다. 비교와 다시 묻기는 부르는 쪽이 한다. */
     suspend fun lookupEvent(info: CalendarInfo, key: EventKey): ProviderInstance? = withContext(Dispatchers.IO) {
-        val selectedCalendar = lookupCalendar(info) ?: return@withContext null
-        lookupOccurrence(selectedCalendar.info.deviceCalendarId, key)
-    }
-
-    private fun lookupOccurrence(calendarId: Long, key: EventKey): ProviderInstance? {
+        val calendarId = lookupCalendar(info)?.info?.deviceCalendarId ?: return@withContext null
         fun lookup(eventId: Long) = loadEvents("${Events._ID}=? AND ${Events.CALENDAR_ID}=?", eventId, calendarId).firstOrNull()
-        val row = lookup(key.eventId) ?: return null
-        val master = row.originalId?.let(::lookup) ?: row.takeIf { it.originalId == null } ?: return null
+        val row = lookup(key.eventId) ?: return@withContext null
+        val master = row.originalId?.let(::lookup) ?: row.takeIf { it.originalId == null } ?: return@withContext null
         val start = key.originalStartMillis.takeIf { master.isRecurring }
-        if (start == null && key.originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT) return null
+        if (start == null && key.originalStartMillis != ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT) return@withContext null
         val exception = start?.let {
             loadEvents("${Events.ORIGINAL_ID}=? AND ${Events.ORIGINAL_INSTANCE_TIME}=?", master.id, it).firstOrNull()
         }
         // 예외 회차의 번호는 그 회차의 원래 시작 시각과 함께일 때만 받는다.
-        if (exception?.status == Events.STATUS_CANCELED || (row.originalId != null && exception?.id != row.id)) return null
+        if (exception?.status == Events.STATUS_CANCELED || (row.originalId != null && exception?.id != row.id)) return@withContext null
         val shown = exception ?: master
-        return lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart)
+        lookupInstance(calendarId, shown.id, exception?.dtStart ?: start ?: master.dtStart)
     }
 
     private fun loadEvents(selection: String, vararg args: Any): List<ProviderEvent> =
@@ -134,6 +130,7 @@ class CalendarProviderReader @Inject constructor(
             Calendars.CALENDAR_ACCESS_LEVEL,
             Calendars.IS_PRIMARY,
             Calendars.DELETED,
+            Calendars.SYNC_EVENTS,
         )
         const val ID = 0
         const val ACCOUNT_NAME = 1
@@ -145,11 +142,13 @@ class CalendarProviderReader @Inject constructor(
         const val ACCESS_LEVEL = 7
         const val IS_PRIMARY = 8
         const val DELETED = 9
+        const val SYNC_EVENTS = 10
         private const val ACCOUNT_TYPE_GOOGLE = "com.google"
 
         fun toModel(c: Cursor): ProviderCalendar? {
             val accessLevel = c.getIntOrNull(ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
-            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1) return null
+            // 동기화를 끈 캘린더는 기기에 일정이 내려오지 않는다.
+            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1 || c.getIntOrNull(SYNC_EVENTS) == 0) return null
             val accountType = c.text(ACCOUNT_TYPE) ?: return null
             return ProviderCalendar(
                 info = CalendarInfo(

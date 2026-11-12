@@ -19,7 +19,7 @@
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라간다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지운다(놓기 결과로 알리지 않는다). 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드(`planExpandedTaskIds`)는 `observeExpandedTaskIds`가 active이고 지워지지 않은 id만 내고 나머지를 그 자리에서 뺀다 — 지우고 완료하는 쓰기가 여러 모듈에 흩어져 있다. 빼기는 키가 없으면 쓰지 않아 세션 폐기 뒤 옛 계정의 id를 되살리지 않는다.
-- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표에서 읽고, 시각 쓰기만 `core:calendar`의 `CalendarProviderWriter`로 기기 캘린더에 한다. 쓰기 실패는 `PlanCalendarWriteException(reason)`으로 옮긴다(권한 없음은 `SecurityException` 그대로). 연동을 끌 때 남긴 회차(`is_retained`)는 연결·맞춘 기간과 관계없이 함께 읽고 행의 `retained_color`로 그린다.
+- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표에서 읽고, 시각 쓰기만 `core:calendar`의 `CalendarProviderWriter`로 기기 캘린더에 한다. 연결한 캘린더의 회차는 맞춘 기간(`event_sync_state`) 안의 날에만 내고, 연동을 끌 때 남긴 회차(`is_retained`)는 그와 관계없이 내며 `retained_color`로 그린다. 날짜 줄의 점은 할 일이 있는 날과 일정이 걸친 날(`observeDaysWithEvents`)의 합이다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 쓰지 않아 끌고 있는 사이 동기화가 바꾼 값을 옛 값이 덮지 않고, `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰며 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`, 소요시간·하위 합이 없는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
@@ -62,7 +62,7 @@
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥔다. 놓을 때만 `Intent.DropTask`(일정은 `DropEvent`)가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 할 일의 길이 조절은 `placeTask(Set(분), Shift, Keep)` 한 번이라 끌어 놓은 시각을 찍지 않는다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 길이가 몇 시간씩 줄어든다.
 - 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨져 그 위에서는 타임라인이 스크롤되지 않는다(`awaitDragOrLongPress`). 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 된다(`isDraggable`).
-- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이고, `pendingDroppedAt`은 저장될 놓은 시각이라 방출 전후 칸 순서가 같다. `pendingResizes`(할 일)와 `pendingEvents`(일정)는 따로 시작·길이를 덮는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패와 행 없음은 `DropReverted`·`ResizeReverted`·`EventPlacementReverted`가 그 놓기의 값일 때만 되돌리고(일정은 그 쓰기 전 대기 값으로) `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
+- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이고, `pendingDroppedAt`은 저장될 놓은 시각이라 방출 전후 칸 순서가 같다. `pendingResizes`(할 일)와 `pendingEvents`(일정)는 따로 시작·길이를 덮는다. 쓰기 실패와 행 없음은 `DropReverted`·`ResizeReverted`·`EventPlacementReverted`가 그 놓기의 값일 때만 되돌리고(일정은 그 쓰기 전 대기 값으로) `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
 - 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정한다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않고, `PlanRoute`는 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소에서도 표시를 켠다.
 - 실행 취소는 놓기(일정 포함)·`MoveTasks`·`DeleteTasks` 가운데 마지막 동작 하나(`lastAction`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo`를 낸다. 동작 id(`actionSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비운다. `Intent.Undo(actionId)`는 id가 같을 때만 `NonCancellable`로 되돌린다. 새 동작과 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 스낵바도 닫는다.
 

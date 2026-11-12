@@ -115,8 +115,11 @@ internal class PlanViewModel @Inject constructor(
                 .map { weekOf(it.selectedDay).first() }
                 .distinctUntilChanged()
                 .flatMapLatest { monday ->
-                    planRepository.observeDaysWithTasks(monday.minusWeeks(1), monday.plusDays(13))
-                        .map { dates -> PlanContract.Event.DatesWithTasksLoaded(dates) }
+                    val from = monday.minusWeeks(1)
+                    val to = monday.plusDays(13)
+                    combine(planRepository.observeDaysWithTasks(from, to), eventRepository.observeDaysWithEvents(from, to)) { tasks, events ->
+                        PlanContract.Event.DatesWithPlansLoaded(tasks + events)
+                    }
                 }
                 .collect { dispatch(it) }
         }
@@ -373,7 +376,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.EventSheetChanged -> state.copy(openEventKey = event.key)
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
-            is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
+            is PlanContract.Event.DatesWithPlansLoaded -> state.copy(datesWithPlans = event.dates)
             is PlanContract.Event.ScrollSaved -> state.copy(savedScroll = PlanContract.SavedScroll(event.day, event.px))
             is PlanContract.Event.AddOpened -> state.copy(add = event.add)
             PlanContract.Event.AddClosed -> state.copy(add = null, addSheetKey = state.addSheetKey + 1)

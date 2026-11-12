@@ -166,8 +166,8 @@ class EventRepositoryImplTest {
     @Test
     fun `반복 회차와 회차 하나만 옮긴 예외 회차를 반복 일정으로 낸다`() = runTest {
         val single = row(1, at(DAY, 9), at(DAY, 10))
-        val recurring = row(2, at(DAY, 10), at(DAY, 11)).copy(rrule = "FREQ=WEEKLY")
-        val exception = row(3, at(DAY, 11), at(DAY, 12)).copy(originalEventId = 2L)
+        val recurring = row(2, at(DAY, 10), at(DAY, 11)).copy(rrule = "FREQ=WEEKLY", originalStartMillis = at(DAY, 10))
+        val exception = row(3, at(DAY, 11), at(DAY, 12)).copy(originalEventId = 2L, originalStartMillis = at(DAY, 11))
         every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(single, recurring, exception))
 
         assertThat(repository.observeEvents(DAY).first().map { it.isRecurring }).containsExactly(false, true, true).inOrder()
@@ -218,6 +218,20 @@ class EventRepositoryImplTest {
         assertThat(events.map { Triple(it.eventId, it.isRetained, it.color) })
             .containsExactly(Triple(1L, true, RETAINED_COLOR), Triple(2L, false, COLOR)).inOrder()
         assertThat(events.map { it.isWritable }).containsExactly(false, true).inOrder()
+    }
+
+    @Test
+    fun `일정이 걸친 날을 내되 연결한 캘린더의 회차는 맞춘 기간 안의 날만 낸다`() = runTest {
+        every { eventDao.observeSyncState() } returns flowOf(syncState(DAY, DAY.plusDays(2)))
+        // 맞춘 기간(DAY ~ DAY+1)의 끝 날에서 다음 날로 넘어가는 일정이다.
+        val crossesRangeEnd = row(1, at(DAY.plusDays(1), 23), at(DAY.plusDays(2), 1))
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(crossesRangeEnd))
+        val retainedBeforeRange = row(2, at(DAY.minusDays(3), 9), at(DAY.minusDays(3), 10)).copy(isRetained = true)
+        every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(listOf(retainedBeforeRange))
+
+        val days = repository.observeDaysWithEvents(DAY.minusDays(7), DAY.plusDays(6)).first()
+
+        assertThat(days).containsExactly(DAY.minusDays(3), DAY.plusDays(1))
     }
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()

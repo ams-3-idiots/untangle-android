@@ -651,24 +651,31 @@ class DatabaseMigrationPolicyTest {
     }
 
     @Test
-    fun `a version 16 database keeps its event rows as linked rows when upgraded`() {
+    fun `a version 16 database keeps its event rows as linked rows and its link as read-only when upgraded`() {
         seedVersion12Database(ddl = VERSION_16_DDL, version = 16)
         SQLiteDatabase.openDatabase(context.getDatabasePath(DB_NAME).path, null, SQLiteDatabase.OPEN_READWRITE).use { db ->
             db.execSQL(
                 "INSERT INTO event (event_id, calendar_id, original_start_millis, begin_millis, end_millis, is_all_day, " +
                     "content_hash) VALUES (7, 1, 0, 100, 200, 0, 42)",
             )
+            db.execSQL(
+                "INSERT INTO calendar_link (id, account_name, account_type, calendar_id) VALUES (0, 'me', 'com.google', 1)",
+            )
         }
         val before = readSeededTasks()
 
         val database = buildUntangleDatabase(context, DB_NAME)
-        val (after, event) = try {
+        val (after, event, isWritable) = try {
             val db = database.openHelper.writableDatabase
-            Pair(
+            Triple(
                 db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
                 db.query("SELECT event_id, is_retained, retained_color FROM event").use { cursor ->
                     cursor.moveToFirst()
                     Triple(cursor.getLong(0), cursor.getInt(1), cursor.isNull(2))
+                },
+                db.query("SELECT is_writable FROM calendar_link").use { cursor ->
+                    cursor.moveToFirst()
+                    cursor.getInt(0)
                 },
             )
         } finally {
@@ -677,6 +684,7 @@ class DatabaseMigrationPolicyTest {
 
         assertThat(after).isEqualTo(before)
         assertThat(event).isEqualTo(Triple(7L, 0, true))
+        assertThat(isWritable).isEqualTo(0)
     }
 
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
@@ -1195,7 +1203,7 @@ class DatabaseMigrationPolicyTest {
                 "PRIMARY KEY(`id`))",
             "CREATE TABLE IF NOT EXISTS `calendar_link` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
                 "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
-                "`is_writable` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+                "PRIMARY KEY(`id`))",
         )
     }
 }
