@@ -54,9 +54,9 @@ data class EventEntity(
     val key: EventKey
         get() = EventKey(eventId, originalStartMillis)
 
-    // 회차 하나만 옮긴 예외 회차는 rrule이 비어 있어 original_event_id로도 판별한다.
+    // rrule이 빈 예외 회차와 RDATE만 있는 반복 일정도 회차 원래 시작 시각이 있어 이것으로 판별한다.
     val isRecurring: Boolean
-        get() = !rrule.isNullOrEmpty() || originalEventId != null
+        get() = originalStartMillis != ORIGINAL_START_OF_NON_RECURRING_EVENT
 
     companion object {
         const val ORIGINAL_START_OF_NON_RECURRING_EVENT = 0L
