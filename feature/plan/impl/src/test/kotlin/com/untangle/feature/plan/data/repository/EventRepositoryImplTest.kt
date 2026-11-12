@@ -208,7 +208,7 @@ class EventRepositoryImplTest {
     }
 
     @Test
-    fun `연결한 캘린더의 회차와 남긴 회차를 시작 순으로 함께 낸다`() = runTest {
+    fun `연결한 캘린더의 회차와 남긴 회차를 시작 순으로 함께 내고 남긴 회차는 쓸 수 없는 일정으로 낸다`() = runTest {
         every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(2, at(DAY, 11), at(DAY, 12))))
         val retained = row(1, at(DAY, 9), at(DAY, 10)).copy(calendarId = CALENDAR_ID + 1, isRetained = true, retainedColor = RETAINED_COLOR)
         every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(listOf(retained))
@@ -217,6 +217,7 @@ class EventRepositoryImplTest {
 
         assertThat(events.map { Triple(it.eventId, it.isRetained, it.color) })
             .containsExactly(Triple(1L, true, RETAINED_COLOR), Triple(2L, false, COLOR)).inOrder()
+        assertThat(events.map { it.isWritable }).containsExactly(false, true).inOrder()
     }
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()

@@ -5467,6 +5467,20 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `연동을 끌 때 남긴 회차는 끌거나 고르지 못하고 길게 눌러도 안내하지 않으며 쓰지 않는다`() {
+        val retained = event(7, "${DAY}T10:00", "${DAY}T11:00", isWritable = false).copy(isRetained = true)
+        eventFlow(DAY).value = listOf(retained)
+        val viewModel = viewModel()
+
+        val block = viewModel.eventBlocks.single()
+        assertThat(block.isDraggable).isFalse()
+        assertThat(block.isSelectable).isFalse()
+        assertThat(block.event?.isReadOnly).isFalse()
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(retained.key, LocalTime.of(14, 0)))
+        coVerify(exactly = 0) { eventRepository.setEventTime(any(), any(), any()) }
+    }
+
+    @Test
     fun `외부 요청이 오면 열린 일정 시트를 닫는다`() {
         val shown = event(7, "${DAY}T10:00", "${DAY}T11:00")
         eventFlow(DAY).value = listOf(shown)

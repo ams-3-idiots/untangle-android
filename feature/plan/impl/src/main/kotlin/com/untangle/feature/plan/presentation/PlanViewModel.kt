@@ -828,6 +828,8 @@ internal class PlanViewModel @Inject constructor(
         failed: PlanContract.SideEffect,
         message: (PlanCalendarEvent) -> PlanContract.UndoMessage,
     ) {
+        // 남긴 회차와 읽기 전용 일정은 기기 캘린더에 쓰지 않는다.
+        if (!event.isWritable) return
         val target = event.placedAt(requested)
         val placed = PlanContract.PendingResize(target.start.toLocalTime(), target.minutes)
         val previous = currentState.pendingEvents[event.key]

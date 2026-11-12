@@ -485,7 +485,8 @@ private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate
         blockMinutes = event.minutes,
         isSelectable = isMovable,
         isDraggable = isMovable,
-        event = PlanContract.EventFace(event, isReadOnly = !event.isWritable),
+        // 남긴 회차는 누를 수 없는 사본이라 길게 눌러도 안내하지 않는다.
+        event = PlanContract.EventFace(event, isReadOnly = !event.isWritable && !event.isRetained),
     )
 }
 
