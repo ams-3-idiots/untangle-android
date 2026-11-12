@@ -4,13 +4,11 @@ import com.untangle.core.auth.AuthState
 import com.untangle.core.auth.TokenManager
 import com.untangle.core.calendar.CalendarProviderReader
 import com.untangle.core.calendar.model.TimeRange
-import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
-import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventSyncStateEntity
-import com.untangle.sync.data.mapper.fullHash
 import com.untangle.sync.data.mapper.toCalendarInfo
 import com.untangle.sync.data.mapper.toEntity
+import com.untangle.sync.util.eventListToHash
 import kotlinx.coroutines.flow.first
 import java.time.LocalDate
 import java.time.ZoneId
@@ -30,7 +28,6 @@ internal class CalendarSyncAdapter @Inject constructor(
     private val calendar: CalendarProviderReader,
     private val eventDao: EventDao,
     private val tokenManager: TokenManager,
-    private val transactionRunner: TransactionRunner,
 ) {
 
     suspend fun sync(today: LocalDate, zone: ZoneId): CalendarSyncResult {
@@ -59,32 +56,17 @@ internal class CalendarSyncAdapter @Inject constructor(
         val (found, instances) = read
 
         val rows = instances.map { it.toEntity(link.calendarId) }
+        val stored = eventDao.getKeysAndContentHashes().associate { it.key to it.contentHash }
+        val upserted = rows.filter { stored[it.key] != it.contentHash }
+        val removed = stored.keys - rows.mapTo(HashSet()) { it.key }
         val newState = EventSyncStateEntity(
             rangeStartMillis = range.startMillis,
             rangeEndMillis = range.endMillisExclusive,
             rangeTimeZone = zone.id,
             calendarColor = found.color,
-            fullHash = fullHash(rows),
+            fullHash = eventListToHash(rows),
         )
-
-        if (state != null && state.hasSameRange(range.startMillis, range.endMillisExclusive) &&
-            state.fullHash == newState.fullHash
-        ) {
-            if (state == newState) return CalendarSyncResult.SYNCED
-            return writeIfStillLinked(link) { eventDao.applyChangedEvents(emptyList(), emptyList(), newState) }
-        }
-
-        val stored = eventDao.getKeysAndContentHashes().associate { it.key to it.contentHash }
-        val upserted = rows.filter { stored[it.key] != it.contentHash }
-        val removed = stored.keys - rows.mapTo(HashSet()) { it.key }
-        return writeIfStillLinked(link) { eventDao.applyChangedEvents(upserted, removed.toList(), newState) }
-    }
-
-    /** 인증과 연결 확인이 쓰기와 한 트랜잭션이라, 회차를 읽는 동안 세션 폐기나 연결 바뀜이 있었으면 읽은 회차를 쓰지 않는다. */
-    private suspend fun writeIfStillLinked(link: CalendarLinkEntity, write: suspend () -> Unit): CalendarSyncResult = transactionRunner.run {
-        if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarSyncResult.SKIPPED
-        if (eventDao.getCalendarLink() != link) return@run CalendarSyncResult.SKIPPED
-        write()
-        CalendarSyncResult.SYNCED
+        eventDao.applyChangedEvents(upserted, removed.toList(), newState)
+        return CalendarSyncResult.SYNCED
     }
 }

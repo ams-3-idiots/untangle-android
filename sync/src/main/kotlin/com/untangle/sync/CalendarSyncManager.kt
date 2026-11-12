@@ -87,13 +87,11 @@ class CalendarSyncManager @Inject internal constructor(
     @OptIn(FlowPreview::class)
     private fun observeCalendarChanges(): Job = scope.launch {
         calendarObserver.observeChanges()
-            // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 연결이 바뀌거나 전면으로 돌아오면 다시 구독한다.
             .catch { if (it !is SecurityException) throw it }
             .debounce(CHANGE_DEBOUNCE_MS)
             .collect { sync() }
     }
 
-    /** 부른 쪽이 취소돼도 실행은 끝까지 간다. */
     internal suspend fun sync(): CalendarSyncResult {
         val ticket = requested.incrementAndGet()
         return scope.async {

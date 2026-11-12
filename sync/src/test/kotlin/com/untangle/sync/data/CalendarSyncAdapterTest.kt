@@ -7,14 +7,12 @@ import com.untangle.core.calendar.CalendarProviderReader
 import com.untangle.core.calendar.model.CalendarInfo
 import com.untangle.core.calendar.model.ProviderInstance
 import com.untangle.core.calendar.model.ProviderCalendar
-import com.untangle.core.database.TransactionRunner
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
 import com.untangle.core.database.model.EventSyncStateEntity
-import com.untangle.sync.data.mapper.fullHash
 import com.untangle.sync.data.mapper.toEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
@@ -34,10 +32,7 @@ class CalendarSyncAdapterTest {
     private val eventDao = mockk<EventDao>(relaxed = true)
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarSyncAdapterTest.authState }
-    private val transactionRunner = object : TransactionRunner {
-        override suspend fun <T> run(block: suspend () -> T): T = block()
-    }
-    private val syncAdapter = CalendarSyncAdapter(calendar, eventDao, tokenManager, transactionRunner)
+    private val syncAdapter = CalendarSyncAdapter(calendar, eventDao, tokenManager)
 
     @Test
     fun range_isThirtyDaysBeforeTodayMidnightToOneEightyDaysAfter() {
@@ -87,35 +82,11 @@ class CalendarSyncAdapterTest {
     }
 
     @Test
-    fun linkChangedWhileReading_doesNotWriteReadInstances() = runTest {
-        coEvery { eventDao.getCalendarLink() } returnsMany listOf(GOOGLE, null)
-        stored()
-        calendarReturns(instance(1))
-
-        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
-
-        assertNoWrites()
-    }
-
-    @Test
     fun contentHash_separatorInsideValue_doesNotMoveFieldBoundary() {
         val a = instance(1, title = "a\u001Fb").copy(location = "c").toEntity(7)
         val b = instance(1, title = "a").copy(location = "b\u001Fc").toEntity(7)
 
         assertThat(a.contentHash).isNotEqualTo(b.contentHash)
-    }
-
-    @Test
-    fun sameRangeAndFullHash_skipsRowComparisonAndWrites() = runTest {
-        link(GOOGLE)
-        val rows = listOf(instance(1).toEntity(7), instance(2).toEntity(7))
-        stored(state(fullHash = fullHash(rows)), *rows.toTypedArray())
-        calendarReturns(instance(1), instance(2))
-
-        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
-
-        coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
-        coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
     }
 
     @Test
@@ -238,21 +209,6 @@ class CalendarSyncAdapterTest {
     }
 
     @Test
-    fun sessionEndedWhileReading_doesNotWriteRows() = runTest {
-        link(GOOGLE)
-        stored()
-        coEvery { calendar.lookupCalendar(GOOGLE.info()) } returns device(GOOGLE)
-        coEvery { calendar.loadInstances(GOOGLE.info(), any()) } coAnswers {
-            authState.value = AuthState.Unauthenticated
-            listOf(instance(1))
-        }
-
-        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
-
-        assertNoWrites()
-    }
-
-    @Test
     fun signedOut_doesNotReadCalendar() = runTest {
         link(GOOGLE)
         stored()
@@ -267,7 +223,6 @@ class CalendarSyncAdapterTest {
 
     private fun assertNoWrites() {
         coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
-        coVerify(exactly = 0) { eventDao.replaceAllEvents(any(), any()) }
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
     }
 
