@@ -42,46 +42,8 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun replaceAllEvents_leavesOnlyTheNewOccurrencesAndState() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1), event(id = 2)), state(rangeStart = 0))
-
-        val next = state(rangeStart = 100)
-        dao.replaceAllEvents(listOf(event(id = 3)), next)
-
-        assertThat(allEventIds()).containsExactly(3L)
-        assertThat(dao.getSyncState()).isEqualTo(next)
-    }
-
-    @Test
-    fun replaceAllEvents_rollsBackTheOccurrencesWhenWritingTheStateFails() = runTest {
-        val before = state(rangeStart = 0)
-        dao.replaceAllEvents(listOf(event(id = 1)), before)
-        rejectSyncStateUpdates()
-
-        val result = runCatching { dao.replaceAllEvents(listOf(event(id = 2)), state(rangeStart = 100)) }
-
-        assertThat(result.isFailure).isTrue()
-        assertThat(allEventIds()).containsExactly(1L)
-        assertThat(dao.getSyncState()).isEqualTo(before)
-    }
-
-    @Test
-    fun replaceAllEvents_neverEmitsTheEmptiedTable() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1)), state(rangeStart = 0))
-
-        dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).test {
-            assertThat(awaitItem().map { it.eventId }).containsExactly(1L)
-
-            dao.replaceAllEvents(listOf(event(id = 2)), state(rangeStart = 100))
-
-            assertThat(awaitItem().map { it.eventId }).containsExactly(2L)
-            cancelAndIgnoreRemainingEvents()
-        }
-    }
-
-    @Test
     fun applyChangedEvents_insertsReplacesAndRemovesByKey() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1), event(id = 2), event(id = 3)), state(rangeStart = 0))
+        dao.seed(listOf(event(id = 1), event(id = 2), event(id = 3)), state(rangeStart = 0))
 
         val moved = event(id = 1, begin = 50, end = 60, contentHash = 2)
         val added = event(id = 4)
@@ -98,7 +60,7 @@ internal class EventDaoTest {
 
     @Test
     fun applyChangedEvents_movingANonRecurringEventReplacesTheRowInsteadOfDeletingIt() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
+        dao.seed(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
         db.openHelper.writableDatabase.execSQL(
             "CREATE TRIGGER reject_delete BEFORE DELETE ON event BEGIN SELECT RAISE(ABORT, 'deleted'); END",
         )
@@ -114,7 +76,7 @@ internal class EventDaoTest {
 
     @Test
     fun applyChangedEvents_withOnlyTheStateDoesNotReEmitTheEvents() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1)), state(rangeStart = 0))
+        dao.seed(listOf(event(id = 1)), state(rangeStart = 0))
 
         dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).test {
             awaitItem()
@@ -131,7 +93,7 @@ internal class EventDaoTest {
     @Test
     fun applyChangedEvents_rollsBackTheRowsWhenWritingTheStateFails() = runTest {
         val before = state(rangeStart = 0)
-        dao.replaceAllEvents(listOf(event(id = 1)), before)
+        dao.seed(listOf(event(id = 1)), before)
         rejectSyncStateUpdates()
 
         val result = runCatching {
@@ -149,7 +111,7 @@ internal class EventDaoTest {
 
     @Test
     fun clearEventsAndSyncState_emptiesBothTables() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1)), state(rangeStart = 0))
+        dao.seed(listOf(event(id = 1)), state(rangeStart = 0))
 
         dao.clearEventsAndSyncState()
 
@@ -163,7 +125,7 @@ internal class EventDaoTest {
             event(id = 1, begin = 10, end = 20, originalStart = 10, rrule = "FREQ=DAILY", contentHash = 5),
             event(id = 1, begin = 30, end = 40, originalStart = 30, rrule = "FREQ=DAILY", contentHash = 6),
         )
-        dao.replaceAllEvents(series + event(id = 2, contentHash = 7), state(rangeStart = 0))
+        dao.seed(series + event(id = 2, contentHash = 7), state(rangeStart = 0))
 
         assertThat(dao.getKeysAndContentHashes()).containsExactly(
             EventKeyAndContentHash(EventKey(1, 10), 5),
@@ -174,7 +136,7 @@ internal class EventDaoTest {
 
     @Test
     fun observeEventsOverlapping_readsOccurrencesCrossingTheRangeButNotThoseTouchingItsEdges() = runTest {
-        dao.replaceAllEvents(
+        dao.seed(
             listOf(
                 event(id = 1, begin = 50, end = 100),
                 event(id = 2, begin = 90, end = 110),
@@ -192,7 +154,7 @@ internal class EventDaoTest {
 
     @Test
     fun observeEventsOverlapping_keepsEachOccurrenceOfOneEvent() = runTest {
-        dao.replaceAllEvents(
+        dao.seed(
             listOf(
                 event(id = 1, begin = 10, end = 20, originalStart = 10, rrule = "FREQ=DAILY"),
                 event(id = 1, begin = 30, end = 40, originalStart = 30, rrule = "FREQ=DAILY"),
@@ -205,14 +167,14 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun observeSyncSnapshot_isNullUntilTheFirstReplace_thenReadsStateWithItsOccurrencesInKeyOrder() = runTest {
+    fun observeSyncSnapshot_isNullUntilTheFirstWrite_thenReadsStateWithItsOccurrencesInKeyOrder() = runTest {
         dao.observeSyncSnapshot().test {
             assertThat(awaitItem()).isNull()
 
             val state = state(rangeStart = 100)
             val later = event(id = 1, begin = 50, end = 60)
             val earlier = event(id = 2, begin = 10, end = 20)
-            dao.replaceAllEvents(listOf(earlier, later), state)
+            dao.seed(listOf(earlier, later), state)
 
             assertThat(awaitItem()).isEqualTo(EventSyncSnapshot(state, listOf(later, earlier)))
             cancelAndIgnoreRemainingEvents()
@@ -220,17 +182,8 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun replaceAllEvents_withNoOccurrencesStillRecordsTheRangeAsSynced() = runTest {
-        val state = state(rangeStart = 100)
-
-        dao.replaceAllEvents(emptyList(), state)
-
-        assertThat(dao.observeSyncSnapshot().first()).isEqualTo(EventSyncSnapshot(state, emptyList()))
-    }
-
-    @Test
     fun observeEventsOverlapping_doesNotReadOccurrencesOfAnotherCalendar() = runTest {
-        dao.replaceAllEvents(
+        dao.seed(
             listOf(
                 event(id = 1),
                 event(id = 2, calendarId = CALENDAR_ID + 1),
@@ -242,14 +195,6 @@ internal class EventDaoTest {
             .containsExactly(1L)
         assertThat(dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID + 1).first().map { it.eventId })
             .containsExactly(2L)
-    }
-
-    @Test
-    fun syncState_comparesTheRangeItWasHashedOver() {
-        val state = state(rangeStart = 100)
-
-        assertThat(state.hasSameRange(100, 1_100)).isTrue()
-        assertThat(state.hasSameRange(100, 1_200)).isFalse()
     }
 
     @Test
@@ -276,6 +221,9 @@ internal class EventDaoTest {
         calendarColor = 0xFF0000,
         fullHash = 1,
     )
+
+    private suspend fun EventDao.seed(events: List<EventEntity>, state: EventSyncStateEntity) =
+        applyChangedEvents(events, emptyList(), state)
 
     private fun event(
         id: Long,
