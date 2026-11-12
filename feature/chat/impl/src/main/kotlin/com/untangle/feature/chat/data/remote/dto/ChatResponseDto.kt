@@ -47,7 +47,11 @@ internal data class ChatResponseDto(
     val briefing: BriefingDto? = null,
 )
 
-/** 제안 카드 하나(v4). [changeType]이 `created`면 [before], `deleted`면 [after]가 null이다. */
+/**
+ * 제안 카드 하나(v4). [changeType]이 `created`면 [before], `deleted`면 [after]가 null이다.
+ * 일정 변경안(`update_event`·`delete_event`, 서버 계약은 가정)은 [eventId]·[originalStart]로 서버 사본의 회차를, [seen]으로
+ * AI가 본 값을, [changes]로 고치기의 새 값(바꾸는 항목만)을 싣는다.
+ */
 @Serializable
 internal data class ProposalDto(
     val proposalId: String? = null,
@@ -55,6 +59,20 @@ internal data class ProposalDto(
     val changeType: String? = null,
     val before: TaskDto? = null,
     val after: TaskDto? = null,
+    val eventId: Long? = null,
+    val originalStart: Long? = null,
+    val seen: EventValuesDto? = null,
+    val changes: EventValuesDto? = null,
+)
+
+/** 시각은 epoch 밀리초다. */
+@Serializable
+internal data class EventValuesDto(
+    val start: Long? = null,
+    val end: Long? = null,
+    val title: String? = null,
+    val location: String? = null,
+    val description: String? = null,
 )
 
 @Serializable

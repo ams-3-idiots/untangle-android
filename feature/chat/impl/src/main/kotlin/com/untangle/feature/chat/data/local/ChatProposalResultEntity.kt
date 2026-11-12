@@ -14,4 +14,6 @@ internal data class ChatProposalResultEntity(
     @ColumnInfo(name = "apply_status") val applyStatus: String?,
     @ColumnInfo(name = "applied_item_id") val appliedItemId: String?,
     @ColumnInfo(name = "apply_error_code") val applyErrorCode: String?,
+    @ColumnInfo(name = "applied_event_id") val appliedEventId: Long? = null,
+    @ColumnInfo(name = "applied_original_start") val appliedOriginalStart: Long? = null,
 )

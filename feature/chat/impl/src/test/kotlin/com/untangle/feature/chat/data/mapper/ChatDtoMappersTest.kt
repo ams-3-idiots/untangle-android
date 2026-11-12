@@ -11,6 +11,10 @@ import com.untangle.feature.chat.data.remote.dto.TaskDto
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatResponseType
 import com.untangle.feature.chat.domain.model.ChatResponse
+import com.untangle.feature.chat.domain.model.EventProposal
+import com.untangle.feature.chat.domain.model.EventProposalType
+import com.untangle.feature.chat.domain.model.EventRef
+import com.untangle.feature.chat.domain.model.EventValues
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.ProposalType
@@ -277,6 +281,31 @@ class ChatDtoMappersTest {
         assertThat(ProposalResult.Failed("p-2", "target_not_found").toRequestDto())
             .isEqualTo(ProposalResultRequestDto("p-2", "accepted", applyStatus = "failed", applyErrorCode = "target_not_found"))
         assertThat(ProposalResult.Rejected("p-3").toRequestDto()).isEqualTo(ProposalResultRequestDto("p-3", "rejected"))
+        assertThat(ProposalResult.EventApplied("p-4", EventRef(10, 1_000)).toRequestDto()).isEqualTo(
+            ProposalResultRequestDto("p-4", "accepted", applyStatus = "applied", appliedEventId = 10, appliedOriginalStart = 1_000),
+        )
+    }
+
+    @Test
+    fun `event proposals become event cards and other kinds are dropped`() {
+        val seen = """{"start":1000,"end":2000,"title":"회의","location":"3층"}"""
+        val turn = decode(
+            """{"type":"proposal","message":"옮길까요?","proposals":[
+              {"proposalId":"e-1","proposalType":"update_event","eventId":10,"originalStart":1000,"seen":$seen,"changes":{"start":3000,"end":4000}},
+              {"proposalId":"e-2","proposalType":"delete_event","eventId":11,"originalStart":5000,"seen":$seen},
+              {"proposalId":"e-3","proposalType":"create_event","eventId":12,"originalStart":5000,"seen":$seen,"changes":{"title":"새"}},
+              {"proposalId":"e-4","proposalType":"move_event","eventId":13,"originalStart":5000,"seen":$seen,"changes":{"title":"새"}},
+              {"proposalId":"e-5","proposalType":"update_event","eventId":14,"originalStart":5000,"seen":$seen,"changes":{}},
+              {"proposalId":"e-6","proposalType":"update_event","originalStart":5000,"seen":$seen,"changes":{"title":"새"}},
+              {"proposalId":"e-7","proposalType":"update_event","eventId":15,"originalStart":5000,"seen":{"title":"회의"},"changes":{"title":"새"}}]}""",
+        ) as ChatResponse.Proposal
+
+        assertThat(turn.proposals).isEmpty()
+        val values = EventValues(1_000, 2_000, "회의", "3층")
+        assertThat(turn.events).containsExactly(
+            EventProposal("e-1", EventProposalType.UPDATE_EVENT, EventRef(10, 1_000), values, EventValues(startMillis = 3_000, endMillis = 4_000)),
+            EventProposal("e-2", EventProposalType.DELETE_EVENT, EventRef(11, 5_000), values, EventValues()),
+        ).inOrder()
     }
 
     private fun decode(json: String): ChatResponse = WIRE_JSON.decodeFromString(ChatResponseDto.serializer(), json).toChatResponse()

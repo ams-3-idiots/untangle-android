@@ -29,7 +29,10 @@ internal data class AnswerRequestDto(
     val text: String? = null,
 )
 
-/** [decision]은 `accepted`·`rejected`, [applyStatus]는 수락에만(`applied`·`failed`) — 그 경우에 없는 값은 빠진다. */
+/**
+ * [decision]은 `accepted`·`rejected`, [applyStatus]는 수락에만(`applied`·`failed`) — 그 경우에 없는 값은 빠진다.
+ * 적용한 일정 변경안은 [appliedItemId] 대신 기기 안 일정 번호와 회차 원래 시작 시각을 싣는다(가정 계약).
+ */
 @Serializable
 internal data class ProposalResultRequestDto(
     val proposalId: String,
@@ -37,4 +40,6 @@ internal data class ProposalResultRequestDto(
     val applyStatus: String? = null,
     val appliedItemId: String? = null,
     val applyErrorCode: String? = null,
+    val appliedEventId: Long? = null,
+    val appliedOriginalStart: Long? = null,
 )

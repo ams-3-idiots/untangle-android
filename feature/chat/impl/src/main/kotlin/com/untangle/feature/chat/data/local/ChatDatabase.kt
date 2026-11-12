@@ -9,7 +9,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
 // 올릴 때는 Migration을 함께 싣는다 — 없으면 Room이 IllegalStateException으로 멈춘다.
 @Database(
     entities = [ChatPointerEntity::class, ChatMessageEntity::class, ChatProposalResultEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 internal abstract class ChatDatabase : RoomDatabase() {
@@ -23,6 +23,13 @@ internal abstract class ChatDatabase : RoomDatabase() {
                         "`session_id` TEXT NOT NULL, `decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, " +
                         "`apply_error_code` TEXT, PRIMARY KEY(`proposal_id`))",
                 )
+            }
+        }
+
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE `chat_proposal_results` ADD COLUMN `applied_event_id` INTEGER")
+                db.execSQL("ALTER TABLE `chat_proposal_results` ADD COLUMN `applied_original_start` INTEGER")
             }
         }
     }
