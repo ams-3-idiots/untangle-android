@@ -23,7 +23,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.LocalDate
 import java.time.ZoneId
-import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,7 +35,6 @@ class CalendarEventSync @Inject internal constructor(
     @ApplicationScope private val scope: CoroutineScope,
 ) {
 
-    private val started = AtomicBoolean(false)
     private val runLock = Mutex()
     private val requested = AtomicLong(0)
     private var covered = 0L
@@ -44,12 +42,11 @@ class CalendarEventSync @Inject internal constructor(
     private var observeJob: Job? = null
 
     fun start() {
-        if (!started.compareAndSet(false, true)) return
         ProcessLifecycleOwner.get().lifecycle.addObserver(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     onForeground()
-                    request()
+                    scope.launch { reconcile() }
                 }
 
                 override fun onStop(owner: LifecycleOwner) = onBackground()
@@ -94,10 +91,6 @@ class CalendarEventSync @Inject internal constructor(
             .catch { if (it !is SecurityException) throw it }
             .debounce(CHANGE_DEBOUNCE_MS)
             .collect { reconcile() }
-    }
-
-    private fun request() {
-        scope.launch { reconcile() }
     }
 
     /** 부른 쪽이 취소돼도 실행은 끝까지 간다. */
