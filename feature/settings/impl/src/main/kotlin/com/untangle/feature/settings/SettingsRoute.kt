@@ -1,6 +1,5 @@
 package com.untangle.feature.settings
 
-import android.net.ConnectivityManager
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -42,6 +41,5 @@ fun SettingsRoute(
     SettingsScreen(
         state = state,
         onIntent = viewModel::handleIntent,
-        isOnline = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null },
     )
 }

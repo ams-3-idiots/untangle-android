@@ -1,11 +1,10 @@
 package com.untangle.feature.settings.presentation.calendar
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -22,12 +21,11 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
-import androidx.compose.material3.RadioButton
-import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -35,8 +33,7 @@ import androidx.compose.ui.unit.dp
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleDialog
-import com.untangle.core.designsystem.component.UntangleIconButton
-import com.untangle.core.designsystem.component.UntangleIconCircle
+import com.untangle.core.designsystem.component.UntangleToggle
 import com.untangle.core.designsystem.icon.UntangleIcons
 import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
@@ -44,25 +41,66 @@ import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.DeviceCalendar
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.State
-import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Step
+import com.untangle.feature.settings.presentation.component.SettingsGroup
+
+private val ROW_HEIGHT = 60.dp
 
 @Composable
 internal fun CalendarLinkScreen(
     state: State,
     onIntent: (Intent) -> Unit,
+    hasPermission: () -> Boolean,
+    isOnline: () -> Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val typography = UntangleTheme.typography
+
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(UntangleTheme.colors.background.gray)
+            .background(colors.background.gray)
             .statusBarsPadding()
             .navigationBarsPadding(),
     ) {
-        when (state.step) {
-            Step.None, Step.Permission -> Unit
-            Step.Consent -> ConsentContent(onIntent)
-            Step.Picker -> PickerContent(state, onIntent)
+        UntangleScreenHeader(
+            title = stringResource(R.string.settings_row_calendar_link),
+            onBack = { onIntent(Intent.Close) },
+        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = dimens.gutter)
+                .padding(top = dimens.space3, bottom = dimens.space5),
+            verticalArrangement = Arrangement.spacedBy(dimens.space3),
+        ) {
+            BuiltInCalendarCard(
+                state = state,
+                onToggle = { onIntent(Intent.Toggle(it, hasPermission(), isOnline())) },
+            )
+            when {
+                !state.isEnabled -> Text(
+                    text = stringResource(R.string.settings_calendar_help),
+                    style = typography.caption2,
+                    color = colors.label.secondary,
+                )
+                state.isLoadFailed -> Notice(stringResource(R.string.settings_calendar_picker_load_failure))
+                state.calendars == null -> Unit
+                state.calendars.isEmpty() -> Notice(stringResource(R.string.settings_calendar_picker_empty))
+                else -> CalendarGroups(state.calendars, state.selectedId, onSelect = { onIntent(Intent.Select(it)) })
+            }
+        }
+        if (state.isEnabled) {
+            UntangleButton(
+                text = stringResource(R.string.settings_calendar_save),
+                onClick = { onIntent(Intent.Save) },
+                enabled = state.canSave,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = dimens.gutter, end = dimens.gutter, top = dimens.space2, bottom = dimens.space5),
+            )
         }
     }
 
@@ -78,137 +116,110 @@ internal fun CalendarLinkScreen(
 }
 
 @Composable
-private fun ColumnScope.ConsentContent(onIntent: (Intent) -> Unit) {
+private fun BuiltInCalendarCard(state: State, onToggle: (Boolean) -> Unit) {
     val colors = UntangleTheme.colors
     val dimens = UntangleTheme.dimens
-    val typography = UntangleTheme.typography
-    val notices = listOf(
-        R.string.settings_calendar_consent_stored,
-        R.string.settings_calendar_consent_past,
-        R.string.settings_calendar_consent_attendees,
-        R.string.settings_calendar_consent_unlink,
-        R.string.settings_calendar_consent_permission,
-    )
+    val linked = state.linkedCalendar
 
-    UntangleIconButton(
-        icon = UntangleIcons.X,
-        onClick = { onIntent(Intent.Close) },
-        contentDescription = stringResource(R.string.settings_calendar_cd_close),
-        modifier = Modifier.padding(start = dimens.space3, top = dimens.space2),
-    )
-    Column(
-        modifier = Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = dimens.gutter),
+    UntangleCard(
+        onClick = { onToggle(!state.isEnabled) },
+        modifier = Modifier.fillMaxWidth(),
     ) {
-        Spacer(Modifier.height(dimens.space4))
-        UntangleIconCircle(size = dimens.space16) {
-            Icon(imageVector = UntangleIcons.Calendar, contentDescription = null)
-        }
-        Spacer(Modifier.height(dimens.space6))
-        Text(
-            text = stringResource(R.string.settings_calendar_consent_title),
-            style = typography.title2,
-            color = colors.label.strong,
-        )
-        Spacer(Modifier.height(dimens.space3))
-        Text(
-            text = stringResource(R.string.settings_calendar_consent_subtitle),
-            style = typography.body2,
-            color = colors.label.neutral,
-        )
-        Spacer(Modifier.height(dimens.space5))
-        UntangleCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(dimens.space3)) {
-                notices.forEach { notice ->
-                    Text(
-                        text = stringResource(R.string.settings_calendar_consent_bullet, stringResource(notice)),
-                        style = typography.body2,
-                        color = colors.label.normal,
-                    )
-                }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CalendarAppIcon()
+            Spacer(Modifier.width(dimens.space3))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.settings_calendar_builtin),
+                    style = UntangleTheme.typography.body1,
+                    color = colors.label.strong,
+                )
+                Text(
+                    text = when {
+                        linked != null -> stringResource(
+                            R.string.settings_calendar_link_body,
+                            linked.displayName ?: stringResource(R.string.settings_calendar_unnamed),
+                            linked.accountName,
+                        )
+                        state.isEnabled -> stringResource(R.string.settings_calendar_builtin_choose)
+                        else -> stringResource(R.string.settings_calendar_builtin_off)
+                    },
+                    style = UntangleTheme.typography.caption2,
+                    color = colors.label.secondary,
+                )
             }
+            Spacer(Modifier.width(dimens.space3))
+            UntangleToggle(checked = state.isEnabled, onCheckedChange = onToggle)
         }
     }
+}
+
+// ponytail: 기기 기본 캘린더 앱 아이콘 자리 표시(Figma 그대로), 실제 에셋이 정해지면 바꾼다.
+@Composable
+private fun CalendarAppIcon() {
+    val colors = UntangleTheme.colors
+    val shape = UntangleTheme.shapes.sm
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(UntangleTheme.dimens.space8)
+            .clip(shape)
+            .background(colors.background.basic)
+            .border(UntangleTheme.dimens.hairline, colors.line.normal, shape),
+    ) {
+        Box(
+            Modifier
+                .align(Alignment.TopCenter)
+                .fillMaxWidth()
+                .height(10.dp)
+                .background(colors.secondary.normal),
+        )
+        Text(
+            text = stringResource(R.string.settings_calendar_icon_day),
+            style = UntangleTheme.typography.subtitle1,
+            color = colors.secondary.strong,
+            modifier = Modifier.padding(top = UntangleTheme.dimens.space2),
+        )
+    }
+}
+
+@Composable
+private fun Notice(text: String) {
     Text(
-        text = stringResource(R.string.settings_calendar_consent_agreement),
-        style = typography.caption1,
-        color = colors.label.assistive,
-        modifier = Modifier
-            .align(Alignment.CenterHorizontally)
-            .padding(horizontal = dimens.gutter, vertical = dimens.space3),
-    )
-    UntangleButton(
-        text = stringResource(R.string.settings_calendar_consent_agree),
-        onClick = { onIntent(Intent.Agree) },
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = dimens.gutter, end = dimens.gutter, bottom = dimens.space5),
+        text = text,
+        style = UntangleTheme.typography.caption2,
+        color = UntangleTheme.colors.label.secondary,
+        modifier = Modifier.padding(start = UntangleTheme.dimens.space1),
     )
 }
 
 @Composable
-private fun ColumnScope.PickerContent(state: State, onIntent: (Intent) -> Unit) {
-    val colors = UntangleTheme.colors
-    val dimens = UntangleTheme.dimens
-    val typography = UntangleTheme.typography
-    val groups = state.calendars.groupBy { it.accountName to it.accountType }
-
-    UntangleScreenHeader(
-        title = stringResource(R.string.settings_calendar_picker_title),
-        onBack = { onIntent(Intent.Close) },
-    )
+private fun CalendarGroups(calendars: List<DeviceCalendar>, selectedId: Long?, onSelect: (Long) -> Unit) {
     Column(
-        modifier = Modifier
-            .weight(1f)
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = dimens.gutter)
-            .selectableGroup(),
+        modifier = Modifier.selectableGroup(),
+        verticalArrangement = Arrangement.spacedBy(UntangleTheme.dimens.space3),
     ) {
-        Spacer(Modifier.height(dimens.space3))
-        Text(
-            text = stringResource(
-                when {
-                    state.isLoadFailed -> R.string.settings_calendar_picker_load_failure
-                    groups.isEmpty() -> R.string.settings_calendar_picker_empty
-                    else -> R.string.settings_calendar_picker_description
-                },
-            ),
-            style = typography.body2,
-            color = colors.label.neutral,
-        )
-        groups.forEach { (account, calendars) ->
-            Spacer(Modifier.height(dimens.space5))
+        calendars.groupBy { it.accountName to it.accountType }.forEach { (account, rows) ->
             Text(
                 text = account.first,
-                style = typography.caption1,
-                color = colors.label.assistive,
+                style = UntangleTheme.typography.caption1,
+                color = UntangleTheme.colors.label.secondary,
+                modifier = Modifier.padding(start = UntangleTheme.dimens.space1, top = UntangleTheme.dimens.space2),
             )
-            Spacer(Modifier.height(dimens.space2))
-            UntangleCard(
-                modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(vertical = dimens.space2),
-            ) {
-                calendars.forEach { calendar ->
-                    CalendarRow(
-                        calendar = calendar,
-                        selected = calendar.id == state.selectedId,
-                        onSelect = { onIntent(Intent.Select(calendar.id)) },
-                    )
-                }
-            }
+            SettingsGroup(
+                rows = rows.map { calendar ->
+                    @Composable {
+                        CalendarRow(
+                            calendar = calendar,
+                            selected = calendar.id == selectedId,
+                            onSelect = { onSelect(calendar.id) },
+                        )
+                    }
+                },
+            )
         }
-        Spacer(Modifier.height(dimens.space5))
     }
-    UntangleButton(
-        text = stringResource(R.string.settings_calendar_picker_confirm),
-        onClick = { onIntent(Intent.Confirm) },
-        enabled = state.selectedId != null && !state.isLinking,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(start = dimens.gutter, end = dimens.gutter, top = dimens.space3, bottom = dimens.space5),
-    )
 }
 
 @Composable
@@ -223,37 +234,51 @@ private fun CalendarRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .height(ROW_HEIGHT)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect)
-            .padding(horizontal = dimens.space5, vertical = dimens.space3),
+            .padding(horizontal = dimens.space5),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Box(
-            modifier = Modifier
-                .size(10.dp)
-                .background(calendar.color?.let(::Color) ?: colors.label.assistive, CircleShape),
+            Modifier
+                .size(dimens.space5)
+                .background(calendar.color?.let(::Color) ?: colors.label.assistive),
         )
         Spacer(Modifier.width(dimens.space3))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = calendar.displayName ?: stringResource(R.string.settings_calendar_unnamed),
-                style = UntangleTheme.typography.body1,
-                color = colors.label.strong,
+        Text(
+            text = calendar.displayName ?: stringResource(R.string.settings_calendar_unnamed),
+            style = UntangleTheme.typography.body1,
+            color = colors.label.strong,
+            modifier = Modifier.weight(1f),
+        )
+        SelectMark(selected)
+    }
+}
+
+@Composable
+private fun SelectMark(selected: Boolean) {
+    val colors = UntangleTheme.colors
+    val size = UntangleTheme.dimens.space5
+
+    if (selected) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(size)
+                .background(colors.label.strong, CircleShape),
+        ) {
+            Icon(
+                imageVector = UntangleIcons.Check,
+                contentDescription = null,
+                tint = colors.staticWhite,
+                modifier = Modifier.size(UntangleTheme.dimens.space3),
             )
-            if (calendar.isPrimary) {
-                Text(
-                    text = stringResource(R.string.settings_calendar_primary),
-                    style = UntangleTheme.typography.caption1,
-                    color = colors.label.assistive,
-                )
-            }
         }
-        RadioButton(
-            selected = selected,
-            onClick = null,
-            colors = RadioButtonDefaults.colors(
-                selectedColor = colors.primary.normal,
-                unselectedColor = colors.label.assistive,
-            ),
+    } else {
+        Box(
+            Modifier
+                .size(size)
+                .border(1.5.dp, colors.label.assistive, CircleShape),
         )
     }
 }

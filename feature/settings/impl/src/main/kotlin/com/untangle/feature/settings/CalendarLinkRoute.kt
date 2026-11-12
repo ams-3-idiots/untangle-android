@@ -4,16 +4,15 @@ import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
 import android.net.Uri
 import android.provider.Settings
-import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
@@ -31,7 +30,6 @@ fun CalendarLinkRoute(
     onClose: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
-    val activity = checkNotNull(LocalActivity.current)
     val context = LocalContext.current
     val viewModel: CalendarLinkViewModel = hiltViewModel()
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -40,11 +38,7 @@ fun CalendarLinkRoute(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
         viewModel.handleIntent(
-            CalendarLinkContract.Intent.PermissionResult(
-                granted = result.isNotEmpty() && result.values.all { it },
-                // 거절 뒤 근거를 보일 수 없으면 다음 요청은 창 없이 거절로 돌아온다.
-                canAskAgain = CALENDAR_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) },
-            ),
+            CalendarLinkContract.Intent.PermissionResult(granted = result.isNotEmpty() && result.values.all { it }),
         )
     }
 
@@ -73,6 +67,8 @@ fun CalendarLinkRoute(
     CalendarLinkScreen(
         state = state,
         onIntent = viewModel::handleIntent,
+        hasPermission = { context.hasCalendarPermission() },
+        isOnline = { context.getSystemService(ConnectivityManager::class.java)?.activeNetwork != null },
     )
 }
 

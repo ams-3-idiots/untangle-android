@@ -3,15 +3,14 @@ package com.untangle.feature.settings.presentation.calendar
 import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
+import com.untangle.core.common.ui.UiText
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.settings.R
-import com.untangle.feature.settings.domain.model.DeviceCalendar
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Event
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.SideEffect
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.State
-import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Step
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.launch
@@ -23,27 +22,26 @@ internal class CalendarLinkViewModel @Inject constructor(
 
     init {
         viewModelScope.launch {
-            val isLinked = runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull() != null
-            if (isLinked) {
-                dispatch(Event.Started(Step.Permission))
-                requestPermission()
-            } else {
-                dispatch(Event.Started(Step.Consent))
-            }
+            runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull()
+                ?.let { dispatch(Event.LinkLoaded(it)) }
+            setSideEffect(SideEffect.RequestPermission)
         }
     }
 
     override fun handleIntent(intent: Intent) {
         when (intent) {
-            // 창이 떠 있는 동안 다시 요청하면 빈 결과가 바로 돌아와 거절로 읽힌다.
-            Intent.Agree -> if (!currentState.isRequestingPermission) requestPermission()
+            is Intent.PermissionResult -> if (intent.granted && currentState.linkedId != null) enable()
 
-            is Intent.PermissionResult -> {
-                dispatch(Event.PermissionAnswered)
-                when {
-                    intent.granted -> loadCalendars()
-                    intent.canAskAgain -> setSideEffect(SideEffect.Close)
-                    else -> dispatch(Event.SettingsGuideOpened)
+            is Intent.Toggle -> when {
+                intent.checked && intent.granted -> enable()
+                intent.checked -> dispatch(Event.SettingsGuideOpened)
+                currentState.linkedId == null -> dispatch(Event.Disabled)
+                // 끄기는 서버 사본을 지우는 일이라 연결이 없으면 시작하지 않는다.
+                !intent.isOnline -> showMessage(uiText(R.string.settings_calendar_unlink_offline))
+                else -> viewModelScope.launch {
+                    runCatchingCancellable { calendarLinkRepository.unlink() }
+                        .onSuccess { dispatch(Event.Disabled) }
+                        .onFailure { showMessage(uiText(R.string.settings_calendar_unlink_failure)) }
                 }
             }
 
@@ -52,26 +50,30 @@ internal class CalendarLinkViewModel @Inject constructor(
                 setSideEffect(SideEffect.OpenAppSettings)
             }
 
-            Intent.DismissSettingsGuide -> setSideEffect(SideEffect.Close)
+            Intent.DismissSettingsGuide -> dispatch(Event.SettingsGuideClosed)
 
             is Intent.Resumed -> {
                 if (!currentState.isAwaitingSettingsReturn) return
                 dispatch(Event.SettingsReturned)
-                if (intent.granted) loadCalendars() else setSideEffect(SideEffect.Close)
+                if (intent.granted) enable()
             }
 
             is Intent.Select -> dispatch(Event.CalendarSelected(intent.id))
 
-            Intent.Confirm -> {
-                if (currentState.isLinking) return
-                val calendar = currentState.calendars.firstOrNull { it.id == currentState.selectedId } ?: return
-                dispatch(Event.LinkingStarted)
+            Intent.Save -> {
+                if (!currentState.canSave) return
+                val calendar = currentState.calendars?.firstOrNull { it.id == currentState.selectedId } ?: return
+                dispatch(Event.SavingStarted)
                 viewModelScope.launch {
                     runCatchingCancellable { calendarLinkRepository.link(calendar) }
-                        .onSuccess { setSideEffect(SideEffect.Close) }
+                        .onSuccess {
+                            dispatch(Event.Saved(calendar.id))
+                            val name = calendar.displayName ?: calendar.accountName
+                            showMessage(uiText(R.string.settings_calendar_linked, name))
+                        }
                         .onFailure {
-                            dispatch(Event.LinkingFailed)
-                            setSideEffect(SideEffect.ShowMessage(uiText(R.string.settings_calendar_link_failure)))
+                            dispatch(Event.SavingFailed)
+                            showMessage(uiText(R.string.settings_calendar_link_failure))
                         }
                 }
             }
@@ -80,49 +82,30 @@ internal class CalendarLinkViewModel @Inject constructor(
         }
     }
 
-    private fun requestPermission() {
-        dispatch(Event.PermissionRequested)
-        setSideEffect(SideEffect.RequestPermission)
-    }
-
-    private fun loadCalendars() {
+    private fun enable() {
+        dispatch(Event.Enabled)
         viewModelScope.launch {
-            runCatchingCancellable {
-                val calendars = calendarLinkRepository.loadCalendars()
-                val linkedId = calendarLinkRepository.linkedCalendarId()
-                Event.CalendarsLoaded(calendars, initialSelection(calendars, linkedId))
-            }
-                .onSuccess(::dispatch)
+            runCatchingCancellable { calendarLinkRepository.loadCalendars() }
+                .onSuccess { dispatch(Event.CalendarsLoaded(it)) }
                 .onFailure { dispatch(Event.CalendarsLoadFailed) }
         }
     }
 
+    private fun showMessage(message: UiText) = setSideEffect(SideEffect.ShowMessage(message))
+
     override fun reduce(state: State, event: Event): State = when (event) {
-        is Event.Started -> state.copy(step = event.step)
-        Event.PermissionRequested -> state.copy(isRequestingPermission = true)
-        Event.PermissionAnswered -> state.copy(isRequestingPermission = false)
-        // 목록 조회가 겹치면 먼저 연 목록을 지켜, 늦은 결과가 사용자가 고른 캘린더를 덮지 않게 한다.
-        is Event.CalendarsLoaded -> if (state.step == Step.Picker) state else state.copy(
-            step = Step.Picker,
-            calendars = event.calendars,
-            selectedId = event.selectedId,
-            isLoadFailed = false,
-        )
-        Event.CalendarsLoadFailed -> if (state.step == Step.Picker) state else state.copy(step = Step.Picker, isLoadFailed = true)
+        is Event.LinkLoaded -> state.copy(linkedId = event.id, selectedId = event.id)
+        Event.Enabled -> state.copy(isEnabled = true)
+        Event.Disabled -> state.copy(isEnabled = false, linkedId = null, selectedId = null)
+        is Event.CalendarsLoaded -> state.copy(calendars = event.calendars, isLoadFailed = false)
+        Event.CalendarsLoadFailed -> state.copy(isLoadFailed = true)
         is Event.CalendarSelected -> state.copy(selectedId = event.id)
         Event.SettingsGuideOpened -> state.copy(isSettingsGuideOpen = true)
+        Event.SettingsGuideClosed -> state.copy(isSettingsGuideOpen = false)
         Event.SettingsOpened -> state.copy(isSettingsGuideOpen = false, isAwaitingSettingsReturn = true)
         Event.SettingsReturned -> state.copy(isAwaitingSettingsReturn = false)
-        Event.LinkingStarted -> state.copy(isLinking = true)
-        Event.LinkingFailed -> state.copy(isLinking = false)
+        Event.SavingStarted -> state.copy(isSaving = true)
+        is Event.Saved -> state.copy(linkedId = event.id, isSaving = false)
+        Event.SavingFailed -> state.copy(isSaving = false)
     }
 }
-
-private fun initialSelection(calendars: List<DeviceCalendar>, linkedId: Long?): Long? {
-    calendars.firstOrNull { it.id == linkedId }?.let { return it.id }
-    val first = calendars.firstOrNull() ?: return null
-    return (calendars.firstOrNull { it.isPrimary && it.isSameAccount(first) } ?: first).id
-}
-
-private fun DeviceCalendar.isSameAccount(other: DeviceCalendar): Boolean =
-    accountName == other.accountName && accountType == other.accountType

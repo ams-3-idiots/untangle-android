@@ -39,30 +39,22 @@
     <string name="settings_notification_reminder_title">Task reminders</string>
     <string name="settings_notification_marketing_title">Marketing notifications</string>
 
-    <string name="settings_row_calendar_link">Device calendar sync</string>
+    <string name="settings_row_calendar_link">Connect calendar</string>
     <string name="settings_calendar_link_body" translatable="false">%1$s · %2$s</string>
     <string name="settings_calendar_unlink_offline">You can turn this off while you’re connected to the internet.</string>
     <string name="settings_calendar_unlink_failure">Couldn’t turn it off. Please try again.</string>
-    <string name="settings_calendar_cd_close">Close</string>
-    <string name="settings_calendar_consent_title">Connect your device calendar?</string>
-    <string name="settings_calendar_consent_subtitle">Events from the one calendar you choose appear in the Plan tab alongside your tasks, and Tangle schedules tasks around them.</string>
-    <string name="settings_calendar_consent_bullet" translatable="false">• %1$s</string>
-    <string name="settings_calendar_consent_stored">Each event’s start, end, title, location, notes, and the information needed to display it are stored on the Untangle server and read by Tangle (AI).</string>
-    <string name="settings_calendar_consent_past">While sync is on, past events also stay stored on the server.</string>
-    <string name="settings_calendar_consent_attendees">Attendees are never uploaded to the server.</string>
-    <string name="settings_calendar_consent_unlink">Turning sync off immediately deletes the events stored on the server.</string>
-    <string name="settings_calendar_consent_permission">Next, we’ll ask for calendar permission.</string>
-    <string name="settings_calendar_consent_agreement">By tapping [Connect], you agree to the above.</string>
-    <string name="settings_calendar_consent_agree">Connect</string>
-    <string name="settings_calendar_permission_title">Calendar permission is off</string>
-    <string name="settings_calendar_permission_body">Allow calendar permission in Settings, then come back to choose a calendar.</string>
+    <string name="settings_calendar_builtin">Device calendar</string>
+    <string name="settings_calendar_builtin_off">Turn on to choose a calendar</string>
+    <string name="settings_calendar_builtin_choose">Choose one calendar</string>
+    <string name="settings_calendar_help">Events from the one calendar you choose appear in the Plan tab alongside your tasks.</string>
+    <string name="settings_calendar_save">Save</string>
+    <string name="settings_calendar_linked">Connected %1$s</string>
+    <string name="settings_calendar_icon_day" translatable="false">31</string>
+    <string name="settings_calendar_permission_title">Calendar permission needed</string>
+    <string name="settings_calendar_permission_body">Allow Untangle to access your calendar in system settings, then you can choose a calendar.</string>
     <string name="settings_calendar_permission_open_settings">Go to Settings</string>
-    <string name="settings_calendar_picker_title">Choose a calendar</string>
-    <string name="settings_calendar_picker_description">You can connect one of the calendars on this device.</string>
     <string name="settings_calendar_picker_empty">There are no calendars on this device to connect.</string>
     <string name="settings_calendar_picker_load_failure">Couldn’t load the calendar list.</string>
-    <string name="settings_calendar_picker_confirm">Connect this calendar</string>
     <string name="settings_calendar_unnamed">Unnamed calendar</string>
-    <string name="settings_calendar_primary">Primary calendar</string>
     <string name="settings_calendar_link_failure">Couldn’t connect the calendar. Please try again.</string>
 </resources>

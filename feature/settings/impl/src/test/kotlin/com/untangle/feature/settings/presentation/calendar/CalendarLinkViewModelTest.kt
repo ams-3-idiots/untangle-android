@@ -1,11 +1,12 @@
 package com.untangle.feature.settings.presentation.calendar
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.common.ui.uiText
+import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.DeviceCalendar
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.SideEffect
-import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Step
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -43,176 +44,198 @@ class CalendarLinkViewModelTest {
     private fun viewModel() = CalendarLinkViewModel(calendarLinkRepository)
 
     @Test
-    fun `켜기는 안내 화면에서 시작하고 연동하기를 누르기 전에는 권한을 요청하지 않는다`() = runTest {
+    fun `들어가자마자 권한을 묻고 연결이 없으면 꺼진 채 고른 것이 없다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Consent)
-        assertThat(effects).isEmpty()
+        vm.handleIntent(Intent.PermissionResult(granted = true))
 
-        vm.handleIntent(Intent.Agree)
         assertThat(effects).containsExactly(SideEffect.RequestPermission)
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+        assertThat(vm.uiState.value.selectedId).isNull()
     }
 
     @Test
-    fun `권한 창이 떠 있는 동안 연동하기를 다시 눌러도 권한을 한 번만 요청한다`() = runTest {
-        val vm = viewModel()
-        val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Agree)
-        vm.handleIntent(Intent.Agree)
-
-        assertThat(effects).containsExactly(SideEffect.RequestPermission)
-    }
-
-    @Test
-    fun `이미 연동돼 있으면 안내 없이 권한부터 묻는다`() = runTest {
+    fun `연결돼 있고 권한을 허락하면 켜진 채 연결한 캘린더를 골라 둔다`() = runTest {
         coEvery { calendarLinkRepository.linkedCalendarId() } returns GOOGLE_OTHER.id
-
         val vm = viewModel()
-        val effects = collectSideEffects(vm)
 
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Permission)
-        assertThat(effects).containsExactly(SideEffect.RequestPermission)
-    }
+        vm.handleIntent(Intent.PermissionResult(granted = true))
 
-    @Test
-    fun `목록 조회가 겹쳐도 늦은 결과가 고른 캘린더를 덮지 않는다`() = runTest {
-        val vm = viewModel()
-        vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
-        vm.handleIntent(Intent.Select(GOOGLE_OTHER.id))
-
-        vm.handleIntent(Intent.Agree)
-        vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
-
+        assertThat(vm.uiState.value.isEnabled).isTrue()
         assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(GOOGLE_OTHER)
+        assertThat(vm.uiState.value.canSave).isFalse()
     }
 
     @Test
-    fun `권한을 허락하면 캘린더 고르기가 뜬다`() = runTest {
+    fun `권한이 있을 때 켜면 아무것도 고르지 않은 목록이 열리고 저장은 꺼져 있다`() = runTest {
         val vm = viewModel()
-        vm.handleIntent(Intent.Agree)
 
-        vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
+        vm.handleIntent(Intent.Toggle(checked = true, granted = true, isOnline = true))
 
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Picker)
+        assertThat(vm.uiState.value.isEnabled).isTrue()
         assertThat(vm.uiState.value.calendars).containsExactly(GOOGLE_PRIMARY, GOOGLE_OTHER).inOrder()
+        assertThat(vm.uiState.value.selectedId).isNull()
+        assertThat(vm.uiState.value.canSave).isFalse()
     }
 
     @Test
-    fun `창으로 거절하면 연동을 켜지 않고 나간다`() = runTest {
+    fun `권한 없이 켜면 시스템 설정 안내를 띄우고 취소하면 꺼진 채 남는다`() = runTest {
         val vm = viewModel()
-        val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = true))
 
-        assertThat(effects).containsExactly(SideEffect.Close)
-        coVerify(exactly = 0) { calendarLinkRepository.link(any()) }
-    }
-
-    @Test
-    fun `창 없이 거절로 돌아오면 시스템 설정 안내를 띄우고 허락하고 돌아오면 고르기가 뜬다`() = runTest {
-        val vm = viewModel()
-        val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Agree)
-
-        vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = false))
+        vm.handleIntent(Intent.Toggle(checked = true, granted = false, isOnline = true))
         assertThat(vm.uiState.value.isSettingsGuideOpen).isTrue()
+
+        vm.handleIntent(Intent.DismissSettingsGuide)
+        assertThat(vm.uiState.value.isSettingsGuideOpen).isFalse()
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+    }
+
+    @Test
+    fun `시스템 설정에서 허락하고 돌아오면 목록이 열린다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+        vm.handleIntent(Intent.Toggle(checked = true, granted = false, isOnline = true))
 
         vm.handleIntent(Intent.OpenAppSettings)
         vm.handleIntent(Intent.Resumed(granted = true))
 
-        assertThat(effects).containsExactly(SideEffect.RequestPermission, SideEffect.OpenAppSettings).inOrder()
-        assertThat(vm.uiState.value.isSettingsGuideOpen).isFalse()
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Picker)
+        assertThat(effects.last()).isEqualTo(SideEffect.OpenAppSettings)
+        assertThat(vm.uiState.value.isEnabled).isTrue()
     }
 
     @Test
-    fun `시스템 설정에서 허락하지 않고 돌아오면 연동을 켜지 않고 나간다`() = runTest {
+    fun `시스템 설정에서 허락하지 않고 돌아오면 꺼진 채 남는다`() = runTest {
         val vm = viewModel()
-        val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = false))
+        vm.handleIntent(Intent.Toggle(checked = true, granted = false, isOnline = true))
         vm.handleIntent(Intent.OpenAppSettings)
 
         vm.handleIntent(Intent.Resumed(granted = false))
 
-        assertThat(effects).containsExactly(SideEffect.OpenAppSettings, SideEffect.Close).inOrder()
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+        assertThat(vm.uiState.value.isAwaitingSettingsReturn).isFalse()
     }
 
     @Test
     fun `시스템 설정으로 보내기 전의 화면 복귀는 무시한다`() = runTest {
         val vm = viewModel()
-        val effects = collectSideEffects(vm)
+
         vm.handleIntent(Intent.Resumed(granted = true))
 
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Consent)
-        assertThat(effects).isEmpty()
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+        coVerify(exactly = 0) { calendarLinkRepository.loadCalendars() }
     }
 
     @Test
-    fun `첫 계정의 기본 캘린더를 미리 골라 둔다`() = runTest {
-        val vm = pickerWith(listOf(GOOGLE_OTHER, GOOGLE_PRIMARY, OTHER_PRIMARY))
+    fun `목록을 다시 읽어도 사용자가 고른 캘린더를 덮지 않는다`() = runTest {
+        val vm = openedWith(listOf(GOOGLE_PRIMARY, GOOGLE_OTHER))
+        vm.handleIntent(Intent.Select(GOOGLE_OTHER.id))
 
-        assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_PRIMARY.id)
-    }
-
-    @Test
-    fun `기본 캘린더가 여럿이면 목록 맨 처음 계정의 기본 캘린더를 로컬이나 읽기 전용이어도 골라 둔다`() = runTest {
-        val vm = pickerWith(listOf(LOCAL_OTHER, LOCAL_READ_ONLY_PRIMARY, GOOGLE_PRIMARY))
-
-        assertThat(vm.uiState.value.selectedId).isEqualTo(LOCAL_READ_ONLY_PRIMARY.id)
-    }
-
-    @Test
-    fun `첫 계정에 기본 캘린더가 없으면 목록 맨 처음 캘린더를 골라 둔다`() = runTest {
-        val vm = pickerWith(listOf(LOCAL_OTHER, GOOGLE_PRIMARY))
-
-        assertThat(vm.uiState.value.selectedId).isEqualTo(LOCAL_OTHER.id)
-    }
-
-    @Test
-    fun `캘린더를 바꿀 때는 지금 연결한 캘린더를 골라 둔다`() = runTest {
-        coEvery { calendarLinkRepository.linkedCalendarId() } returns GOOGLE_OTHER.id
-
-        val vm = pickerWith(listOf(GOOGLE_PRIMARY, GOOGLE_OTHER))
+        vm.handleIntent(Intent.Toggle(checked = true, granted = true, isOnline = true))
 
         assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
     }
 
     @Test
-    fun `캘린더가 하나도 없으면 고른 것 없이 빈 목록이다`() = runTest {
-        val vm = pickerWith(emptyList())
-
-        assertThat(vm.uiState.value.step).isEqualTo(Step.Picker)
-        assertThat(vm.uiState.value.selectedId).isNull()
-    }
-
-    @Test
-    fun `읽기 전용 캘린더를 고르면 그 캘린더의 값 그대로 연동을 켜고 나간다`() = runTest {
-        val vm = pickerWith(listOf(GOOGLE_PRIMARY, HOLIDAYS))
+    fun `읽기 전용 캘린더를 골라 저장하면 그 값 그대로 연결하고 화면에 남아 알린다`() = runTest {
+        val vm = openedWith(listOf(GOOGLE_PRIMARY, HOLIDAYS))
         val effects = collectSideEffects(vm)
 
         vm.handleIntent(Intent.Select(HOLIDAYS.id))
-        vm.handleIntent(Intent.Confirm)
+        assertThat(vm.uiState.value.canSave).isTrue()
+        vm.handleIntent(Intent.Save)
 
         coVerify(exactly = 1) { calendarLinkRepository.link(HOLIDAYS) }
-        assertThat(effects).containsExactly(SideEffect.Close)
+        assertThat(effects.last()).isEqualTo(
+            SideEffect.ShowMessage(uiText(R.string.settings_calendar_linked, HOLIDAYS.displayName!!)),
+        )
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(HOLIDAYS)
+        assertThat(vm.uiState.value.canSave).isFalse()
     }
 
     @Test
-    fun `연결하지 못하면 안내하고 고르기에 남는다`() = runTest {
+    fun `연결하지 못하면 안내하고 다시 저장할 수 있다`() = runTest {
         coEvery { calendarLinkRepository.link(any()) } throws IOException("disk")
-        val vm = pickerWith(listOf(GOOGLE_PRIMARY))
+        val vm = openedWith(listOf(GOOGLE_PRIMARY))
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(Intent.Confirm)
+        vm.handleIntent(Intent.Select(GOOGLE_PRIMARY.id))
+        vm.handleIntent(Intent.Save)
 
-        assertThat(effects.single()).isInstanceOf(SideEffect.ShowMessage::class.java)
-        assertThat(vm.uiState.value.isLinking).isFalse()
+        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_link_failure)))
+        assertThat(vm.uiState.value.linkedId).isNull()
+        assertThat(vm.uiState.value.canSave).isTrue()
     }
 
-    private fun pickerWith(calendars: List<DeviceCalendar>): CalendarLinkViewModel {
+    @Test
+    fun `연결이 없을 때 끄면 목록만 닫고 고른 것을 비운다`() = runTest {
+        val vm = openedWith(listOf(GOOGLE_PRIMARY))
+        vm.handleIntent(Intent.Select(GOOGLE_PRIMARY.id))
+
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = false))
+
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+        assertThat(vm.uiState.value.selectedId).isNull()
+        coVerify(exactly = 0) { calendarLinkRepository.unlink() }
+    }
+
+    @Test
+    fun `연결돼 있을 때 끄면 연결을 지우고 꺼진다`() = runTest {
+        val vm = linkedTo(GOOGLE_OTHER)
+
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+
+        coVerify(exactly = 1) { calendarLinkRepository.unlink() }
+        assertThat(vm.uiState.value.isEnabled).isFalse()
+        assertThat(vm.uiState.value.linkedId).isNull()
+    }
+
+    @Test
+    fun `오프라인이면 연결을 지우지 않고 안내만 한다`() = runTest {
+        val vm = linkedTo(GOOGLE_OTHER)
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = false))
+
+        coVerify(exactly = 0) { calendarLinkRepository.unlink() }
+        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_offline)))
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+    }
+
+    @Test
+    fun `연결을 지우지 못하면 안내하고 켜진 채 남는다`() = runTest {
+        coEvery { calendarLinkRepository.unlink() } throws IOException("disk")
+        val vm = linkedTo(GOOGLE_OTHER)
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+
+        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_failure)))
+        assertThat(vm.uiState.value.linkedId).isEqualTo(GOOGLE_OTHER.id)
+    }
+
+    @Test
+    fun `목록을 읽지 못하면 켜진 채 실패를 보인다`() = runTest {
+        coEvery { calendarLinkRepository.loadCalendars() } throws SecurityException("revoked")
+        val vm = viewModel()
+
+        vm.handleIntent(Intent.Toggle(checked = true, granted = true, isOnline = true))
+
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+        assertThat(vm.uiState.value.isLoadFailed).isTrue()
+    }
+
+    private fun linkedTo(calendar: DeviceCalendar): CalendarLinkViewModel {
+        coEvery { calendarLinkRepository.linkedCalendarId() } returns calendar.id
+        coEvery { calendarLinkRepository.loadCalendars() } returns listOf(GOOGLE_PRIMARY, calendar)
+        return viewModel().apply { handleIntent(Intent.PermissionResult(granted = true)) }
+    }
+
+    private fun openedWith(calendars: List<DeviceCalendar>): CalendarLinkViewModel {
         coEvery { calendarLinkRepository.loadCalendars() } returns calendars
         return viewModel().apply {
-            handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
+            handleIntent(Intent.Toggle(checked = true, granted = true, isOnline = true))
         }
     }
 
@@ -225,7 +248,7 @@ class CalendarLinkViewModelTest {
     }
 
     private companion object {
-        fun calendar(id: Long, account: String, type: String, primary: Boolean, writable: Boolean = true) = DeviceCalendar(
+        fun calendar(id: Long, account: String, type: String, writable: Boolean = true) = DeviceCalendar(
             id = id,
             accountName = account,
             accountType = type,
@@ -233,16 +256,12 @@ class CalendarLinkViewModelTest {
             displayName = "캘린더 $id",
             color = null,
             isWritable = writable,
-            isPrimary = primary,
         )
 
         const val GOOGLE = "com.google"
         const val LOCAL = "LOCAL"
-        val GOOGLE_PRIMARY = calendar(1, "me@gmail.com", GOOGLE, primary = true)
-        val GOOGLE_OTHER = calendar(2, "me@gmail.com", GOOGLE, primary = false)
-        val OTHER_PRIMARY = calendar(3, "me@outlook.com", "com.microsoft", primary = true)
-        val LOCAL_OTHER = calendar(4, "Phone", LOCAL, primary = false)
-        val LOCAL_READ_ONLY_PRIMARY = calendar(5, "Phone", LOCAL, primary = true, writable = false)
-        val HOLIDAYS = calendar(6, "me@gmail.com", GOOGLE, primary = false, writable = false)
+        val GOOGLE_PRIMARY = calendar(1, "me@gmail.com", GOOGLE)
+        val GOOGLE_OTHER = calendar(2, "me@gmail.com", GOOGLE)
+        val HOLIDAYS = calendar(6, "me@gmail.com", GOOGLE, writable = false)
     }
 }
