@@ -98,7 +98,6 @@ internal fun buildUntangleDatabase(
         MIGRATION_13_14,
         MIGRATION_14_15,
         MIGRATION_15_16,
-        MIGRATION_16_17,
     )
     .build()
 
@@ -277,6 +276,7 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
                 "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
                 "`original_event_id` INTEGER, `ical_uid` TEXT, `sync_id` TEXT, `original_sync_id` TEXT, `title` TEXT, " +
                 "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
+                "`is_retained` INTEGER NOT NULL DEFAULT 0, `retained_color` INTEGER, " +
                 "PRIMARY KEY(`event_id`, `original_start_millis`))",
         )
         db.execSQL(
@@ -291,16 +291,7 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `calendar_link` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
                 "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
-                "PRIMARY KEY(`id`))",
+                "`is_writable` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         )
-    }
-}
-
-private val MIGRATION_16_17 = object : Migration(16, 17) {
-    override fun migrate(db: SupportSQLiteDatabase) {
-        // 쓸 수 있는지 모르는 옛 연결은 다시 저장할 때까지 쓰지 않는다.
-        db.execSQL("ALTER TABLE `calendar_link` ADD COLUMN `is_writable` INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE `event` ADD COLUMN `is_retained` INTEGER NOT NULL DEFAULT 0")
-        db.execSQL("ALTER TABLE `event` ADD COLUMN `retained_color` INTEGER")
     }
 }
