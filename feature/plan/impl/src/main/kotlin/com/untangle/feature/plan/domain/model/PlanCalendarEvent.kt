@@ -20,6 +20,7 @@ internal data class PlanCalendarEvent(
     val color: Int?,
     // 연결한 캘린더를 고를 때 판정한 값이다. 거짓이면 끌지 않는다.
     val isWritable: Boolean,
+    val isRecurring: Boolean,
 ) {
     val key: String get() = "event:$eventId:$originalStartMillis"
 

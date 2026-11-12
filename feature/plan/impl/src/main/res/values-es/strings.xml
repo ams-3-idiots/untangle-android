@@ -46,7 +46,6 @@
     <string name="plan_list_empty_description">Toca + para agregar una tarea</string>
     <string name="plan_list_card_cd_collapse_subtasks">Ocultar subtareas</string>
     <string name="plan_event_untitled">(Sin título)</string>
-    <string name="plan_event_all_day">Todo el día</string>
     <string name="plan_event_all_day_on">Todo el día · %1$s</string>
     <string name="plan_event_range">%1$s – %2$s</string>
     <string name="plan_event_open_in_calendar">Abrir en la app de calendario</string>
@@ -58,4 +57,5 @@
     <string name="plan_event_move_not_found">No se encontró este evento en el calendario</string>
     <string name="plan_event_move_sync_off">La sincronización del calendario está desactivada. Activa la sincronización automática del dispositivo y la del calendario de esta cuenta</string>
     <string name="plan_event_move_failed">No se pudo mover el evento</string>
+    <string name="plan_event_cd_repeat">Evento repetido</string>
 </resources>

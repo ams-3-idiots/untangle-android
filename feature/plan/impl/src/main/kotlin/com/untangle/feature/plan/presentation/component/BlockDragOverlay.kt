@@ -134,7 +134,7 @@ private fun BlockLayer(
         .liftedShadow(UntangleTheme.shapes.xxs)
     when (val event = card.event) {
         null -> TimelineBlockCard(block = card, onToggleDone = {}, onClick = {}, modifier = cardModifier, isSelected = selected)
-        else -> EventBlockCard(title = event.title, color = event.color, onClick = {}, modifier = cardModifier)
+        else -> EventBlockCard(event = event.event, onClick = {}, modifier = cardModifier)
     }
 
     // 점 자리는 DayTimeline의 ResizeHandle과 같다(위는 오른쪽, 아래는 왼쪽 모서리).

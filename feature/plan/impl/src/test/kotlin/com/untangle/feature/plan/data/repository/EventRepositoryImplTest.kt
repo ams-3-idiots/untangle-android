@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.repository
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.calendar.CalendarEventNotFoundException
@@ -26,6 +27,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.TimeZone
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -39,12 +41,12 @@ private val DAY = LocalDate.of(2026, 10, 5)
 private const val CALENDAR_ID = 3L
 private const val COLOR = 0xFF3366
 
-class PlanCalendarRepositoryImplTest {
+class EventRepositoryImplTest {
 
     private val eventDao: EventDao = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val writer: CalendarProviderWriter = mockk()
-    private val repository = PlanCalendarRepositoryImpl(eventDao, writer, crashReporter)
+    private val repository = EventRepositoryImpl(eventDao, writer, crashReporter)
     private lateinit var savedZone: TimeZone
 
     @Before
@@ -157,6 +159,35 @@ class PlanCalendarRepositoryImplTest {
 
     private suspend fun writeFailure(): PlanCalendarWriteException.Reason? =
         (runCatching { repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300) }.exceptionOrNull() as? PlanCalendarWriteException)?.reason
+
+    @Test
+    fun `반복 회차와 회차 하나만 옮긴 예외 회차를 반복 일정으로 낸다`() = runTest {
+        val single = row(1, at(DAY, 9), at(DAY, 10))
+        val recurring = row(2, at(DAY, 10), at(DAY, 11)).copy(rrule = "FREQ=WEEKLY")
+        val exception = row(3, at(DAY, 11), at(DAY, 12)).copy(originalEventId = 2L)
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(single, recurring, exception))
+
+        assertThat(repository.observeEvents(DAY).first().map { it.isRecurring }).containsExactly(false, true, true).inOrder()
+    }
+
+    @Test
+    fun `시간대가 바뀐 뒤 맞추기가 사본 상태를 다시 쓰면 새 시간대의 하루로 다시 읽는다`() = runTest {
+        val state = MutableStateFlow(syncState(DAY.minusDays(30), DAY.plusDays(180)))
+        every { eventDao.observeSyncState() } returns state
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(1, at(DAY, 10), at(DAY, 11))))
+
+        repository.observeEvents(DAY).test {
+            assertThat(awaitItem().single().start).isEqualTo(DAY.atTime(10, 0))
+
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            state.value = state.value.copy(rangeStartMillis = state.value.rangeStartMillis - 1, rangeTimeZone = "UTC")
+
+            assertThat(awaitItem().single().start).isEqualTo(DAY.atTime(1, 0))
+        }
+        val utcStart = utc(DAY)
+        val dayMillis = utc(DAY.plusDays(1)) - utcStart
+        verify { eventDao.observeEventsOverlapping(utcStart - dayMillis, utcStart + 2 * dayMillis, CALENDAR_ID) }
+    }
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()
 

@@ -46,7 +46,6 @@
     <string name="plan_list_empty_description">Tippe auf +, um eine Aufgabe hinzuzufügen</string>
     <string name="plan_list_card_cd_collapse_subtasks">Teilaufgaben ausblenden</string>
     <string name="plan_event_untitled">(Kein Titel)</string>
-    <string name="plan_event_all_day">Ganztägig</string>
     <string name="plan_event_all_day_on">Ganztägig · %1$s</string>
     <string name="plan_event_range">%1$s – %2$s</string>
     <string name="plan_event_open_in_calendar">In Kalender-App öffnen</string>
@@ -58,4 +57,5 @@
     <string name="plan_event_move_not_found">Dieser Termin wurde im Kalender nicht gefunden</string>
     <string name="plan_event_move_sync_off">Die Kalendersynchronisierung ist deaktiviert. Aktiviere die automatische Synchronisierung auf dem Gerät und die Kalendersynchronisierung für dieses Konto</string>
     <string name="plan_event_move_failed">Der Termin konnte nicht verschoben werden</string>
+    <string name="plan_event_cd_repeat">Wiederholter Termin</string>
 </resources>

@@ -112,7 +112,7 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingResizes, state.pendingEvents) {
+    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes, state.pendingEvents) {
         state.blocks
     }
     val now = rememberNow()
@@ -377,8 +377,7 @@ private fun BlockItem(
         )
     } else {
         EventBlockCard(
-            title = event.title,
-            color = event.color,
+            event = event.event,
             onClick = { onIntent(PlanContract.Intent.OpenEvent(block.id)) },
             modifier = cardModifier.then(dragModifier),
         )
