@@ -14,6 +14,8 @@ import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
 import com.untangle.core.database.model.EventSyncStateEntity
+import com.untangle.sync.data.mapper.fullHash
+import com.untangle.sync.data.mapper.toEntity
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -96,7 +98,7 @@ class CalendarSyncAdapterTest {
     }
 
     @Test
-    fun rowHash_separatorInsideValue_doesNotMoveFieldBoundary() {
+    fun contentHash_separatorInsideValue_doesNotMoveFieldBoundary() {
         val a = instance(1, title = "a\u001Fb").copy(location = "c").toEntity(7)
         val b = instance(1, title = "a").copy(location = "b\u001Fc").toEntity(7)
 
@@ -117,7 +119,7 @@ class CalendarSyncAdapterTest {
     }
 
     @Test
-    fun rowHash_isStableAndChangesWithAnyStoredField() {
+    fun contentHash_isStableAndChangesWithAnyStoredField() {
         val row = instance(1).toEntity(7)
 
         assertThat(instance(1).toEntity(7).contentHash).isEqualTo(row.contentHash)
