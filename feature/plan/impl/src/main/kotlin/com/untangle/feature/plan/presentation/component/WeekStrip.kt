@@ -150,7 +150,7 @@ private fun WeekStripPreviewFrame(selectedDay: LocalDate) {
     val state = PlanContract.State(
         today = PreviewToday,
         selectedDay = selectedDay,
-        datesWithTasks = setOf(PreviewToday.minusDays(2), PreviewToday, PreviewToday.plusDays(2)),
+        datesWithPlans = setOf(PreviewToday.minusDays(2), PreviewToday, PreviewToday.plusDays(2)),
     )
     UntangleTheme {
         WeekStrip(state = state, onSelectDay = {}, onShowWeek = {}, userScrollEnabled = true)

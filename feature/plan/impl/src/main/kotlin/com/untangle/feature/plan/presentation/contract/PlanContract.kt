@@ -40,7 +40,7 @@ internal interface PlanContract {
         val events: List<PlanCalendarEvent> = emptyList(),
         val openEventKey: String? = null,
         val isDayLoaded: Boolean = false,
-        val datesWithTasks: Set<LocalDate> = emptySet(),
+        val datesWithPlans: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
         val edit: PlanEditUiState? = null,
@@ -136,7 +136,7 @@ internal interface PlanContract {
                     date = date,
                     isToday = date == today,
                     isSelected = date == selectedDay,
-                    hasDot = date in datesWithTasks && date != selectedDay,
+                    hasDot = date in datesWithPlans && date != selectedDay,
                 )
             }
 
@@ -333,7 +333,7 @@ internal interface PlanContract {
 
         data class TodayRefreshed(val today: LocalDate) : Event
 
-        data class DatesWithTasksLoaded(val dates: Set<LocalDate>) : Event
+        data class DatesWithPlansLoaded(val dates: Set<LocalDate>) : Event
 
         data class ScrollSaved(val day: LocalDate, val px: Int) : Event
 

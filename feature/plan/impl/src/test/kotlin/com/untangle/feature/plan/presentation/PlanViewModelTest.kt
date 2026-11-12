@@ -95,7 +95,8 @@ class PlanViewModelTest {
     private var today = DAY
     private val tasksByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanTask>>>()
     private val eventsByDay = mutableMapOf<LocalDate, MutableStateFlow<List<PlanCalendarEvent>>>()
-    private val datesWithTasks = MutableStateFlow<Set<LocalDate>>(emptySet())
+    private val taskDates = MutableStateFlow<Set<LocalDate>>(emptySet())
+    private val eventDates = MutableStateFlow<Set<LocalDate>>(emptySet())
     private val viewModeFlow = MutableStateFlow(PlanViewMode.CALENDAR)
     private val listSectionsFlow = MutableStateFlow(PlanListSection.DEFAULT_COLLAPSED)
     private val expandedFlow = MutableStateFlow(emptySet<String>())
@@ -114,7 +115,8 @@ class PlanViewModelTest {
         every { logicalTodayKey(any()) } answers { today.toString() }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
         every { eventRepository.observeEvents(any()) } answers { eventFlow(firstArg()) }
-        every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
+        every { eventRepository.observeDaysWithEvents(any(), any()) } returns eventDates
+        every { repository.observeDaysWithTasks(any(), any()) } returns taskDates
         every { repository.observeViewMode() } returns viewModeFlow
         every { repository.observeCollapsedListSections() } returns listSectionsFlow
         every { repository.observeExpandedTaskIds() } returns expandedFlow
@@ -1877,9 +1879,22 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         val tuesday = DAY.plusDays(1)
 
-        datesWithTasks.value = setOf(DAY, tuesday)
+        taskDates.value = setOf(DAY, tuesday)
 
         assertThat(viewModel.visibleWeek.filter { it.hasDot }.map { it.date }).containsExactly(tuesday)
+    }
+
+    @Test
+    fun `할 일이 없고 캘린더 일정만 있는 날도 점이 있다`() {
+        val viewModel = viewModel()
+        val tuesday = DAY.plusDays(1)
+        val wednesday = DAY.plusDays(2)
+
+        taskDates.value = setOf(tuesday)
+        eventDates.value = setOf(wednesday)
+
+        assertThat(viewModel.visibleWeek.filter { it.hasDot }.map { it.date }).containsExactly(tuesday, wednesday)
+        verify { eventRepository.observeDaysWithEvents(LocalDate.of(2026, 9, 28), LocalDate.of(2026, 10, 18)) }
     }
 
     @Test
@@ -1887,7 +1902,7 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         val tuesday = DAY.plusDays(1)
         holdDay(tuesday)
-        datesWithTasks.value = setOf(DAY, tuesday)
+        taskDates.value = setOf(DAY, tuesday)
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(tuesday))
 
@@ -1899,7 +1914,7 @@ class PlanViewModelTest {
         val viewModel = viewModel()
         val tuesday = DAY.plusDays(1)
         dayFlow(tuesday).value = listOf(task("done", plannedFor = tuesday, isDone = true))
-        datesWithTasks.value = setOf(tuesday)
+        taskDates.value = setOf(tuesday)
 
         assertThat(viewModel.visibleWeek.single { it.date == tuesday }.hasDot).isTrue()
     }
@@ -1972,7 +1987,7 @@ class PlanViewModelTest {
         val viewModel = viewModel(day = today)
         val lastThursday = LocalDate.of(2026, 10, 1)
         val nextTuesday = LocalDate.of(2026, 10, 13)
-        datesWithTasks.value = setOf(lastThursday, nextTuesday)
+        taskDates.value = setOf(lastThursday, nextTuesday)
 
         val lastWeek = viewModel.state.weekDaysOf(LocalDate.of(2026, 9, 28))
         val nextWeek = viewModel.state.weekDaysOf(LocalDate.of(2026, 10, 12))
