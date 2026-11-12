@@ -19,7 +19,7 @@
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라간다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지운다(놓기 결과로 알리지 않는다). 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드(`planExpandedTaskIds`)는 `observeExpandedTaskIds`가 active이고 지워지지 않은 id만 내고 나머지를 그 자리에서 뺀다 — 지우고 완료하는 쓰기가 여러 모듈에 흩어져 있다. 빼기는 키가 없으면 쓰지 않아 세션 폐기 뒤 옛 계정의 id를 되살리지 않는다.
-- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표에서 읽고, 시각 쓰기만 `core:calendar`의 `CalendarProviderWriter`로 기기 캘린더에 한다(사본 표는 `:sync`가 맞춘다). `core:calendar`의 타입은 이 구현 밖으로 내보내지 않고, 쓰기 실패는 `PlanCalendarWriteException(reason)`으로 옮긴다(권한 없음은 `SecurityException` 그대로). `calendar_link` 행이 없거나 그날이 `event_sync_state` 기간 밖이면 빈 목록이다.
+- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표에서 읽고, 시각 쓰기만 `core:calendar`의 `CalendarProviderWriter`로 기기 캘린더에 한다. 쓰기 실패는 `PlanCalendarWriteException(reason)`으로 옮긴다(권한 없음은 `SecurityException` 그대로). 연동을 끌 때 남긴 회차(`is_retained`)는 연결·맞춘 기간과 관계없이 함께 읽고 행의 `retained_color`로 그린다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 쓰지 않아 끌고 있는 사이 동기화가 바꾼 값을 옛 값이 덮지 않고, `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰며 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`, 소요시간·하위 합이 없는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
@@ -37,7 +37,7 @@
 - 끌기·길이 조절은 `TimelineBlock.isDraggable`인 일정만 되고 언제든지 줄에는 놓지 않는다(`Lifted.acceptsAnytime`). 겹침·멈춤은 막지 않는다.
 - 반복 회차를 처음 옮기면 새 예외 회차가 생겨 옛 키로는 쓸 수 없다. 다음 쓰기와 실행 취소는 쓰기가 돌려준 회차(`writtenEventRefs`·`LastAction.EventMoved`)에 하고, `pendingEvents`는 옛 키가 방출에서 사라져도 뺀다.
 - 블록 key는 할 일 `task:<id>`, 일정 `event:<eventId>:<originalStart>`로 접두를 나눈다
-- 누르면 읽기 전용 시트(`openEventKey`)를 열고, 그 회차가 사본에서 사라지면 닫는다.
+- 누르면 읽기 전용 시트(`openEventKey`)를 열고, 그 회차가 사본에서 사라지면 닫는다. 남긴 회차는 그리기만 하고, 누르거나 끌 수 없다.
 
 ## 목록 보기
 - 저장값 셋(`PreferencesLoaded` 한 이벤트)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않는다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다.

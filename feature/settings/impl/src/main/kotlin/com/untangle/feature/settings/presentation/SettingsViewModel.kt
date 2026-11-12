@@ -8,12 +8,8 @@ import com.untangle.core.common.ui.uiText
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.ReportType
 import com.untangle.feature.settings.domain.repository.AccountRepository
-import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.domain.repository.ReportRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -21,18 +17,10 @@ import javax.inject.Inject
 internal class SettingsViewModel @Inject constructor(
     private val reportRepository: ReportRepository,
     private val accountRepository: AccountRepository,
-    private val calendarLinkRepository: CalendarLinkRepository,
     private val analytics: AnalyticsHelper,
 ) : BaseViewModel<SettingsContract.State, SettingsContract.Intent, SettingsContract.Event, SettingsContract.SideEffect>(
     SettingsContract.State(),
 ) {
-
-    init {
-        calendarLinkRepository.observeLinkedCalendar()
-            .map(SettingsContract.Event::LinkedCalendarLoaded)
-            .onEach(::dispatch)
-            .launchIn(viewModelScope)
-    }
 
     override fun handleIntent(intent: SettingsContract.Intent) {
         when (intent) {
@@ -84,24 +72,8 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Intent.ContactTapped ->
                 analytics.logEvent("settings_contact_tapped")
 
-            is SettingsContract.Intent.CalendarLinkToggled -> when {
-                intent.checked -> setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = false))
-                // 끄기는 서버 사본을 지우는 일이라 연결이 없으면 시작하지 않는다.
-                !intent.isOnline -> setSideEffect(
-                    SettingsContract.SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_offline)),
-                )
-                else -> viewModelScope.launch {
-                    // 토글은 저장소 관찰로만 꺼진다: 실패하면 끄기 전 상태가 그대로 보인다.
-                    if (runCatchingCancellable { calendarLinkRepository.unlink() }.isFailure) {
-                        setSideEffect(
-                            SettingsContract.SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_failure)),
-                        )
-                    }
-                }
-            }
-
-            SettingsContract.Intent.ChangeCalendar ->
-                setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = true))
+            SettingsContract.Intent.NavigateToCalendarLink ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink)
 
             SettingsContract.Intent.DeleteAccount -> {
                 // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
@@ -127,7 +99,6 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Event.ReportSheetClosed -> state.copy(isReportSheetOpen = false)
             SettingsContract.Event.AccountDeletionStarted -> state.copy(isDeletingAccount = true)
             SettingsContract.Event.AccountDeletionFailed -> state.copy(isDeletingAccount = false)
-            is SettingsContract.Event.LinkedCalendarLoaded -> state.copy(linkedCalendar = event.calendar)
         }
 }
 

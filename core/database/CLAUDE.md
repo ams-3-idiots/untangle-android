@@ -4,7 +4,7 @@
 
 ## 역할
 - Room `Entity`/`DAO`/`Database`로 앱의 **공유 로컬 영속화**를 담당한다(offline-first SSOT). 순수 저장/조회 메커니즘(HOW)만 알고, "무엇을·왜 저장하는지"는 소비자 피처가 안다.
-- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용) · `event`(연결한 캘린더의 회차 사본. `calendar_id`로 어느 캘린더의 회차인지 담고, 읽는 쪽은 연결한 캘린더의 행만 본다. `tasks`와 나뉘어 할 일 동기화로 서버에 올라가지 않는다) · `event_sync_state`(그 사본을 맞춘 기간과 시간대, 캘린더 색, 전체 해시, 한 행. 어느 캘린더인지는 담지 않는다) · `calendar_link`(이 기기가 연결한 캘린더와 그 캘린더에 쓸 수 있는지(`is_writable`), 한 행. 설정이 고를 때 쓰고 끌 때 지우며, 이 표에만 쓴다. 맞추기가 읽어 그 캘린더의 회차를 `event`에 반영하며, 세션 폐기가 함께 지운다). `event`의 기본 키는 사본 맞추기가 짝짓는 키 `(event_id, original_start_millis)`이고, 쓰기는 바뀐 행만 넘긴다.
+- 테이블: `tasks`(할 일 한 건의 unit of work) · `focus_records`(집중 타이머가 잰 구간) · `task_sync_state`(서버 동기화가 `tasks` 행마다 드는 값) · `focus_record_upload_state`(구간이 서버로 올라갔다는 표식) · `task_drop_state`(계획 탭에서 끌어 놓은 시각, 기기 전용) · `engagement_*`(서버 engagement batch 대기열·순번·진행 중 활동, 기기 전용) · `event`(연결한 캘린더의 회차 사본. `calendar_id`로 어느 캘린더의 회차인지 담고, 읽는 쪽은 연결한 캘린더의 행만 본다. 예외는 연동을 끌 때 남긴 지난 회차(`is_retained`)로, 연결과 관계없이 남고 세션 폐기만 지운다. `tasks`와 나뉘어 할 일 동기화로 서버에 올라가지 않는다) · `event_sync_state`(그 사본을 맞춘 기간과 시간대, 캘린더 색, 전체 해시, 한 행. 어느 캘린더인지는 담지 않는다) · `calendar_link`(이 기기가 연결한 캘린더와 그 캘린더에 쓸 수 있는지(`is_writable`), 한 행. 설정이 고를 때 쓰고 끌 때 `EventDao.unlinkCalendar`로 지우며, 이 표에만 쓴다. 맞추기가 읽어 그 캘린더의 회차를 `event`에 반영하며, 세션 폐기가 함께 지운다). `event`의 기본 키는 사본 맞추기가 짝짓는 키 `(event_id, original_start_millis)`이고, 쓰기는 바뀐 행만 넘긴다.
 - 소비자: `feature:todo`·`chat`·`notification`·`timer`·`login`·`widget`·`plan`·`notice`·`settings`와 `:sync`가 `implementation(projects.core.database)`로 직접 의존한다. `feature:notice`는 자기 DB를 소유하고 여기서는 `retryOnError`만 쓴다.
 
 ## 여기 두는 것
@@ -24,9 +24,9 @@
 | `TransactionRunner` | public | `suspend fun <T> run(block: suspend () -> T): T`. `UntangleDatabase`가 `internal`이라 피처가 직접 트랜잭션을 열 수 없어 두는 seam. |
 | `TaskFlusher`·`TaskFlushResult` | public | 미전송 할 일을 지금 올리는 seam. 구현은 `:sync`가 바인딩한다(소비처: `feature:chat`). 헤더 값은 `wire`이고 enum 이름으로 대신하지 않는다(R8이 바꾼다). |
 | `FlowRetry` | public | `Flow<T>.retryOnError(onError)` — 끝없이 수집하는 DAO Flow 전용이다. `first()` 같은 일회성 읽기에 붙이면 실패 때 무한 대기한다. 기록은 `onError` 콜백으로 받아 `core:analytics` 엣지가 없다(호출부가 `crashReporter::recordException`을 넘긴다). |
-| `UntangleDatabase` | internal | `@Database(version = 16)`. DI만 생성. |
+| `UntangleDatabase` | internal | `@Database(version = 17)`. DI만 생성. |
 | `TaskDataCleaner` | internal | 세션이 사라지면 `tasks`·`focus_records`와 engagement 대기열(`resetQueue`)을 한 트랜잭션으로 비우는 `CacheCleaner` — 대기열을 남기면 다음 계정의 설치가 앞 계정의 미전송 이벤트를 채택한다. 같은 DB에 트랜잭션으로 쓰는 동기화와 끼어들지 않는다. |
-| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`15→16`). |
+| `di/DatabaseModule` | internal | DB 싱글톤 + DAO + `TransactionRunner` + `TaskDataCleaner`(`@IntoSet`) 제공, **`Migration` 등록처**(`buildUntangleDatabase`, `6→7`~`16→17`). |
 
 컬럼별 의미는 Entity KDoc이, 쿼리별 계약은 DAO KDoc이 말하고 동작 불변식은 `*DaoTest`(`TaskDao`는 쿼리 가족별 파일, 픽스처 `TaskDaoTestBase`)·`DatabaseMigrationPolicyTest`가 잠근다 — 산문으로 옮겨 적지 말 것.
 
@@ -57,7 +57,7 @@
 ## 스키마를 바꿀 때
 destructive fallback은 **출시 전 스키마(1~5)에서만** 열려 있다. version 6부터 `tasks`는 사용자 데이터의 유일한 사본이라(todo는 offline-only + Auto Backup 차단) 조용히 지워지면 되돌릴 서버도 백업도 없다. 그래서 마이그레이션 없이 version을 올리면 Room이 `IllegalStateException`으로 **크게 실패**한다. 다섯 가지를 한 번에 한다:
 
-1. `@Database(version)` ↑ (현재 **16**)
+1. `@Database(version)` ↑ (현재 **17**)
 2. `Migration` 객체 작성 + `buildUntangleDatabase`의 `addMigrations`에 등록
 3. 빌드로 나온 `schemas/com.untangle.core.database.UntangleDatabase/<version>.json`을 **커밋**. 마이그레이션이 만드는 DDL은 그 json의 `createSql`과 **글자 그대로** 같아야 한다 — Room이 마이그레이션 직후 스키마를 검증한다.
 4. `DatabaseMigrationPolicyTest.SHIPPED_VERSION_AHEAD_OF_CODE`를 **코드 version보다 앞서게** 올린다. 같아지면 그 판정이 vacuous해진다.

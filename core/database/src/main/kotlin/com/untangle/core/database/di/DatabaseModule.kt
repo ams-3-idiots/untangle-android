@@ -98,6 +98,7 @@ internal fun buildUntangleDatabase(
         MIGRATION_13_14,
         MIGRATION_14_15,
         MIGRATION_15_16,
+        MIGRATION_16_17,
     )
     .build()
 
@@ -292,5 +293,12 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
                 "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
                 "`is_writable` INTEGER NOT NULL, PRIMARY KEY(`id`))",
         )
+    }
+}
+
+private val MIGRATION_16_17 = object : Migration(16, 17) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE `event` ADD COLUMN `is_retained` INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("ALTER TABLE `event` ADD COLUMN `retained_color` INTEGER")
     }
 }

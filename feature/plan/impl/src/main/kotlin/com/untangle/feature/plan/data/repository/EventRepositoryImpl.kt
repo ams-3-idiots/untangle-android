@@ -36,30 +36,33 @@ internal class EventRepositoryImpl @Inject constructor(
 ) : EventRepository {
 
     // 시간대는 사본 상태가 바뀔 때마다 다시 읽는다. 시간대가 바뀌면 맞추기가 사본 기간을 새 시간대로 다시 쓰므로 그때 하루 경계와 시각 변환이 따라온다.
+    // 연동을 끌 때 남긴 회차는 연결·맞춘 기간과 관계없이 함께 그린다.
     override fun observeEvents(day: LocalDate): Flow<List<PlanCalendarEvent>> =
         combine(eventDao.observeCalendarLink(), eventDao.observeSyncState()) { link, state ->
             val zone = ZoneId.systemDefault()
             val dayStart = day.atStartOfDay(zone).toInstant().toEpochMilli()
             val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             val inRange = state != null && dayStart >= state.rangeStartMillis && dayEnd <= state.rangeEndMillis
-            if (link != null && inRange) EventQuery(link.calendarId, state?.calendarColor, link.isWritable, zone, dayStart, dayEnd) else null
+            val linked = if (link != null && inRange) LinkedCalendar(link.calendarId, state?.calendarColor, link.isWritable) else null
+            EventQuery(linked, zone, dayStart, dayEnd)
         }
             .distinctUntilChanged()
             .flatMapLatest { query ->
-                if (query == null) {
-                    flowOf(emptyList())
-                } else {
-                    // 종일 일정은 UTC 날짜라 기기 시간대의 하루와 최대 하루 어긋난다. 넓게 읽고 날짜로 거른다.
-                    eventDao.observeEventsOverlapping(query.dayStart - DAY_MILLIS, query.dayEnd + DAY_MILLIS, query.calendarId)
-                        .map { rows ->
-                            rows.map { it.toPlanCalendarEvent(query.zone, query.color, query.isWritable) }.filter { it.touches(day) }
-                        }
+                // 종일 일정은 UTC 날짜라 기기 시간대의 하루와 최대 하루 어긋난다. 넓게 읽고 날짜로 거른다.
+                val from = query.dayStart - DAY_MILLIS
+                val to = query.dayEnd + DAY_MILLIS
+                val linkedRows = query.linked?.let { eventDao.observeEventsOverlapping(from, to, it.calendarId) } ?: flowOf(emptyList())
+                combine(linkedRows, eventDao.observeRetainedEventsOverlapping(from, to)) { linked, retained ->
+                    (linked + retained)
+                        .map { it.toPlanCalendarEvent(query.zone, query.linked?.color, query.linked?.isWritable == true) }
+                        .filter { it.touches(day) }
+                        .sortedWith(compareBy({ it.beginMillis }, { it.eventId }))
                 }
             }
             .retryOnError(crashReporter::recordException)
 
     override suspend fun setEventTime(ref: PlanCalendarEventRef, beginMillis: Long, endMillis: Long): PlanCalendarEventRef {
-        val link = eventDao.getCalendarLink() ?: throw PlanCalendarWriteException(Reason.CALENDAR_MISSING)
+        val link = eventDao.getLinkedCalendar() ?: throw PlanCalendarWriteException(Reason.CALENDAR_MISSING)
         val info = CalendarInfo(link.accountName, link.accountType, link.calendarSyncId, link.calendarId)
         val key = EventKey(ref.eventId, ref.originalStartMillis, ref.originalEventId)
         // core:calendar의 타입은 이 층 밖으로 내보내지 않는다. 권한 없음(SecurityException)은 그대로 던진다.
@@ -75,7 +78,9 @@ internal class EventRepositoryImpl @Inject constructor(
         return PlanCalendarEventRef(written.eventId, written.originalStartMillis, written.originalEventId)
     }
 
-    private data class EventQuery(val calendarId: Long, val color: Int?, val isWritable: Boolean, val zone: ZoneId, val dayStart: Long, val dayEnd: Long)
+    private data class LinkedCalendar(val calendarId: Long, val color: Int?, val isWritable: Boolean)
+
+    private data class EventQuery(val linked: LinkedCalendar?, val zone: ZoneId, val dayStart: Long, val dayEnd: Long)
 
     private companion object {
         val DAY_MILLIS = ChronoUnit.DAYS.duration.toMillis()

@@ -86,7 +86,7 @@ class CalendarEventReconcilerTest {
 
     @Test
     fun linkChangedWhileReading_doesNotWriteReadInstances() = runTest {
-        coEvery { eventDao.getCalendarLink() } returnsMany listOf(GOOGLE, null)
+        coEvery { eventDao.getLinkedCalendar() } returnsMany listOf(GOOGLE, null)
         stored()
         calendarReturns(instance(1))
 
@@ -270,7 +270,7 @@ class CalendarEventReconcilerTest {
     }
 
     private fun link(linked: CalendarLinkEntity?) {
-        coEvery { eventDao.getCalendarLink() } returns linked
+        coEvery { eventDao.getLinkedCalendar() } returns linked
     }
 
     private fun stored(state: EventSyncStateEntity? = null, vararg rows: EventEntity) {

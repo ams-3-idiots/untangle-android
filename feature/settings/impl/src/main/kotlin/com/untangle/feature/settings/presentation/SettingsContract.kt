@@ -2,14 +2,12 @@ package com.untangle.feature.settings.presentation
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
-import com.untangle.feature.settings.domain.model.LinkedCalendar
 
 internal interface SettingsContract {
 
     data class State(
         val isReportSheetOpen: Boolean = false,
         val isDeletingAccount: Boolean = false,
-        val linkedCalendar: LinkedCalendar? = null,
     ) : BaseContract.State
 
     sealed interface Intent : BaseContract.Intent {
@@ -30,9 +28,7 @@ internal interface SettingsContract {
 
         data object DeleteAccount : Intent
 
-        data class CalendarLinkToggled(val checked: Boolean, val isOnline: Boolean) : Intent
-
-        data object ChangeCalendar : Intent
+        data object NavigateToCalendarLink : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -45,8 +41,6 @@ internal interface SettingsContract {
 
         /** "succeeded"는 없다 — 성공 시 세션 clear로 이 화면 자체가 사라진다. */
         data object AccountDeletionFailed : Event
-
-        data class LinkedCalendarLoaded(val calendar: LinkedCalendar?) : Event
     }
 
     sealed interface SideEffect : BaseContract.SideEffect {
@@ -57,7 +51,7 @@ internal interface SettingsContract {
 
         data object NavigateToPrivacy : SideEffect
 
-        data class NavigateToCalendarLink(val changeCalendar: Boolean) : SideEffect
+        data object NavigateToCalendarLink : SideEffect
 
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect
