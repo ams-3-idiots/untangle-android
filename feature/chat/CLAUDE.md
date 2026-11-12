@@ -20,6 +20,14 @@ AI와 주고받으며 v4 제안 카드로 할 일을 만들고 고치는 대화 
 - **요청은 일반 발화(`message`)와 묶음 제출(`questionSetId`·`answers`) 중 한 형태만 채운다**(섞으면 422). 묶음 턴은 최상위 `options`를 버리고, 도입 문장이 비어도 묶음으로 받아 패널만 그린다. 질문 하나라도 id·문구가 없으면 묶음 전체를 버린다.
 - **버블·카드 id는 턴 스코프**(`turn#{n}` · `proposal#{id}`)다 — 고정 id면 새 턴이 직전 턴의 👍를 물려받는다. `turnSeq`는 포인터 컬럼에 살아 프로세스 데스 뒤에도 이어진다.
 
+## 일정 카드
+- **`update_event`·`delete_event` 제안은 할 일 카드와 다른 `EventProposalCard`다** — 연결한 기기 캘린더의 회차 하나를 가리키고(`eventId`·`originalStartMillis`), 카드마다 [적용]·[건너뛰기]만 받는다. 되돌리기·다시 보기·연필이 없고, 받는 즉시 반영하는 일정 카드도 없다.
+- **[적용]마다 기기에서 그 회차를 다시 읽는다**(`ApplyEventProposalUseCase`). 지금 값이 카드가 본 값(`seen`)과 다르면 쓰지 않고 차이를 보인 "그래도 적용할까요?"로 묻고, 취소하면 카드는 결정 전 상태로 남는다. 지우기는 비교하지 않는다. 일정을 찾지 못하면 새로 만들지 않고 실패다.
+- 연결한 캘린더가 `isWritable = false`면 받을 때와 적용할 때 모두 읽기 전용 안내만 보인다.
+- 성공만 `ProposalResult.EventApplied`(고친 회차의 `appliedEventId`·`appliedOriginalStart`, 반복 회차를 처음 고치면 새 예외 회차 키)로 다음 요청에 싣고, 건너뛰기는 `rejected`다. 실패는 보고하지 않는다.
+- 실패 이유는 권한·캘린더 없음·일정 없음·동기화 꺼짐·그 밖이다. **쓰는 중으로 저장됐는데 이 VM이 쓰고 있지 않은 카드(`applyingEventCardId`가 다름)는 쓰기 도중 앱이 닫힌 결과 모름**이고, 다시 시도할 수 있다.
+- 기기 캘린더 접근은 `data/repository/CalendarEventRepositoryImpl`에서만 한다. 연결한 캘린더는 `core:database` `EventDao`에서 읽고, `core:calendar` 예외를 `EventApplyException` 이유로 번역한다(`SecurityException`은 그대로 올린다).
+
 ## 음성 입력
 - 인식기는 `core:stt` `SpeechRecognizer`다. 권한·설정 열기·스낵바는 `ChatRoute`, 판정·계측은 VM이다. 거부 스낵바의 "설정"은 앱 정보 화면을 연다(`ACTION_MANAGE_APP_PERMISSION`은 시스템 전용).
 - 마이크는 빈 입력바의 전송 자리(`emptyAction`)에 있고 AI 답 대기 중엔 비활성이다 — 그동안 `SendTurn`은 무시돼 말한 내용을 잃는다.
