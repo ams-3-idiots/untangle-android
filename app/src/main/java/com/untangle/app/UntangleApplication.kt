@@ -8,7 +8,7 @@ import com.untangle.feature.notification.EngagementReporter
 import com.untangle.feature.notification.PushRegistration
 import com.untangle.feature.notification.TaskReminders
 import com.untangle.feature.widget.WidgetUpdates
-import com.untangle.sync.CalendarEventSync
+import com.untangle.sync.CalendarSyncManager
 import com.untangle.sync.TaskSync
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
@@ -38,7 +38,7 @@ class UntangleApplication : Application() {
     lateinit var taskSync: TaskSync
 
     @Inject
-    lateinit var calendarEventSync: CalendarEventSync
+    lateinit var calendarSyncManager: CalendarSyncManager
 
     @Inject
     lateinit var onboardingCompletion: OnboardingCompletion
@@ -54,7 +54,7 @@ class UntangleApplication : Application() {
         widgetUpdates.start()
         // 실행 시점 판정과 계정 귀속은 전부 :sync 안에 있다 — 루트는 신호를 켜기만 한다.
         taskSync.start()
-        calendarEventSync.start()
+        calendarSyncManager.start()
         onboardingCompletion.start()
     }
 
