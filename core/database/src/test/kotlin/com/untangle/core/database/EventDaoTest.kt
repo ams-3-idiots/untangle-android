@@ -249,7 +249,7 @@ internal class EventDaoTest {
 
     @Test
     fun retainedOccurrences_areReadApartFromTheLinkedCalendarsOccurrences() = runTest {
-        dao.replaceAllEvents(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
+        dao.seed(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
         dao.unlinkCalendar(keepStartedBeforeMillis = 50)
         dao.upsertCalendarLink(link())
         dao.applyChangedEvents(listOf(event(id = 2, begin = 10, end = 20)), emptyList(), state(rangeStart = 0))
