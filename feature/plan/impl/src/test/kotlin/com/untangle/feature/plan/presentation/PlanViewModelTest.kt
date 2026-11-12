@@ -5294,12 +5294,10 @@ class PlanViewModelTest {
     }
 
     @Test
-    fun `일정 되돌리기 쓰기가 실패하면 되돌리지 못했다고 알린다`() = runTest {
+    fun `사본이 놓은 시각을 싣기 전에 일정을 되돌려도 블록이 원래 자리로 돌아온다`() = runTest {
         val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
         eventFlow(DAY).value = listOf(shown)
-        coEvery { calendarRepository.setEventTime(any(), millis("${DAY}T14:00"), any()) } returns shown.ref
-        coEvery { calendarRepository.setEventTime(any(), shown.beginMillis, any()) } throws
-            PlanCalendarWriteException(PlanCalendarWriteException.Reason.EVENT_MISSING)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
         val viewModel = viewModel()
 
         viewModel.sideEffect.test {
@@ -5307,9 +5305,34 @@ class PlanViewModelTest {
             assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
 
             viewModel.handleIntent(PlanContract.Intent.Undo(1))
-
-            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+            expectNoEvents()
         }
+        coVerify { calendarRepository.setEventTime(shown.ref, shown.beginMillis, shown.endMillis) }
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(10 * 60)
+    }
+
+    @Test
+    fun `일정 되돌리기 쓰기가 실패하면 놓은 자리에 두고 되돌리지 못했다고 알리며 권한 실패는 기록하지 않는다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        val viewModel = viewModel()
+        val failures = listOf(PlanCalendarWriteException(PlanCalendarWriteException.Reason.EVENT_MISSING), SecurityException("permission"))
+
+        viewModel.sideEffect.test {
+            failures.forEachIndexed { index, failure ->
+                coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+                val hour = 14 + index
+                viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(hour, 0)))
+                assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+
+                coEvery { calendarRepository.setEventTime(any(), any(), any()) } throws failure
+                viewModel.handleIntent(PlanContract.Intent.Undo(index + 1L))
+
+                assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+                assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(hour * 60)
+            }
+        }
+        verify(exactly = 0) { crashReporter.recordException(any()) }
     }
 
     @Test

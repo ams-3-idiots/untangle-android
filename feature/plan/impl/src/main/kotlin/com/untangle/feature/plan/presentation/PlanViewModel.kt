@@ -819,7 +819,15 @@ internal class PlanViewModel @Inject constructor(
             runCatchingCancellable { planCalendarRepository.setEventTime(event.ref, target.beginMillis, target.endMillis) }
                 .onSuccess { written ->
                     if (actionId != actionSeq) return@onSuccess
-                    lastAction = LastAction.EventMoved(actionId, written, event.beginMillis, event.endMillis)
+                    lastAction = LastAction.EventMoved(
+                        id = actionId,
+                        ref = written,
+                        beginMillis = event.beginMillis,
+                        endMillis = event.endMillis,
+                        key = event.key,
+                        before = PlanContract.PendingResize(event.start.toLocalTime(), event.minutes),
+                        placed = placed,
+                    )
                     setSideEffect(PlanContract.SideEffect.ShowUndo(actionId, message()))
                 }
                 .onFailure {
@@ -904,7 +912,7 @@ internal class PlanViewModel @Inject constructor(
                 runCatchingCancellable { revert(action) }
                     .onSuccess { if (!it) setSideEffect(PlanContract.SideEffect.UndoFailed) }
                     .onFailure {
-                        crashReporter.recordException(it)
+                        if (it !is SecurityException) crashReporter.recordException(it)
                         setSideEffect(PlanContract.SideEffect.UndoFailed)
                     }
             }
@@ -939,11 +947,17 @@ internal class PlanViewModel @Inject constructor(
         }
         is LastAction.Deleted -> planRepository.restoreAll(action.deletion.ids, action.deletion.deletedAt) > 0
         // 옮기기가 쓴 회차(반복 회차면 새 예외 회차)에 끌기 전 시각을 다시 쓴다. 예외 회차를 지우면 그 회차의 다른 변경도 사라진다.
-        is LastAction.EventMoved -> try {
-            planCalendarRepository.setEventTime(action.ref, action.beginMillis, action.endMillis)
-            true
-        } catch (_: PlanCalendarWriteException) {
-            false
+        // 사본 동기화가 두 쓰기를 모두 읽은 뒤에 방출하면 놓은 값은 끝내 오지 않아, 대기 값을 되돌린 값으로 바꿔 두어야 블록이 돌아온다.
+        is LastAction.EventMoved -> {
+            dispatch(PlanContract.Event.EventPlaced(action.key, action.before))
+            try {
+                planCalendarRepository.setEventTime(action.ref, action.beginMillis, action.endMillis)
+                true
+            } catch (e: Exception) {
+                dispatch(PlanContract.Event.EventPlaced(action.key, action.placed))
+                if (e !is PlanCalendarWriteException) throw e
+                false
+            }
         }
     }
 
@@ -1092,7 +1106,16 @@ internal class PlanViewModel @Inject constructor(
 
         data class Deleted(override val id: Long, val deletion: PlanDeletion) : LastAction
 
-        data class EventMoved(override val id: Long, val ref: PlanCalendarEventRef, val beginMillis: Long, val endMillis: Long) : LastAction
+        // key는 놓을 때의 대기 값 키다. 반복 회차면 ref가 가리키는 새 예외 회차와 다르다.
+        data class EventMoved(
+            override val id: Long,
+            val ref: PlanCalendarEventRef,
+            val beginMillis: Long,
+            val endMillis: Long,
+            val key: String,
+            val before: PlanContract.PendingResize,
+            val placed: PlanContract.PendingResize,
+        ) : LastAction
     }
 
     private data class MovedTask(val before: PlanTaskSchedule, val isSample: Boolean, val remindAtAfter: Instant?)
