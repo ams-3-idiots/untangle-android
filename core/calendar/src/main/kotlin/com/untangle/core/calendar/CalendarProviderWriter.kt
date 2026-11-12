@@ -18,7 +18,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /**
- * 쓰기는 회차가 없으면 [CalendarEventNotFoundException], 동기화가 꺼져 있으면 [CalendarSyncDisabledException]을 던진다.
+ * 쓰기는 캘린더가 없으면 [CalendarNotFoundException], 회차가 없으면 [CalendarEventNotFoundException], 동기화가 꺼져 있으면
+ * [CalendarSyncDisabledException]을 던진다.
  */
 class CalendarProviderWriter @Inject constructor(
     @ApplicationContext context: Context,
@@ -26,21 +27,21 @@ class CalendarProviderWriter @Inject constructor(
 ) {
     private val resolver = context.contentResolver
 
-    /** 반복 일정이면 그 회차의 예외 회차만 고친다. */
-    suspend fun updateEvent(info: CalendarInfo, change: ChangedEvent) {
+    /** 반복 일정이면 그 회차의 예외 회차만 고친다. 고친 행의 키를 돌려준다: 예외 회차를 새로 만들었으면 그 예외 회차의 키다. */
+    suspend fun updateEvent(info: CalendarInfo, change: ChangedEvent): EventKey {
         val values = change.toEventValues()
         require(values.size() > 0) { "고칠 항목이 없습니다" }
         val key = change.key
-        write(info) { calendarId ->
+        return write(info) { calendarId ->
             val written = if (key.isMasterOccurrence) {
                 // 바꾸지 않은 끝은 지금 회차의 값으로 둔다.
                 insertExceptionEvent(calendarId, key) { instance ->
                     ContentValues(values).apply { if (!containsKey(Events.DTEND)) put(Events.DTEND, instance.endMillis) }
-                }
+                }?.let { exceptionId -> EventKey(exceptionId, key.originalStartMillis, key.eventId) }
             } else {
-                patchEvent(calendarId, key, values)
+                key.takeIf { patchEvent(calendarId, key, values) }
             }
-            if (!written) throw CalendarEventNotFoundException()
+            written ?: throw CalendarEventNotFoundException()
         }
     }
 
@@ -55,14 +56,14 @@ class CalendarProviderWriter @Inject constructor(
                 resolver.delete(Events.CONTENT_URI, "$ORIGINAL_ID=? AND $LIVE_IN_CALENDAR", arrayOf("$masterId", "$calendarId"))
                 resolver.delete(Events.CONTENT_URI, "$ID=? AND $LIVE_IN_CALENDAR", arrayOf("$masterId", "$calendarId")) > 0
             }
-            key.isMasterOccurrence -> insertExceptionEvent(calendarId, key) { canceled }
+            key.isMasterOccurrence -> insertExceptionEvent(calendarId, key) { canceled } != null
             else -> patchEvent(calendarId, key, canceled)
         }
         if (!written) throw CalendarEventNotFoundException()
     }
 
     private suspend fun <T> write(info: CalendarInfo, block: (calendarId: Long) -> T): T = withContext(Dispatchers.IO) {
-        val selectedCalendar = reader.lookupCalendar(info) ?: throw CalendarEventNotFoundException()
+        val selectedCalendar = reader.lookupCalendar(info) ?: throw CalendarNotFoundException()
         if (!selectedCalendar.isLocal && !isSyncEnabled(info)) throw CalendarSyncDisabledException()
         block(selectedCalendar.info.deviceCalendarId)
     }
@@ -80,9 +81,9 @@ class CalendarProviderWriter @Inject constructor(
         return resolver.update(Events.CONTENT_URI, values, selection, args) > 0
     }
 
-    /** 제공자는 예외 회차 삽입에서 DTEND 등을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로, 그 열은 만든 뒤 고친다. */
-    private fun insertExceptionEvent(calendarId: Long, key: EventKey, toValues: (ProviderInstance) -> ContentValues): Boolean {
-        val instance = reader.lookupInstance(calendarId, key.eventId, key.originalStartMillis) ?: return false
+    /** 제공자는 예외 회차 삽입에서 DTEND 등을 거절하고 끝을 원래 일정의 길이로 다시 계산하므로, 그 열은 만든 뒤 고친다. 만든 예외 회차의 번호다. */
+    private fun insertExceptionEvent(calendarId: Long, key: EventKey, toValues: (ProviderInstance) -> ContentValues): Long? {
+        val instance = reader.lookupInstance(calendarId, key.eventId, key.originalStartMillis) ?: return null
         val values = toValues(instance)
         val allowed = ContentValues(values).apply {
             keySet().retainAll(EXCEPTION_INSERT_COLUMNS)
@@ -91,8 +92,9 @@ class CalendarProviderWriter @Inject constructor(
         }
         val rest = ContentValues(values).apply { keySet().removeAll(EXCEPTION_INSERT_COLUMNS) }
         val exceptionUri = ContentUris.withAppendedId(Events.CONTENT_EXCEPTION_URI, key.eventId)
-        val id = resolver.insert(exceptionUri, allowed)?.let(ContentUris::parseId) ?: return false
-        return rest.size() == 0 || patchEvent(calendarId, EventKey(id, ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT, null), rest)
+        val id = resolver.insert(exceptionUri, allowed)?.let(ContentUris::parseId) ?: return null
+        val patched = rest.size() == 0 || patchEvent(calendarId, EventKey(id, ProviderInstance.ORIGINAL_START_OF_NON_RECURRING_EVENT, null), rest)
+        return id.takeIf { patched }
     }
 
     private companion object {
