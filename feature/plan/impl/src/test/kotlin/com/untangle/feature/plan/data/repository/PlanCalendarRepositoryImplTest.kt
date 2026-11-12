@@ -1,5 +1,6 @@
 package com.untangle.feature.plan.data.repository
 
+import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.EventDao
@@ -15,6 +16,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.util.TimeZone
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -106,6 +108,25 @@ class PlanCalendarRepositoryImplTest {
         every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(single, recurring, exception))
 
         assertThat(repository.observeEvents(DAY).first().map { it.isRecurring }).containsExactly(false, true, true).inOrder()
+    }
+
+    @Test
+    fun `시간대가 바뀐 뒤 맞추기가 사본 상태를 다시 쓰면 새 시간대의 하루로 다시 읽는다`() = runTest {
+        val state = MutableStateFlow(syncState(DAY.minusDays(30), DAY.plusDays(180)))
+        every { eventDao.observeSyncState() } returns state
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(1, at(DAY, 10), at(DAY, 11))))
+
+        repository.observeEvents(DAY).test {
+            assertThat(awaitItem().single().start).isEqualTo(DAY.atTime(10, 0))
+
+            TimeZone.setDefault(TimeZone.getTimeZone("UTC"))
+            state.value = state.value.copy(rangeStartMillis = state.value.rangeStartMillis - 1, rangeTimeZone = "UTC")
+
+            assertThat(awaitItem().single().start).isEqualTo(DAY.atTime(1, 0))
+        }
+        val utcStart = utc(DAY)
+        val dayMillis = utc(DAY.plusDays(1)) - utcStart
+        verify { eventDao.observeEventsOverlapping(utcStart - dayMillis, utcStart + 2 * dayMillis, CALENDAR_ID) }
     }
 
     private fun at(day: LocalDate, hour: Int): Long = LocalDateTime.of(day, LocalTime.of(hour, 0)).atZone(SEOUL).toInstant().toEpochMilli()
