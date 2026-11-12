@@ -21,6 +21,8 @@ import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
 import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanSubtask
@@ -147,9 +149,11 @@ class PlanViewModelTest {
 
     private val PlanViewModel.blocks get() = uiState.value.blocks
 
+    private val PlanViewModel.eventBlocks get() = uiState.value.blocks.filter { it.event != null }
+
     private val PlanViewModel.visibleWeek get() = state.weekDaysOf(state.selectedDay)
 
-    private fun PlanViewModel.block(id: String) = blocks.single { it.taskId == id }
+    private fun PlanViewModel.block(id: String) = blocks.single { it.id == id }
 
     @Test
     fun `시작 시각이 없는 할 일은 블록이 없다`() {
@@ -1466,7 +1470,7 @@ class PlanViewModelTest {
         dayFlow(DAY).value = listOf(task("b", start = "09:00"))
 
         assertThat(viewModel.state.pendingStarts).isEmpty()
-        assertThat(viewModel.blocks.map { it.taskId }).containsExactly("b")
+        assertThat(viewModel.blocks.map { it.id }).containsExactly("b")
     }
 
     @Test
@@ -1674,7 +1678,7 @@ class PlanViewModelTest {
         dayFlow(DAY).value = listOf(task("b", start = "09:00"))
 
         assertThat(viewModel.state.pendingResizes).isEmpty()
-        assertThat(viewModel.blocks.map { it.taskId }).containsExactly("b")
+        assertThat(viewModel.blocks.map { it.id }).containsExactly("b")
     }
 
     @Test
@@ -3997,7 +4001,7 @@ class PlanViewModelTest {
 
         val list = viewModel.list
         val listIds = (list.anytime + list.planned + list.done).map { it.task.id }
-        val calendarIds = viewModel.anytimeRow.tasks.map { it.id } + viewModel.blocks.map { it.taskId }
+        val calendarIds = viewModel.anytimeRow.tasks.map { it.id } + viewModel.blocks.map { it.id }
         assertThat(listIds).containsNoDuplicates()
         assertThat(listIds).containsExactlyElementsIn(calendarIds)
         assertThat(list.anytime.map { it.task.id }).containsExactly("anytime")
@@ -5100,7 +5104,7 @@ class PlanViewModelTest {
         eventFlow(DAY).value = listOf(event(1, "${DAY}T10:30", "${DAY}T11:30"))
         val viewModel = viewModel(task("a", start = "10:00", estimated = 60), task("b", start = "12:00", estimated = 30))
 
-        val event = viewModel.state.eventBlocks.single()
+        val event = viewModel.eventBlocks.single()
         assertThat(viewModel.block("a").column).isEqualTo(0)
         assertThat(viewModel.block("a").columnCount).isEqualTo(2)
         assertThat(event.column).isEqualTo(1)
@@ -5115,7 +5119,7 @@ class PlanViewModelTest {
         eventFlow(DAY).value = listOf(event(1, "${DAY}T10:00", "${DAY}T11:00"))
         val viewModel = viewModel(task("a", start = "10:00", droppedAt = "2026-10-07T00:00:00.000Z"))
 
-        assertThat(viewModel.state.eventBlocks.single().column).isEqualTo(0)
+        assertThat(viewModel.eventBlocks.single().column).isEqualTo(0)
         assertThat(viewModel.block("a").column).isEqualTo(1)
     }
 
@@ -5124,7 +5128,7 @@ class PlanViewModelTest {
         eventFlow(DAY).value = listOf(event(1, "${DAY}T09:00", "${DAY}T09:00"))
         val viewModel = viewModel(task("a", start = "09:10", estimated = 30))
 
-        val event = viewModel.state.eventBlocks.single()
+        val event = viewModel.eventBlocks.single()
         assertThat(event.heightDp).isWithin(TOLERANCE).of(blockHeightDp(15))
         assertThat(event.columnCount).isEqualTo(2)
     }
@@ -5136,13 +5140,13 @@ class PlanViewModelTest {
         eventFlow(DAY.plusDays(1)).value = listOf(crossing)
         val viewModel = viewModel()
 
-        val first = viewModel.state.eventBlocks.single()
+        val first = viewModel.eventBlocks.single()
         assertThat(first.topDp).isWithin(TOLERANCE).of(blockTopDp(23 * 60))
         assertThat(first.heightDp).isWithin(TOLERANCE).of(blockHeightDp(60))
 
         viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
 
-        val next = viewModel.state.eventBlocks.single()
+        val next = viewModel.eventBlocks.single()
         assertThat(next.topDp).isWithin(TOLERANCE).of(blockTopDp(0))
         assertThat(next.heightDp).isWithin(TOLERANCE).of(blockHeightDp(60))
     }
@@ -5153,7 +5157,7 @@ class PlanViewModelTest {
         listOf(DAY, DAY.plusDays(1), DAY.plusDays(2)).forEach { eventFlow(it).value = listOf(allDay) }
         val viewModel = viewModel(task("a"))
 
-        assertThat(viewModel.state.eventBlocks).isEmpty()
+        assertThat(viewModel.eventBlocks).isEmpty()
         assertThat(viewModel.state.anytime.events).containsExactly(allDay)
         assertThat(viewModel.state.anytime.showsToggle).isTrue()
         assertThat(viewModel.state.anytime.remainingCount).isEqualTo(1)
@@ -5196,15 +5200,186 @@ class PlanViewModelTest {
         assertThat(viewModel.state.openEventKey).isNull()
     }
 
+    @Test
+    fun `일정을 놓으면 그 회차의 시작과 끝을 기기 시간대로 쓰고 놓은 자리에 그린 뒤 옮김 실행 취소를 띄운다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.Moved(LocalTime.of(14, 0))))
+        }
+        coVerify { calendarRepository.setEventTime(shown.ref, millis("${DAY}T14:00"), millis("${DAY}T15:00")) }
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(14 * 60)
+    }
+
+    @Test
+    fun `일정의 위쪽 점은 시작과 길이를, 아래쪽 점은 끝만 바꾸고 바뀐 길이를 알린다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.ResizeEvent(shown.key, LocalTime.of(9, 30), 90))
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.ShowUndo(1, PlanContract.UndoMessage.Resized(30, LocalTime.of(9, 30), fromTop = true)),
+            )
+            coVerify { calendarRepository.setEventTime(shown.ref, millis("${DAY}T09:30"), millis("${DAY}T11:00")) }
+
+            // 아래쪽 점은 놓은 값(09:30, 90분)에서 잰다.
+            viewModel.handleIntent(PlanContract.Intent.ResizeEvent(shown.key, LocalTime.of(9, 30), 60))
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DismissUndo)
+            assertThat(awaitItem()).isEqualTo(
+                PlanContract.SideEffect.ShowUndo(2, PlanContract.UndoMessage.Resized(-30, LocalTime.of(10, 30), fromTop = false)),
+            )
+        }
+        coVerify { calendarRepository.setEventTime(shown.ref, millis("${DAY}T09:30"), millis("${DAY}T10:30")) }
+    }
+
+    @Test
+    fun `반복 회차를 옮긴 뒤 실행 취소는 쓰기가 돌려준 예외 회차에 끌기 전 시각을 쓴다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        val exception = PlanCalendarEventRef(eventId = 9, originalStartMillis = shown.originalStartMillis, originalEventId = 1)
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(shown.ref, any(), any()) } returns exception
+        coEvery { calendarRepository.setEventTime(exception, any(), any()) } returns exception
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        coVerify { calendarRepository.setEventTime(exception, shown.beginMillis, shown.endMillis) }
+    }
+
+    @Test
+    fun `일정 놓기 뒤 할 일을 놓으면 일정 실행 취소는 쓰지 않는다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        stubPlace(PlacedPlanTask())
+        val viewModel = viewModel(task("a", start = "12:00"))
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(15, 0)))
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        coVerify(exactly = 1) { calendarRepository.setEventTime(any(), any(), any()) }
+    }
+
+    @Test
+    fun `일정 쓰기가 실패하면 원래 자리로 돌리고 이유를 알리며 예상 밖 실패만 기록한다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        val viewModel = viewModel()
+        val failures = PlanCalendarWriteException.Reason.entries.map(::PlanCalendarWriteException) +
+            SecurityException("permission") + IllegalStateException("provider")
+
+        viewModel.sideEffect.test {
+            failures.forEach { failure ->
+                coEvery { calendarRepository.setEventTime(any(), any(), any()) } throws failure
+                viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+
+                assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.DropFailed(shown.key, isEvent = true))
+                assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+                assertThat(viewModel.state.pendingEvents).isEmpty()
+                assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(10 * 60)
+            }
+        }
+        verify(exactly = 1) { crashReporter.recordException(any()) }
+        verify { crashReporter.recordException(failures.last()) }
+    }
+
+    @Test
+    fun `일정 되돌리기 쓰기가 실패하면 되돌리지 못했다고 알린다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), millis("${DAY}T14:00"), any()) } returns shown.ref
+        coEvery { calendarRepository.setEventTime(any(), shown.beginMillis, any()) } throws
+            PlanCalendarWriteException(PlanCalendarWriteException.Reason.EVENT_MISSING)
+        val viewModel = viewModel()
+
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowUndo::class.java)
+
+            viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+            assertThat(awaitItem()).isEqualTo(PlanContract.SideEffect.UndoFailed)
+        }
+    }
+
+    @Test
+    fun `읽기 전용 캘린더의 일정은 끌거나 고르지 못하고 길게 누르면 옮길 수 없다고 알린다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00", isWritable = false)
+        eventFlow(DAY).value = listOf(shown)
+        val viewModel = viewModel()
+
+        val block = viewModel.eventBlocks.single()
+        assertThat(block.isDraggable).isFalse()
+        assertThat(block.isSelectable).isFalse()
+        assertThat(block.event?.isReadOnly).isTrue()
+        viewModel.sideEffect.test {
+            viewModel.handleIntent(PlanContract.Intent.PressReadOnlyEvent)
+            assertThat(awaitItem()).isInstanceOf(PlanContract.SideEffect.ShowMessage::class.java)
+        }
+    }
+
+    @Test
+    fun `고른 날 안에서 시작하고 끝나지 않는 일정은 끌지 못한다`() {
+        val crossing = event(1, "${DAY}T23:00", "${DAY.plusDays(1)}T01:00")
+        val inDay = event(2, "${DAY}T10:00", "${DAY.plusDays(1)}T00:00")
+        eventFlow(DAY).value = listOf(crossing, inDay)
+        eventFlow(DAY.plusDays(1)).value = listOf(crossing)
+        val viewModel = viewModel()
+
+        assertThat(viewModel.eventBlocks.single { it.id == crossing.key }.isDraggable).isFalse()
+        assertThat(viewModel.eventBlocks.single { it.id == inDay.key }.isDraggable).isTrue()
+
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(DAY.plusDays(1)))
+
+        assertThat(viewModel.eventBlocks.single().isSelectable).isFalse()
+    }
+
+    @Test
+    fun `놓은 일정은 사본이 같은 시각을 실을 때까지 놓은 자리에 두고, 회차 키가 바뀌어도 대기 값을 뺀다`() {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        eventFlow(DAY).value = listOf(shown.copy(title = "renamed"))
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(14 * 60)
+
+        eventFlow(DAY).value = listOf(event(1, "${DAY}T14:00", "${DAY}T15:00", originalStartMillis = shown.originalStartMillis))
+        assertThat(viewModel.state.pendingEvents).isEmpty()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(16, 0)))
+        eventFlow(DAY).value = listOf(event(9, "${DAY}T16:00", "${DAY}T17:00"))
+        assertThat(viewModel.state.pendingEvents).isEmpty()
+    }
+
     // 종일 일정의 시각은 UTC 날짜의 0시이고, 그 밖의 일정은 기기 시간대의 벽시계다.
-    private fun event(id: Long, start: String, end: String, allDay: Boolean = false): PlanCalendarEvent {
+    private fun event(
+        id: Long,
+        start: String,
+        end: String,
+        allDay: Boolean = false,
+        isWritable: Boolean = true,
+        originalStartMillis: Long? = null,
+    ): PlanCalendarEvent {
         val zone = if (allDay) ZoneOffset.UTC else ZoneId.systemDefault()
         val startAt = LocalDateTime.parse(start)
         val endAt = LocalDateTime.parse(end)
         val beginMillis = startAt.atZone(zone).toInstant().toEpochMilli()
         return PlanCalendarEvent(
             eventId = id,
-            originalStartMillis = beginMillis,
+            originalStartMillis = originalStartMillis ?: beginMillis,
+            originalEventId = null,
             beginMillis = beginMillis,
             endMillis = endAt.atZone(zone).toInstant().toEpochMilli(),
             start = startAt,
@@ -5214,8 +5389,11 @@ class PlanViewModelTest {
             location = null,
             description = null,
             color = null,
+            isWritable = isWritable,
         )
     }
+
+    private fun millis(at: String): Long = LocalDateTime.parse(at).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private fun task(
         id: String,

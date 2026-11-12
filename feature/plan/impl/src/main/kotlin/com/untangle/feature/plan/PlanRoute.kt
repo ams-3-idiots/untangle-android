@@ -96,8 +96,8 @@ fun PlanRoute(
                     // 놓기·길이 조절 쓰기가 실패하면 말없이 원래 자리로 돌린다. 그사이 다른 블록을 끌거나 놓았으면 그 상태는 둔다.
                     // 되돌림이 언제든지 줄 높이를 되돌리므로 그 변화도 타임라인 스크롤로 갚는다.
                     is PlanContract.SideEffect.DropFailed -> {
-                        drag.dropResizePending = true
-                        if (drag.placedStartMinute != null && drag.lifted?.block?.taskId == effect.taskId) drag.clear()
+                        if (!effect.isEvent) drag.dropResizePending = true
+                        if (drag.placedStartMinute != null && drag.lifted?.block?.id == effect.id) drag.clear()
                     }
                     // 호스트가 스낵바를 줄 세우므로 앞 undoJob을 취소해 닫아야 새 안내가 바로 뜬다.
                     is PlanContract.SideEffect.ShowUndo -> {
@@ -115,7 +115,7 @@ fun PlanRoute(
                     is PlanContract.SideEffect.UndoFailed ->
                         activity.lifecycleScope.launch { onShowSnackbar(undoFailedText, null) }
                     // 길이 조절은 줄 높이를 바꾸지 않으므로 보정을 켜지 않는다 — 켜면 소비되지 않고 남아 무관한 높이 변화를 갚는다.
-                    is PlanContract.SideEffect.ResizeFailed -> if (drag.placedResize != null) drag.clearResize(effect.taskId)
+                    is PlanContract.SideEffect.ResizeFailed -> if (drag.placedResize != null) drag.clearResize(effect.id)
                 }
             }
         } finally {

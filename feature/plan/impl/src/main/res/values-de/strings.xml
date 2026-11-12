@@ -52,4 +52,10 @@
     <string name="plan_event_open_in_calendar">In Kalender-App öffnen</string>
     <string name="plan_event_open_failed">Kalender-App konnte nicht geöffnet werden</string>
     <string name="plan_event_cd_calendar">Kalendertermin</string>
+    <string name="plan_event_read_only">Termine in einem schreibgeschützten Kalender können nicht verschoben werden</string>
+    <string name="plan_event_move_no_permission">Der Termin wurde nicht verschoben, weil der Kalenderzugriff deaktiviert ist</string>
+    <string name="plan_event_move_calendar_missing">Der verknüpfte Kalender wurde nicht gefunden. Der Termin wurde nicht verschoben</string>
+    <string name="plan_event_move_not_found">Dieser Termin wurde im Kalender nicht gefunden</string>
+    <string name="plan_event_move_sync_off">Die Kalendersynchronisierung ist deaktiviert. Aktiviere die automatische Synchronisierung auf dem Gerät und die Kalendersynchronisierung für dieses Konto</string>
+    <string name="plan_event_move_failed">Der Termin konnte nicht verschoben werden</string>
 </resources>

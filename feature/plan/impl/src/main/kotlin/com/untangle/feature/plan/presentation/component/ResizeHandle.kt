@@ -55,7 +55,7 @@ internal fun ResizeHandle(
         modifier = modifier
             .size(ResizeHandleTouchSize)
             .onPlaced { handle.value = it }
-            .pointerInput(block.taskId, edge, density) {
+            .pointerInput(block.id, edge, density) {
                 awaitEachGesture {
                     val down = awaitFirstDown()
                     down.consume()

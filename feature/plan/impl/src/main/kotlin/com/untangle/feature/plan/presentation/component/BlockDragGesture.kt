@@ -48,10 +48,10 @@ internal fun Modifier.blockDragGesture(
 
     return this
         .onPlaced { card.value = it }
-        .pointerInput(block.taskId, density, timelineVerticalPadding) {
+        .pointerInput(block.id, density, timelineVerticalPadding) {
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
-                val selected = currentOnSelect != null && drag.selectedTaskId == currentBlock.taskId
+                val selected = currentOnSelect != null && drag.selectedId == currentBlock.id
                 val press = (if (selected) awaitDragOrLongPress(down) else awaitLongPressOrCancellation(down.id))
                     ?: return@awaitEachGesture
                 val coordinates = card.value ?: return@awaitEachGesture

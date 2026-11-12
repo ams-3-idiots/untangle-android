@@ -41,7 +41,7 @@ class TimelineCardLayoutTest {
     fun fifteenMinuteTitle_fitsCard_atDefaultAndDeviceFontScale() {
         val fontScale = mutableStateOf(1f)
         val block = PlanContract.TimelineBlock(
-            taskId = "task", title = "과제 제출하기", isDone = false,
+            id = "task", title = "과제 제출하기", isDone = false,
             subtaskCount = 2, completedSubtaskCount = 0,
             topDp = 1f, heightDp = blockHeightDp(15), column = 0, columnCount = 1,
             showsSubtaskMeta = showsSubtaskMeta(blockHeightDp(15)),

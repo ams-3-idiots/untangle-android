@@ -15,6 +15,9 @@ import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
@@ -37,6 +40,8 @@ import com.untangle.feature.plan.logPlanTaskStatusChanged
 import com.untangle.feature.plan.logPlanTodoEditOpened
 import com.untangle.feature.plan.logPlanViewChanged
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.minutes
+import com.untangle.feature.plan.presentation.contract.placedAt
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
@@ -151,6 +156,10 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
+            is PlanContract.Intent.DropEvent -> dropEvent(intent.key, intent.startTime)
+            is PlanContract.Intent.ResizeEvent -> resizeEvent(intent.key, intent.startTime, intent.minutes)
+            PlanContract.Intent.PressReadOnlyEvent ->
+                setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_event_read_only)))
             is PlanContract.Intent.MoveTasks -> {
                 endSelection()
                 moveTasks(intent.taskIds, intent.day, intent.startTime, intent.remindBeforeMinutes)
@@ -340,6 +349,7 @@ internal class PlanViewModel @Inject constructor(
                     isDayLoaded = true,
                     pendingStarts = state.stillPending(event),
                     pendingResizes = state.stillResizing(event),
+                    pendingEvents = state.stillPlacingEvents(event),
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
                     completingSubtaskIds = state.completingSubtaskIds.intersect(
                         event.tasks.remainingSubtaskIds() + state.subtaskCompletionHolds,
@@ -416,6 +426,13 @@ internal class PlanViewModel @Inject constructor(
                 } else {
                     state
                 }
+            is PlanContract.Event.EventPlaced -> state.copy(pendingEvents = state.pendingEvents + (event.key to event.placed))
+            is PlanContract.Event.EventPlacementReverted ->
+                if (state.pendingEvents[event.key] == event.placed) {
+                    state.copy(pendingEvents = state.pendingEvents - event.key)
+                } else {
+                    state
+                }
             is PlanContract.Event.PendingPlacementsCleared ->
                 state.copy(pendingStarts = state.pendingStarts - event.taskIds, pendingResizes = state.pendingResizes - event.taskIds)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
@@ -453,6 +470,8 @@ internal class PlanViewModel @Inject constructor(
         is PlanContract.Intent.ChangeViewMode,
         is PlanContract.Intent.DropTask,
         is PlanContract.Intent.ResizeTask,
+        is PlanContract.Intent.DropEvent,
+        is PlanContract.Intent.ResizeEvent,
         PlanContract.Intent.OpenAdd,
         -> true
         else -> false
@@ -470,6 +489,15 @@ internal class PlanViewModel @Inject constructor(
         val emitted = event.tasks.associateBy { it.id }
         return pendingResizes.filter { (id, resize) ->
             emitted[id]?.let { it.startTime != resize.startTime || it.estimatedMinutes != resize.minutes } == true
+        }
+    }
+
+    // 반복 회차를 처음 옮기면 키가 새 예외 회차로 바뀌어 옛 키가 방출에서 사라진다 — 그때도 뺀다.
+    private fun PlanContract.State.stillPlacingEvents(event: PlanContract.Event.DayLoaded): Map<String, PlanContract.PendingResize> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.events.associateBy { it.key }
+        return pendingEvents.filter { (key, placed) ->
+            emitted[key]?.let { it.start.toLocalTime() != placed.startTime || it.minutes != placed.minutes } == true
         }
     }
 
@@ -758,6 +786,60 @@ internal class PlanViewModel @Inject constructor(
         setSideEffect(failed)
     }
 
+    private fun dropEvent(key: String, startTime: LocalTime) {
+        val event = currentState.shownEvents.firstOrNull { it.key == key } ?: return
+        placeEvent(event, PlanContract.PendingResize(startTime, event.minutes), PlanContract.SideEffect.DropFailed(key, isEvent = true)) {
+            PlanContract.UndoMessage.Moved(startTime)
+        }
+    }
+
+    private fun resizeEvent(key: String, startTime: LocalTime, minutes: Int) {
+        val event = currentState.shownEvents.firstOrNull { it.key == key } ?: return
+        placeEvent(event, PlanContract.PendingResize(startTime, minutes), PlanContract.SideEffect.ResizeFailed(key)) {
+            val fromTop = startTime != event.start.toLocalTime()
+            PlanContract.UndoMessage.Resized(
+                minutesDelta = minutes - event.minutes,
+                edge = if (fromTop) startTime else startTime.plusMinutes(minutes.toLong()),
+                fromTop = fromTop,
+            )
+        }
+    }
+
+    private fun placeEvent(
+        event: PlanCalendarEvent,
+        placed: PlanContract.PendingResize,
+        failed: PlanContract.SideEffect,
+        message: () -> PlanContract.UndoMessage,
+    ) {
+        dispatch(PlanContract.Event.EventPlaced(event.key, placed))
+        val actionId = ++actionSeq
+        invalidateUndo()
+        val target = event.placedAt(placed)
+        viewModelScope.launch {
+            runCatchingCancellable { planCalendarRepository.setEventTime(event.ref, target.beginMillis, target.endMillis) }
+                .onSuccess { written ->
+                    if (actionId != actionSeq) return@onSuccess
+                    lastAction = LastAction.EventMoved(actionId, written, event.beginMillis, event.endMillis)
+                    setSideEffect(PlanContract.SideEffect.ShowUndo(actionId, message()))
+                }
+                .onFailure {
+                    if (it !is PlanCalendarWriteException && it !is SecurityException) crashReporter.recordException(it)
+                    revertPlacement(PlanContract.Event.EventPlacementReverted(event.key, placed), failed)
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(it.eventWriteMessage())))
+                }
+        }
+    }
+
+    private fun Throwable.eventWriteMessage(): Int = when {
+        this is SecurityException -> R.string.plan_event_move_no_permission
+        this !is PlanCalendarWriteException -> R.string.plan_event_move_failed
+        else -> when (reason) {
+            PlanCalendarWriteException.Reason.CALENDAR_MISSING -> R.string.plan_event_move_calendar_missing
+            PlanCalendarWriteException.Reason.EVENT_MISSING -> R.string.plan_event_move_not_found
+            PlanCalendarWriteException.Reason.SYNC_OFF -> R.string.plan_event_move_sync_off
+        }
+    }
+
     private fun moveTasks(taskIds: List<String>, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
         val tasks = currentState.tasks.filter { it.id in taskIds }
         if (tasks.isEmpty()) return
@@ -856,6 +938,13 @@ internal class PlanViewModel @Inject constructor(
             changes.isNotEmpty()
         }
         is LastAction.Deleted -> planRepository.restoreAll(action.deletion.ids, action.deletion.deletedAt) > 0
+        // 옮기기가 쓴 회차(반복 회차면 새 예외 회차)에 끌기 전 시각을 다시 쓴다. 예외 회차를 지우면 그 회차의 다른 변경도 사라진다.
+        is LastAction.EventMoved -> try {
+            planCalendarRepository.setEventTime(action.ref, action.beginMillis, action.endMillis)
+            true
+        } catch (_: PlanCalendarWriteException) {
+            false
+        }
     }
 
     private fun discardUndo() {
@@ -1002,6 +1091,8 @@ internal class PlanViewModel @Inject constructor(
         data class Moved(override val id: Long, val tasks: List<MovedTask>) : LastAction
 
         data class Deleted(override val id: Long, val deletion: PlanDeletion) : LastAction
+
+        data class EventMoved(override val id: Long, val ref: PlanCalendarEventRef, val beginMillis: Long, val endMillis: Long) : LastAction
     }
 
     private data class MovedTask(val before: PlanTaskSchedule, val isSample: Boolean, val remindAtAfter: Instant?)

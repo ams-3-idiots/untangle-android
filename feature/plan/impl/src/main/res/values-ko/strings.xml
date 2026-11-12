@@ -52,4 +52,10 @@
     <string name="plan_event_open_in_calendar">캘린더 앱에서 열기</string>
     <string name="plan_event_open_failed">캘린더 앱을 열 수 없어요</string>
     <string name="plan_event_cd_calendar">캘린더 일정</string>
+    <string name="plan_event_read_only">읽기 전용 캘린더라 일정을 옮길 수 없어요</string>
+    <string name="plan_event_move_no_permission">캘린더 권한이 꺼져 있어 일정을 옮기지 못했어요</string>
+    <string name="plan_event_move_calendar_missing">연결한 캘린더를 찾지 못해 일정을 옮기지 못했어요</string>
+    <string name="plan_event_move_not_found">캘린더에서 이 일정을 찾지 못했어요</string>
+    <string name="plan_event_move_sync_off">캘린더 동기화가 꺼져 있어요. 기기의 자동 동기화와 이 계정의 캘린더 동기화를 켜 주세요</string>
+    <string name="plan_event_move_failed">일정을 옮기지 못했어요</string>
 </resources>

@@ -23,12 +23,12 @@ internal fun dropTarget(
     finger: Offset,
     timeline: Rect,
     anytime: Rect,
-    fromAnytime: Boolean,
+    acceptsAnytime: Boolean,
     moved: Boolean,
     startMinute: () -> Int,
 ): DropTarget? = when {
     timeline.contains(finger) -> if (moved) DropTarget.Timeline(startMinute()) else null
-    anytime.contains(finger) && !fromAnytime -> DropTarget.Anytime
+    anytime.contains(finger) && acceptsAnytime -> DropTarget.Anytime
     else -> null
 }
 
