@@ -19,7 +19,7 @@
 | `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. `runUploadOnly`는 ID 대조·tombstone 재조회·구간 업로드를 건너뛰고 100건 묶음 하나만 올린다(되풀이하면 보류된 행을 다시 보낸다). |
 | `TaskSync` | 할 일 동기화의 시작점. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부르고, 피처는 `TaskFlusher.flushPending`으로만 닿는다. |
 | `data/CalendarEventReconciler` | 한 번의 맞추기. 기간(기기 시간대로 오늘 0시 −30일 ~ +180일, 끝 제외)의 회차를 다시 읽어 키 `(event_id, original_start_millis)`로 짝짓고 행 해시(`content_hash`)가 다른 행만 쓴다. 전체 해시는 쿼리가 키 순서로 돌려준 행 해시를 그대로 이어 만들고, 기간이 같고 전체 해시가 같으면 표를 읽지도 쓰지도 않는다. 행 해시는 칸 순서·구분자·빈 값 표기를 고정하고 값마다 길이를 앞에 붙인 FNV-1a라, 칸을 더하면 해시에도 넣는다. |
-| `CalendarEventSync` | 맞추기의 시작점. 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰(짧게 묶는다), `calendar_link` 바뀜(Room Flow, `distinctUntilChanged`, 첫 값 제외, 읽기 실패는 다시 구독)이다. 전면에서 연결이 바뀌면 변경 관찰도 다시 구독한다: 권한이 없어 끝난 관찰이 같은 전면에서 권한을 받은 뒤 살아난다. `reconcile()`은 묶기 없이 바로 돌고 끝날 때까지 기다리며, AI 대화 요청 직전에 같은 모듈의 사본 올리기가 부른다(사본 올리기는 후속 issue). |
+| `CalendarEventSync` | 맞추기의 시작점. 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰(짧게 묶는다), `calendar_link` 바뀜(Room Flow, `distinctUntilChanged`, 첫 값 제외, 읽기 실패는 다시 구독)이다. 전면에서 연결이 바뀌면 변경 관찰도 다시 구독한다: 권한이 없어 끝난 관찰이 같은 전면에서 권한을 받은 뒤 살아난다. 백그라운드로 가면 `CalendarCommandQueue.commitAllNow()`로 늦춰 둔 캘린더 쓰기를 곧바로 쓴다. `reconcile()`은 묶기 없이 바로 돌고 끝날 때까지 기다리며, AI 대화 요청 직전에 같은 모듈의 사본 올리기가 부른다(사본 올리기는 후속 issue). |
 
 ## 여기 두지 않는 것
 - **공통 성공 래퍼·결과 CallAdapter.** `core:network` 는 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·에러 계약)만 준다.
@@ -57,4 +57,4 @@
 
 ## 의존성
 - **`untangle.android.feature` 는 쓰지 않고 `untangle.android.library` 를 쓴다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
-- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore` · `core:cache`(동기화 기록 파일 등록) · `core:calendar`(회차 읽기·변경 관찰·연결한 캘린더 조회만). 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
+- 의존 가능: `core:common` · `core:database` · `core:network` · `core:auth` · `core:datastore` · `core:cache`(동기화 기록 파일 등록) · `core:calendar`(회차 읽기·변경 관찰·연결한 캘린더 조회·쓰기 대기열 비우기만). 금지: feature · app. 다른 core 를 더하려면 architect 판정으로 계약 §2 를 먼저 고친다. 이 모듈은 core 가 아니라 core 사이 엣지 금지 규칙의 대상이 아니다.
