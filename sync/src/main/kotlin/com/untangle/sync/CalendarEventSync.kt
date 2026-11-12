@@ -3,6 +3,7 @@ package com.untangle.sync
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.untangle.core.calendar.CalendarCommandQueue
 import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
@@ -32,6 +33,7 @@ import javax.inject.Singleton
 class CalendarEventSync @Inject internal constructor(
     private val reconciler: CalendarEventReconciler,
     private val calendarObserver: CalendarProviderObserver,
+    private val commandQueue: CalendarCommandQueue,
     private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -69,6 +71,8 @@ class CalendarEventSync @Inject internal constructor(
     internal fun onBackground() {
         observeJob?.cancel()
         observeJob = null
+        // 메모리 부족·최근 앱 닫기로 죽기 전에 쓴다. 앞에서의 크래시로 잃는 명령 하나는 저장하지 않는다.
+        scope.launch { commandQueue.commitAllNow() }
     }
 
     @Synchronized

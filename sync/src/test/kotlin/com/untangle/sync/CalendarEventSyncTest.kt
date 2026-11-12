@@ -1,6 +1,7 @@
 package com.untangle.sync
 
 import com.google.common.truth.Truth.assertThat
+import com.untangle.core.calendar.CalendarCommandQueue
 import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.sync.data.CalendarEventReconciler
 import com.untangle.sync.data.CalendarReconcileResult
@@ -88,7 +89,7 @@ class CalendarEventSyncTest {
         val link = MutableStateFlow<CalendarLinkEntity?>(CALENDAR_A)
         val eventDao = mockk<EventDao> { every { observeCalendarLink() } returns link }
         coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, mockk(), eventDao, backgroundScope)
+        val sync = CalendarEventSync(reconciler, mockk(), mockk(relaxed = true), eventDao, backgroundScope)
         sync.observeCalendarLink()
         runCurrent()
         coVerify(exactly = 0) { reconciler.reconcile(any(), any()) }
@@ -112,7 +113,7 @@ class CalendarEventSyncTest {
         val eventDao = mockk<EventDao> { every { observeCalendarLink() } returns link }
         val observer = mockk<CalendarProviderObserver> { every { observeChanges() } returns flow { throw SecurityException() } }
         coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, observer, eventDao, backgroundScope)
+        val sync = CalendarEventSync(reconciler, observer, mockk(relaxed = true), eventDao, backgroundScope)
         sync.observeCalendarLink()
         sync.onForeground()
         runCurrent()
@@ -128,6 +129,16 @@ class CalendarEventSyncTest {
     }
 
     @Test
+    fun background_commitsPendingCalendarCommandNow() = runTest(StandardTestDispatcher()) {
+        val queue = mockk<CalendarCommandQueue>(relaxed = true)
+
+        sync(queue).onBackground()
+        runCurrent()
+
+        coVerify(exactly = 1) { queue.commitAllNow() }
+    }
+
+    @Test
     fun calendarLinkReadFailure_resubscribesAndStillSeesLaterChanges() = runTest(StandardTestDispatcher()) {
         val link = MutableStateFlow<CalendarLinkEntity?>(CALENDAR_A)
         var subscriptions = 0
@@ -138,7 +149,7 @@ class CalendarEventSyncTest {
             }
         }
         coEvery { reconciler.reconcile(any(), any()) } returns CalendarReconcileResult.SYNCED
-        val sync = CalendarEventSync(reconciler, mockk(), eventDao, backgroundScope)
+        val sync = CalendarEventSync(reconciler, mockk(), mockk(relaxed = true), eventDao, backgroundScope)
         sync.observeCalendarLink()
         advanceTimeBy(RETRY_DELAY_MS)
         runCurrent()
@@ -149,7 +160,8 @@ class CalendarEventSyncTest {
         coVerify(exactly = 1) { reconciler.reconcile(any(), any()) }
     }
 
-    private fun TestScope.sync() = CalendarEventSync(reconciler, mockk(), mockk(), backgroundScope)
+    private fun TestScope.sync(queue: CalendarCommandQueue = mockk(relaxed = true)) =
+        CalendarEventSync(reconciler, mockk(), queue, mockk(), backgroundScope)
 
     private companion object {
         // retryOnError의 첫 재시도 지연(500ms)을 넘긴다.
