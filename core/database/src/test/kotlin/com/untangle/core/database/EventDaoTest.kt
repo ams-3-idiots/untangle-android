@@ -253,10 +253,10 @@ internal class EventDaoTest {
     }
 
     @Test
-    fun isRecurring_coversSeriesAndMovedExceptions_butNotSingleEvents() {
+    fun isRecurring_coversSeriesRdateOnlySeriesAndMovedExceptions_butNotSingleEvents() {
         assertThat(event(id = 1).isRecurring).isFalse()
-        assertThat(event(id = 1).copy(rrule = "").isRecurring).isFalse()
-        assertThat(event(id = 1).copy(rrule = "FREQ=DAILY").isRecurring).isTrue()
+        assertThat(event(id = 1, originalStart = 10, rrule = "FREQ=DAILY").isRecurring).isTrue()
+        assertThat(event(id = 1, originalStart = 10, rrule = null).isRecurring).isTrue()
         assertThat(event(id = 1).copy(originalEventId = 5, originalStartMillis = 600).isRecurring).isTrue()
     }
 
