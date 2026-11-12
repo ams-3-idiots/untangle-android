@@ -23,6 +23,8 @@ dependencies {
     implementation(libs.androidx.annotation)
 
     implementation(projects.core.database)
+    // AI 일정 변경안을 연결한 캘린더에 쓴다(data/repository에서만).
+    implementation(projects.core.calendar)
 
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
