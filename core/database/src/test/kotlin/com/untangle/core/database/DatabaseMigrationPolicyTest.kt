@@ -625,6 +625,31 @@ class DatabaseMigrationPolicyTest {
         assertThat(engagementRows).isEqualTo(0)
     }
 
+    @Test
+    fun `a shipped version 15 database keeps its rows and gains empty event and calendar link tables`() {
+        seedVersion12Database(ddl = VERSION_15_DDL, version = 15)
+        val before = readSeededTasks()
+
+        val database = buildUntangleDatabase(context, DB_NAME)
+        val (after, eventRows) = try {
+            val db = database.openHelper.writableDatabase
+            Pair(
+                db.query(TASK_ROWS_SQL).use { it.toTaskRows() },
+                listOf("event", "event_sync_state", "calendar_link").sumOf { table ->
+                    db.query("SELECT COUNT(*) FROM $table").use { cursor ->
+                        cursor.moveToFirst()
+                        cursor.getInt(0)
+                    }
+                },
+            )
+        } finally {
+            database.close()
+        }
+
+        assertThat(after).isEqualTo(before)
+        assertThat(eventRows).isEqualTo(0)
+    }
+
     // 테이블이 스키마까지 정확할 필요는 없다 — Room 은 스키마를 검증하기 **전에** 버전만 보고 판단한다.
     private fun seedDatabase(userVersion: Int) {
         val file = context.getDatabasePath(DB_NAME)
@@ -989,7 +1014,7 @@ class DatabaseMigrationPolicyTest {
         // dev-stage 허용 목록 밖이면서 **코드 version 보다 앞선** 버전이어야 한다. 코드가 클래스를
         // 갖지 않는 버전으로의 업그레이드는 직접 몰 수 없어 반대 방향에서 같은 "마이그레이션 없음"
         // 판정을 태우는데, 코드 version 과 같아지면 Room 이 아무 판정도 하지 않아 vacuous 해진다.
-        const val SHIPPED_VERSION_AHEAD_OF_CODE = 16
+        const val SHIPPED_VERSION_AHEAD_OF_CODE = 17
 
         // `schemas/com.untangle.core.database.UntangleDatabase/6.json` 의 createSql 그대로. Room 은
         // 마이그레이션 직후 스키마를 검증하므로 근사치 테이블로는 통과하지 못한다.
@@ -1114,6 +1139,18 @@ class DatabaseMigrationPolicyTest {
                 "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_sort_order` ON `tasks` (`parent_id`, `sort_order`)",
                 "CREATE INDEX IF NOT EXISTS `index_tasks_parent_id_planned_for` ON `tasks` (`parent_id`, `planned_for`)",
             )
+
+        val VERSION_15_DDL = VERSION_14_DDL + listOf(
+            "CREATE TABLE IF NOT EXISTS `engagement_events` (`event_id` TEXT NOT NULL, `installation_id` TEXT, " +
+                "`sequence` INTEGER NOT NULL, `type` TEXT NOT NULL, `occurred_at` TEXT NOT NULL, " +
+                "`properties` TEXT NOT NULL, `rejected_reason` TEXT, PRIMARY KEY(`event_id`))",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_engagement_events_installation_id_sequence` " +
+                "ON `engagement_events` (`installation_id`, `sequence`)",
+            "CREATE TABLE IF NOT EXISTS `engagement_cursor` (`id` INTEGER NOT NULL, `installation_id` TEXT, " +
+                "`next_sequence` INTEGER NOT NULL, `session_id` TEXT, PRIMARY KEY(`id`))",
+            "CREATE TABLE IF NOT EXISTS `engagement_activity` (`source` TEXT NOT NULL, " +
+                "`kind` TEXT NOT NULL, PRIMARY KEY(`source`))",
+        )
     }
 }
 

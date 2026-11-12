@@ -4,7 +4,8 @@
 
 ## 역할
 - `tasks`·`focus_records`를 서버와 맞춘다. 무엇을 어떤 순서로 보내는지, 충돌한 행을 어떻게 다루는지, 언제 도는지가 이 모듈 소유다.
-- 밖으로 나가는 심볼은 `app`이 부르는 시작 신호와 `core:database` `TaskFlusher`의 바인딩(`SyncFlushModule`)뿐이고 나머지는 전부 `internal`이다.
+- 일정 사본 표 `event`·`event_sync_state`를 연결한 기기 캘린더에 맞춘다. 사본 표를 고치는 것은 이 맞추기와 세션 폐기 정리뿐이고, 회차 읽기와 변경 관찰을 부르는 곳도 이 모듈뿐이다. 계획 탭과 사본 올리기는 사본 표를 읽는다.
+- 밖으로 나가는 심볼은 `app`이 부르는 시작 신호 둘(`TaskSync`·`CalendarSyncManager`)과 `core:database` `TaskFlusher`의 바인딩(`SyncFlushModule`)뿐이고 나머지는 전부 `internal`이다.
 - `tasks`를 쓰는 피처는 모두 이 모듈을 **모른다**. 어느 방향으로도 엣지가 없고 공유하는 것은 테이블과 `TaskFlusher` seam뿐이다. 미전송 판정이 행의 `updated_at`에 있어 피처가 동기화에 변경을 알릴 필요가 없다.
 - **core도 feature도 app도 아닌 최상위 층이다** — 충돌 처리와 전송 순서는 전송 요소가 아니라 제품 규칙이라 core가 아니고, 사용자 표면이 없으며 여러 피처의 데이터(할 일·집중 기록)를 올리므로 한 피처에 두면 그 피처가 다른 피처 데이터의 주인이 된다. app은 제품 데이터 계층을 직접 만지지 않는다.
 
@@ -16,7 +17,9 @@
 | `data/remote/service/`·`datasource/` | 경로는 앞슬래시 없는 상대 경로(baseUrl 이 `/api/v1/` 로 끝난다). service 는 `Response<Dto>` 를 반환하고 언랩은 `checkResponse` 가 하며 datasource 는 언랩만 한다 — 실패를 삼키거나 번역하지 않는다. |
 | `data/remote/SyncFailure` | 실패 번역의 **단일 지점**. 본문을 여는 것은 409 하나뿐이다. |
 | `data/TaskSyncEngine` | 한 번의 실행이 도는 순서를 이 클래스 **하나가** 소유한다. 조각이 갈리면 무엇이 먼저 나가는지를 한자리에서 읽을 수 없다. 언제 실행이 시작되는지는 모른다. `runUploadOnly`는 ID 대조·tombstone 재조회·구간 업로드를 건너뛰고 100건 묶음 하나만 올린다(되풀이하면 보류된 행을 다시 보낸다). |
-| `TaskSync` | 밖으로 나가는 유일한 클래스. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부르고, 피처는 `TaskFlusher.flushPending`으로만 닿는다. |
+| `TaskSync` | 할 일 동기화의 시작점. 네 신호를 켜고 하나의 뮤텍스로 직렬화하며 계정 귀속을 판정한다. 컴포지션 루트가 `start()` 하나만 부르고, 피처는 `TaskFlusher.flushPending`으로만 닿는다. |
+| `data/CalendarSyncAdapter` | 한 번의 맞추기. 기간(기기 시간대로 오늘 0시 −30일 ~ +180일, 끝 제외)의 회차를 다시 읽어 키 `(event_id, original_start_millis)`로 짝짓고 행 해시(`content_hash`)가 다른 행만 쓴다. 전체 해시는 읽은 회차의 행 해시를 이어 만들고, 기간이 같고 전체 해시가 같으면 사본 행을 읽지도 쓰지도 않는다. 행 해시는 칸 순서·구분자·빈 값 표기를 고정하고 값마다 길이를 앞에 붙인 FNV-1a라, 칸을 더하면 해시에도 넣는다. 회차→행 변환은 `data/mapper/CalendarEventMappers`, 두 해시는 `util/EventHash`(`eventToHash`·`eventListToHash`)에 둔다. |
+| `CalendarSyncManager` | 맞추기의 시작점. 입구는 앱 시작·전면 복귀, 전면에서만 구독하는 변경 관찰(짧게 묶는다), `calendar_link` 바뀜(Room Flow, `distinctUntilChanged`, 첫 값 제외, 읽기 실패는 다시 구독)이다. 전면에서 연결이 바뀌면 변경 관찰도 다시 구독한다: 권한이 없어 끝난 관찰이 같은 전면에서 권한을 받은 뒤 살아난다. `sync()`는 묶기 없이 바로 돌고 끝날 때까지 기다리며, AI 대화 요청 직전에 같은 모듈의 사본 올리기가 부른다(사본 올리기는 후속 issue). |
 
 ## 여기 두지 않는 것
 - **공통 성공 래퍼·결과 CallAdapter.** `core:network` 는 전송 요소(구성된 `Retrofit`·인터셉터·`checkResponse`·에러 계약)만 준다.
@@ -47,6 +50,10 @@
 - 업로드 대상은 확인 표식이 없는 구간뿐이고 판정은 **구간 `id`** 로만 한다. 타이머의 `session_id` 로 중복을 제거하지 않는다 — 한 번의 타이머 실행이 여러 구간을 만든다.
 - 같은 id 에 다른 내용이라는 충돌은 보류한다. 새 id 를 발급해 우회하면 같은 집중 시간이 서버에 두 번 쌓인다.
 - 업로드가 성공해도 `tasks.focused_seconds` 를 건드리지 않는다. 누적은 구간을 저장할 때 이미 한 번 더했다.
+- **일정 맞추기는 할 일 동기화와 달리 신호를 버리지 않는다.** 한 번에 하나만 돌고, 도는 동안 온 요청은 그 실행이 끝난 뒤 한 번 더 도는 실행을 함께 기다린다. 버리면 실행이 회차를 읽은 뒤에 쓴 변경이 다음 신호까지 사본 표에 들어오지 않는다. 앱이 백그라운드이거나 꺼져 있는 동안 도는 작업은 없다.
+- 맞추기는 이 기기가 캘린더를 연결했을 때만 기기 캘린더를 읽는다. 연결이 없으면(연동 끔) 표와 맞춘 상태 행을 한 트랜잭션에서 먼저 비운다. 연결한 캘린더가 바뀐 것은 따로 비우지 않는다: `event_id`는 제공자 전체에서 유일해서 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣고, 각 행에 연결한 캘린더의 `calendar_id`를 담는다. 회차 읽기가 권한 없음(`SecurityException`)·캘린더 없음(null)·실패로 끝나면 표와 맞춘 상태 행을 그대로 둔다 — 빈 기간으로 읽어 비교하면 멈춤에서 보여야 할 마지막 값이 지워진다.
+- 연결은 `core:database` `calendar_link`에서 읽는다.
+- 피처의 쓰기(끌기·AI 변경안)는 사본 표를 고치지 않는다. 기기 캘린더에 쓰면 변경 관찰 신호로 이 모듈이 다시 맞춘다.
 
 ## 의존성
 - **`untangle.android.feature` 는 쓰지 않고 `untangle.android.library` 를 쓴다** — 피처가 아니라서 화면·Route·NavKey 가 없고, 그 플러그인이 붙이는 Compose·Nav3·`core:ui`·`core:designsystem`·`core:navigation` 이 전부 미사용 의존이 된다.
