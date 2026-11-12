@@ -26,7 +26,6 @@ import kotlinx.coroutines.launch
 
 private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Manifest.permission.WRITE_CALENDAR)
 
-/** 연동 안내, 권한 요청, 캘린더 고르기를 한 화면에서 차례로 보인다. [onClose]로 나가면 연동은 그대로다. */
 @Composable
 fun CalendarLinkRoute(
     onClose: () -> Unit,

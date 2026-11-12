@@ -22,7 +22,6 @@ internal class CalendarLinkViewModel @Inject constructor(
 ) : BaseViewModel<State, Intent, Event, SideEffect>(State()) {
 
     init {
-        // 이미 연동돼 있으면 안내를 건너뛰고 캘린더만 다시 고른다.
         viewModelScope.launch {
             val isLinked = runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull() != null
             if (isLinked) {
@@ -119,10 +118,6 @@ internal class CalendarLinkViewModel @Inject constructor(
     }
 }
 
-/**
- * 이미 연결한 캘린더가 있으면 그것을, 없으면 목록 맨 처음 계정의 기본 캘린더를 골라 둔다.
- * 그 계정에 기본 캘린더가 없으면 목록 맨 처음 캘린더다. 로컬·읽기 전용이어도 건너뛰지 않는다.
- */
 private fun initialSelection(calendars: List<DeviceCalendar>, linkedId: Long?): Long? {
     calendars.firstOrNull { it.id == linkedId }?.let { return it.id }
     val first = calendars.firstOrNull() ?: return null

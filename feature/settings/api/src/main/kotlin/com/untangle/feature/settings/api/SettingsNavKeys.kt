@@ -13,7 +13,6 @@ data object PrivacyNavKey : NavKey
 @Serializable
 data object NotificationSettingsNavKey : NavKey
 
-/** 이미 연동돼 있으면 캘린더만 다시 고르고, 아니면 안내 화면부터 연동을 켠다. 판단은 화면이 한다. */
 @Serializable
 data object CalendarLinkNavKey : NavKey
 

@@ -117,7 +117,6 @@ data class CalendarLinkEntity(
     val calendarId: Long,
     @ColumnInfo(name = "calendar_sync_id")
     val calendarSyncId: String?,
-    /** 고를 때 `core:calendar`가 캘린더 목록에 담은 값 그대로다. 거짓이면 일정을 고치는 입구를 닫는다. */
     @ColumnInfo(name = "is_writable")
     val isWritable: Boolean,
 ) {

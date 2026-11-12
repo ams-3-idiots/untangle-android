@@ -104,7 +104,6 @@ internal fun SettingsScreen(
                             stringResource(R.string.settings_calendar_link_body, it.accountName, name)
                         } ?: it.accountName
                     },
-                    // 켜진 채 항목을 누르면 연결한 캘린더를 바꾼다.
                     onClick = {
                         if (linkedCalendar == null) {
                             onIntent(SettingsContract.Intent.CalendarLinkToggled(checked = true, isOnline = isOnline()))

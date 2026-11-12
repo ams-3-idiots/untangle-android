@@ -6,7 +6,6 @@ import com.untangle.feature.settings.domain.model.DeviceCalendar
 
 internal interface CalendarLinkContract {
 
-    /** [Permission]은 안내 화면 없이 권한 결과를 기다리는 단계다(캘린더 바꾸기). */
     enum class Step { None, Consent, Permission, Picker }
 
     data class State(
@@ -24,7 +23,6 @@ internal interface CalendarLinkContract {
 
         data object Agree : Intent
 
-        /** [canAskAgain]이 거짓이면 다시 요청해도 창이 뜨지 않는다. */
         data class PermissionResult(val granted: Boolean, val canAskAgain: Boolean) : Intent
 
         data object OpenAppSettings : Intent
@@ -67,7 +65,6 @@ internal interface CalendarLinkContract {
 
     sealed interface SideEffect : BaseContract.SideEffect {
 
-        /** 읽기와 쓰기를 한 번에 요청한다. */
         data object RequestPermission : SideEffect
 
         data object OpenAppSettings : SideEffect
