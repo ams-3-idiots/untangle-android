@@ -4,7 +4,7 @@ import com.untangle.feature.plan.domain.model.PlanCalendarEvent
 import java.time.LocalDate
 import kotlinx.coroutines.flow.Flow
 
-internal interface PlanCalendarRepository {
+internal interface EventRepository {
 
     fun observeEvents(day: LocalDate): Flow<List<PlanCalendarEvent>>
 }

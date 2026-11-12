@@ -31,7 +31,7 @@ import com.untangle.feature.plan.domain.model.PlanScheduleChange
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
-import com.untangle.feature.plan.domain.repository.PlanCalendarRepository
+import com.untangle.feature.plan.domain.repository.EventRepository
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.presentation.contract.PlanContract
@@ -85,7 +85,7 @@ private const val TOLERANCE = 0.001f
 class PlanViewModelTest {
 
     private val repository: PlanRepository = mockk(relaxUnitFun = true)
-    private val calendarRepository: PlanCalendarRepository = mockk()
+    private val eventRepository: EventRepository = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
     private val engagement: PlanEngagementRepository = mockk(relaxed = true)
@@ -113,7 +113,7 @@ class PlanViewModelTest {
         every { logicalToday(any()) } answers { today }
         every { logicalTodayKey(any()) } answers { today.toString() }
         every { repository.observeDay(any()) } answers { dayFlow(firstArg()) }
-        every { calendarRepository.observeEvents(any()) } answers { eventFlow(firstArg()) }
+        every { eventRepository.observeEvents(any()) } answers { eventFlow(firstArg()) }
         every { repository.observeDaysWithTasks(any(), any()) } returns datesWithTasks
         every { repository.observeViewMode() } returns viewModeFlow
         every { repository.observeCollapsedListSections() } returns listSectionsFlow
@@ -137,7 +137,7 @@ class PlanViewModelTest {
         savedStateHandle: SavedStateHandle = SavedStateHandle(),
     ): PlanViewModel {
         dayFlow(day).value = tasks.toList()
-        return PlanViewModel(repository, calendarRepository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
+        return PlanViewModel(repository, eventRepository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, savedStateHandle)
     }
 
     private fun holdDay(day: LocalDate) = MutableSharedFlow<List<PlanTask>>(extraBufferCapacity = 1).also {
@@ -1774,7 +1774,7 @@ class PlanViewModelTest {
     @Test
     fun `첫 로드 전에 화면을 떠나면 로드가 끝나도 남기지 않는다`() {
         val held = holdDay(DAY)
-        val viewModel = PlanViewModel(repository, calendarRepository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, SavedStateHandle())
+        val viewModel = PlanViewModel(repository, eventRepository, engagement, SavePlanEditUseCase(repository), analytics, crashReporter, SavedStateHandle())
 
         viewModel.handleIntent(PlanContract.Intent.Resumed)
         viewModel.handleIntent(PlanContract.Intent.Paused)

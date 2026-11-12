@@ -30,11 +30,11 @@ private val DAY = LocalDate.of(2026, 10, 5)
 private const val CALENDAR_ID = 3L
 private const val COLOR = 0xFF3366
 
-class PlanCalendarRepositoryImplTest {
+class EventRepositoryImplTest {
 
     private val eventDao: EventDao = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = PlanCalendarRepositoryImpl(eventDao, crashReporter)
+    private val repository = EventRepositoryImpl(eventDao, crashReporter)
     private lateinit var savedZone: TimeZone
 
     @Before

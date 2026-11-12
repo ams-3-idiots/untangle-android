@@ -25,7 +25,7 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
-import com.untangle.feature.plan.domain.repository.PlanCalendarRepository
+import com.untangle.feature.plan.domain.repository.EventRepository
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.logPlanEntry
@@ -73,7 +73,7 @@ private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
 @HiltViewModel
 internal class PlanViewModel @Inject constructor(
     private val planRepository: PlanRepository,
-    private val planCalendarRepository: PlanCalendarRepository,
+    private val eventRepository: EventRepository,
     private val engagementRepository: PlanEngagementRepository,
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
@@ -96,7 +96,7 @@ internal class PlanViewModel @Inject constructor(
         viewModelScope.launch {
             requestedDay
                 .flatMapLatest { day ->
-                    combine(planRepository.observeDay(day), planCalendarRepository.observeEvents(day)) { tasks, events ->
+                    combine(planRepository.observeDay(day), eventRepository.observeEvents(day)) { tasks, events ->
                         PlanContract.Event.DayLoaded(day, tasks, events)
                     }
                 }

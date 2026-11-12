@@ -5,7 +5,7 @@ import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.retryOnError
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
-import com.untangle.feature.plan.domain.repository.PlanCalendarRepository
+import com.untangle.feature.plan.domain.repository.EventRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
@@ -22,10 +22,10 @@ import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
 @OptIn(ExperimentalCoroutinesApi::class)
-internal class PlanCalendarRepositoryImpl @Inject constructor(
+internal class EventRepositoryImpl @Inject constructor(
     private val eventDao: EventDao,
     private val crashReporter: CrashReporter,
-) : PlanCalendarRepository {
+) : EventRepository {
 
     // 시간대는 사본 상태가 바뀔 때마다 다시 읽는다. 시간대가 바뀌면 맞추기가 사본 기간을 새 시간대로 다시 쓰므로 그때 하루 경계와 시각 변환이 따라온다.
     override fun observeEvents(day: LocalDate): Flow<List<PlanCalendarEvent>> =
