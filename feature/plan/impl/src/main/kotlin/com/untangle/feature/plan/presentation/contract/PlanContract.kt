@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation.contract
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
@@ -71,6 +72,8 @@ internal interface PlanContract {
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
         // 캘린더 일정 키별 놓은 시작·길이다. :sync가 사본 표를 맞춰 같은 값이 읽혀 올 때까지 놓은 자리에 그린다.
         val pendingEvents: Map<String, PendingResize> = emptyMap(),
+        // 쓰기가 돌려준 회차다. 반복 회차는 처음 쓰면 예외 회차가 생겨, 사본이 따라오기 전의 다음 쓰기도 그 회차에 해야 한다.
+        val writtenEventRefs: Map<String, PlanCalendarEventRef> = emptyMap(),
         // null이면 선택 모드가 아니다.
         val selectedIds: Set<String>? = null,
         val isSelectionDateSheetVisible: Boolean = false,
@@ -394,7 +397,10 @@ internal interface PlanContract {
 
         data class EventPlaced(val key: String, val placed: PendingResize) : Event
 
-        data class EventPlacementReverted(val key: String, val placed: PendingResize) : Event
+        // previous는 이 쓰기 전의 대기 값이다. 놓은 값이 그대로 남아 있을 때만 그 값으로 되돌린다.
+        data class EventPlacementReverted(val key: String, val placed: PendingResize, val previous: PendingResize?) : Event
+
+        data class EventWritten(val key: String, val ref: PlanCalendarEventRef) : Event
 
         data class EditOpened(val edit: PlanEditUiState) : Event
 
@@ -488,15 +494,15 @@ private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate
 internal val PlanCalendarEvent.minutes: Int get() = Duration.between(start, end).toMinutes().toInt()
 
 // 놓은 벽시계 시각을 기기 시간대로 읽는다. 일정의 시간대는 그대로 두고 시작·끝 밀리초만 쓴다.
+// 서머타임으로 없는 시각은 뒤로 밀리므로, 끝은 밀린 시작에서 길이만큼 재야 0분이 되지 않는다.
 internal fun PlanCalendarEvent.placedAt(placed: PlanContract.PendingResize): PlanCalendarEvent {
-    val start = start.toLocalDate().atTime(placed.startTime)
-    val end = start.plusMinutes(placed.minutes.toLong())
-    val zone = ZoneId.systemDefault()
+    val begin = start.toLocalDate().atTime(placed.startTime).atZone(ZoneId.systemDefault())
+    val finish = begin.plusMinutes(placed.minutes.toLong())
     return copy(
-        start = start,
-        end = end,
-        beginMillis = start.atZone(zone).toInstant().toEpochMilli(),
-        endMillis = end.atZone(zone).toInstant().toEpochMilli(),
+        start = begin.toLocalDateTime(),
+        end = finish.toLocalDateTime(),
+        beginMillis = begin.toInstant().toEpochMilli(),
+        endMillis = finish.toInstant().toEpochMilli(),
     )
 }
 

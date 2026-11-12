@@ -35,7 +35,7 @@
 ## 캘린더 일정
 - 시각이 있는 일정은 할 일과 같은 `placeBlocks`로 칸을 나눠 `TimelineBlock(event != null)`로 그리고, 칸 순서는 할 일의 끌어 놓은 시각(없으면 만든 시각)과 일정의 시작 시각을 함께 비교한다(`timelineOrder`). 일정은 체크·선택 모드·수정 시트 경로에 들어가지 않는다.
 - 끌기·길이 조절은 쓸 수 있는 캘린더에서 고른 날 안에 시작하고 끝나는 일정만 되고, 언제든지 줄에는 놓지 않는다(`Lifted.acceptsAnytime`). 읽기 전용 일정은 길게 누르면 안내만 띄운다. 놓은 벽시계를 기기 시간대로 읽어 시작·끝만 쓰고, 겹침·멈춤은 막지 않는다.
-- 반복 회차를 처음 옮기면 키가 새 예외 회차로 바뀐다. 실행 취소는 쓰기가 돌려준 키(`LastAction.EventMoved`)에 끌기 전 시각을 다시 쓰고, `pendingEvents`는 옛 키가 방출에서 사라져도 뺀다.
+- 반복 회차를 처음 옮기면 새 예외 회차가 생겨 옛 키로는 쓸 수 없다. 다음 쓰기와 실행 취소는 쓰기가 돌려준 회차(`writtenEventRefs`·`LastAction.EventMoved`)에 하고, `pendingEvents`는 옛 키가 방출에서 사라져도 뺀다.
 - 블록 key는 할 일 `task:<id>`, 일정 `event:<eventId>:<originalStart>`로 접두를 나눈다 — 같은 Compose key 공간에 놓인다.
 - 누르면 읽기 전용 시트(`openEventKey`)를 열고, 그 회차가 사본에서 사라지면 닫는다. 캘린더 앱 열기는 `PlanRoute`가 `ACTION_VIEW`로 낸다.
 
@@ -62,7 +62,7 @@
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥔다. 놓을 때만 `Intent.DropTask`(일정은 `DropEvent`)가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 할 일의 길이 조절은 `placeTask(Set(분), Shift, Keep)` 한 번이라 끌어 놓은 시각을 찍지 않는다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 길이가 몇 시간씩 줄어든다.
 - 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨져 그 위에서는 타임라인이 스크롤되지 않는다(`awaitDragOrLongPress`). 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 된다(`isDraggable`).
-- 놓았지만 아직 방출되지 않은 값은 `pendingStarts`·`pendingResizes`(할 일)와 `pendingEvents`(일정)가 덮고, `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패는 그 놓기의 값일 때만 빼고 `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
+- 놓았지만 아직 방출되지 않은 값은 `pendingStarts`·`pendingResizes`(할 일)와 `pendingEvents`(일정)가 덮고, `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패는 그 놓기의 값일 때만 되돌리고(일정은 그 쓰기 전 대기 값으로) `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
 - 놓기로 언제든지 줄 높이가 바뀌면 처음 바뀐 높이만 `timelineShiftPx`로 보정한다(조건은 `BlockDragState.dropResizePending` 주석). 일정의 `DropFailed(isEvent)`는 줄 높이를 바꾸지 않아 켜지 않는다.
 - 실행 취소는 놓기(일정 포함)·`MoveTasks`·`DeleteTasks` 가운데 마지막 동작 하나(`lastAction`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo`를 낸다. 동작 id(`actionSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비운다. 새 동작과 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 스낵바도 닫는다.
 

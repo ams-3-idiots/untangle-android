@@ -60,6 +60,7 @@ import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.TimeZone
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -5333,6 +5334,72 @@ class PlanViewModelTest {
             }
         }
         verify(exactly = 0) { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `반복 회차를 옮긴 뒤 사본이 따라오기 전에 다시 옮기면 쓰기가 돌려준 예외 회차에 쓴다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        val exception = PlanCalendarEventRef(eventId = 9, originalStartMillis = shown.originalStartMillis, originalEventId = 1)
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns exception
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        viewModel.handleIntent(PlanContract.Intent.ResizeEvent(shown.key, LocalTime.of(14, 0), 90))
+
+        coVerify { calendarRepository.setEventTime(exception, millis("${DAY}T14:00"), millis("${DAY}T15:30")) }
+    }
+
+    @Test
+    fun `이어서 옮긴 일정의 쓰기가 실패하면 직전에 놓은 자리로 돌아간다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } throws PlanCalendarWriteException(PlanCalendarWriteException.Reason.SYNC_OFF)
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(15, 0)))
+
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(14 * 60)
+    }
+
+    @Test
+    fun `사본이 놓은 시각을 실은 뒤 되돌리기가 실패하면 대기 값을 남기지 않아 다른 앱의 변경이 보인다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        eventFlow(DAY).value = listOf(event(1, "${DAY}T14:00", "${DAY}T15:00", originalStartMillis = shown.originalStartMillis))
+        coEvery { calendarRepository.setEventTime(any(), any(), any()) } throws SecurityException("permission")
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        assertThat(viewModel.state.pendingEvents).isEmpty()
+        eventFlow(DAY).value = listOf(event(1, "${DAY}T16:00", "${DAY}T17:00", originalStartMillis = shown.originalStartMillis))
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(16 * 60)
+    }
+
+    @Test
+    fun `서머타임으로 없는 시각에 놓으면 밀린 시작에서 길이를 재어 쓰고 그 자리에 그린다`() = runTest {
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+        try {
+            val day = LocalDate.of(2026, 3, 8)
+            val shown = event(1, "${day}T10:00", "${day}T11:00")
+            eventFlow(day).value = listOf(shown)
+            coEvery { calendarRepository.setEventTime(any(), any(), any()) } returns shown.ref
+            val viewModel = viewModel()
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(day))
+
+            viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(2, 30)))
+
+            coVerify { calendarRepository.setEventTime(shown.ref, millis("${day}T03:30"), millis("${day}T04:30")) }
+            assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(3 * 60 + 30)
+        } finally {
+            TimeZone.setDefault(zone)
+        }
     }
 
     @Test
