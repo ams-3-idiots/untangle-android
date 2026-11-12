@@ -26,16 +26,16 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.ZonedDateTime
 
-class CalendarEventReconcilerTest {
+class CalendarSyncAdapterTest {
 
     private val calendar = mockk<CalendarProviderReader>()
     private val eventDao = mockk<EventDao>(relaxed = true)
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
-    private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarEventReconcilerTest.authState }
+    private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarSyncAdapterTest.authState }
     private val transactionRunner = object : TransactionRunner {
         override suspend fun <T> run(block: suspend () -> T): T = block()
     }
-    private val reconciler = CalendarEventReconciler(calendar, eventDao, tokenManager, transactionRunner)
+    private val syncAdapter = CalendarSyncAdapter(calendar, eventDao, tokenManager, transactionRunner)
 
     @Test
     fun range_isThirtyDaysBeforeTodayMidnightToOneEightyDaysAfter() {
@@ -46,12 +46,12 @@ class CalendarEventReconcilerTest {
     }
 
     @Test
-    fun firstReconcile_insertsReadInstancesAndWritesStateWithCalendarAndRange() = runTest {
+    fun firstSync_insertsReadInstancesAndWritesStateWithCalendarAndRange() = runTest {
         link(GOOGLE)
         stored()
         calendarReturns(instance(1), instance(2))
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SYNCED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
 
         val state = slot<EventSyncStateEntity>()
         coVerify { eventDao.applyChangedEvents(match { it.map(EventEntity::eventId) == listOf(1L, 2L) }, emptyList(), capture(state)) }
@@ -73,7 +73,7 @@ class CalendarEventReconcilerTest {
         )
         calendarReturns(unchanged, instance(2, title = "new"))
 
-        reconcile()
+        sync()
 
         coVerify {
             eventDao.applyChangedEvents(
@@ -90,7 +90,7 @@ class CalendarEventReconcilerTest {
         stored()
         calendarReturns(instance(1))
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         assertNoWrites()
     }
@@ -110,7 +110,7 @@ class CalendarEventReconcilerTest {
         stored(state(fullHash = fullHash(rows)), *rows.toTypedArray())
         calendarReturns(instance(1), instance(2))
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SYNCED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
 
         coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
         coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
@@ -135,7 +135,7 @@ class CalendarEventReconcilerTest {
         stored(state(), instance(1).toEntity(7))
         coEvery { calendar.lookupCalendar(any()) } throws SecurityException()
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         assertNoWrites()
     }
@@ -146,7 +146,7 @@ class CalendarEventReconcilerTest {
         stored(state(), instance(1).toEntity(7))
         coEvery { calendar.lookupCalendar(any()) } returns null
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         assertNoWrites()
     }
@@ -158,7 +158,7 @@ class CalendarEventReconcilerTest {
         coEvery { calendar.lookupCalendar(any()) } returns device(GOOGLE)
         coEvery { calendar.loadInstances(any(), any()) } throws IllegalStateException("provider")
 
-        assertThat(runCatching { reconcile() }.isFailure).isTrue()
+        assertThat(runCatching { sync() }.isFailure).isTrue()
 
         assertNoWrites()
     }
@@ -168,7 +168,7 @@ class CalendarEventReconcilerTest {
         link(null)
         stored()
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
         coVerify(exactly = 0) { calendar.loadInstances(any(), any()) }
@@ -180,7 +180,7 @@ class CalendarEventReconcilerTest {
         link(null)
         stored(state(), instance(1).toEntity(7))
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         coVerify { eventDao.clearEventsAndSyncState() }
         coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
@@ -193,7 +193,7 @@ class CalendarEventReconcilerTest {
         stored(state(), instance(1).toEntity(7), instance(2).toEntity(7))
         calendarReturns(instance(5), instance(6), linked = other)
 
-        reconcile()
+        sync()
 
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
         coVerify {
@@ -211,7 +211,7 @@ class CalendarEventReconcilerTest {
         stored(state(), instance(1).toEntity(7))
         coEvery { calendar.lookupCalendar(any()) } throws SecurityException()
 
-        reconcile()
+        sync()
 
         assertNoWrites()
     }
@@ -223,7 +223,7 @@ class CalendarEventReconcilerTest {
         stored(state(), instance(1).toEntity(3))
         calendarReturns(instance(1), instance(2, iCalUid = null), linked = local)
 
-        reconcile()
+        sync()
 
         coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
         coVerify {
@@ -245,7 +245,7 @@ class CalendarEventReconcilerTest {
             listOf(instance(1))
         }
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         assertNoWrites()
     }
@@ -256,12 +256,12 @@ class CalendarEventReconcilerTest {
         stored()
         authState.value = AuthState.Unauthenticated
 
-        assertThat(reconcile()).isEqualTo(CalendarReconcileResult.SKIPPED)
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
     }
 
-    private suspend fun reconcile() = reconciler.reconcile(TODAY, ZONE)
+    private suspend fun sync() = syncAdapter.sync(TODAY, ZONE)
 
     private fun assertNoWrites() {
         coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }

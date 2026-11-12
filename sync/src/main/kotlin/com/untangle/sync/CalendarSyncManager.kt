@@ -8,8 +8,8 @@ import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.retryOnError
-import com.untangle.sync.data.CalendarEventReconciler
-import com.untangle.sync.data.CalendarReconcileResult
+import com.untangle.sync.data.CalendarSyncAdapter
+import com.untangle.sync.data.CalendarSyncResult
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -28,8 +28,8 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class CalendarEventSync @Inject internal constructor(
-    private val reconciler: CalendarEventReconciler,
+class CalendarSyncManager @Inject internal constructor(
+    private val syncAdapter: CalendarSyncAdapter,
     private val calendarObserver: CalendarProviderObserver,
     private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
@@ -38,7 +38,7 @@ class CalendarEventSync @Inject internal constructor(
     private val runLock = Mutex()
     private val requested = AtomicLong(0)
     private var covered = 0L
-    private var lastResult = CalendarReconcileResult.SKIPPED
+    private var lastResult = CalendarSyncResult.SKIPPED
     private var observeJob: Job? = null
 
     fun start() {
@@ -46,7 +46,7 @@ class CalendarEventSync @Inject internal constructor(
             object : DefaultLifecycleObserver {
                 override fun onStart(owner: LifecycleOwner) {
                     onForeground()
-                    scope.launch { reconcile() }
+                    scope.launch { sync() }
                 }
 
                 override fun onStop(owner: LifecycleOwner) = onBackground()
@@ -80,7 +80,7 @@ class CalendarEventSync @Inject internal constructor(
             .drop(1)
             .collect {
                 resubscribeIfForeground()
-                reconcile()
+                sync()
             }
     }
 
@@ -90,18 +90,18 @@ class CalendarEventSync @Inject internal constructor(
             // 권한이 없으면 관찰자 등록이 SecurityException을 던진다. 권한을 받은 뒤 연결이 바뀌거나 전면으로 돌아오면 다시 구독한다.
             .catch { if (it !is SecurityException) throw it }
             .debounce(CHANGE_DEBOUNCE_MS)
-            .collect { reconcile() }
+            .collect { sync() }
     }
 
     /** 부른 쪽이 취소돼도 실행은 끝까지 간다. */
-    internal suspend fun reconcile(): CalendarReconcileResult {
+    internal suspend fun sync(): CalendarSyncResult {
         val ticket = requested.incrementAndGet()
         return scope.async {
             runLock.withLock {
                 if (covered >= ticket) return@withLock lastResult
                 covered = requested.get()
-                runCatchingCancellable { reconciler.reconcile(LocalDate.now(), ZoneId.systemDefault()) }
-                    .getOrDefault(CalendarReconcileResult.FAILED)
+                runCatchingCancellable { syncAdapter.sync(LocalDate.now(), ZoneId.systemDefault()) }
+                    .getOrDefault(CalendarSyncResult.FAILED)
                     .also { lastResult = it }
             }
         }.await()

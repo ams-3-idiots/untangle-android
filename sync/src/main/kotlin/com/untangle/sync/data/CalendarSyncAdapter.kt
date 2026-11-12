@@ -16,7 +16,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import javax.inject.Inject
 
-internal enum class CalendarReconcileResult { SYNCED, SKIPPED, FAILED }
+internal enum class CalendarSyncResult { SYNCED, SKIPPED, FAILED }
 
 internal fun syncRange(today: LocalDate, zone: ZoneId): TimeRange = TimeRange(
     startMillis = today.minusDays(RANGE_PAST_DAYS).atStartOfDay(zone).toInstant().toEpochMilli(),
@@ -26,35 +26,35 @@ internal fun syncRange(today: LocalDate, zone: ZoneId): TimeRange = TimeRange(
 private const val RANGE_PAST_DAYS = 30L
 private const val RANGE_FUTURE_DAYS = 180L
 
-internal class CalendarEventReconciler @Inject constructor(
+internal class CalendarSyncAdapter @Inject constructor(
     private val calendar: CalendarProviderReader,
     private val eventDao: EventDao,
     private val tokenManager: TokenManager,
     private val transactionRunner: TransactionRunner,
 ) {
 
-    suspend fun reconcile(today: LocalDate, zone: ZoneId): CalendarReconcileResult {
+    suspend fun sync(today: LocalDate, zone: ZoneId): CalendarSyncResult {
         val link = eventDao.getCalendarLink()
         val state = eventDao.getSyncState()
         if (link == null) {
             // 연동을 끈 것만 비운다. 캘린더가 바뀐 것은 아래 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣는다.
             if (state != null) eventDao.clearEventsAndSyncState()
-            return CalendarReconcileResult.SKIPPED
+            return CalendarSyncResult.SKIPPED
         }
         // 콜드 스타트의 첫 전면 진입은 인증 하이드레이션보다 먼저 온다.
         if (tokenManager.authState.first { it != AuthState.Loading } != AuthState.Authenticated) {
-            return CalendarReconcileResult.SKIPPED
+            return CalendarSyncResult.SKIPPED
         }
 
         val info = link.toCalendarInfo()
         val range = syncRange(today, zone)
         val read = try {
-            val found = calendar.lookupCalendar(info) ?: return CalendarReconcileResult.SKIPPED
+            val found = calendar.lookupCalendar(info) ?: return CalendarSyncResult.SKIPPED
             val instances = calendar.loadInstances(info, range)
-                ?: return CalendarReconcileResult.SKIPPED
+                ?: return CalendarSyncResult.SKIPPED
             found to instances
         } catch (_: SecurityException) {
-            return CalendarReconcileResult.SKIPPED
+            return CalendarSyncResult.SKIPPED
         }
         val (found, instances) = read
 
@@ -70,7 +70,7 @@ internal class CalendarEventReconciler @Inject constructor(
         if (state != null && state.hasSameRange(range.startMillis, range.endMillisExclusive) &&
             state.fullHash == newState.fullHash
         ) {
-            if (state == newState) return CalendarReconcileResult.SYNCED
+            if (state == newState) return CalendarSyncResult.SYNCED
             return writeIfStillLinked(link) { eventDao.applyChangedEvents(emptyList(), emptyList(), newState) }
         }
 
@@ -81,11 +81,11 @@ internal class CalendarEventReconciler @Inject constructor(
     }
 
     /** 인증과 연결 확인이 쓰기와 한 트랜잭션이라, 회차를 읽는 동안 세션 폐기나 연결 바뀜이 있었으면 읽은 회차를 쓰지 않는다. */
-    private suspend fun writeIfStillLinked(link: CalendarLinkEntity, write: suspend () -> Unit): CalendarReconcileResult = transactionRunner.run {
-        if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarReconcileResult.SKIPPED
-        if (eventDao.getCalendarLink() != link) return@run CalendarReconcileResult.SKIPPED
+    private suspend fun writeIfStillLinked(link: CalendarLinkEntity, write: suspend () -> Unit): CalendarSyncResult = transactionRunner.run {
+        if (tokenManager.authState.value != AuthState.Authenticated) return@run CalendarSyncResult.SKIPPED
+        if (eventDao.getCalendarLink() != link) return@run CalendarSyncResult.SKIPPED
         write()
-        CalendarReconcileResult.SYNCED
+        CalendarSyncResult.SYNCED
     }
 }
 
