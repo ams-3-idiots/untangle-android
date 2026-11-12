@@ -29,7 +29,6 @@ private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Ma
 /** 연동 안내, 권한 요청, 캘린더 고르기를 한 화면에서 차례로 보인다. [onClose]로 나가면 연동은 그대로다. */
 @Composable
 fun CalendarLinkRoute(
-    changeCalendar: Boolean,
     onClose: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
@@ -48,10 +47,6 @@ fun CalendarLinkRoute(
                 canAskAgain = CALENDAR_PERMISSIONS.any { ActivityCompat.shouldShowRequestPermissionRationale(activity, it) },
             ),
         )
-    }
-
-    LaunchedEffect(viewModel) {
-        viewModel.handleIntent(CalendarLinkContract.Intent.Start(changeCalendar))
     }
 
     // 시스템 설정에서 권한을 바꾸고 돌아오는 경로가 있어 화면이 보일 때마다 다시 읽는다.

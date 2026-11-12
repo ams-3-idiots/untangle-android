@@ -21,19 +21,21 @@ internal class CalendarLinkViewModel @Inject constructor(
     private val calendarLinkRepository: CalendarLinkRepository,
 ) : BaseViewModel<State, Intent, Event, SideEffect>(State()) {
 
+    init {
+        // 이미 연동돼 있으면 안내를 건너뛰고 캘린더만 다시 고른다.
+        viewModelScope.launch {
+            val isLinked = runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull() != null
+            if (isLinked) {
+                dispatch(Event.Started(Step.Permission))
+                requestPermission()
+            } else {
+                dispatch(Event.Started(Step.Consent))
+            }
+        }
+    }
+
     override fun handleIntent(intent: Intent) {
         when (intent) {
-            is Intent.Start -> {
-                // 구성 변경으로 Route가 다시 보내도 흐름을 처음부터 다시 돌리지 않는다.
-                if (currentState.step != Step.None) return
-                if (intent.changeCalendar) {
-                    dispatch(Event.Started(Step.Permission))
-                    requestPermission()
-                } else {
-                    dispatch(Event.Started(Step.Consent))
-                }
-            }
-
             // 창이 떠 있는 동안 다시 요청하면 빈 결과가 바로 돌아와 거절로 읽힌다.
             Intent.Agree -> if (!currentState.isRequestingPermission) requestPermission()
 
@@ -100,13 +102,14 @@ internal class CalendarLinkViewModel @Inject constructor(
         is Event.Started -> state.copy(step = event.step)
         Event.PermissionRequested -> state.copy(isRequestingPermission = true)
         Event.PermissionAnswered -> state.copy(isRequestingPermission = false)
-        is Event.CalendarsLoaded -> state.copy(
+        // 목록 조회가 겹치면 먼저 연 목록을 지켜, 늦은 결과가 사용자가 고른 캘린더를 덮지 않게 한다.
+        is Event.CalendarsLoaded -> if (state.step == Step.Picker) state else state.copy(
             step = Step.Picker,
             calendars = event.calendars,
             selectedId = event.selectedId,
             isLoadFailed = false,
         )
-        Event.CalendarsLoadFailed -> state.copy(step = Step.Picker, isLoadFailed = true)
+        Event.CalendarsLoadFailed -> if (state.step == Step.Picker) state else state.copy(step = Step.Picker, isLoadFailed = true)
         is Event.CalendarSelected -> state.copy(selectedId = event.id)
         Event.SettingsGuideOpened -> state.copy(isSettingsGuideOpen = true)
         Event.SettingsOpened -> state.copy(isSettingsGuideOpen = false, isAwaitingSettingsReturn = true)

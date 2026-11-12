@@ -22,8 +22,6 @@ internal interface CalendarLinkContract {
 
     sealed interface Intent : BaseContract.Intent {
 
-        data class Start(val changeCalendar: Boolean) : Intent
-
         data object Agree : Intent
 
         /** [canAskAgain]이 거짓이면 다시 요청해도 창이 뜨지 않는다. */

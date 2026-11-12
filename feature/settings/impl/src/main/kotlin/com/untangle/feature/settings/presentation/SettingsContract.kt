@@ -57,7 +57,7 @@ internal interface SettingsContract {
 
         data object NavigateToPrivacy : SideEffect
 
-        data class NavigateToCalendarLink(val changeCalendar: Boolean) : SideEffect
+        data object NavigateToCalendarLink : SideEffect
 
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect

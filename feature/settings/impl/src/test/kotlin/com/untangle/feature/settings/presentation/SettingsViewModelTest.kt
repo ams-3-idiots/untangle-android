@@ -57,23 +57,23 @@ class SettingsViewModelTest {
     )
 
     @Test
-    fun `꺼진 연동을 켜면 안내 화면부터 시작하는 연동 화면으로 간다`() = runTest {
+    fun `꺼진 연동을 켜면 연동 화면으로 간다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
         vm.handleIntent(SettingsContract.Intent.CalendarLinkToggled(checked = true, isOnline = false))
 
-        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = false))
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink)
     }
 
     @Test
-    fun `켜진 연동의 항목을 누르면 캘린더 바꾸기로 간다`() = runTest {
+    fun `켜진 연동의 항목을 누르면 연동 화면으로 간다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
         vm.handleIntent(SettingsContract.Intent.ChangeCalendar)
 
-        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = true))
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink)
     }
 
     @Test

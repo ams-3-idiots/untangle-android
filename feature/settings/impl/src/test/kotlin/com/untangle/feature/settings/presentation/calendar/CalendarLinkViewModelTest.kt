@@ -47,7 +47,6 @@ class CalendarLinkViewModelTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(Intent.Start(changeCalendar = false))
         assertThat(vm.uiState.value.step).isEqualTo(Step.Consent)
         assertThat(effects).isEmpty()
 
@@ -59,8 +58,6 @@ class CalendarLinkViewModelTest {
     fun `권한 창이 떠 있는 동안 연동하기를 다시 눌러도 권한을 한 번만 요청한다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Start(changeCalendar = false))
-
         vm.handleIntent(Intent.Agree)
         vm.handleIntent(Intent.Agree)
 
@@ -68,20 +65,31 @@ class CalendarLinkViewModelTest {
     }
 
     @Test
-    fun `다시 보낸 시작은 흐름을 처음부터 다시 돌리지 않는다`() = runTest {
+    fun `이미 연동돼 있으면 안내 없이 권한부터 묻는다`() = runTest {
+        coEvery { calendarLinkRepository.linkedCalendarId() } returns GOOGLE_OTHER.id
+
         val vm = viewModel()
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(Intent.Start(changeCalendar = true))
-        vm.handleIntent(Intent.Start(changeCalendar = true))
-
+        assertThat(vm.uiState.value.step).isEqualTo(Step.Permission)
         assertThat(effects).containsExactly(SideEffect.RequestPermission)
+    }
+
+    @Test
+    fun `목록 조회가 겹쳐도 늦은 결과가 고른 캘린더를 덮지 않는다`() = runTest {
+        val vm = viewModel()
+        vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
+        vm.handleIntent(Intent.Select(GOOGLE_OTHER.id))
+
+        vm.handleIntent(Intent.Agree)
+        vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
+
+        assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
     }
 
     @Test
     fun `권한을 허락하면 캘린더 고르기가 뜬다`() = runTest {
         val vm = viewModel()
-        vm.handleIntent(Intent.Start(changeCalendar = false))
         vm.handleIntent(Intent.Agree)
 
         vm.handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
@@ -94,8 +102,6 @@ class CalendarLinkViewModelTest {
     fun `창으로 거절하면 연동을 켜지 않고 나간다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Start(changeCalendar = false))
-
         vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = true))
 
         assertThat(effects).containsExactly(SideEffect.Close)
@@ -106,7 +112,6 @@ class CalendarLinkViewModelTest {
     fun `창 없이 거절로 돌아오면 시스템 설정 안내를 띄우고 허락하고 돌아오면 고르기가 뜬다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Start(changeCalendar = false))
         vm.handleIntent(Intent.Agree)
 
         vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = false))
@@ -124,7 +129,6 @@ class CalendarLinkViewModelTest {
     fun `시스템 설정에서 허락하지 않고 돌아오면 연동을 켜지 않고 나간다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Start(changeCalendar = false))
         vm.handleIntent(Intent.PermissionResult(granted = false, canAskAgain = false))
         vm.handleIntent(Intent.OpenAppSettings)
 
@@ -137,8 +141,6 @@ class CalendarLinkViewModelTest {
     fun `시스템 설정으로 보내기 전의 화면 복귀는 무시한다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)
-        vm.handleIntent(Intent.Start(changeCalendar = false))
-
         vm.handleIntent(Intent.Resumed(granted = true))
 
         assertThat(vm.uiState.value.step).isEqualTo(Step.Consent)
@@ -209,9 +211,7 @@ class CalendarLinkViewModelTest {
 
     private fun pickerWith(calendars: List<DeviceCalendar>): CalendarLinkViewModel {
         coEvery { calendarLinkRepository.loadCalendars() } returns calendars
-        // 안내 화면 시작은 효과를 내지 않아, 뒤에서 모은 효과에 권한 요청이 섞이지 않는다.
         return viewModel().apply {
-            handleIntent(Intent.Start(changeCalendar = false))
             handleIntent(Intent.PermissionResult(granted = true, canAskAgain = true))
         }
     }

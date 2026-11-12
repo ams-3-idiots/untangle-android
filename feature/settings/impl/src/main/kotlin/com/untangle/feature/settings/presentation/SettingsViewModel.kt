@@ -85,7 +85,7 @@ internal class SettingsViewModel @Inject constructor(
                 analytics.logEvent("settings_contact_tapped")
 
             is SettingsContract.Intent.CalendarLinkToggled -> when {
-                intent.checked -> setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = false))
+                intent.checked -> setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink)
                 // 끄기는 서버 사본을 지우는 일이라 연결이 없으면 시작하지 않는다.
                 !intent.isOnline -> setSideEffect(
                     SettingsContract.SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_offline)),
@@ -101,7 +101,7 @@ internal class SettingsViewModel @Inject constructor(
             }
 
             SettingsContract.Intent.ChangeCalendar ->
-                setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink(changeCalendar = true))
+                setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink)
 
             SettingsContract.Intent.DeleteAccount -> {
                 // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
