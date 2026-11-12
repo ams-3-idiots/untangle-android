@@ -24,6 +24,7 @@ import com.untangle.feature.plan.domain.model.PlanTaskDetail
 import com.untangle.feature.plan.domain.model.PlanTaskSchedule
 import com.untangle.feature.plan.domain.model.PlanViewMode
 import com.untangle.feature.plan.domain.model.ReminderMove
+import com.untangle.feature.plan.domain.repository.PlanCalendarRepository
 import com.untangle.feature.plan.domain.repository.PlanRepository
 import com.untangle.feature.plan.domain.usecase.SavePlanEditUseCase
 import com.untangle.feature.plan.logPlanEntry
@@ -71,6 +72,7 @@ private const val KEY_LAST_REQUEST_ID = "plan.lastRequestId"
 @HiltViewModel
 internal class PlanViewModel @Inject constructor(
     private val planRepository: PlanRepository,
+    private val planCalendarRepository: PlanCalendarRepository,
     private val engagementRepository: PlanEngagementRepository,
     private val savePlanEditUseCase: SavePlanEditUseCase,
     private val analyticsHelper: AnalyticsHelper,
@@ -93,7 +95,9 @@ internal class PlanViewModel @Inject constructor(
         viewModelScope.launch {
             requestedDay
                 .flatMapLatest { day ->
-                    planRepository.observeDay(day).map { tasks -> PlanContract.Event.DayLoaded(day, tasks) }
+                    combine(planRepository.observeDay(day), planCalendarRepository.observeEvents(day)) { tasks, events ->
+                        PlanContract.Event.DayLoaded(day, tasks, events)
+                    }
                 }
                 .collect {
                     dispatch(it)
@@ -212,6 +216,11 @@ internal class PlanViewModel @Inject constructor(
                 }
             is PlanContract.Intent.CheckSubtask -> checkSubtask(intent.taskId, intent.subtaskId)
             is PlanContract.Intent.OpenTask -> openTask(intent.id)
+            is PlanContract.Intent.OpenEvent -> dispatch(PlanContract.Event.EventSheetChanged(intent.key))
+            PlanContract.Intent.CloseEvent -> dispatch(PlanContract.Event.EventSheetChanged(null))
+            PlanContract.Intent.OpenEventInCalendar -> currentState.openEvent?.let {
+                setSideEffect(PlanContract.SideEffect.OpenCalendarEvent(it.eventId, it.beginMillis, it.endMillis))
+            }
 
             is PlanContract.Intent.DraftTitleChanged ->
                 updateDraft { it.copy(title = intent.title) }
@@ -326,6 +335,8 @@ internal class PlanViewModel @Inject constructor(
                 state.copy(
                     day = event.day,
                     tasks = event.tasks,
+                    events = event.events,
+                    openEventKey = state.openEventKey?.takeIf { key -> event.events.any { it.key == key } },
                     isDayLoaded = true,
                     pendingStarts = state.stillPending(event),
                     pendingResizes = state.stillResizing(event),
@@ -337,6 +348,7 @@ internal class PlanViewModel @Inject constructor(
                         event.tasks.remainingTaskIds() + state.taskCompletionHolds,
                     ),
                 ).pruneSelection()
+            is PlanContract.Event.EventSheetChanged -> state.copy(openEventKey = event.key)
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
             is PlanContract.Event.DatesWithTasksLoaded -> state.copy(datesWithTasks = event.dates)
@@ -437,6 +449,7 @@ internal class PlanViewModel @Inject constructor(
         is PlanContract.Intent.ReorderAnytime,
         is PlanContract.Intent.CheckSubtask,
         is PlanContract.Intent.OpenTask,
+        is PlanContract.Intent.OpenEvent,
         is PlanContract.Intent.ChangeViewMode,
         is PlanContract.Intent.DropTask,
         is PlanContract.Intent.ResizeTask,
