@@ -2,6 +2,7 @@ package com.untangle.feature.settings.presentation.calendar
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -30,6 +31,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.untangle.core.designsystem.component.UntangleButton
 import com.untangle.core.designsystem.component.UntangleCard
 import com.untangle.core.designsystem.component.UntangleDialog
@@ -39,6 +42,7 @@ import com.untangle.core.designsystem.theme.UntangleTheme
 import com.untangle.core.ui.component.UntangleScreenHeader
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.DeviceCalendar
+import com.untangle.feature.settings.domain.model.UnlinkScope
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.State
 import com.untangle.feature.settings.presentation.component.SettingsGroup
@@ -112,6 +116,72 @@ internal fun CalendarLinkScreen(
             onConfirm = { onIntent(Intent.OpenAppSettings) },
             onDismissRequest = { onIntent(Intent.DismissSettingsGuide) },
         )
+    }
+    if (state.isUnlinkDialogOpen) {
+        UnlinkDialog(onIntent)
+    }
+}
+
+// UntangleDialog는 버튼이 둘이라 세 선택지를 담지 못한다.
+@Composable
+private fun UnlinkDialog(onIntent: (Intent) -> Unit) {
+    val colors = UntangleTheme.colors
+    val dimens = UntangleTheme.dimens
+    val dismiss = { onIntent(Intent.DismissUnlinkDialog) }
+
+    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = dimens.space6)
+                .fillMaxWidth()
+                .background(colors.background.basic, UntangleTheme.shapes.card)
+                .padding(dimens.space6),
+        ) {
+            Text(
+                text = stringResource(R.string.settings_calendar_unlink_title),
+                style = UntangleTheme.typography.title3,
+                color = colors.label.strong,
+            )
+            Spacer(Modifier.height(dimens.space2))
+            Text(
+                text = stringResource(R.string.settings_calendar_unlink_body),
+                style = UntangleTheme.typography.body3,
+                color = colors.label.neutral,
+            )
+            Spacer(Modifier.height(dimens.space6))
+            Column(verticalArrangement = Arrangement.spacedBy(dimens.space2)) {
+                DialogChoice(
+                    text = stringResource(R.string.settings_calendar_unlink_from_now),
+                    color = colors.priorityHigh.strong,
+                    onClick = { onIntent(Intent.Unlink(UnlinkScope.FROM_NOW)) },
+                )
+                DialogChoice(
+                    text = stringResource(R.string.settings_calendar_unlink_all),
+                    color = colors.priorityHigh.strong,
+                    onClick = { onIntent(Intent.Unlink(UnlinkScope.ALL)) },
+                )
+                DialogChoice(
+                    text = stringResource(R.string.settings_calendar_unlink_cancel),
+                    color = colors.label.strong,
+                    onClick = dismiss,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DialogChoice(text: String, color: Color, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(UntangleTheme.dimens.space12)
+            .clip(UntangleTheme.shapes.md)
+            .background(UntangleTheme.colors.background.darkgray)
+            .clickable(role = Role.Button, onClick = onClick),
+    ) {
+        Text(text = text, style = UntangleTheme.typography.button2, color = color)
     }
 }
 

@@ -47,12 +47,22 @@ internal class CalendarLinkViewModel @Inject constructor(
                 currentState.linkedId == null -> dispatch(Event.Disabled)
                 // 끄기는 서버 사본을 지우는 일이라 연결이 없으면 시작하지 않는다.
                 !intent.isOnline -> showMessage(uiText(R.string.settings_calendar_unlink_offline))
-                else -> viewModelScope.launch {
-                    runCatchingCancellable { calendarLinkRepository.unlink() }
-                        .onSuccess { dispatch(Event.Disabled) }
+                else -> dispatch(Event.UnlinkDialogOpened)
+            }
+
+            is Intent.Unlink -> {
+                dispatch(Event.UnlinkDialogClosed)
+                viewModelScope.launch {
+                    runCatchingCancellable { calendarLinkRepository.unlink(intent.scope) }
+                        .onSuccess {
+                            dispatch(Event.Disabled)
+                            showMessage(uiText(R.string.settings_calendar_unlinked))
+                        }
                         .onFailure { showMessage(uiText(R.string.settings_calendar_unlink_failure)) }
                 }
             }
+
+            Intent.DismissUnlinkDialog -> dispatch(Event.UnlinkDialogClosed)
 
             Intent.OpenAppSettings -> {
                 dispatch(Event.SettingsOpened)
@@ -109,6 +119,8 @@ internal class CalendarLinkViewModel @Inject constructor(
         is Event.CalendarsLoaded -> state.copy(calendars = event.calendars, isLoadFailed = false)
         Event.CalendarsLoadFailed -> state.copy(isLoadFailed = true)
         is Event.CalendarSelected -> state.copy(selectedId = event.id)
+        Event.UnlinkDialogOpened -> state.copy(isUnlinkDialogOpen = true)
+        Event.UnlinkDialogClosed -> state.copy(isUnlinkDialogOpen = false)
         Event.SettingsGuideOpened -> state.copy(isSettingsGuideOpen = true)
         Event.SettingsGuideClosed -> state.copy(isSettingsGuideOpen = false)
         Event.SettingsOpened -> state.copy(isSettingsGuideOpen = false, isAwaitingSettingsReturn = true)

@@ -33,6 +33,12 @@
     <string name="settings_row_calendar_link">Kalender verbinden</string>
     <string name="settings_calendar_unlink_offline">Du kannst das nur mit Internetverbindung ausschalten.</string>
     <string name="settings_calendar_unlink_failure">Ausschalten fehlgeschlagen. Bitte versuch es noch einmal.</string>
+    <string name="settings_calendar_unlink_title">Kalenderverknüpfung ausschalten?</string>
+    <string name="settings_calendar_unlink_body">Wähle, was mit deinen vorhandenen Terminen passieren soll.</string>
+    <string name="settings_calendar_unlink_from_now">Künftige Termine entfernen</string>
+    <string name="settings_calendar_unlink_all">Alle Termine entfernen</string>
+    <string name="settings_calendar_unlink_cancel">Abbrechen</string>
+    <string name="settings_calendar_unlinked">Verknüpfung ausgeschaltet.</string>
     <string name="settings_calendar_builtin">Gerätekalender</string>
     <string name="settings_calendar_builtin_off">Einschalten, um einen Kalender auszuwählen</string>
     <string name="settings_calendar_builtin_choose">Wähle einen Kalender aus</string>

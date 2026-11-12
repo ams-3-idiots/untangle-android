@@ -3,6 +3,7 @@ package com.untangle.feature.settings.presentation.calendar
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.settings.domain.model.DeviceCalendar
+import com.untangle.feature.settings.domain.model.UnlinkScope
 
 internal interface CalendarLinkContract {
 
@@ -15,6 +16,7 @@ internal interface CalendarLinkContract {
         val isSettingsGuideOpen: Boolean = false,
         val isAwaitingSettingsReturn: Boolean = false,
         val isSaving: Boolean = false,
+        val isUnlinkDialogOpen: Boolean = false,
     ) : BaseContract.State {
 
         val linkedCalendar: DeviceCalendar?
@@ -36,6 +38,10 @@ internal interface CalendarLinkContract {
 
         data class Resumed(val granted: Boolean) : Intent
 
+        data class Unlink(val scope: UnlinkScope) : Intent
+
+        data object DismissUnlinkDialog : Intent
+
         data class Select(val id: Long) : Intent
 
         data object Save : Intent
@@ -56,6 +62,10 @@ internal interface CalendarLinkContract {
         data object CalendarsLoadFailed : Event
 
         data class CalendarSelected(val id: Long) : Event
+
+        data object UnlinkDialogOpened : Event
+
+        data object UnlinkDialogClosed : Event
 
         data object SettingsGuideOpened : Event
 

@@ -33,6 +33,12 @@
     <string name="settings_row_calendar_link">Conectar calendario</string>
     <string name="settings_calendar_unlink_offline">Puedes desactivarlo cuando tengas conexión a internet.</string>
     <string name="settings_calendar_unlink_failure">No se pudo desactivar. Inténtalo de nuevo.</string>
+    <string name="settings_calendar_unlink_title">¿Desactivar la vinculación del calendario?</string>
+    <string name="settings_calendar_unlink_body">Elige qué hacer con tus eventos existentes.</string>
+    <string name="settings_calendar_unlink_from_now">Quitar los eventos futuros</string>
+    <string name="settings_calendar_unlink_all">Quitar todos los eventos</string>
+    <string name="settings_calendar_unlink_cancel">Cancelar</string>
+    <string name="settings_calendar_unlinked">Vinculación desactivada.</string>
     <string name="settings_calendar_builtin">Calendario del dispositivo</string>
     <string name="settings_calendar_builtin_off">Actívalo para elegir un calendario</string>
     <string name="settings_calendar_builtin_choose">Elige un calendario</string>

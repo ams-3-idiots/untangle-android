@@ -43,6 +43,12 @@
     <string name="settings_calendar_link_body" translatable="false">%1$s · %2$s</string>
     <string name="settings_calendar_unlink_offline">You can turn this off while you’re connected to the internet.</string>
     <string name="settings_calendar_unlink_failure">Couldn’t turn it off. Please try again.</string>
+    <string name="settings_calendar_unlink_title">Turn off calendar sync?</string>
+    <string name="settings_calendar_unlink_body">Choose what to do with your existing events.</string>
+    <string name="settings_calendar_unlink_from_now">Remove events from now on</string>
+    <string name="settings_calendar_unlink_all">Remove all events</string>
+    <string name="settings_calendar_unlink_cancel">Cancel</string>
+    <string name="settings_calendar_unlinked">Calendar sync turned off.</string>
     <string name="settings_calendar_builtin">Device calendar</string>
     <string name="settings_calendar_builtin_off">Turn on to choose a calendar</string>
     <string name="settings_calendar_builtin_choose">Choose one calendar</string>

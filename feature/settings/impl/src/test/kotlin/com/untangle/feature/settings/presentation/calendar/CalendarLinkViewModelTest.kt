@@ -4,6 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.settings.R
 import com.untangle.feature.settings.domain.model.DeviceCalendar
+import com.untangle.feature.settings.domain.model.UnlinkScope
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.Intent
 import com.untangle.feature.settings.presentation.calendar.CalendarLinkContract.SideEffect
@@ -202,18 +203,48 @@ class CalendarLinkViewModelTest {
 
         assertThat(vm.uiState.value.isEnabled).isFalse()
         assertThat(vm.uiState.value.selectedId).isNull()
-        coVerify(exactly = 0) { calendarLinkRepository.unlink() }
+        coVerify(exactly = 0) { calendarLinkRepository.unlink(any()) }
     }
 
     @Test
-    fun `연결돼 있을 때 끄면 연결을 지우고 꺼진다`() = runTest {
+    fun `연결돼 있을 때 끄면 지우기 전에 남길 일정을 묻는다`() = runTest {
         val vm = linkedTo(GOOGLE_OTHER)
 
         vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
 
-        coVerify(exactly = 1) { calendarLinkRepository.unlink() }
-        assertThat(vm.uiState.value.isEnabled).isFalse()
-        assertThat(vm.uiState.value.linkedId).isNull()
+        assertThat(vm.uiState.value.isUnlinkDialogOpen).isTrue()
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+        coVerify(exactly = 0) { calendarLinkRepository.unlink(any()) }
+    }
+
+    @Test
+    fun `고른 범위로 연결을 지우고 꺼진 뒤 알린다`() = runTest {
+        for (scope in UnlinkScope.entries) {
+            val vm = linkedTo(GOOGLE_OTHER)
+            val effects = collectSideEffects(vm)
+            vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+
+            vm.handleIntent(Intent.Unlink(scope))
+
+            coVerify(exactly = 1) { calendarLinkRepository.unlink(scope) }
+            assertThat(vm.uiState.value.isUnlinkDialogOpen).isFalse()
+            assertThat(vm.uiState.value.isEnabled).isFalse()
+            assertThat(vm.uiState.value.linkedId).isNull()
+            assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlinked)))
+        }
+    }
+
+    @Test
+    fun `끄기를 취소하면 연결을 지우지 않고 켜진 채 남는다`() = runTest {
+        val vm = linkedTo(GOOGLE_OTHER)
+        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+
+        vm.handleIntent(Intent.DismissUnlinkDialog)
+
+        assertThat(vm.uiState.value.isUnlinkDialogOpen).isFalse()
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+        assertThat(vm.uiState.value.linkedId).isEqualTo(GOOGLE_OTHER.id)
+        coVerify(exactly = 0) { calendarLinkRepository.unlink(any()) }
     }
 
     @Test
@@ -223,18 +254,18 @@ class CalendarLinkViewModelTest {
 
         vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = false))
 
-        coVerify(exactly = 0) { calendarLinkRepository.unlink() }
+        coVerify(exactly = 0) { calendarLinkRepository.unlink(any()) }
         assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_offline)))
         assertThat(vm.uiState.value.isEnabled).isTrue()
     }
 
     @Test
     fun `연결을 지우지 못하면 안내하고 켜진 채 남는다`() = runTest {
-        coEvery { calendarLinkRepository.unlink() } throws IOException("disk")
+        coEvery { calendarLinkRepository.unlink(any()) } throws IOException("disk")
         val vm = linkedTo(GOOGLE_OTHER)
         val effects = collectSideEffects(vm)
 
-        vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = true))
+        vm.handleIntent(Intent.Unlink(UnlinkScope.FROM_NOW))
 
         assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_failure)))
         assertThat(vm.uiState.value.linkedId).isEqualTo(GOOGLE_OTHER.id)

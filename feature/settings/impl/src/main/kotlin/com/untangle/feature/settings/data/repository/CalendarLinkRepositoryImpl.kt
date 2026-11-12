@@ -7,6 +7,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.feature.settings.domain.model.DeviceCalendar
+import com.untangle.feature.settings.domain.model.UnlinkScope
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
 import javax.inject.Inject
 
@@ -39,8 +40,13 @@ internal class CalendarLinkRepositoryImpl @Inject constructor(
         )
     }
 
-    override suspend fun unlink() {
-        eventDao.deleteCalendarLink()
+    override suspend fun unlink(scope: UnlinkScope) {
+        eventDao.unlinkCalendar(
+            keepStartedBeforeMillis = when (scope) {
+                UnlinkScope.FROM_NOW -> System.currentTimeMillis()
+                UnlinkScope.ALL -> null
+            },
+        )
     }
 }
 

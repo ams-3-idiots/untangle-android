@@ -33,6 +33,12 @@
     <string name="settings_row_calendar_link">캘린더 연결</string>
     <string name="settings_calendar_unlink_offline">인터넷에 연결되어 있을 때 끌 수 있어요.</string>
     <string name="settings_calendar_unlink_failure">끄지 못했어요. 다시 시도해 주세요.</string>
+    <string name="settings_calendar_unlink_title">캘린더 연동을 끌까요?</string>
+    <string name="settings_calendar_unlink_body">기존 일정을 어떻게 처리할지 선택해 주세요.</string>
+    <string name="settings_calendar_unlink_from_now">오늘 이후 일정 제거</string>
+    <string name="settings_calendar_unlink_all">모든 일정 제거</string>
+    <string name="settings_calendar_unlink_cancel">취소</string>
+    <string name="settings_calendar_unlinked">연동을 껐어요.</string>
     <string name="settings_calendar_builtin">내장 캘린더</string>
     <string name="settings_calendar_builtin_off">켜면 캘린더를 고를 수 있어요</string>
     <string name="settings_calendar_builtin_choose">캘린더 하나를 골라 주세요</string>
