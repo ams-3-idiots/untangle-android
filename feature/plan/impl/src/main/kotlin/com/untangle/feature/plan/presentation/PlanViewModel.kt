@@ -7,6 +7,7 @@ import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
+import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
 import com.untangle.feature.plan.data.repository.PlanEngagementRepository
@@ -307,6 +308,7 @@ internal class PlanViewModel @Inject constructor(
         if (savedStateHandle.get<String>(KEY_LAST_REQUEST_ID) == request.id) return
         val markHandled = { savedStateHandle[KEY_LAST_REQUEST_ID] = request.id }
         endSelection()
+        dispatch(PlanContract.Event.EventSheetChanged(null))
         when (request) {
             is PlanRequest.ShowToday -> {
                 handleIntent(PlanContract.Intent.OpenToday)
@@ -331,14 +333,16 @@ internal class PlanViewModel @Inject constructor(
 
     override fun reduce(state: PlanContract.State, event: PlanContract.Event): PlanContract.State =
         when (event) {
-            is PlanContract.Event.DayLoaded ->
+            is PlanContract.Event.DayLoaded -> {
+                val pending = state.stillPending(event)
                 state.copy(
                     day = event.day,
                     tasks = event.tasks,
                     events = event.events,
                     openEventKey = state.openEventKey?.takeIf { key -> event.events.any { it.key == key } },
                     isDayLoaded = true,
-                    pendingStarts = state.stillPending(event),
+                    pendingStarts = pending,
+                    pendingDroppedAt = state.pendingDroppedAt.filterKeys(pending::containsKey),
                     pendingResizes = state.stillResizing(event),
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
                     completingSubtaskIds = state.completingSubtaskIds.intersect(
@@ -348,6 +352,7 @@ internal class PlanViewModel @Inject constructor(
                         event.tasks.remainingTaskIds() + state.taskCompletionHolds,
                     ),
                 ).pruneSelection()
+            }
             is PlanContract.Event.EventSheetChanged -> state.copy(openEventKey = event.key)
             is PlanContract.Event.DaySelected -> state.copy(selectedDay = event.day, savedScroll = null)
             is PlanContract.Event.TodayRefreshed -> state.copy(today = event.today)
@@ -396,6 +401,7 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Event.TaskDropped ->
                 state.copy(
                     pendingStarts = state.pendingStarts + (event.taskId to event.startTime),
+                    pendingDroppedAt = state.pendingDroppedAt + (event.taskId to event.droppedAt),
                     pendingResizes = state.pendingResizes - event.taskId,
                 )
             // 대기 값이 그 놓기의 값일 때만 지워, 같은 할 일을 다른 시각으로 다시 놓았으면 뒤의 놓기를 남긴다.
@@ -677,7 +683,8 @@ internal class PlanViewModel @Inject constructor(
 
     private fun dropTask(taskId: String, startTime: LocalTime?) {
         val task = currentState.tasks.firstOrNull { it.id == taskId } ?: return
-        dispatch(PlanContract.Event.TaskDropped(task.id, startTime))
+        // ponytail: 저장소가 찍는 놓은 시각과 몇 ms 어긋난다. 그 사이에 시작하는 일정만 방출 때 칸이 바뀐다.
+        dispatch(PlanContract.Event.TaskDropped(task.id, startTime, Instant.now().toUtcIsoMillis()))
         // 길이를 알 수 없어 기본 길이로 그려지는 할 일은 그 길이를 소요시간으로 남긴다 — 시트와 블록이 같은 값을 보인다.
         val isDefaultLength = (task.estimatedMinutes ?: 0) <= 0 && task.subtaskMinutesSum <= 0
         writePlacement(

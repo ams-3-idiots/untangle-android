@@ -112,8 +112,8 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingResizes) { state.blocks }
-    val eventBlocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingResizes) { state.eventBlocks }
+    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.blocks }
+    val eventBlocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.eventBlocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)

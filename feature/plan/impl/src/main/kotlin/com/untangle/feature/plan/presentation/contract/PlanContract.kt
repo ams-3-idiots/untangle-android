@@ -21,7 +21,6 @@ import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
-import com.untangle.feature.plan.presentation.util.timelineOrder
 import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -66,6 +65,8 @@ internal interface PlanContract {
         val taskCompletionHolds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
+        // 대기 중인 놓기가 저장될 때 찍힐 놓은 시각이다. 칸 순서를 방출 전후로 같게 둔다.
+        val pendingDroppedAt: Map<String, String> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
         // null이면 선택 모드가 아니다.
         val selectedIds: Set<String>? = null,
@@ -77,22 +78,19 @@ internal interface PlanContract {
                 tasks
             } else {
                 tasks.map { task ->
-                    val dropped = if (task.id in pendingStarts) task.copy(startTime = pendingStarts[task.id]) else task
+                    val dropped = if (task.id in pendingStarts) {
+                        val start = pendingStarts[task.id]
+                        task.copy(startTime = start, droppedAt = if (start != null) pendingDroppedAt[task.id] ?: task.droppedAt else task.droppedAt)
+                    } else {
+                        task
+                    }
                     pendingResizes[task.id]
                         ?.let { dropped.copy(startTime = it.startTime, estimatedMinutes = it.minutes) }
                         ?: dropped
                 }
             }
 
-        // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 칸 배정 순서의 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다.
-        // 길이 조절은 놓은 시각을 바꾸지 않으므로 pendingResizes는 이 순서에 넣지 않는다.
-        private val placements: List<BlockPlacement>
-            get() = placeBlocks(
-                day,
-                shownTasks,
-                events,
-                compareBy<TimelineItem> { it is TimelineItem.Task && pendingStarts[it.task.id] != null }.then(timelineOrder),
-            )
+        private val placements: List<BlockPlacement> get() = placeBlocks(day, shownTasks, events)
 
         val blocks: List<TimelineBlock>
             get() = placements.mapNotNull { placement ->
@@ -370,7 +368,7 @@ internal interface PlanContract {
 
         data class TaskCompletionCancelled(val taskId: String) : Event
 
-        data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
+        data class TaskDropped(val taskId: String, val startTime: LocalTime?, val droppedAt: String) : Event
 
         data class DropReverted(val taskId: String, val startTime: LocalTime?) : Event
 

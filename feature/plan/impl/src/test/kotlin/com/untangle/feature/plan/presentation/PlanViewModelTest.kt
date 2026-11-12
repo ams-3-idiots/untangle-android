@@ -8,6 +8,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
+import com.untangle.core.common.time.toUtcIsoMillis
 import com.untangle.feature.plan.data.repository.PlanEngagementRepository
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
@@ -5194,6 +5195,41 @@ class PlanViewModelTest {
         eventFlow(DAY).value = listOf(shown)
 
         assertThat(viewModel.state.openEventKey).isNull()
+    }
+
+    @Test
+    fun `외부 요청이 오면 열린 일정 시트를 닫는다`() {
+        val shown = event(7, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.OpenEvent(shown.key))
+
+        viewModel.onExternalRequest(PlanRequest.ShowToday("r1"))
+
+        assertThat(viewModel.state.openEventKey).isNull()
+    }
+
+    @Test
+    fun `나중에 시작하는 일정과 겹치게 놓은 할 일은 저장 전후 모두 일정보다 앞 칸이다`() {
+        val future = LocalDate.of(2099, 1, 5)
+        dayFlow(future).value = listOf(task("a", order = 0, plannedFor = future))
+        eventFlow(future).value = listOf(event(1, "${future}T10:00", "${future}T11:00"))
+        val viewModel = viewModel()
+        viewModel.handleIntent(PlanContract.Intent.SelectDay(future))
+        holdWrite()
+
+        viewModel.handleIntent(PlanContract.Intent.DropTask("a", LocalTime.of(10, 0)))
+
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.state.eventBlocks.single().column).isEqualTo(1)
+
+        dayFlow(future).value = listOf(
+            task("a", start = "10:00", order = 0, plannedFor = future, droppedAt = Instant.now().toUtcIsoMillis()),
+        )
+
+        assertThat(viewModel.state.pendingStarts).isEmpty()
+        assertThat(viewModel.block("a").column).isEqualTo(0)
+        assertThat(viewModel.state.eventBlocks.single().column).isEqualTo(1)
     }
 
     // 종일 일정의 시각은 UTC 날짜의 0시이고, 그 밖의 일정은 기기 시간대의 벽시계다.
