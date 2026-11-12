@@ -2,8 +2,8 @@ package com.untangle.feature.plan.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.EventDao
-import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.retryOnError
+import com.untangle.feature.plan.data.mapper.toPlanCalendarEvent
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
 import com.untangle.feature.plan.domain.repository.EventRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -13,11 +13,8 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import java.time.Instant
 import java.time.LocalDate
-import java.time.LocalDateTime
 import java.time.ZoneId
-import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import javax.inject.Inject
 
@@ -55,24 +52,6 @@ internal class EventRepositoryImpl @Inject constructor(
     private companion object {
         val DAY_MILLIS = ChronoUnit.DAYS.duration.toMillis()
     }
-}
-
-private fun EventEntity.toPlanCalendarEvent(zone: ZoneId, color: Int?): PlanCalendarEvent {
-    val wallZone = if (isAllDay) ZoneOffset.UTC else zone
-    return PlanCalendarEvent(
-        eventId = eventId,
-        originalStartMillis = originalStartMillis,
-        beginMillis = beginMillis,
-        endMillis = endMillis,
-        start = LocalDateTime.ofInstant(Instant.ofEpochMilli(beginMillis), wallZone),
-        end = LocalDateTime.ofInstant(Instant.ofEpochMilli(endMillis), wallZone),
-        isAllDay = isAllDay,
-        title = title,
-        location = location,
-        description = description,
-        color = color,
-        isRecurring = isRecurring,
-    )
 }
 
 private fun PlanCalendarEvent.touches(day: LocalDate): Boolean =
