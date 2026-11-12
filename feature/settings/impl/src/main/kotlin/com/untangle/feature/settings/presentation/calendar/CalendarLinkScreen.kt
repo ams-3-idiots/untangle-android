@@ -242,7 +242,7 @@ private fun CalendarRow(
         Box(
             Modifier
                 .size(dimens.space5)
-                .background(calendar.color?.let(::Color) ?: colors.label.assistive),
+                .background(calendar.color?.let(::Color) ?: colors.label.assistive, UntangleTheme.shapes.xxs),
         )
         Spacer(Modifier.width(dimens.space3))
         Text(
