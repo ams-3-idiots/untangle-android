@@ -14,6 +14,7 @@ import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
 import com.untangle.core.database.model.EventSyncStateEntity
 import com.untangle.sync.data.mapper.toEntity
+import com.untangle.sync.util.eventListToHash
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -87,6 +88,32 @@ class CalendarSyncAdapterTest {
         val b = instance(1, title = "a").copy(location = "b\u001Fc").toEntity(7)
 
         assertThat(a.contentHash).isNotEqualTo(b.contentHash)
+    }
+
+    @Test
+    fun sameRangeAndFullHash_skipsRowComparisonAndWrites() = runTest {
+        link(GOOGLE)
+        val rows = listOf(instance(1).toEntity(7), instance(2).toEntity(7))
+        stored(state(fullHash = eventListToHash(rows)), *rows.toTypedArray())
+        calendarReturns(instance(1), instance(2))
+
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
+
+        coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
+        coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
+    }
+
+    @Test
+    fun sameEventsButCalendarColorChanged_writesOnlyTheState() = runTest {
+        link(GOOGLE)
+        val rows = listOf(instance(1).toEntity(7))
+        stored(state(fullHash = eventListToHash(rows)).copy(calendarColor = 0x00FF00), *rows.toTypedArray())
+        calendarReturns(instance(1))
+
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
+
+        coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
+        coVerify { eventDao.applyChangedEvents(emptyList(), emptyList(), state(fullHash = eventListToHash(rows))) }
     }
 
     @Test
