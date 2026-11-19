@@ -16,6 +16,9 @@ import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
 import com.untangle.feature.plan.domain.model.DroppedAtWrite
 import com.untangle.feature.plan.domain.model.EstimatedMinutesWrite
+import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
 import com.untangle.feature.plan.domain.model.PlacedPlanTask
 import com.untangle.feature.plan.domain.model.PlanDeletion
 import com.untangle.feature.plan.domain.model.PlanListSection
@@ -38,6 +41,11 @@ import com.untangle.feature.plan.logPlanTaskStatusChanged
 import com.untangle.feature.plan.logPlanTodoEditOpened
 import com.untangle.feature.plan.logPlanViewChanged
 import com.untangle.feature.plan.presentation.contract.PlanContract
+import com.untangle.feature.plan.presentation.contract.minutes
+import com.untangle.feature.plan.presentation.contract.elapsedDuration
+import com.untangle.feature.plan.presentation.contract.moveStart
+import com.untangle.feature.plan.presentation.contract.placement
+import com.untangle.feature.plan.presentation.contract.withPlacement
 import com.untangle.feature.plan.presentation.contract.state.PlanAddUiState
 import com.untangle.feature.plan.presentation.contract.state.PlanEditUiState
 import com.untangle.feature.plan.presentation.util.DEFAULT_BLOCK_MINUTES
@@ -155,6 +163,10 @@ internal class PlanViewModel @Inject constructor(
             is PlanContract.Intent.ToggleDone -> toggleDone(intent.taskId)
             is PlanContract.Intent.DropTask -> dropTask(intent.taskId, intent.startTime)
             is PlanContract.Intent.ResizeTask -> resizeTask(intent.taskId, intent.startTime, intent.minutes)
+            is PlanContract.Intent.DropEvent -> dropEvent(intent.key, intent.startTime)
+            is PlanContract.Intent.ResizeEvent -> resizeEvent(intent.key, intent.startTime, intent.minutes)
+            PlanContract.Intent.PressReadOnlyEvent ->
+                setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(R.string.plan_event_read_only)))
             is PlanContract.Intent.MoveTasks -> {
                 endSelection()
                 moveTasks(intent.taskIds, intent.day, intent.startTime, intent.remindBeforeMinutes)
@@ -225,7 +237,8 @@ internal class PlanViewModel @Inject constructor(
                 ?.let { dispatch(PlanContract.Event.EventSheetChanged(it.key)) }
             PlanContract.Intent.CloseEvent -> dispatch(PlanContract.Event.EventSheetChanged(null))
             PlanContract.Intent.OpenEventInCalendar -> currentState.openEvent?.let {
-                setSideEffect(PlanContract.SideEffect.OpenCalendarEvent(it.eventId, it.beginMillis, it.endMillis))
+                val ref = currentState.writtenEventRefs[it.occurrenceKey] ?: it.ref
+                setSideEffect(PlanContract.SideEffect.OpenCalendarEvent(ref.eventId, it.beginMillis, it.endMillis))
             }
 
             is PlanContract.Intent.DraftTitleChanged ->
@@ -344,11 +357,17 @@ internal class PlanViewModel @Inject constructor(
                     day = event.day,
                     tasks = event.tasks,
                     events = event.events,
-                    openEventKey = state.openEventKey?.takeIf { key -> event.events.any { it.key == key } },
+                    openEventKey = state.openEvent?.let { opened ->
+                        event.events.firstOrNull { it.occurrenceKey == opened.occurrenceKey }?.key
+                    },
                     isDayLoaded = true,
                     pendingStarts = pending,
                     pendingDroppedAt = state.pendingDroppedAt.filterKeys(pending::containsKey),
                     pendingResizes = state.stillResizing(event),
+                    pendingEvents = state.stillPlacingEvents(event),
+                    writtenEventRefs = state.writtenEventRefs.filterNot { (key, ref) ->
+                        event.events.any { it.occurrenceKey == key && it.ref == ref }
+                    },
                     // 쓰기가 남긴 방출에서 완료된 행은 빠진다. 그 방출이 곧 커밋이다.
                     completingSubtaskIds = state.completingSubtaskIds.intersect(
                         event.tasks.remainingSubtaskIds() + state.subtaskCompletionHolds,
@@ -427,6 +446,23 @@ internal class PlanViewModel @Inject constructor(
                 } else {
                     state
                 }
+            is PlanContract.Event.EventPlaced -> state.copy(pendingEvents = state.pendingEvents + (event.key to event.placed))
+            is PlanContract.Event.EventPlacementReverted ->
+                if (state.pendingEvents[event.key] == event.placed) {
+                    state.copy(
+                        pendingEvents = event.previous
+                            ?.takeUnless { previous -> state.events.any { it.occurrenceKey == event.key && it.placement == previous } }
+                            ?.let { state.pendingEvents + (event.key to it) } ?: (state.pendingEvents - event.key),
+                    )
+                } else {
+                    state
+                }
+            is PlanContract.Event.EventWritten ->
+                if (state.events.any { it.occurrenceKey == event.key && it.ref == event.ref }) state
+                else state.copy(writtenEventRefs = state.writtenEventRefs + (event.key to event.ref))
+            is PlanContract.Event.EventWriting -> state.copy(
+                writingEventKeys = if (event.isWriting) state.writingEventKeys + event.key else state.writingEventKeys - event.key,
+            )
             is PlanContract.Event.PendingPlacementsCleared ->
                 state.copy(pendingStarts = state.pendingStarts - event.taskIds, pendingResizes = state.pendingResizes - event.taskIds)
             is PlanContract.Event.EditOpened -> state.copy(edit = event.edit)
@@ -464,6 +500,8 @@ internal class PlanViewModel @Inject constructor(
         is PlanContract.Intent.ChangeViewMode,
         is PlanContract.Intent.DropTask,
         is PlanContract.Intent.ResizeTask,
+        is PlanContract.Intent.DropEvent,
+        is PlanContract.Intent.ResizeEvent,
         PlanContract.Intent.OpenAdd,
         -> true
         else -> false
@@ -481,6 +519,14 @@ internal class PlanViewModel @Inject constructor(
         val emitted = event.tasks.associateBy { it.id }
         return pendingResizes.filter { (id, resize) ->
             emitted[id]?.let { it.startTime != resize.startTime || it.estimatedMinutes != resize.minutes } == true
+        }
+    }
+
+    private fun PlanContract.State.stillPlacingEvents(event: PlanContract.Event.DayLoaded): Map<String, PlanContract.EventPlacement> {
+        if (event.day != day) return emptyMap()
+        val emitted = event.events.associateBy { it.occurrenceKey }
+        return pendingEvents.filter { (key, placed) ->
+            emitted[key]?.let { it.placement != placed } == true
         }
     }
 
@@ -770,6 +816,89 @@ internal class PlanViewModel @Inject constructor(
         setSideEffect(failed)
     }
 
+    private fun dropEvent(key: String, startTime: LocalTime) {
+        placeEvent(key, startTime, minutes = null, failed = PlanContract.SideEffect.DropFailed(key, isEvent = true))
+    }
+
+    private fun resizeEvent(key: String, startTime: LocalTime, minutes: Int) {
+        placeEvent(key, startTime, minutes, PlanContract.SideEffect.ResizeFailed(key))
+    }
+
+    private fun placeEvent(key: String, startTime: LocalTime, minutes: Int?, failed: PlanContract.SideEffect) {
+        val state = currentState
+        val event = state.shownEvents.firstOrNull { it.key == key && it.isWritable } ?: return
+        val occurrenceKey = event.occurrenceKey
+        if (occurrenceKey in state.writingEventKeys) return
+        val day = state.day
+        val zone = ZoneId.systemDefault()
+        val dayStart = day.atStartOfDay(zone).toInstant()
+        val dayEnd = day.plusDays(1).atStartOfDay(zone).toInstant()
+        val wallStart = day.atTime(startTime)
+        val begin = when {
+            minutes == null -> event.moveStart(startTime, zone)
+            wallStart == event.start -> Instant.ofEpochMilli(event.beginMillis)
+            else -> wallStart.atZone(zone).toInstant()
+        }
+        val end = if (minutes == null) {
+            begin.plus(event.elapsedDuration)
+        } else {
+            val wallEnd = wallStart.plusMinutes(minutes.toLong())
+            if (wallEnd == event.end) Instant.ofEpochMilli(event.endMillis) else wallEnd.atZone(zone).toInstant()
+        }
+        if (begin < dayStart || end > dayEnd || end < begin || (minutes != null && end == begin)) {
+            setSideEffect(failed)
+            return
+        }
+        val placed = PlanContract.EventPlacement(begin.toEpochMilli(), end.toEpochMilli())
+        val previous = state.pendingEvents[occurrenceKey]
+        val ref = state.writtenEventRefs[occurrenceKey] ?: event.ref
+        val actionId = ++actionSeq
+        invalidateUndo()
+        dispatch(PlanContract.Event.EventWriting(occurrenceKey, true))
+        dispatch(PlanContract.Event.EventPlaced(occurrenceKey, placed))
+        viewModelScope.launch {
+            try {
+            runCatchingCancellable { eventRepository.setEventTime(ref, placed.beginMillis, placed.endMillis) }
+                .onSuccess { written ->
+                    if (written != ref) {
+                        dispatch(PlanContract.Event.EventWritten(occurrenceKey, written))
+                    }
+                    if (actionId != actionSeq) return@onSuccess
+                    lastAction = LastAction.EventMoved(actionId, written, occurrenceKey, event.placement)
+                    val target = event.withPlacement(placed)
+                    val message = if (minutes == null) {
+                        PlanContract.UndoMessage.Moved(target.start.toLocalTime())
+                    } else {
+                        val fromTop = startTime != event.start.toLocalTime()
+                        PlanContract.UndoMessage.Resized(
+                            minutesDelta = target.minutes - event.minutes,
+                            edge = if (fromTop) target.start.toLocalTime() else target.end.toLocalTime(),
+                            fromTop = fromTop,
+                        )
+                    }
+                    setSideEffect(PlanContract.SideEffect.ShowUndo(actionId, message))
+                }
+                .onFailure {
+                    if (it !is PlanCalendarWriteException && it !is SecurityException) crashReporter.recordException(it)
+                    revertPlacement(PlanContract.Event.EventPlacementReverted(occurrenceKey, placed, previous), failed)
+                    setSideEffect(PlanContract.SideEffect.ShowMessage(uiText(it.eventWriteMessage())))
+                }
+            } finally {
+                dispatch(PlanContract.Event.EventWriting(occurrenceKey, false))
+            }
+        }
+    }
+
+    private fun Throwable.eventWriteMessage(): Int = when {
+        this is SecurityException -> R.string.plan_event_move_no_permission
+        this !is PlanCalendarWriteException -> R.string.plan_event_move_failed
+        else -> when (reason) {
+            PlanCalendarWriteException.Reason.CALENDAR_MISSING -> R.string.plan_event_move_calendar_missing
+            PlanCalendarWriteException.Reason.EVENT_MISSING -> R.string.plan_event_move_not_found
+            PlanCalendarWriteException.Reason.SYNC_OFF -> R.string.plan_event_move_sync_off
+        }
+    }
+
     private fun moveTasks(taskIds: List<String>, day: LocalDate, startTime: LocalTime?, remindBeforeMinutes: Int?) {
         val tasks = currentState.tasks.filter { it.id in taskIds }
         if (tasks.isEmpty()) return
@@ -829,12 +958,13 @@ internal class PlanViewModel @Inject constructor(
     private fun undo(actionId: Long) {
         val action = lastAction?.takeIf { it.id == actionId } ?: return
         lastAction = null
+        if (action is LastAction.EventMoved) dispatch(PlanContract.Event.EventWriting(action.key, true))
         viewModelScope.launch {
             withContext(NonCancellable) {
                 runCatchingCancellable { revert(action) }
                     .onSuccess { if (!it) setSideEffect(PlanContract.SideEffect.UndoFailed) }
                     .onFailure {
-                        crashReporter.recordException(it)
+                        if (it !is SecurityException) crashReporter.recordException(it)
                         setSideEffect(PlanContract.SideEffect.UndoFailed)
                     }
             }
@@ -868,6 +998,21 @@ internal class PlanViewModel @Inject constructor(
             changes.isNotEmpty()
         }
         is LastAction.Deleted -> planRepository.restoreAll(action.deletion.ids, action.deletion.deletedAt) > 0
+        is LastAction.EventMoved -> {
+            val previous = currentState.pendingEvents[action.key]
+            val isVisible = currentState.events.any { it.occurrenceKey == action.key }
+            if (isVisible) dispatch(PlanContract.Event.EventPlaced(action.key, action.before))
+            try {
+                eventRepository.setEventTime(action.ref, action.before.beginMillis, action.before.endMillis)
+                true
+            } catch (e: Exception) {
+                if (isVisible) dispatch(PlanContract.Event.EventPlacementReverted(action.key, action.before, previous))
+                if (e !is PlanCalendarWriteException) throw e
+                false
+            } finally {
+                dispatch(PlanContract.Event.EventWriting(action.key, false))
+            }
+        }
     }
 
     private fun discardUndo() {
@@ -1014,6 +1159,14 @@ internal class PlanViewModel @Inject constructor(
         data class Moved(override val id: Long, val tasks: List<MovedTask>) : LastAction
 
         data class Deleted(override val id: Long, val deletion: PlanDeletion) : LastAction
+
+        // key는 놓을 때의 대기 값 키다. 반복 회차면 ref가 가리키는 새 예외 회차와 다르다.
+        data class EventMoved(
+            override val id: Long,
+            val ref: PlanCalendarEventRef,
+            val key: String,
+            val before: PlanContract.EventPlacement,
+        ) : LastAction
     }
 
     private data class MovedTask(val before: PlanTaskSchedule, val isSample: Boolean, val remindAtAfter: Instant?)

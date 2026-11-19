@@ -51,5 +51,11 @@
     <string name="plan_event_open_in_calendar">カレンダーアプリで開く</string>
     <string name="plan_event_open_failed">カレンダーアプリを開けませんでした</string>
     <string name="plan_event_cd_calendar">カレンダーの予定</string>
+    <string name="plan_event_read_only">読み取り専用のカレンダーの予定は移動できません</string>
+    <string name="plan_event_move_no_permission">カレンダーへのアクセスがオフのため、予定を移動できませんでした</string>
+    <string name="plan_event_move_calendar_missing">連携したカレンダーが見つからないため、予定を移動できませんでした</string>
+    <string name="plan_event_move_not_found">カレンダーでこの予定が見つかりませんでした</string>
+    <string name="plan_event_move_sync_off">カレンダーの同期がオフです。端末の自動同期とこのアカウントのカレンダー同期をオンにしてください</string>
+    <string name="plan_event_move_failed">予定を移動できませんでした</string>
     <string name="plan_event_cd_repeat">繰り返しの予定</string>
 </resources>

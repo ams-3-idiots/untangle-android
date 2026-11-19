@@ -42,8 +42,8 @@ class BlockDropTest {
     private val timeline = Rect(0f, 0f, 400f, 600f)
     private val anytime = Rect(0f, 600f, 400f, 700f)
 
-    private fun target(finger: Offset, fromAnytime: Boolean = false, moved: Boolean = true) =
-        dropTarget(finger, timeline, anytime, fromAnytime, moved) { dropStartMinute(605, 0f) }
+    private fun target(finger: Offset, acceptsAnytime: Boolean = true, moved: Boolean = true) =
+        dropTarget(finger, timeline, anytime, acceptsAnytime, moved) { dropStartMinute(605, 0f) }
 
     @Test
     fun `타임라인 위에서 slop을 넘기면 15분에 맞춘 분으로 놓는다`() {
@@ -61,8 +61,8 @@ class BlockDropTest {
     }
 
     @Test
-    fun `줄에서 든 카드를 줄 위에서 떼면 놓지 않는다`() {
-        assertThat(target(Offset(100f, 650f), fromAnytime = true)).isNull()
+    fun `줄에서 든 카드나 캘린더 일정 블록을 줄 위에서 떼면 놓지 않는다`() {
+        assertThat(target(Offset(100f, 650f), acceptsAnytime = false)).isNull()
     }
 
     @Test

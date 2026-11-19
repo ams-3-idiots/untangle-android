@@ -10,12 +10,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
+import com.untangle.feature.plan.presentation.contract.moveStart
 import com.untangle.feature.plan.presentation.util.DropTarget
 import com.untangle.feature.plan.presentation.util.ResizeEdge
 import com.untangle.feature.plan.presentation.util.ResizedBlock
 import com.untangle.feature.plan.presentation.util.dropStartMinute
 import com.untangle.feature.plan.presentation.util.dropTarget
 import com.untangle.feature.plan.presentation.util.resizeBlock
+import java.time.ZoneId
 import kotlin.math.abs
 
 @Stable
@@ -29,7 +31,10 @@ internal class BlockDragState {
         val startScroll: Int,
         val density: Density,
         val fromAnytime: Boolean = false,
-    )
+    ) {
+        // 캘린더 일정은 언제든지 줄에 놓지 않는다 — 시각 없는 일정이 없다.
+        val acceptsAnytime: Boolean get() = !fromAnytime && block.event == null
+    }
 
     // block은 끌기를 시작한 순간 화면에 보인 블록이며, 새 시작·길이를 이 값에서 계산한다.
     class Resizing(
@@ -56,7 +61,7 @@ internal class BlockDragState {
         private set
 
     // 선택은 들기·조절이 끝나도 남는다. 지우는 쪽은 clearSelection뿐이다.
-    var selectedTaskId: String? by mutableStateOf(null)
+    var selectedId: String? by mutableStateOf(null)
         private set
 
     // 들기와 조절이 함께 쓴다. 둘은 동시에 진행하지 않는다.
@@ -98,12 +103,12 @@ internal class BlockDragState {
         this.fingerRoot = fingerRoot
     }
 
-    fun select(taskId: String) {
-        selectedTaskId = taskId
+    fun select(id: String) {
+        selectedId = id
     }
 
     fun clearSelection() {
-        selectedTaskId = null
+        selectedId = null
     }
 
     fun startResize(block: TimelineBlock, edge: ResizeEdge, fingerRoot: Offset, density: Density): Boolean {
@@ -127,8 +132,8 @@ internal class BlockDragState {
         )
     }
 
-    fun resizedFor(taskId: String): ResizedBlock? {
-        if (resizing?.block?.taskId != taskId) return null
+    fun resizedFor(id: String): ResizedBlock? {
+        if (resizing?.block?.id != id) return null
         return placedResize ?: resized()
     }
 
@@ -136,8 +141,8 @@ internal class BlockDragState {
         placedResize = resized
     }
 
-    fun clearResize(taskId: String? = null) {
-        if (taskId != null && resizing?.block?.taskId != taskId) return
+    fun clearResize(id: String? = null) {
+        if (id != null && resizing?.block?.id != id) return
         resizing = null
         placedResize = null
     }
@@ -148,14 +153,24 @@ internal class BlockDragState {
         return (fingerRoot.y - lifted.startFinger.y) + (lifted.scroll.value - lifted.startScroll)
     }
 
-    fun startMinute(): Int {
+    private fun requestedStartMinute(): Int {
         val lifted = checkNotNull(lifted)
         return dropStartMinute(lifted.block.startMinute, draggedPx() / lifted.density.density)
     }
 
+    fun startMinute(): Int {
+        val lifted = checkNotNull(lifted)
+        val minute = requestedStartMinute()
+        val event = lifted.block.event?.event ?: return minute
+        val zone = ZoneId.systemDefault()
+        val start = event.moveStart(timeOf(minute), zone).atZone(zone)
+        if (start.toLocalDate() != event.start.toLocalDate()) return minute
+        return start.hour * 60 + start.minute
+    }
+
     fun drop(touchSlopPx: Float): DropTarget? {
         val lifted = lifted ?: return null
-        return dropTarget(fingerRoot, viewport, anytimeArea, lifted.fromAnytime, abs(draggedPx()) > touchSlopPx, ::startMinute)
+        return dropTarget(fingerRoot, viewport, anytimeArea, lifted.acceptsAnytime, abs(draggedPx()) > touchSlopPx, ::requestedStartMinute)
     }
 
     fun edge(bandPx: Float): Int = when {

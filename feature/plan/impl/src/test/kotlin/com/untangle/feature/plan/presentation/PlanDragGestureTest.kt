@@ -52,7 +52,7 @@ class PlanDragGestureTest {
         }
         val drops = mutableListOf<LocalTime?>()
         val block = PlanContract.TimelineBlock(
-            taskId = "task", title = "과제", isDone = false,
+            id = "task", title = "과제", isDone = false,
             subtaskCount = 0, completedSubtaskCount = 0,
             topDp = 0f, heightDp = 96f, column = 0, columnCount = 1,
             showsSubtaskMeta = false, startMinute = 600, blockMinutes = 60,

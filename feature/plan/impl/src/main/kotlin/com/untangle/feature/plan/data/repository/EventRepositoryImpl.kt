@@ -1,10 +1,20 @@
 package com.untangle.feature.plan.data.repository
 
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.calendar.CalendarEventNotFoundException
+import com.untangle.core.calendar.CalendarNotFoundException
+import com.untangle.core.calendar.CalendarProviderWriter
+import com.untangle.core.calendar.CalendarSyncDisabledException
+import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.ChangedEvent
+import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.retryOnError
 import com.untangle.feature.plan.data.mapper.toPlanCalendarEvent
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException.Reason
 import com.untangle.feature.plan.domain.repository.EventRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +31,7 @@ import javax.inject.Inject
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class EventRepositoryImpl @Inject constructor(
     private val eventDao: EventDao,
+    private val calendarProviderWriter: CalendarProviderWriter,
     private val crashReporter: CrashReporter,
 ) : EventRepository {
 
@@ -35,7 +46,7 @@ internal class EventRepositoryImpl @Inject constructor(
     private fun observeEventsByDay(from: LocalDate, to: LocalDate): Flow<Map<LocalDate, List<PlanCalendarEvent>>> =
         combine(eventDao.observeCalendarLink(), eventDao.observeSyncState()) { link, state ->
             val linked = if (link != null && state != null) {
-                LinkedCalendar(link.calendarId, state.calendarColor, state.rangeStartMillis, state.rangeEndMillis)
+                LinkedCalendar(link.calendarId, state.calendarColor, link.isWritable, state.rangeStartMillis, state.rangeEndMillis)
             } else {
                 null
             }
@@ -53,7 +64,7 @@ internal class EventRepositoryImpl @Inject constructor(
                     ?: flowOf(emptyList())
                 combine(linkedRows, eventDao.observeRetainedEventsOverlapping(fromMillis, toMillis)) { linked, retained ->
                     val events = (linked + retained)
-                        .map { it.toPlanCalendarEvent(query.zone, query.linked?.color) }
+                        .map { it.toPlanCalendarEvent(query.zone, query.linked?.color, query.linked?.isWritable == true) }
                         .sortedWith(compareBy({ it.beginMillis }, { it.eventId }))
                     days.associateWith { day -> events.filter { it.touches(day) && (it.isRetained || query.isSynced(day)) } }
                         .filterValues { it.isNotEmpty() }
@@ -61,7 +72,24 @@ internal class EventRepositoryImpl @Inject constructor(
             }
             .retryOnError(crashReporter::recordException)
 
-    private data class LinkedCalendar(val calendarId: Long, val color: Int?, val rangeStartMillis: Long, val rangeEndMillis: Long)
+    override suspend fun setEventTime(ref: PlanCalendarEventRef, beginMillis: Long, endMillis: Long): PlanCalendarEventRef {
+        val link = eventDao.getLinkedCalendar() ?: throw PlanCalendarWriteException(Reason.CALENDAR_MISSING)
+        val info = CalendarInfo(link.accountName, link.accountType, link.calendarSyncId, link.calendarId)
+        val key = EventKey(ref.eventId, ref.originalStartMillis, ref.originalEventId)
+        // core:calendar의 타입은 이 층 밖으로 내보내지 않는다. 권한 없음(SecurityException)은 그대로 던진다.
+        val written = try {
+            calendarProviderWriter.updateEvent(info, ChangedEvent(key, startMillis = beginMillis, endMillis = endMillis))
+        } catch (e: CalendarNotFoundException) {
+            throw PlanCalendarWriteException(Reason.CALENDAR_MISSING, e)
+        } catch (e: CalendarEventNotFoundException) {
+            throw PlanCalendarWriteException(Reason.EVENT_MISSING, e)
+        } catch (e: CalendarSyncDisabledException) {
+            throw PlanCalendarWriteException(Reason.SYNC_OFF, e)
+        }
+        return PlanCalendarEventRef(written.eventId, written.originalStartMillis, written.originalEventId)
+    }
+
+    private data class LinkedCalendar(val calendarId: Long, val color: Int?, val isWritable: Boolean, val rangeStartMillis: Long, val rangeEndMillis: Long)
 
     private data class EventQuery(val linked: LinkedCalendar?, val zone: ZoneId) {
         fun isSynced(day: LocalDate): Boolean = linked != null &&

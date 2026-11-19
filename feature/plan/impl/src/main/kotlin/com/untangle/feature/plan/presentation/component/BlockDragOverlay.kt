@@ -74,7 +74,7 @@ private fun DragLayer(
         }
     }
 
-    if (zone == DragZone.Anytime || (zone == DragZone.Outside && lifted.fromAnytime)) {
+    if ((zone == DragZone.Anytime && lifted.acceptsAnytime) || (zone == DragZone.Outside && lifted.fromAnytime)) {
         AnytimeCardLayer(drag = drag, lifted = lifted, origin = origin)
     } else {
         BlockLayer(drag = drag, lifted = lifted, origin = origin, showsTimeLabels = zone == DragZone.Timeline)
@@ -126,18 +126,16 @@ private fun BlockLayer(
     // 오버레이 원점 기준 들린 블록의 왼쪽 위다. 레이아웃 단계에서만 읽어 손가락이 움직여도 재구성하지 않는다.
     fun blockTopLeft(): Offset = lifted.blockRoot + (drag.fingerRoot - lifted.startFinger) - origin()
 
-    val selected = drag.selectedTaskId == lifted.block.taskId
+    val selected = drag.selectedId == lifted.block.id
 
-    TimelineBlockCard(
-        block = card,
-        onToggleDone = {},
-        onClick = {},
-        modifier = Modifier
-            .offset { blockTopLeft().round() }
-            .size(widthDp, heightDp.dp)
-            .liftedShadow(UntangleTheme.shapes.xxs),
-        isSelected = selected,
-    )
+    val cardModifier = Modifier
+        .offset { blockTopLeft().round() }
+        .size(widthDp, heightDp.dp)
+        .liftedShadow(UntangleTheme.shapes.xxs)
+    when (val event = card.event) {
+        null -> TimelineBlockCard(block = card, onToggleDone = {}, onClick = {}, modifier = cardModifier, isSelected = selected)
+        else -> EventBlockCard(event = event.event, onClick = {}, modifier = cardModifier)
+    }
 
     // 점 자리는 DayTimeline의 ResizeHandle과 같다(위는 오른쪽, 아래는 왼쪽 모서리).
     if (selected) {

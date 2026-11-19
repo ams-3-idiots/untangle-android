@@ -112,8 +112,9 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.blocks }
-    val eventBlocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.eventBlocks }
+    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes, state.pendingEvents, state.writingEventKeys) {
+        state.blocks
+    }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
@@ -171,22 +172,22 @@ internal fun DayTimeline(
             // 놓은 블록은 방출이 같은 시각을 실을 때까지 놓은 자리에 둔다. 언제든지 줄에서 온 카드는 방출 전 시각이 null이라 곧바로 지우고 pendingStarts가 그린다(쓰기 실패는 PlanRoute가 지운다).
             LaunchedEffect(state.tasks, drag.placedStartMinute) {
                 val placed = drag.placedStartMinute ?: return@LaunchedEffect
-                val taskId = drag.lifted?.block?.taskId ?: return@LaunchedEffect
-                val startTime = state.tasks.firstOrNull { it.id == taskId }?.startTime
-                if (startTime == null || startTime.hour * 60 + startTime.minute == placed) drag.clear()
+                val lifted = drag.lifted?.block ?: return@LaunchedEffect
+                val startMinute = state.tasks.firstOrNull { it.id == lifted.id }?.startTime?.let { it.hour * 60 + it.minute }
+                if (startMinute == null || startMinute == placed) drag.clear()
             }
 
             // 길이를 놓은 블록은 State가 같은 시작·길이를 그릴 때까지 놓은 값으로 둔다. 쓰기 실패는 PlanRoute가 지운다.
             LaunchedEffect(blocks, drag.placedResize) {
                 val placed = drag.placedResize ?: return@LaunchedEffect
-                val taskId = drag.resizing?.block?.taskId ?: return@LaunchedEffect
-                val block = blocks.firstOrNull { it.taskId == taskId }
+                val taskId = drag.resizing?.block?.id ?: return@LaunchedEffect
+                val block = blocks.firstOrNull { it.id == taskId }
                 if (block == null || (block.startMinute == placed.startMinute && block.blockMinutes == placed.minutes)) drag.clearResize()
             }
 
-            LaunchedEffect(blocks, drag.selectedTaskId) {
-                val selected = drag.selectedTaskId ?: return@LaunchedEffect
-                if (blocks.none { it.taskId == selected && it.isSelectable }) drag.clearSelection()
+            LaunchedEffect(blocks, drag.selectedId) {
+                val selected = drag.selectedId ?: return@LaunchedEffect
+                if (blocks.none { it.id == selected && it.isSelectable }) drag.clearSelection()
             }
 
             // 한 번의 scroll { } 안에서 돌려 isScrollInProgress가 띠에 머무는 동안 계속 true이고, SaveScroll은 끝날 때 한 번만 나간다.
@@ -233,15 +234,12 @@ internal fun DayTimeline(
                 CompositionLocalProvider(LocalPlanCardViewport provides cardViewport) {
                     DayTimelineBody(
                         blocks = blocks,
-                        eventBlocks = eventBlocks,
                         visibleHours = { visibleHours.value },
                         nowMinute = nowMinute,
                         drag = drag,
                         onToggleDone = { taskId -> onIntent(PlanContract.Intent.ToggleDone(taskId)) },
-                        onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
-                        onResizeTask = { taskId, startTime, minutes -> onIntent(PlanContract.Intent.ResizeTask(taskId, startTime, minutes)) },
+                        onIntent = onIntent,
                         onOpenTask = onOpenTask,
-                        onOpenEvent = { onIntent(PlanContract.Intent.OpenEvent(it)) },
                     )
                 }
             }
@@ -278,14 +276,11 @@ private fun rememberNow(): LocalDateTime {
 @Composable
 private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
-    eventBlocks: List<PlanContract.EventBlock>,
     nowMinute: Int?,
     drag: BlockDragState,
     onToggleDone: (String) -> Unit,
-    onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
-    onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
+    onIntent: (PlanContract.Intent) -> Unit,
     onOpenTask: (String) -> Unit,
-    onOpenEvent: (String) -> Unit,
     modifier: Modifier = Modifier,
     visibleHours: () -> IntRange = { 0..HOURS_PER_DAY },
 ) {
@@ -301,31 +296,18 @@ private fun DayTimelineBody(
 
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
             DropZone(drag)
-            val gap = COLUMN_GAP_DP.dp
-            for (block in eventBlocks) {
-                key(block.event.key) {
-                    val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
-                    EventBlockCard(
-                        event = block.event,
-                        onClick = { onOpenEvent(block.event.key) },
-                        modifier = Modifier
-                            .offset(x = (width + gap) * block.column, y = block.topDp.dp)
-                            .size(width, block.heightDp.dp),
-                    )
-                }
-            }
             // 선택한 블록은 조절 점이 이웃 블록 위에 놓이도록 마지막에 그린다.
-            val selectedId = drag.selectedTaskId
-            val ordered = remember(blocks, selectedId) { blocks.sortedBy { it.taskId == selectedId } }
+            val selectedId = drag.selectedId
+            val ordered = remember(blocks, selectedId) { blocks.sortedBy { it.id == selectedId } }
             for (block in ordered) {
-                key("task:${block.taskId}") {
+                // 일정 id는 이미 event: 접두를 갖는다.
+                key(if (block.event == null) "task:${block.id}" else block.id) {
                     BlockItem(
                         block = block,
                         areaWidth = maxWidth,
                         drag = drag,
                         onToggleDone = onToggleDone,
-                        onDropTask = onDropTask,
-                        onResizeTask = onResizeTask,
+                        onIntent = onIntent,
                         onOpenTask = onOpenTask,
                     )
                 }
@@ -344,46 +326,71 @@ private fun BlockItem(
     areaWidth: Dp,
     drag: BlockDragState,
     onToggleDone: (String) -> Unit,
-    onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
-    onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
+    onIntent: (PlanContract.Intent) -> Unit,
     onOpenTask: (String) -> Unit,
 ) {
     val gap = COLUMN_GAP_DP.dp
     val width = (areaWidth - gap * (block.columnCount - 1)) / block.columnCount
-    val resized by remember(block.taskId) { derivedStateOf { drag.resizedFor(block.taskId) } }
+    val resized by remember(block.id) { derivedStateOf { drag.resizedFor(block.id) } }
     val shown = drag.placedBlock(block).let { placed -> resized?.let { placed.drawn(it.startMinute, it.minutes) } ?: placed }
-    val isLifted = drag.placedStartMinute == null && drag.lifted?.block?.taskId == block.taskId
-    val isSelected = drag.selectedTaskId == block.taskId && block.isSelectable && !isLifted
+    val isLifted = drag.placedStartMinute == null && drag.lifted?.block?.id == block.id
+    val isSelected = drag.selectedId == block.id && block.isSelectable && !isLifted
     val left = (width + gap) * shown.column
 
-    TimelineBlockCard(
-        block = shown,
-        onToggleDone = { onToggleDone(block.taskId) },
-        onClick = { onOpenTask(block.taskId) },
-        modifier = Modifier
-            .offset(x = left, y = shown.topDp.dp)
-            .then(planCardBounds(block.taskId))
-            .size(width, shown.heightDp.dp)
-            .graphicsLayer { alpha = if (isLifted) DRAG_SOURCE_ALPHA else 1f }
-            .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.xxs, SELECTED_SHADOW_ALPHA) else Modifier),
-        dragModifier = when {
-            block.isDraggable -> Modifier.blockDragGesture(
-                block = block,
-                drag = drag,
-                onDrop = { startTime -> onDropTask(block.taskId, startTime) },
-                onSelect = { drag.select(block.taskId) },
-            )
-            block.isSelectable && block.isDone -> Modifier.blockSelectGesture { drag.select(block.taskId) }
-            else -> Modifier
-        },
-        isSelected = isSelected,
-    )
+    val event = block.event
+    val cardModifier = Modifier
+        .offset(x = left, y = shown.topDp.dp)
+        .then(if (event == null) planCardBounds(block.id) else Modifier)
+        .size(width, shown.heightDp.dp)
+        .graphicsLayer { alpha = if (isLifted) DRAG_SOURCE_ALPHA else 1f }
+        .then(if (isSelected) Modifier.raisedShadow(UntangleTheme.shapes.xxs, SELECTED_SHADOW_ALPHA) else Modifier)
+    val dragModifier = when {
+        block.isDraggable -> Modifier.blockDragGesture(
+            block = block,
+            drag = drag,
+            // 일정은 언제든지 줄에 놓이지 않아 startTime이 늘 있다.
+            onDrop = { startTime ->
+                when {
+                    event == null -> onIntent(PlanContract.Intent.DropTask(block.id, startTime))
+                    startTime != null -> onIntent(PlanContract.Intent.DropEvent(block.id, startTime))
+                }
+            },
+            onSelect = { drag.select(block.id) },
+        )
+        block.isSelectable && block.isDone -> Modifier.blockSelectGesture { drag.select(block.id) }
+        event?.isReadOnly == true -> Modifier.blockSelectGesture { onIntent(PlanContract.Intent.PressReadOnlyEvent) }
+        else -> Modifier
+    }
+    if (event == null) {
+        TimelineBlockCard(
+            block = shown,
+            onToggleDone = { onToggleDone(block.id) },
+            onClick = { onOpenTask(block.id) },
+            modifier = cardModifier,
+            dragModifier = dragModifier,
+            isSelected = isSelected,
+        )
+    } else {
+        EventBlockCard(
+            event = event.event,
+            onClick = { onIntent(PlanContract.Intent.OpenEvent(block.id)) },
+            modifier = cardModifier.then(dragModifier),
+        )
+    }
 
     // 점은 블록 밖으로 튀어나오므로 카드의 clip 밖에서 블록 영역의 자식으로 그린다.
     if (!isSelected) return
     val half = ResizeHandleTouchSize / 2
     val inward = minOf(ResizeHandleMaxInward, shown.heightDp.dp / 2)
-    val onResize = { startMinute: Int, minutes: Int -> onResizeTask(block.taskId, timeOf(startMinute), minutes) }
+    val onResize = { startMinute: Int, minutes: Int ->
+        onIntent(
+            if (event == null) {
+                PlanContract.Intent.ResizeTask(block.id, timeOf(startMinute), minutes)
+            } else {
+                PlanContract.Intent.ResizeEvent(block.id, timeOf(startMinute), minutes)
+            },
+        )
+    }
     ResizeHandle(
         block = shown,
         edge = ResizeEdge.Top,
@@ -409,7 +416,7 @@ private fun BlockItem(
 
 private fun BlockDragState.placedBlock(block: PlanContract.TimelineBlock): PlanContract.TimelineBlock {
     val placed = placedStartMinute ?: return block
-    if (lifted?.block?.taskId != block.taskId) return block
+    if (lifted?.block?.id != block.id) return block
     return block.drawnAt(placed)
 }
 
@@ -620,14 +627,11 @@ private fun TimelinePreviewFrame(
         ) {
             DayTimelineBody(
                 blocks = state.blocks,
-                eventBlocks = state.eventBlocks,
                 nowMinute = nowMinute,
                 drag = drag,
                 onToggleDone = {},
-                onDropTask = { _, _ -> },
-                onResizeTask = { _, _, _ -> },
+                onIntent = {},
                 onOpenTask = {},
-                onOpenEvent = {},
             )
         }
     }

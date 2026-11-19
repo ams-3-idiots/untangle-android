@@ -3,10 +3,21 @@ package com.untangle.feature.plan.data.repository
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
+import com.untangle.core.calendar.CalendarEventNotFoundException
+import com.untangle.core.calendar.CalendarNotFoundException
+import com.untangle.core.calendar.CalendarProviderWriter
+import com.untangle.core.calendar.CalendarSyncDisabledException
+import com.untangle.core.calendar.model.CalendarInfo
+import com.untangle.core.calendar.model.ChangedEvent
+import com.untangle.core.calendar.model.EventKey
 import com.untangle.core.database.dao.EventDao
 import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventSyncStateEntity
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
+import com.untangle.feature.plan.domain.model.PlanCalendarWriteException
+import io.mockk.coEvery
+import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -35,7 +46,8 @@ class EventRepositoryImplTest {
 
     private val eventDao: EventDao = mockk()
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = EventRepositoryImpl(eventDao, crashReporter)
+    private val writer: CalendarProviderWriter = mockk()
+    private val repository = EventRepositoryImpl(eventDao, writer, crashReporter)
     private lateinit var savedZone: TimeZone
 
     @Before
@@ -104,6 +116,54 @@ class EventRepositoryImplTest {
     }
 
     @Test
+    fun `읽기 전용으로 연결한 캘린더의 일정은 쓸 수 없는 일정으로 낸다`() = runTest {
+        every { eventDao.observeCalendarLink() } returns flowOf(link().copy(isWritable = false))
+        every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(1, at(DAY, 10), at(DAY, 11))))
+
+        assertThat(repository.observeEvents(DAY).first().single().isWritable).isFalse()
+    }
+
+    @Test
+    fun `시각 쓰기는 연결한 캘린더의 그 회차에 시작과 끝만 쓰고 고친 행의 키를 돌려준다`() = runTest {
+        coEvery { eventDao.getLinkedCalendar() } returns link()
+        coEvery { writer.updateEvent(any(), any()) } returns EventKey(9, 100, 1)
+
+        val written = repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300)
+
+        assertThat(written).isEqualTo(PlanCalendarEventRef(9, 100, 1))
+        coVerify {
+            writer.updateEvent(
+                CalendarInfo("a", "com.google", null, CALENDAR_ID),
+                ChangedEvent(EventKey(1, 100, null), startMillis = 200, endMillis = 300),
+            )
+        }
+    }
+
+    @Test
+    fun `쓰기 실패는 이유를 가진 도메인 예외로 옮기고 권한 없음은 그대로 던진다`() = runTest {
+        coEvery { eventDao.getLinkedCalendar() } returns null
+        assertThat(writeFailure()).isEqualTo(PlanCalendarWriteException.Reason.CALENDAR_MISSING)
+
+        coEvery { eventDao.getLinkedCalendar() } returns link()
+        mapOf(
+            CalendarNotFoundException() to PlanCalendarWriteException.Reason.CALENDAR_MISSING,
+            CalendarEventNotFoundException() to PlanCalendarWriteException.Reason.EVENT_MISSING,
+            CalendarSyncDisabledException() to PlanCalendarWriteException.Reason.SYNC_OFF,
+        ).forEach { (thrown, reason) ->
+            coEvery { writer.updateEvent(any(), any()) } throws thrown
+            assertThat(writeFailure()).isEqualTo(reason)
+        }
+
+        val denied = SecurityException("permission")
+        coEvery { writer.updateEvent(any(), any()) } throws denied
+        assertThat(runCatching { repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300) }.exceptionOrNull())
+            .isSameInstanceAs(denied)
+    }
+
+    private suspend fun writeFailure(): PlanCalendarWriteException.Reason? =
+        (runCatching { repository.setEventTime(PlanCalendarEventRef(1, 100, null), 200, 300) }.exceptionOrNull() as? PlanCalendarWriteException)?.reason
+
+    @Test
     fun `반복 회차와 회차 하나만 옮긴 예외 회차를 반복 일정으로 낸다`() = runTest {
         val single = row(1, at(DAY, 9), at(DAY, 10))
         val recurring = row(2, at(DAY, 10), at(DAY, 11)).copy(rrule = "FREQ=WEEKLY", originalStartMillis = at(DAY, 10))
@@ -148,7 +208,7 @@ class EventRepositoryImplTest {
     }
 
     @Test
-    fun `연결한 캘린더의 회차와 남긴 회차를 시작 순으로 함께 낸다`() = runTest {
+    fun `연결한 캘린더의 회차와 남긴 회차를 시작 순으로 함께 내고 남긴 회차는 쓸 수 없는 일정으로 낸다`() = runTest {
         every { eventDao.observeEventsOverlapping(any(), any(), any()) } returns flowOf(listOf(row(2, at(DAY, 11), at(DAY, 12))))
         val retained = row(1, at(DAY, 9), at(DAY, 10)).copy(calendarId = CALENDAR_ID + 1, isRetained = true, retainedColor = RETAINED_COLOR)
         every { eventDao.observeRetainedEventsOverlapping(any(), any()) } returns flowOf(listOf(retained))
@@ -157,6 +217,7 @@ class EventRepositoryImplTest {
 
         assertThat(events.map { Triple(it.eventId, it.isRetained, it.color) })
             .containsExactly(Triple(1L, true, RETAINED_COLOR), Triple(2L, false, COLOR)).inOrder()
+        assertThat(events.map { it.isWritable }).containsExactly(false, true).inOrder()
     }
 
     @Test

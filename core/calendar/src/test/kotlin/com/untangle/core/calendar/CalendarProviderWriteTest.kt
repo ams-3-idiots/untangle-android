@@ -233,6 +233,35 @@ class CalendarProviderWriteTest {
     }
 
     @Test
+    fun `반복 회차를 고치면 만든 예외 회차의 키를 돌려주고, 그 키로 다시 고치면 같은 예외 회차의 시각만 바뀐다`() = runTest {
+        recurring(id = 10, uid = "r", begins = listOf(100, 600))
+
+        val written = writer.updateEvent(googleInfo, ChangedEvent(EventKey(10, 600, null), startMillis = 650, endMillis = 700))
+        val exception = exceptionOf(10).single()
+        assertThat(written).isEqualTo(EventKey(exception[Events._ID] as Long, 600, 10))
+
+        val again = writer.updateEvent(googleInfo, ChangedEvent(written, startMillis = 600, endMillis = 640))
+
+        assertThat(again).isEqualTo(written)
+        val restored = exceptionOf(10).single()
+        assertThat(restored[Events._ID]).isEqualTo(exception[Events._ID])
+        assertThat(restored[Events.DTSTART]).isEqualTo(600L)
+        assertThat(restored[Events.DTEND]).isEqualTo(640L)
+        assertThat(restored[Events.TITLE]).isEqualTo("반복")
+    }
+
+    @Test
+    fun `연결한 캘린더가 기기에 없으면 쓰지 않고 캘린더 없음이다`() = runTest {
+        single(id = 1, uid = "u1")
+        val gone = googleInfo.copy(calendarSyncId = "gone@gmail.com")
+        val key = EventKey(1, NOT_RECURRING, null)
+
+        assertFails<CalendarNotFoundException> { writer.updateEvent(gone, ChangedEvent(key, startMillis = 5)) }
+        assertFails<CalendarNotFoundException> { writer.deleteEvent(gone, key, DeleteScope.SERIES) }
+        assertThat(event(1)[Events.DELETED]).isNull()
+    }
+
+    @Test
     fun `로컬 캘린더는 자동 동기화가 꺼져 있어도 고치고 지운다`() = runTest {
         ContentResolver.setMasterSyncAutomatically(false)
         single(id = 1, uid = "l", calendarId = 2)

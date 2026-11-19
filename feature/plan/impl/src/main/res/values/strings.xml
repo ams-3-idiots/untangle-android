@@ -51,5 +51,11 @@
     <string name="plan_event_open_in_calendar">Open in calendar app</string>
     <string name="plan_event_open_failed">Couldn\'t open the calendar app</string>
     <string name="plan_event_cd_calendar">Calendar event</string>
+    <string name="plan_event_read_only">Events on a read-only calendar can\'t be moved</string>
+    <string name="plan_event_move_no_permission">Couldn\'t move the event because calendar access is off</string>
+    <string name="plan_event_move_calendar_missing">Couldn\'t find the linked calendar, so the event wasn\'t moved</string>
+    <string name="plan_event_move_not_found">Couldn\'t find this event in your calendar</string>
+    <string name="plan_event_move_sync_off">Calendar sync is off. Turn on auto-sync on your device and calendar sync for this account</string>
+    <string name="plan_event_move_failed">Couldn\'t move the event</string>
     <string name="plan_event_cd_repeat">Repeating event</string>
 </resources>

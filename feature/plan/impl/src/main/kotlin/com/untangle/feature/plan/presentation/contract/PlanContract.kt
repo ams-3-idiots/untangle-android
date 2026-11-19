@@ -3,6 +3,7 @@ package com.untangle.feature.plan.presentation.contract
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.plan.domain.model.PlanCalendarEvent
+import com.untangle.feature.plan.domain.model.PlanCalendarEventRef
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
@@ -22,9 +23,12 @@ import com.untangle.feature.plan.presentation.util.blockTopDp
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
 import kotlin.math.min
 
 private const val NOW_LINE_VIEWPORT_FRACTION = 1f / 3f
@@ -68,6 +72,11 @@ internal interface PlanContract {
         // 대기 중인 놓기가 저장될 때 찍힐 놓은 시각이다. 칸 순서를 방출 전후로 같게 둔다.
         val pendingDroppedAt: Map<String, String> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
+        // 반복 회차가 예외 행으로 바뀌어도 사본이 따라올 때까지 같은 회차에 표시한다.
+        val pendingEvents: Map<String, EventPlacement> = emptyMap(),
+        val writingEventKeys: Set<String> = emptySet(),
+        // 쓰기가 돌려준 회차다. 반복 회차는 처음 쓰면 예외 회차가 생겨, 사본이 따라오기 전의 다음 쓰기도 그 회차에 해야 한다.
+        val writtenEventRefs: Map<String, PlanCalendarEventRef> = emptyMap(),
         // null이면 선택 모드가 아니다.
         val selectedIds: Set<String>? = null,
         val isSelectionDateSheetVisible: Boolean = false,
@@ -90,21 +99,26 @@ internal interface PlanContract {
                 }
             }
 
-        private val placements: List<BlockPlacement> get() = placeBlocks(day, shownTasks, events)
-
-        val blocks: List<TimelineBlock>
-            get() = placements.mapNotNull { placement ->
-                (placement.item as? TimelineItem.Task)?.let { placement.toTimelineBlock(it.task, day) }
+        val shownEvents: List<PlanCalendarEvent>
+            get() = if (pendingEvents.isEmpty()) {
+                events
+            } else {
+                events.map { event -> pendingEvents[event.occurrenceKey]?.let(event::withPlacement) ?: event }
             }
 
-        val eventBlocks: List<EventBlock>
-            get() = placements.mapNotNull { placement ->
-                (placement.item as? TimelineItem.Event)?.let { placement.toEventBlock(it.event) }
+        private val placements: List<BlockPlacement> get() = placeBlocks(day, shownTasks, shownEvents)
+
+        val blocks: List<TimelineBlock>
+            get() = placements.map { placement ->
+                when (val item = placement.item) {
+                    is TimelineItem.Task -> placement.toTimelineBlock(item.task, day)
+                    is TimelineItem.Event -> placement.toEventBlock(item.event, day, item.event.occurrenceKey in writingEventKeys)
+                }
             }
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, events, anytimeCollapsed)
 
-        val openEvent: PlanCalendarEvent? get() = openEventKey?.let { key -> events.firstOrNull { it.key == key } }
+        val openEvent: PlanCalendarEvent? get() = openEventKey?.let { key -> shownEvents.firstOrNull { it.key == key } }
 
         val list: PlanListUiState
             get() = planListUiState(
@@ -156,6 +170,8 @@ internal interface PlanContract {
 
     data class PendingResize(val startTime: LocalTime, val minutes: Int)
 
+    data class EventPlacement(val beginMillis: Long, val endMillis: Long)
+
     data class WeekDay(
         val date: LocalDate,
         val isToday: Boolean,
@@ -165,8 +181,9 @@ internal interface PlanContract {
 
     data class ScrollTarget(val minute: Int, val viewportFraction: Float)
 
+    // 할 일 블록과 캘린더 일정 블록(event != null)이 같은 끌기·선택·길이 조절을 쓴다. id는 할 일 id 또는 일정 키다.
     data class TimelineBlock(
-        val taskId: String,
+        val id: String,
         val title: String,
         val isDone: Boolean,
         val subtaskCount: Int,
@@ -182,15 +199,11 @@ internal interface PlanContract {
         // 전날에서 이어 그린 조각만 false다 — 선택과 길이 조절은 완료한 블록도 된다.
         val isSelectable: Boolean,
         val isDraggable: Boolean,
+        val event: EventFace? = null,
     )
 
-    data class EventBlock(
-        val event: PlanCalendarEvent,
-        val topDp: Float,
-        val heightDp: Float,
-        val column: Int,
-        val columnCount: Int,
-    )
+    // 읽기 전용 캘린더의 일정은 길게 누르면 옮길 수 없다는 안내만 띄운다.
+    data class EventFace(val event: PlanCalendarEvent, val isReadOnly: Boolean)
 
     sealed interface Intent : BaseContract.Intent {
         data object Resumed : Intent
@@ -205,6 +218,12 @@ internal interface PlanContract {
         data class DropTask(val taskId: String, val startTime: LocalTime?) : Intent
 
         data class ResizeTask(val taskId: String, val startTime: LocalTime, val minutes: Int) : Intent
+
+        data class DropEvent(val key: String, val startTime: LocalTime) : Intent
+
+        data class ResizeEvent(val key: String, val startTime: LocalTime, val minutes: Int) : Intent
+
+        data object PressReadOnlyEvent : Intent
 
         data class MoveTasks(
             val taskIds: List<String>,
@@ -378,6 +397,15 @@ internal interface PlanContract {
 
         data class PendingPlacementsCleared(val taskIds: Set<String>) : Event
 
+        data class EventPlaced(val key: String, val placed: EventPlacement) : Event
+
+        // previous는 이 쓰기 전의 대기 값이다. 놓은 값이 그대로 남아 있을 때만 그 값으로 되돌린다.
+        data class EventPlacementReverted(val key: String, val placed: EventPlacement, val previous: EventPlacement?) : Event
+
+        data class EventWritten(val key: String, val ref: PlanCalendarEventRef) : Event
+
+        data class EventWriting(val key: String, val isWriting: Boolean) : Event
+
         data class EditOpened(val edit: PlanEditUiState) : Event
 
         data object EditClosed : Event
@@ -431,8 +459,9 @@ internal interface PlanContract {
 
         data class OpenCalendarEvent(val eventId: Long, val beginMillis: Long, val endMillis: Long) : SideEffect
 
-        data class DropFailed(val taskId: String) : SideEffect
-        data class ResizeFailed(val taskId: String) : SideEffect
+        // 일정은 언제든지 줄을 오가지 않아 되돌려도 줄 높이가 그대로다.
+        data class DropFailed(val id: String, val isEvent: Boolean = false) : SideEffect
+        data class ResizeFailed(val id: String) : SideEffect
 
         /** [Intent.Undo]는 [actionId]가 아직 마지막 동작일 때만 되돌리고 아니면 무시된다. */
         data class ShowUndo(val actionId: Long, val message: UndoMessage) : SideEffect
@@ -443,20 +472,59 @@ internal interface PlanContract {
     }
 }
 
-private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent): PlanContract.EventBlock =
-    PlanContract.EventBlock(
-        event = event,
+// 고른 날 안에서 시작하고 끝나는 일정만 끈다. 여러 날에 걸친 일정은 들리지 않는다.
+private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate, isWriting: Boolean): PlanContract.TimelineBlock {
+    val isInDay = event.start.toLocalDate() == day && event.end <= day.plusDays(1).atStartOfDay()
+    val isMovable = isInDay && event.isWritable && !isWriting
+    return PlanContract.TimelineBlock(
+        id = event.key,
+        title = event.title.orEmpty(),
+        isDone = false,
+        subtaskCount = 0,
+        completedSubtaskCount = 0,
         topDp = blockTopDp(startMinute),
         heightDp = blockHeightDp(endMinute - startMinute),
         column = column,
         columnCount = columnCount,
+        showsSubtaskMeta = false,
+        startMinute = startMinute,
+        blockMinutes = event.minutes,
+        isSelectable = isMovable,
+        isDraggable = isMovable,
+        // 남긴 회차는 누를 수 없는 사본이라 길게 눌러도 안내하지 않는다.
+        event = PlanContract.EventFace(event, isReadOnly = !event.isWritable && !event.isRetained),
     )
+}
+
+internal val PlanCalendarEvent.minutes: Int get() = Duration.between(start, end).toMinutes().toInt()
+
+internal val PlanCalendarEvent.elapsedDuration: Duration get() = Duration.ofMillis(endMillis - beginMillis)
+
+internal fun PlanCalendarEvent.moveStart(startTime: LocalTime, zone: ZoneId): Instant {
+    val day = start.toLocalDate()
+    val requested = day.atTime(startTime).atZone(zone).toInstant()
+    val latest = day.plusDays(1).atStartOfDay(zone).toInstant().minus(elapsedDuration)
+    return minOf(requested, latest)
+}
+
+internal val PlanCalendarEvent.placement: PlanContract.EventPlacement
+    get() = PlanContract.EventPlacement(beginMillis, endMillis)
+
+internal fun PlanCalendarEvent.withPlacement(placement: PlanContract.EventPlacement): PlanCalendarEvent {
+    val zone = ZoneId.systemDefault()
+    return copy(
+        start = Instant.ofEpochMilli(placement.beginMillis).atZone(zone).toLocalDateTime(),
+        end = Instant.ofEpochMilli(placement.endMillis).atZone(zone).toLocalDateTime(),
+        beginMillis = placement.beginMillis,
+        endMillis = placement.endMillis,
+    )
+}
 
 private fun BlockPlacement.toTimelineBlock(task: PlanTask, day: LocalDate): PlanContract.TimelineBlock {
     val heightDp = blockHeightDp(endMinute - startMinute)
     val isSelectable = task.plannedFor == day
     return PlanContract.TimelineBlock(
-        taskId = task.id,
+        id = task.id,
         title = task.title,
         isDone = task.isDone,
         subtaskCount = task.subtaskCount,

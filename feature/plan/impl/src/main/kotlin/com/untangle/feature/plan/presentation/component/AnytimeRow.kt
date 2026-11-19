@@ -84,7 +84,7 @@ internal fun AnytimeRow(
             .fillMaxWidth()
             .onGloballyPositioned { drag.anytimeArea = it.boundsInRoot() }
             .drawBehind {
-                if (drag.lifted?.fromAnytime == false && drag.placedStartMinute == null) {
+                if (drag.lifted?.acceptsAnytime == true && drag.placedStartMinute == null) {
                     val dash = DropZoneDash.toPx()
                     val gap = DropZoneGap.toPx()
                     inset(
@@ -156,7 +156,7 @@ internal fun AnytimeRow(
                                     onToggleDone = { onToggleDone(task.id) },
                                     onClick = { onOpenTask(task.id) },
                                     modifier = planCardBounds(task.id).graphicsLayer {
-                                        alpha = if (drag.placedStartMinute == null && drag.lifted?.block?.taskId == task.id) {
+                                        alpha = if (drag.placedStartMinute == null && drag.lifted?.block?.id == task.id) {
                                             DRAG_SOURCE_ALPHA
                                         } else {
                                             1f
