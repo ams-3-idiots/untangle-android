@@ -30,4 +30,26 @@
     <string name="settings_notification_reminder_title">Aufgabenerinnerungen</string>
     <string name="settings_notification_marketing_title">Werbemitteilungen erhalten</string>
 
+    <string name="settings_row_calendar_link">Kalender verbinden</string>
+    <string name="settings_calendar_unlink_offline">Du kannst das nur mit Internetverbindung ausschalten.</string>
+    <string name="settings_calendar_unlink_failure">Ausschalten fehlgeschlagen. Bitte versuch es noch einmal.</string>
+    <string name="settings_calendar_unlink_title">Kalenderverknüpfung ausschalten?</string>
+    <string name="settings_calendar_unlink_body">Wähle, was mit deinen vorhandenen Terminen passieren soll.</string>
+    <string name="settings_calendar_unlink_from_now">Künftige Termine entfernen</string>
+    <string name="settings_calendar_unlink_all">Alle Termine entfernen</string>
+    <string name="settings_calendar_unlink_cancel">Abbrechen</string>
+    <string name="settings_calendar_unlinked">Verknüpfung ausgeschaltet.</string>
+    <string name="settings_calendar_builtin">Gerätekalender</string>
+    <string name="settings_calendar_builtin_off">Einschalten, um einen Kalender auszuwählen</string>
+    <string name="settings_calendar_builtin_choose">Wähle einen Kalender aus</string>
+    <string name="settings_calendar_help">Verbinde einen Kalender auf diesem Gerät, um seine Termine zu importieren.</string>
+    <string name="settings_calendar_save">Speichern</string>
+    <string name="settings_calendar_linked">%1$s verbunden</string>
+    <string name="settings_calendar_permission_title">Kalenderberechtigung erforderlich</string>
+    <string name="settings_calendar_permission_body">Erlaube Untangle in den Systemeinstellungen den Zugriff auf deinen Kalender, dann kannst du einen Kalender auswählen.</string>
+    <string name="settings_calendar_permission_open_settings">Zu den Einstellungen</string>
+    <string name="settings_calendar_picker_empty">Auf diesem Gerät gibt es keinen Kalender, den du verbinden kannst.</string>
+    <string name="settings_calendar_picker_load_failure">Die Kalenderliste konnte nicht geladen werden.</string>
+    <string name="settings_calendar_unnamed">Unbenannter Kalender</string>
+    <string name="settings_calendar_link_failure">Der Kalender konnte nicht verbunden werden. Bitte versuch es noch einmal.</string>
 </resources>

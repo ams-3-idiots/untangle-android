@@ -30,4 +30,26 @@
     <string name="settings_notification_reminder_title">タスクのリマインダー</string>
     <string name="settings_notification_marketing_title">広告情報の受信に同意</string>
 
+    <string name="settings_row_calendar_link">カレンダー連携</string>
+    <string name="settings_calendar_unlink_offline">インターネットに接続しているときにオフにできます。</string>
+    <string name="settings_calendar_unlink_failure">オフにできませんでした。もう一度お試しください。</string>
+    <string name="settings_calendar_unlink_title">カレンダー連携をオフにしますか？</string>
+    <string name="settings_calendar_unlink_body">既存の予定をどうするか選んでください。</string>
+    <string name="settings_calendar_unlink_from_now">今後の予定を削除</string>
+    <string name="settings_calendar_unlink_all">すべての予定を削除</string>
+    <string name="settings_calendar_unlink_cancel">キャンセル</string>
+    <string name="settings_calendar_unlinked">連携をオフにしました。</string>
+    <string name="settings_calendar_builtin">端末のカレンダー</string>
+    <string name="settings_calendar_builtin_off">オンにするとカレンダーを選べます</string>
+    <string name="settings_calendar_builtin_choose">カレンダーを1つ選んでください</string>
+    <string name="settings_calendar_help">この端末のカレンダーを1つ連携して予定を取り込めます。</string>
+    <string name="settings_calendar_save">保存</string>
+    <string name="settings_calendar_linked">%1$sを連携しました</string>
+    <string name="settings_calendar_permission_title">カレンダーの権限が必要です</string>
+    <string name="settings_calendar_permission_body">システム設定でUntangleのカレンダーへのアクセスを許可すると、カレンダーを選べます。</string>
+    <string name="settings_calendar_permission_open_settings">設定を開く</string>
+    <string name="settings_calendar_picker_empty">この端末に連携できるカレンダーがありません。</string>
+    <string name="settings_calendar_picker_load_failure">カレンダーの一覧を読み込めませんでした。</string>
+    <string name="settings_calendar_unnamed">名前のないカレンダー</string>
+    <string name="settings_calendar_link_failure">カレンダーを連携できませんでした。もう一度お試しください。</string>
 </resources>

@@ -72,6 +72,9 @@ internal class SettingsViewModel @Inject constructor(
             SettingsContract.Intent.ContactTapped ->
                 analytics.logEvent("settings_contact_tapped")
 
+            SettingsContract.Intent.NavigateToCalendarLink ->
+                setSideEffect(SettingsContract.SideEffect.NavigateToCalendarLink)
+
             SettingsContract.Intent.DeleteAccount -> {
                 // 중복 DELETE 최종 게이트(행 비활성은 화면 쪽 방어).
                 if (currentState.isDeletingAccount) return

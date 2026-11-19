@@ -100,6 +100,13 @@ internal fun SettingsScreen(
                                 onClick = { onIntent(SettingsContract.Intent.NavigateToNotificationSettings) },
                             )
                         },
+                        {
+                            SettingsNavRow(
+                                title = stringResource(R.string.settings_row_calendar_link),
+                                icon = UntangleIcons.Calendar,
+                                onClick = { onIntent(SettingsContract.Intent.NavigateToCalendarLink) },
+                            )
+                        },
                     ),
                 )
 

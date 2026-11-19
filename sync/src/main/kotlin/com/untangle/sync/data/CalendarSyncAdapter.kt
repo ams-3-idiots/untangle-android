@@ -40,7 +40,12 @@ internal class CalendarSyncAdapter @Inject constructor(
 
         val range = syncRange(today, zone)
         val (found, instances) = readDeviceCalendar(link, range) ?: return CalendarSyncResult.SKIPPED
-        val rows = instances.map { it.toEntity(link.calendarId) }
+        val currentLink = if (found.info.deviceCalendarId == link.calendarId) {
+            link
+        } else {
+            link.copy(calendarId = found.info.deviceCalendarId, isWritable = found.isWritable)
+        }
+        val rows = instances.map { it.toEntity(currentLink.calendarId) }
         val newState = EventSyncStateEntity(
             rangeStartMillis = range.startMillis,
             rangeEndMillis = range.endMillisExclusive,
@@ -50,18 +55,19 @@ internal class CalendarSyncAdapter @Inject constructor(
         )
 
         val state = eventDao.getSyncState()
-        when {
-            state == newState -> Unit
-            hasSameEvents(state, newState) -> eventDao.applyChangedEvents(emptyList(), emptyList(), newState)
-            else -> writeChangedEvents(rows, newState)
+        val applied = when {
+            state == newState && currentLink == link -> true
+            hasSameEvents(state, newState) && currentLink == link ->
+                eventDao.applyChangedEventsIfLinked(link, state, emptyList(), emptyList(), newState, currentLink)
+            else -> writeChangedEvents(link, state, currentLink, rows, newState)
         }
-        return CalendarSyncResult.SYNCED
+        return if (applied) CalendarSyncResult.SYNCED else CalendarSyncResult.SKIPPED
     }
 
     // 연동을 끈 것만 비운다. 캘린더가 바뀐 것은 짝짓기가 옛 캘린더의 행을 지우고 새 캘린더의 행을 넣는다.
     private suspend fun linkedCalendarOrClear(): CalendarLinkEntity? {
-        val link = eventDao.getCalendarLink()
-        if (link == null && eventDao.getSyncState() != null) eventDao.clearEventsAndSyncState()
+        val link = eventDao.getLinkedCalendar()
+        if (link == null && eventDao.getSyncState() != null) eventDao.clearEventsAndSyncStateIfUnlinked()
         return link
     }
 
@@ -73,8 +79,7 @@ internal class CalendarSyncAdapter @Inject constructor(
         val info = link.toCalendarInfo()
         return try {
             val found = calendar.lookupCalendar(info) ?: return null
-            val instances = calendar.loadInstances(info, range) ?: return null
-            found to instances
+            found to calendar.loadResolvedInstances(found, range)
         } catch (_: SecurityException) {
             null
         }
@@ -86,10 +91,16 @@ internal class CalendarSyncAdapter @Inject constructor(
             state.rangeEndMillis == newState.rangeEndMillis &&
             state.fullHash == newState.fullHash
 
-    private suspend fun writeChangedEvents(rows: List<EventEntity>, newState: EventSyncStateEntity) {
+    private suspend fun writeChangedEvents(
+        link: CalendarLinkEntity,
+        expectedState: EventSyncStateEntity?,
+        currentLink: CalendarLinkEntity,
+        rows: List<EventEntity>,
+        newState: EventSyncStateEntity,
+    ): Boolean {
         val stored = eventDao.getKeysAndContentHashes().associate { it.key to it.contentHash }
         val upserted = rows.filter { stored[it.key] != it.contentHash }
         val removed = stored.keys - rows.mapTo(HashSet()) { it.key }
-        eventDao.applyChangedEvents(upserted, removed.toList(), newState)
+        return eventDao.applyChangedEventsIfLinked(link, expectedState, upserted, removed.toList(), newState, currentLink)
     }
 }

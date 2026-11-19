@@ -27,6 +27,8 @@ internal interface SettingsContract {
         data object ContactTapped : Intent
 
         data object DeleteAccount : Intent
+
+        data object NavigateToCalendarLink : Intent
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
@@ -48,6 +50,8 @@ internal interface SettingsContract {
         data object NavigateToNotificationSettings : SideEffect
 
         data object NavigateToPrivacy : SideEffect
+
+        data object NavigateToCalendarLink : SideEffect
 
         /** 해석되지 않은 채 실려 나간다 — 리소스 조회는 Compose를 아는 호스트 소관. */
         data class ShowMessage(val message: UiText) : SideEffect

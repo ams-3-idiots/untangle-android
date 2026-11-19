@@ -13,6 +13,9 @@ data object PrivacyNavKey : NavKey
 @Serializable
 data object NotificationSettingsNavKey : NavKey
 
+@Serializable
+data object CalendarLinkNavKey : NavKey
+
 fun Navigator.navigateToSettings() = navigate(SettingsNavKey)
 
 fun Navigator.navigateToPrivacy() = navigate(PrivacyNavKey)

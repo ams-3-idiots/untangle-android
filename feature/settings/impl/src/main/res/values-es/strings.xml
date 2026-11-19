@@ -30,4 +30,26 @@
     <string name="settings_notification_reminder_title">Recordatorios de tareas</string>
     <string name="settings_notification_marketing_title">Recibir información promocional</string>
 
+    <string name="settings_row_calendar_link">Conectar calendario</string>
+    <string name="settings_calendar_unlink_offline">Puedes desactivarlo cuando tengas conexión a internet.</string>
+    <string name="settings_calendar_unlink_failure">No se pudo desactivar. Inténtalo de nuevo.</string>
+    <string name="settings_calendar_unlink_title">¿Desactivar la vinculación del calendario?</string>
+    <string name="settings_calendar_unlink_body">Elige qué hacer con tus eventos existentes.</string>
+    <string name="settings_calendar_unlink_from_now">Quitar los eventos futuros</string>
+    <string name="settings_calendar_unlink_all">Quitar todos los eventos</string>
+    <string name="settings_calendar_unlink_cancel">Cancelar</string>
+    <string name="settings_calendar_unlinked">Vinculación desactivada.</string>
+    <string name="settings_calendar_builtin">Calendario del dispositivo</string>
+    <string name="settings_calendar_builtin_off">Actívalo para elegir un calendario</string>
+    <string name="settings_calendar_builtin_choose">Elige un calendario</string>
+    <string name="settings_calendar_help">Conecta un calendario de este dispositivo para importar sus eventos.</string>
+    <string name="settings_calendar_save">Guardar</string>
+    <string name="settings_calendar_linked">Se conectó %1$s</string>
+    <string name="settings_calendar_permission_title">Se necesita permiso de calendario</string>
+    <string name="settings_calendar_permission_body">Permite que Untangle acceda a tu calendario en los ajustes del sistema y podrás elegir un calendario.</string>
+    <string name="settings_calendar_permission_open_settings">Ir a Ajustes</string>
+    <string name="settings_calendar_picker_empty">No hay calendarios en este dispositivo para conectar.</string>
+    <string name="settings_calendar_picker_load_failure">No se pudo cargar la lista de calendarios.</string>
+    <string name="settings_calendar_unnamed">Calendario sin nombre</string>
+    <string name="settings_calendar_link_failure">No se pudo conectar el calendario. Inténtalo de nuevo.</string>
 </resources>

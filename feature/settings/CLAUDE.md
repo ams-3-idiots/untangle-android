@@ -3,19 +3,19 @@
 > 의존성·경계 규칙의 정본은 `.claude/skills/module-dependency-contract`. 여기는 이 모듈 고유의 제약만 적는다.
 
 ## 역할
-- 화면 3개(한 뎁스, 전부 일반 백스택 push): **설정**(todo Inbox [≡] 메뉴로 진입) · **알림 설정** · **개인정보 처리**.
+- 화면 4개(한 뎁스, 전부 일반 백스택 push): **설정**(todo Inbox [≡] 메뉴로 진입) · **알림 설정** · **개인정보 처리** · **캘린더 연결**(설정의 알림 설정 아래 행으로 진입, 토글과 캘린더 목록이 한 화면).
 - **개인정보 처리방침 링크와 화면 이용 기록 스위치가 한 화면인 것이 계약이다** — 처리방침 §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 약속을 읽고 온 자리에 있어야 한다. **이용약관은 설정 최상위**에 남는다(서비스 계약이지 개인정보 처리가 아니다).
 - core:analytics `SessionRecordingPreference`의 **유일한 바인딩 제공처** — 세션 리플레이 seam이 저장소를 모른 채 사용자 선택을 읽게 하는 어댑터를 소유한다.
 - 원격 신고/계정 슬라이스 소유: `ReportService`(`POST report`) · `AccountService`(`DELETE me`).
 
 ## 여기 두는 것
-- api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)를 내놓는다.
-- impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` — **public은 이 Route 3개와 `settingsEntry` 하나뿐**, 나머지는 전부 `internal`. Route는 이동·back을 콜백으로 올리고 `settingsEntry`가 `Navigator`에 잇는다. 스낵바는 app 호스트로 hoist.
+- api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`·`CalendarLinkNavKey`(`SettingsNavKeys.kt`)를 내놓는다.
+- impl `SettingsRoute.kt` / `PrivacyRoute.kt` / `NotificationSettingsRoute.kt` / `CalendarLinkRoute.kt` — **public은 이 Route 4개와 `settingsEntry` 하나뿐**, 나머지는 전부 `internal`. Route는 이동·back을 콜백으로 올리고 `settingsEntry`가 `Navigator`에 잇는다. 스낵바는 app 호스트로 hoist.
 - **알림 허용 조회(`core:ui`의 `areNotificationsEnabled()`)와 `Build.VERSION` 분기는 `NotificationSettingsRoute.kt`에만** 둔다 — ViewModel은 `Context`도 `Build.VERSION`도 모르고 허용 여부와 런타임 권한이 있는 OS인지를 Intent로 받는다(유닛 테스트에서 `Build.VERSION.SDK_INT`가 0이라 버전 분기를 ViewModel에 두면 검증할 수 없다).
 - `presentation/component/SettingsRows.kt` — 세 화면이 공유하는 행 어휘. **카드(`SettingsGroup`)를 직접 그리는 행은 `SettingsToggleRow` 하나**, 나머지는 행만 그린다. `ExternalLinkRow`는 `LocalUriHandler` 위임 — 피처는 `Intent`를 모르고, 브라우저 부재 기기에선 `runCatching` 무음 실패를 허용한다.
-- 상단 헤더는 세 화면 다 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.
+- 상단 헤더는 core:ui `UntangleScreenHeader` — 피처 로컬 헤더 복제 금지.
 - `data/` — service 경로는 **앞슬래시 없는 상대 경로**가 규약이다(공유 Retrofit baseUrl이 `/api/v1/`로 끝나 앞슬래시를 붙이면 버전 프리픽스가 사라진다). Repository는 실패를 그대로 던지고, ViewModel이 `runCatchingCancellable`로 잡아 문구를 고른다.
-- `domain/` — `ReportType` + Repository 인터페이스 3종(`PrivacyRepository`는 화면 이용 기록 스위치 값). **UseCase 층 없음** — 도메인 동작이 전부 Repository 한 호출이라 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다.
+- `domain/` — `ReportType` + Repository 인터페이스 4종(`PrivacyRepository`는 화면 이용 기록 스위치 값, `CalendarLinkRepository`는 연결한 캘린더). **UseCase 층 없음** — 도메인 동작이 전부 Repository 한 호출이라 감싸면 위임만 하는 층이 생긴다. ViewModel이 Repository를 직접 주입받는다.
 
 ## 앱 초기화 (`DELETE me`)
 불변식은 `AccountRepositoryImplTest`가 잠근다(실패 시 세션 유지·취소·폐기 실패). 코드·테스트가 말하지 않는 것만:
@@ -30,6 +30,13 @@
 - **OS 알림이 꺼진 채 어느 토글이든 켜면 저장하지 않고 `core:ui`의 `NotificationPermissionDialog`를 띄운다** — "허용하러 가기"가 OS 앱 알림 설정을 연다. 런타임 권한 대화상자는 띄우지 않는다(요청은 `feature:todo`의 동의 시트만 한다).
 - 허용 여부는 `areNotificationsEnabled()`라 Android 12 이하에서도 앱 알림을 끄면 꺼짐으로 읽는다. 분석 사용자 속성 `notif_permission`은 런타임 권한이 없는 OS면 `n_a`다(minSdk 28). 속성은 화면 복귀의 시스템 조회에서 갱신하며, 할 일 탭 복귀·권한 요청 결과의 갱신은 `feature:todo`가 소유한다.
 - **예약·취소와 서버 반영은 여기가 아니다** — 이 화면은 `core:datastore`의 두 값을 쓰기만 하고, 알람표 반영과 서버 `reengagementEnabled` 동조는 `feature:notification`이 한다(그 모듈을 의존하지 않는다).
+
+## 기기 캘린더 연동
+흐름의 분기는 `CalendarLinkViewModelTest`가 잠근다. 그 밖의 제약:
+- **권한 요청·권한 조회·앱 설정 열기·화면 복귀 재확인·온라인 여부는 `CalendarLinkRoute.kt`에만** 둔다. ViewModel은 그 결과를 Intent로 받는다. 읽기·쓰기 권한은 화면에 들어오자마자 함께 묻고, 권한 없이 토글을 켜면 다시 묻지 않고 시스템 설정 안내를 띄운다.
+- 연동 여부는 이 화면만 판단한다. 설정 화면은 연결 상태를 모르고 이 화면으로 가는 행 하나만 둔다.
+- 연결은 `core:database` `calendar_link` 한 행에 고른 캘린더 값과 `is_writable`을 그대로 쓰는 것이다. 끄기는 확인 창에서 고른 범위로 `EventDao.unlinkCalendar`를 부르는 것이고, 연결 행·맞춘 상태·일정 사본을 한 트랜잭션에서 정리한다. "지금 이후 일정 제거"는 지금 시각 전에 시작한 회차를 남기고, "모든 일정 제거"는 연결한 캘린더의 회차를 모두 지운다. 사본 맞추기는 `:sync`가 그 표를 관찰해 한다(이 모듈은 `:sync`를 모른다). 서버 사본 삭제는 아직 없지만 오프라인이면 끄지 않고 안내만 한다.
+- 캘린더 목록은 `core:calendar` `CalendarProviderReader`로 읽고 화면에는 `domain/model/DeviceCalendar`로 옮겨 보인다.
 
 ## 화면 이용 기록 스위치
 - 끄는 대상은 **Microsoft Clarity 세션 리플레이 하나**. 제목은 개인정보 처리방침 §2-가의 항목명 그대로 — "사용성 분석" 같은 넓은 이름은 GA4·Crashlytics까지 끄는 것으로 읽힌다.

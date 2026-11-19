@@ -17,6 +17,7 @@ fun SettingsRoute(
     onBack: () -> Unit,
     onNavigateToNotificationSettings: () -> Unit,
     onNavigateToPrivacy: () -> Unit,
+    onNavigateToCalendarLink: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
 ) {
     val viewModel: SettingsViewModel = hiltViewModel()
@@ -30,6 +31,7 @@ fun SettingsRoute(
                 is SettingsContract.SideEffect.NavigateBack -> onBack()
                 SettingsContract.SideEffect.NavigateToNotificationSettings -> onNavigateToNotificationSettings()
                 SettingsContract.SideEffect.NavigateToPrivacy -> onNavigateToPrivacy()
+                SettingsContract.SideEffect.NavigateToCalendarLink -> onNavigateToCalendarLink()
                 is SettingsContract.SideEffect.ShowMessage ->
                     onShowSnackbar(effect.message.resolve(context), null)
             }

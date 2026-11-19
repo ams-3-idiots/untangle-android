@@ -38,6 +38,7 @@ import com.untangle.feature.notice.api.NoticeNavKey
 import com.untangle.feature.notice.noticeEntry
 import com.untangle.feature.plan.api.PlanNavKey
 import com.untangle.feature.plan.planEntry
+import com.untangle.feature.settings.api.CalendarLinkNavKey
 import com.untangle.feature.settings.api.NotificationSettingsNavKey
 import com.untangle.feature.settings.api.PrivacyNavKey
 import com.untangle.feature.settings.api.SettingsNavKey
@@ -55,7 +56,8 @@ internal fun UntangleApp(
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
-    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it) },
+    onCalendarPermissionGranted: () -> Unit = {},
+    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it, onCalendarPermissionGranted) },
 ) {
     if (authState == AuthState.Loading) return
     val isSessionMissing = authState == AuthState.Unauthenticated
@@ -91,7 +93,7 @@ internal fun UntangleApp(
 }
 
 @Composable
-private fun UntangleAppContent(appState: UntangleAppState) {
+private fun UntangleAppContent(appState: UntangleAppState, onCalendarPermissionGranted: () -> Unit) {
     val navigator = appState.navigator
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -116,7 +118,7 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             onShowSnackbar = onShowSnackbar,
             onSelectionModeChange = { appState.setSelecting(TodoNavKey::class, it) },
         )
-        settingsEntry(navigator, onShowSnackbar)
+        settingsEntry(navigator, onShowSnackbar, onCalendarPermissionGranted)
         timerEntry(navigator, onShowSnackbar)
         noticeEntry(navigator)
         planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })
@@ -172,6 +174,7 @@ internal fun NavKey?.analyticsScreenName(): String = when (this) {
     SettingsNavKey -> "settings"
     PrivacyNavKey -> "privacy"
     NotificationSettingsNavKey -> "notification_settings"
+    is CalendarLinkNavKey -> "calendar_link"
     is NoticeNavKey -> "notice"
     is TimerNavKey -> "timer"
     is ChatNavKey -> "chat"

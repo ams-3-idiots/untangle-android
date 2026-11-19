@@ -48,6 +48,16 @@ class SettingsViewModelTest {
     )
 
     @Test
+    fun `캘린더 연결 행은 연결 화면 열기를 알린다`() = runTest {
+        val vm = viewModel()
+        val effects = collectSideEffects(vm)
+
+        vm.handleIntent(SettingsContract.Intent.NavigateToCalendarLink)
+
+        assertThat(effects).containsExactly(SettingsContract.SideEffect.NavigateToCalendarLink)
+    }
+
+    @Test
     fun `개인정보 처리 행은 개인정보 처리 열기를 알린다`() = runTest {
         val vm = viewModel()
         val effects = collectSideEffects(vm)

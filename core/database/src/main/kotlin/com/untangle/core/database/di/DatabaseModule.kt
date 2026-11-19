@@ -276,6 +276,7 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
                 "`end_millis` INTEGER NOT NULL, `is_all_day` INTEGER NOT NULL, `time_zone` TEXT, " +
                 "`original_event_id` INTEGER, `ical_uid` TEXT, `sync_id` TEXT, `original_sync_id` TEXT, `title` TEXT, " +
                 "`location` TEXT, `description` TEXT, `rrule` TEXT, `content_hash` INTEGER NOT NULL, " +
+                "`is_retained` INTEGER NOT NULL DEFAULT 0, `retained_color` INTEGER, " +
                 "PRIMARY KEY(`event_id`, `original_start_millis`))",
         )
         db.execSQL(
@@ -290,7 +291,7 @@ private val MIGRATION_15_16 = object : Migration(15, 16) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `calendar_link` (`id` INTEGER NOT NULL, `account_name` TEXT NOT NULL, " +
                 "`account_type` TEXT NOT NULL, `calendar_id` INTEGER NOT NULL, `calendar_sync_id` TEXT, " +
-                "PRIMARY KEY(`id`))",
+                "`is_writable` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
         )
     }
 }

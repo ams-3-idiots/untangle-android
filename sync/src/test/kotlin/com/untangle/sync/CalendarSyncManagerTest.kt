@@ -155,7 +155,7 @@ class CalendarEventSyncTest {
         // retryOnError의 첫 재시도 지연(500ms)을 넘긴다.
         const val RETRY_DELAY_MS = 1_000L
 
-        val CALENDAR_A = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "a")
+        val CALENDAR_A = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "a", isWritable = true)
         val CALENDAR_B = CALENDAR_A.copy(calendarId = 8, calendarSyncId = "b")
     }
 }

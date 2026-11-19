@@ -30,7 +30,9 @@ import java.time.ZonedDateTime
 class CalendarSyncAdapterTest {
 
     private val calendar = mockk<CalendarProviderReader>()
-    private val eventDao = mockk<EventDao>(relaxed = true)
+    private val eventDao = mockk<EventDao>(relaxed = true) {
+        coEvery { applyChangedEventsIfLinked(any(), any(), any(), any(), any(), any()) } returns true
+    }
     private val authState = MutableStateFlow<AuthState>(AuthState.Authenticated)
     private val tokenManager = mockk<TokenManager> { every { authState } returns this@CalendarSyncAdapterTest.authState }
     private val syncAdapter = CalendarSyncAdapter(calendar, eventDao, tokenManager)
@@ -52,7 +54,7 @@ class CalendarSyncAdapterTest {
         assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
 
         val state = slot<EventSyncStateEntity>()
-        coVerify { eventDao.applyChangedEvents(match { it.map(EventEntity::eventId) == listOf(1L, 2L) }, emptyList(), capture(state)) }
+        coVerify { eventDao.applyChangedEventsIfLinked(GOOGLE, null, match { it.map(EventEntity::eventId) == listOf(1L, 2L) }, emptyList(), capture(state), GOOGLE) }
         val range = syncRange(TODAY, ZONE)
         assertThat(state.captured.rangeStartMillis).isEqualTo(range.startMillis)
         assertThat(state.captured.rangeEndMillis).isEqualTo(range.endMillisExclusive)
@@ -74,9 +76,12 @@ class CalendarSyncAdapterTest {
         sync()
 
         coVerify {
-            eventDao.applyChangedEvents(
+            eventDao.applyChangedEventsIfLinked(
+                any(),
+                any(),
                 match { rows -> rows.map(EventEntity::eventId) == listOf(2L) && rows.single().title == "new" },
                 listOf(EventKey(3, 0)),
+                any(),
                 any(),
             )
         }
@@ -100,7 +105,7 @@ class CalendarSyncAdapterTest {
         assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
 
         coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
-        coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
+        coVerify(exactly = 0) { eventDao.applyChangedEventsIfLinked(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -113,7 +118,7 @@ class CalendarSyncAdapterTest {
         assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
 
         coVerify(exactly = 0) { eventDao.getKeysAndContentHashes() }
-        coVerify { eventDao.applyChangedEvents(emptyList(), emptyList(), state(fullHash = eventListToHash(rows))) }
+        coVerify { eventDao.applyChangedEventsIfLinked(GOOGLE, any(), emptyList(), emptyList(), state(fullHash = eventListToHash(rows)), GOOGLE) }
     }
 
     @Test
@@ -156,7 +161,7 @@ class CalendarSyncAdapterTest {
         link(GOOGLE)
         stored(state(), instance(1).toEntity(7))
         coEvery { calendar.lookupCalendar(any()) } returns device(GOOGLE)
-        coEvery { calendar.loadInstances(any(), any()) } throws IllegalStateException("provider")
+        coEvery { calendar.loadResolvedInstances(any(), any()) } throws IllegalStateException("provider")
 
         assertThat(runCatching { sync() }.isFailure).isTrue()
 
@@ -171,7 +176,7 @@ class CalendarSyncAdapterTest {
         assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
         coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
-        coVerify(exactly = 0) { calendar.loadInstances(any(), any()) }
+        coVerify(exactly = 0) { calendar.loadResolvedInstances(any(), any()) }
         assertNoWrites()
     }
 
@@ -182,7 +187,7 @@ class CalendarSyncAdapterTest {
 
         assertThat(sync()).isEqualTo(CalendarSyncResult.SKIPPED)
 
-        coVerify { eventDao.clearEventsAndSyncState() }
+        coVerify { eventDao.clearEventsAndSyncStateIfUnlinked() }
         coVerify(exactly = 0) { calendar.lookupCalendar(any()) }
     }
 
@@ -195,12 +200,34 @@ class CalendarSyncAdapterTest {
 
         sync()
 
-        coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
+        coVerify(exactly = 0) { eventDao.clearEventsAndSyncStateIfUnlinked() }
         coVerify {
-            eventDao.applyChangedEvents(
+            eventDao.applyChangedEventsIfLinked(
+                any(),
+                any(),
                 match { rows -> rows.map(EventEntity::eventId) == listOf(5L, 6L) && rows.all { it.calendarId == 8L } },
                 match { removed -> removed.toSet() == setOf(EventKey(1, 0), EventKey(2, 0)) },
                 any(),
+                any(),
+            )
+        }
+    }
+
+    @Test
+    fun newDeviceCalendarId_isUsedForTheLinkAndItsOccurrences() = runTest {
+        link(GOOGLE)
+        stored(state(), instance(1).toEntity(GOOGLE.calendarId))
+        calendarReturns(instance(1), calendarId = 99L)
+
+        assertThat(sync()).isEqualTo(CalendarSyncResult.SYNCED)
+        coVerify {
+            eventDao.applyChangedEventsIfLinked(
+                GOOGLE,
+                any(),
+                match { it.single().calendarId == 99L },
+                emptyList(),
+                any(),
+                GOOGLE.copy(calendarId = 99L, isWritable = false),
             )
         }
     }
@@ -225,11 +252,14 @@ class CalendarSyncAdapterTest {
 
         sync()
 
-        coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
+        coVerify(exactly = 0) { eventDao.clearEventsAndSyncStateIfUnlinked() }
         coVerify {
-            eventDao.applyChangedEvents(
+            eventDao.applyChangedEventsIfLinked(
+                any(),
+                any(),
                 match { rows -> rows.map(EventEntity::eventId) == listOf(2L) && rows.single().calendarId == 3L },
                 emptyList(),
+                any(),
                 any(),
             )
         }
@@ -249,12 +279,12 @@ class CalendarSyncAdapterTest {
     private suspend fun sync() = syncAdapter.sync(TODAY, ZONE)
 
     private fun assertNoWrites() {
-        coVerify(exactly = 0) { eventDao.applyChangedEvents(any(), any(), any()) }
-        coVerify(exactly = 0) { eventDao.clearEventsAndSyncState() }
+        coVerify(exactly = 0) { eventDao.applyChangedEventsIfLinked(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { eventDao.clearEventsAndSyncStateIfUnlinked() }
     }
 
     private fun link(linked: CalendarLinkEntity?) {
-        coEvery { eventDao.getCalendarLink() } returns linked
+        coEvery { eventDao.getLinkedCalendar() } returns linked
     }
 
     private fun stored(state: EventSyncStateEntity? = null, vararg rows: EventEntity) {
@@ -264,7 +294,7 @@ class CalendarSyncAdapterTest {
 
     private fun calendarReturns(vararg instances: ProviderInstance, linked: CalendarLinkEntity = GOOGLE, calendarId: Long = linked.calendarId) {
         coEvery { calendar.lookupCalendar(linked.info()) } returns device(linked, calendarId)
-        coEvery { calendar.loadInstances(linked.info(), any()) } returns instances.toList()
+        coEvery { calendar.loadResolvedInstances(device(linked, calendarId), any()) } returns instances.toList()
     }
 
     private fun device(linked: CalendarLinkEntity, calendarId: Long = linked.calendarId) = ProviderCalendar(
@@ -310,8 +340,8 @@ class CalendarSyncAdapterTest {
         val ZONE: ZoneId = ZoneId.of("Asia/Seoul")
         val TODAY: LocalDate = LocalDate.of(2026, 11, 9)
         fun local(calendarId: Long) =
-            CalendarLinkEntity(accountName = "Phone", accountType = "LOCAL", calendarId = calendarId, calendarSyncId = null)
+            CalendarLinkEntity(accountName = "Phone", accountType = "LOCAL", calendarId = calendarId, calendarSyncId = null, isWritable = true)
 
-        val GOOGLE = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "primary")
+        val GOOGLE = CalendarLinkEntity(accountName = "me@example.com", accountType = "com.google", calendarId = 7, calendarSyncId = "primary", isWritable = true)
     }
 }

@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.cash.turbine.test
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.EventDao
+import com.untangle.core.database.model.CalendarLinkEntity
 import com.untangle.core.database.model.EventEntity
 import com.untangle.core.database.model.EventKey
 import com.untangle.core.database.model.EventKeyAndContentHash
@@ -198,12 +199,100 @@ internal class EventDaoTest {
     }
 
     @Test
+    fun unlinkCalendar_fromNow_retainsOnlyStartedOccurrencesWithTheCalendarColor() = runTest {
+        dao.upsertCalendarLink(link())
+        dao.seed(listOf(event(id = 1, begin = 10, end = 20), event(id = 2, begin = 50, end = 60)), state(rangeStart = 0))
+
+        dao.unlinkCalendar(keepStartedBeforeMillis = 50)
+
+        assertThat(dao.getLinkedCalendar()).isNull()
+        assertThat(dao.getSyncState()).isNull()
+        assertThat(allEvents()).containsExactly(event(id = 1).copy(isRetained = true, retainedColor = 0xFF0000))
+    }
+
+    @Test
+    fun staleSyncAfterUnlink_cannotReplaceRetainedOccurrences() = runTest {
+        val linked = link()
+        val past = event(id = 1, begin = 10, end = 20)
+        val state = state(rangeStart = 0)
+        dao.upsertCalendarLink(linked)
+        dao.seed(listOf(past), state)
+        dao.unlinkCalendar(keepStartedBeforeMillis = 50)
+
+        val applied = dao.applyChangedEventsIfLinked(
+            linked, state, listOf(past.copy(title = "late read")), emptyList(), state, linked,
+        )
+
+        assertThat(applied).isFalse()
+        assertThat(dao.getLinkedCalendar()).isNull()
+        assertThat(dao.getSyncState()).isNull()
+        assertThat(allEvents()).containsExactly(past.copy(isRetained = true, retainedColor = 0xFF0000))
+    }
+
+    @Test
+    fun staleSyncAfterRelink_cannotPublishAnIncompleteSnapshot() = runTest {
+        val linked = link()
+        val previous = state(rangeStart = 0)
+        dao.upsertCalendarLink(linked)
+        dao.seed(listOf(event(id = 1)), previous)
+        dao.unlinkCalendar(keepStartedBeforeMillis = null)
+        dao.upsertCalendarLink(linked)
+
+        val applied = dao.applyChangedEventsIfLinked(
+            linked, previous, listOf(event(id = 2)), emptyList(), previous, linked,
+        )
+
+        assertThat(applied).isFalse()
+        assertThat(dao.getSyncState()).isNull()
+        assertThat(allEvents()).isEmpty()
+    }
+
+    @Test
+    fun unlinkCalendar_all_deletesLinkedOccurrencesButKeepsOnesRetainedBefore() = runTest {
+        dao.seed(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
+        dao.unlinkCalendar(keepStartedBeforeMillis = 50)
+        dao.upsertCalendarLink(link())
+        dao.applyChangedEvents(listOf(event(id = 2)), emptyList(), state(rangeStart = 0))
+
+        dao.unlinkCalendar(keepStartedBeforeMillis = null)
+
+        assertThat(allEvents().map { it.eventId to it.isRetained }).containsExactly(1L to true)
+    }
+
+    @Test
+    fun retainedOccurrences_areLeftOutOfMatchingAndTheSnapshot_andAReadKeyReplacesThem() = runTest {
+        dao.seed(listOf(event(id = 1), event(id = 2)), state(rangeStart = 0))
+        dao.unlinkCalendar(keepStartedBeforeMillis = Long.MAX_VALUE)
+        dao.upsertCalendarLink(link())
+        val state = state(rangeStart = 0)
+        dao.applyChangedEvents(listOf(event(id = 3)), emptyList(), state)
+
+        assertThat(dao.getKeysAndContentHashes().map { it.key.eventId }).containsExactly(3L)
+        assertThat(dao.observeSyncSnapshot().first()).isEqualTo(EventSyncSnapshot(state, listOf(event(id = 3))))
+
+        dao.applyChangedEvents(listOf(event(id = 1)), emptyList(), state)
+        dao.clearEventsAndSyncState()
+
+        assertThat(allEvents().map { it.eventId to it.isRetained }).containsExactly(2L to true)
+    }
+
+    @Test
     fun isRecurring_coversSeriesRdateOnlyAndMovedExceptions_butNotSingleEvents() {
         assertThat(event(id = 1).isRecurring).isFalse()
         assertThat(event(id = 1).copy(rrule = "FREQ=DAILY", originalStartMillis = 10).isRecurring).isTrue()
         assertThat(event(id = 1).copy(rrule = null, originalStartMillis = 10).isRecurring).isTrue()
         assertThat(event(id = 1).copy(originalEventId = 5, originalStartMillis = 600).isRecurring).isTrue()
     }
+
+    private suspend fun allEvents() = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first()
+
+    private fun link() = CalendarLinkEntity(
+        accountName = "me",
+        accountType = "LOCAL",
+        calendarId = CALENDAR_ID,
+        calendarSyncId = null,
+        isWritable = true,
+    )
 
     private suspend fun allEventIds() = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first().map { it.eventId }
 

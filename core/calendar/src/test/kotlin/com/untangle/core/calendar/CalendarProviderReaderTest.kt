@@ -42,12 +42,13 @@ class CalendarProviderReaderTest {
         FakeCalendarProvider.reset()
         Robolectric.setupContentProvider(FakeCalendarProvider::class.java, CalendarContract.AUTHORITY)
         FakeCalendarProvider.calendars += calendar(1, "me@gmail.com", "com.google", calSync1 = "me@gmail.com", access = Calendars.CAL_ACCESS_OWNER, primary = 1)
-        FakeCalendarProvider.calendars += calendar(2, "Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, syncId = "ignored", access = Calendars.CAL_ACCESS_OWNER)
+        FakeCalendarProvider.calendars += calendar(2, "Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, syncId = "ignored", access = Calendars.CAL_ACCESS_OWNER, syncEvents = 0)
         FakeCalendarProvider.calendars += calendar(3, "samsung", "com.osp.app.signin", syncId = "s-1", calSync1 = "ignored", access = Calendars.CAL_ACCESS_CONTRIBUTOR)
         FakeCalendarProvider.calendars += calendar(4, "me@gmail.com", "com.google", calSync1 = "holidays", access = Calendars.CAL_ACCESS_READ)
         FakeCalendarProvider.calendars += calendar(5, "me@gmail.com", "com.google", calSync1 = "busy", access = Calendars.CAL_ACCESS_FREEBUSY)
         FakeCalendarProvider.calendars += calendar(6, "me@gmail.com", "com.google", calSync1 = "gone", access = Calendars.CAL_ACCESS_OWNER, deleted = 1)
         FakeCalendarProvider.calendars += calendar(7, "ex", "com.exchange", access = Calendars.CAL_ACCESS_OWNER)
+        FakeCalendarProvider.calendars += calendar(8, "me@gmail.com", "com.google", calSync1 = "unsynced", access = Calendars.CAL_ACCESS_OWNER, syncEvents = 0)
     }
 
     @Test
@@ -76,6 +77,7 @@ class CalendarProviderReaderTest {
         listOf(
             googleInfo.copy(calendarSyncId = "busy"),
             googleInfo.copy(calendarSyncId = "gone"),
+            googleInfo.copy(calendarSyncId = "unsynced"),
             CalendarInfo("ex", "com.exchange", null, 7L),
             localInfo.copy(deviceCalendarId = 99L),
             // 번호가 다른 계정의 캘린더에 재사용되어도 계정이 다르면 찾지 않는다.
@@ -206,6 +208,7 @@ class CalendarProviderReaderTest {
         access: Int,
         primary: Int = 0,
         deleted: Int = 0,
+        syncEvents: Int = 1,
     ) = mapOf(
         Calendars._ID to id,
         Calendars.ACCOUNT_NAME to name,
@@ -215,6 +218,7 @@ class CalendarProviderReaderTest {
         Calendars.CALENDAR_ACCESS_LEVEL to access,
         Calendars.IS_PRIMARY to primary,
         Calendars.DELETED to deleted,
+        Calendars.SYNC_EVENTS to syncEvents,
     )
 
     private fun instance(
