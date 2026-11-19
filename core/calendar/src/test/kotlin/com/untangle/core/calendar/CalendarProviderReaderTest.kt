@@ -279,6 +279,21 @@ class FakeCalendarProvider : ContentProvider() {
         if (master[Events.RRULE] == null) return null
         val row = exceptionRow(master, mod).apply { put(Events._ID, nextId++) }
         events += row
+        // 실제 제공자처럼 그 시각의 원래 회차를 예외 회차로 바꿔 끼운다. 만든 뒤 고친 시각은 따라가지 않는다.
+        val originalStart = row[Events.ORIGINAL_INSTANCE_TIME]
+        instances.removeAll { it[Instances.EVENT_ID] == master[Events._ID] && it[Instances.BEGIN] == originalStart }
+        if (row[Events.STATUS] != Events.STATUS_CANCELED) {
+            instances += mapOf(
+                Instances.CALENDAR_ID to row[Events.CALENDAR_ID],
+                Instances.EVENT_ID to row[Events._ID],
+                Instances.BEGIN to row[Events.DTSTART],
+                Instances.END to row[Events.DTEND],
+                Instances.TITLE to row[Events.TITLE],
+                Instances.ORIGINAL_ID to row[Events.ORIGINAL_ID],
+                Instances.ORIGINAL_INSTANCE_TIME to originalStart,
+                Instances.STATUS to row[Events.STATUS],
+            )
+        }
         return ContentUris.withAppendedId(Events.CONTENT_URI, row[Events._ID] as Long)
     }
 

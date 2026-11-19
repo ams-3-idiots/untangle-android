@@ -3,6 +3,7 @@ package com.untangle.sync
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.untangle.core.calendar.CalendarCommandQueue
 import com.untangle.core.calendar.CalendarProviderObserver
 import com.untangle.core.common.coroutines.ApplicationScope
 import com.untangle.core.common.result.runCatchingCancellable
@@ -11,6 +12,7 @@ import com.untangle.core.database.retryOnError
 import com.untangle.sync.data.CalendarSyncAdapter
 import com.untangle.sync.data.CalendarSyncResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -31,6 +33,7 @@ import javax.inject.Singleton
 class CalendarSyncManager @Inject internal constructor(
     private val syncAdapter: CalendarSyncAdapter,
     private val calendarObserver: CalendarProviderObserver,
+    private val commandQueue: CalendarCommandQueue,
     private val eventDao: EventDao,
     @ApplicationScope private val scope: CoroutineScope,
 ) {
@@ -66,6 +69,7 @@ class CalendarSyncManager @Inject internal constructor(
     internal fun onBackground() {
         observeJob?.cancel()
         observeJob = null
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.commitAllNow() }
     }
 
     @Synchronized
