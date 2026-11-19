@@ -211,6 +211,43 @@ internal class EventDaoTest {
     }
 
     @Test
+    fun staleSyncAfterUnlink_cannotReplaceRetainedOccurrences() = runTest {
+        val linked = link()
+        val past = event(id = 1, begin = 10, end = 20)
+        val state = state(rangeStart = 0)
+        dao.upsertCalendarLink(linked)
+        dao.seed(listOf(past), state)
+        dao.unlinkCalendar(keepStartedBeforeMillis = 50)
+
+        val applied = dao.applyChangedEventsIfLinked(
+            linked, state, listOf(past.copy(title = "late read")), emptyList(), state, linked,
+        )
+
+        assertThat(applied).isFalse()
+        assertThat(dao.getLinkedCalendar()).isNull()
+        assertThat(dao.getSyncState()).isNull()
+        assertThat(allEvents()).containsExactly(past.copy(isRetained = true, retainedColor = 0xFF0000))
+    }
+
+    @Test
+    fun staleSyncAfterRelink_cannotPublishAnIncompleteSnapshot() = runTest {
+        val linked = link()
+        val previous = state(rangeStart = 0)
+        dao.upsertCalendarLink(linked)
+        dao.seed(listOf(event(id = 1)), previous)
+        dao.unlinkCalendar(keepStartedBeforeMillis = null)
+        dao.upsertCalendarLink(linked)
+
+        val applied = dao.applyChangedEventsIfLinked(
+            linked, previous, listOf(event(id = 2)), emptyList(), previous, linked,
+        )
+
+        assertThat(applied).isFalse()
+        assertThat(dao.getSyncState()).isNull()
+        assertThat(allEvents()).isEmpty()
+    }
+
+    @Test
     fun unlinkCalendar_all_deletesLinkedOccurrencesButKeepsOnesRetainedBefore() = runTest {
         dao.seed(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
         dao.unlinkCalendar(keepStartedBeforeMillis = 50)

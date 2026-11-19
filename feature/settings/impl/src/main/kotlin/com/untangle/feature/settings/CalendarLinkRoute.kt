@@ -29,6 +29,7 @@ private val CALENDAR_PERMISSIONS = arrayOf(Manifest.permission.READ_CALENDAR, Ma
 fun CalendarLinkRoute(
     onClose: () -> Unit,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    onCalendarPermissionGranted: () -> Unit,
 ) {
     val context = LocalContext.current
     val viewModel: CalendarLinkViewModel = hiltViewModel()
@@ -37,14 +38,17 @@ fun CalendarLinkRoute(
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
     ) { result ->
-        viewModel.handleIntent(
-            CalendarLinkContract.Intent.PermissionResult(granted = result.isNotEmpty() && result.values.all { it }),
-        )
+        val granted = result.isNotEmpty() && result.values.all { it }
+        viewModel.handleIntent(CalendarLinkContract.Intent.PermissionResult(granted))
+        if (granted) onCalendarPermissionGranted()
     }
 
     // 시스템 설정에서 권한을 바꾸고 돌아오는 경로가 있어 화면이 보일 때마다 다시 읽는다.
     LifecycleResumeEffect(viewModel) {
-        viewModel.handleIntent(CalendarLinkContract.Intent.Resumed(context.hasCalendarPermission()))
+        val granted = context.hasCalendarPermission()
+        val returnedFromSettings = viewModel.uiState.value.isAwaitingSettingsReturn
+        viewModel.handleIntent(CalendarLinkContract.Intent.Resumed(granted))
+        if (granted && returnedFromSettings) onCalendarPermissionGranted()
         onPauseOrDispose {}
     }
 

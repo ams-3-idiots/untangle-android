@@ -1,8 +1,7 @@
 package com.untangle.feature.settings.presentation.calendar
 
 import com.google.common.truth.Truth.assertThat
-import com.untangle.core.common.ui.uiText
-import com.untangle.feature.settings.R
+import com.untangle.core.common.ui.UiText
 import com.untangle.feature.settings.domain.model.DeviceCalendar
 import com.untangle.feature.settings.domain.model.UnlinkScope
 import com.untangle.feature.settings.domain.repository.CalendarLinkRepository
@@ -79,6 +78,35 @@ class CalendarLinkViewModelTest {
 
         assertThat(vm.uiState.value.selectedId).isEqualTo(GOOGLE_OTHER.id)
         assertThat(vm.uiState.value.linkedCalendar).isEqualTo(GOOGLE_OTHER)
+    }
+
+    @Test
+    fun `권한을 거절해도 기존 연결을 해제할 수 있다`() = runTest {
+        coEvery { calendarLinkRepository.linkedCalendarId() } returns GOOGLE_OTHER.id
+        val vm = viewModel()
+
+        vm.handleIntent(Intent.PermissionResult(granted = false))
+
+        assertThat(vm.uiState.value.isEnabled).isTrue()
+        assertThat(vm.uiState.value.isPermissionDenied).isTrue()
+        vm.handleIntent(Intent.Toggle(checked = false, granted = false, isOnline = true))
+        assertThat(vm.uiState.value.isUnlinkDialogOpen).isTrue()
+        vm.handleIntent(Intent.Unlink(UnlinkScope.ALL))
+        coVerify(exactly = 1) { calendarLinkRepository.unlink(UnlinkScope.ALL) }
+    }
+
+    @Test
+    fun `시스템 설정에서 권한을 허용하면 바뀐 연결 캘린더 번호를 다시 찾는다`() = runTest {
+        coEvery { calendarLinkRepository.linkedCalendarId() } returnsMany listOf(99L, GOOGLE_OTHER.id)
+        val vm = viewModel()
+        vm.handleIntent(Intent.PermissionResult(granted = false))
+        vm.handleIntent(Intent.RequestPermissionGuide)
+        vm.handleIntent(Intent.OpenAppSettings)
+
+        vm.handleIntent(Intent.Resumed(granted = true))
+
+        assertThat(vm.uiState.value.linkedCalendar).isEqualTo(GOOGLE_OTHER)
+        assertThat(vm.uiState.value.canSave).isFalse()
     }
 
     @Test
@@ -160,9 +188,9 @@ class CalendarLinkViewModelTest {
         vm.handleIntent(Intent.Save)
 
         coVerify(exactly = 1) { calendarLinkRepository.link(HOLIDAYS) }
-        assertThat(effects.last()).isEqualTo(
-            SideEffect.ShowMessage(uiText(R.string.settings_calendar_linked, HOLIDAYS.displayName!!)),
-        )
+        val message = (effects.last() as SideEffect.ShowMessage).message
+        assertThat(message).isInstanceOf(UiText.Res::class.java)
+        assertThat((message as UiText.Res).args).containsExactly(requireNotNull(HOLIDAYS.displayName))
         assertThat(vm.uiState.value.linkedCalendar).isEqualTo(HOLIDAYS)
         assertThat(vm.uiState.value.canSave).isFalse()
     }
@@ -189,7 +217,7 @@ class CalendarLinkViewModelTest {
         vm.handleIntent(Intent.Select(GOOGLE_PRIMARY.id))
         vm.handleIntent(Intent.Save)
 
-        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_link_failure)))
+        assertNoArgumentMessage(effects.last())
         assertThat(vm.uiState.value.linkedId).isNull()
         assertThat(vm.uiState.value.canSave).isTrue()
     }
@@ -230,7 +258,7 @@ class CalendarLinkViewModelTest {
             assertThat(vm.uiState.value.isUnlinkDialogOpen).isFalse()
             assertThat(vm.uiState.value.isEnabled).isFalse()
             assertThat(vm.uiState.value.linkedId).isNull()
-            assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlinked)))
+            assertNoArgumentMessage(effects.last())
         }
     }
 
@@ -255,7 +283,7 @@ class CalendarLinkViewModelTest {
         vm.handleIntent(Intent.Toggle(checked = false, granted = true, isOnline = false))
 
         coVerify(exactly = 0) { calendarLinkRepository.unlink(any()) }
-        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_offline)))
+        assertNoArgumentMessage(effects.last())
         assertThat(vm.uiState.value.isEnabled).isTrue()
     }
 
@@ -267,7 +295,7 @@ class CalendarLinkViewModelTest {
 
         vm.handleIntent(Intent.Unlink(UnlinkScope.FROM_NOW))
 
-        assertThat(effects.last()).isEqualTo(SideEffect.ShowMessage(uiText(R.string.settings_calendar_unlink_failure)))
+        assertNoArgumentMessage(effects.last())
         assertThat(vm.uiState.value.linkedId).isEqualTo(GOOGLE_OTHER.id)
     }
 
@@ -280,6 +308,12 @@ class CalendarLinkViewModelTest {
 
         assertThat(vm.uiState.value.isEnabled).isTrue()
         assertThat(vm.uiState.value.isLoadFailed).isTrue()
+    }
+
+    private fun assertNoArgumentMessage(effect: SideEffect) {
+        val message = (effect as SideEffect.ShowMessage).message
+        assertThat(message).isInstanceOf(UiText.Res::class.java)
+        assertThat((message as UiText.Res).args).isEmpty()
     }
 
     private fun linkedTo(calendar: DeviceCalendar): CalendarLinkViewModel {

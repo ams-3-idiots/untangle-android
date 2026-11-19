@@ -64,6 +64,26 @@ abstract class EventDao {
         deleteSyncState()
     }
 
+    @Transaction
+    open suspend fun applyChangedEventsIfLinked(
+        expectedLink: CalendarLinkEntity,
+        expectedState: EventSyncStateEntity?,
+        upserted: List<EventEntity>,
+        removed: List<EventKey>,
+        syncState: EventSyncStateEntity,
+        currentLink: CalendarLinkEntity,
+    ): Boolean {
+        if (getLinkedCalendar() != expectedLink || getSyncState() != expectedState) return false
+        if (currentLink != expectedLink) upsertCalendarLink(currentLink)
+        applyChangedEvents(upserted, removed, syncState)
+        return true
+    }
+
+    @Transaction
+    open suspend fun clearEventsAndSyncStateIfUnlinked() {
+        if (getLinkedCalendar() == null) clearEventsAndSyncState()
+    }
+
     /**
      * 연동 끄기. [keepStartedBeforeMillis]가 null이면 맞춘 회차를 모두 지우고, 아니면 그 시각부터 시작하는 회차만 지우고
      * 나머지를 남긴 행으로 바꾼다. 앞서 남긴 행은 어느 쪽이든 그대로다. 연결 행과 함께 한 트랜잭션이라 맞추기가 그 사이를 보지 않는다.

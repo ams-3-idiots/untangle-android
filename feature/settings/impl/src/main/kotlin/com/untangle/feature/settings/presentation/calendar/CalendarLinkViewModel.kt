@@ -30,22 +30,20 @@ internal class CalendarLinkViewModel @Inject constructor(
 
     override fun handleIntent(intent: Intent) {
         when (intent) {
-            is Intent.PermissionResult -> if (intent.granted && currentState.linkedId != null) {
-                // 권한이 생긴 뒤에야 연결한 캘린더를 지금 목록의 번호로 다시 찾을 수 있다.
-                viewModelScope.launch {
-                    runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull()
-                        ?.let { dispatch(Event.LinkLoaded(it)) }
-                    enable()
-                }
+            is Intent.PermissionResult -> {
+                dispatch(Event.PermissionChecked(intent.granted))
+                if (intent.granted && currentState.linkedId != null) enable(refreshLink = true)
             }
 
             is Intent.Toggle -> when {
                 // 저장이 끝나기 전에 끄면 연결 행이 저장 뒤에 남는다.
                 currentState.isSaving -> Unit
-                intent.checked && intent.granted -> enable()
+                intent.checked && intent.granted -> {
+                    dispatch(Event.PermissionChecked(true))
+                    enable()
+                }
                 intent.checked -> dispatch(Event.SettingsGuideOpened)
                 currentState.linkedId == null -> dispatch(Event.Disabled)
-                // 끄기는 서버 사본을 지우는 일이라 연결이 없으면 시작하지 않는다.
                 !intent.isOnline -> showMessage(uiText(R.string.settings_calendar_unlink_offline))
                 else -> dispatch(Event.UnlinkDialogOpened)
             }
@@ -64,6 +62,8 @@ internal class CalendarLinkViewModel @Inject constructor(
 
             Intent.DismissUnlinkDialog -> dispatch(Event.UnlinkDialogClosed)
 
+            Intent.RequestPermissionGuide -> dispatch(Event.SettingsGuideOpened)
+
             Intent.OpenAppSettings -> {
                 dispatch(Event.SettingsOpened)
                 setSideEffect(SideEffect.OpenAppSettings)
@@ -74,7 +74,8 @@ internal class CalendarLinkViewModel @Inject constructor(
             is Intent.Resumed -> {
                 if (!currentState.isAwaitingSettingsReturn) return
                 dispatch(Event.SettingsReturned)
-                if (intent.granted) enable()
+                dispatch(Event.PermissionChecked(intent.granted))
+                if (intent.granted) enable(refreshLink = currentState.linkedId != null)
             }
 
             is Intent.Select -> dispatch(Event.CalendarSelected(intent.id))
@@ -101,19 +102,27 @@ internal class CalendarLinkViewModel @Inject constructor(
         }
     }
 
-    private fun enable() {
+    private fun enable(refreshLink: Boolean = false) {
         dispatch(Event.Enabled)
+        val previousLinkedId = currentState.linkedId
         viewModelScope.launch {
+            if (refreshLink) {
+                val linkedId = runCatchingCancellable { calendarLinkRepository.linkedCalendarId() }.getOrNull()
+                if (!currentState.isEnabled || currentState.linkedId != previousLinkedId) return@launch
+                linkedId?.let { dispatch(Event.LinkLoaded(it)) }
+            }
             runCatchingCancellable { calendarLinkRepository.loadCalendars() }
-                .onSuccess { dispatch(Event.CalendarsLoaded(it)) }
-                .onFailure { dispatch(Event.CalendarsLoadFailed) }
+                .onSuccess { if (currentState.isEnabled && !currentState.isPermissionDenied) dispatch(Event.CalendarsLoaded(it)) }
+                .onFailure { if (currentState.isEnabled && !currentState.isPermissionDenied) dispatch(Event.CalendarsLoadFailed) }
         }
     }
 
     private fun showMessage(message: UiText) = setSideEffect(SideEffect.ShowMessage(message))
 
     override fun reduce(state: State, event: Event): State = when (event) {
-        is Event.LinkLoaded -> state.copy(linkedId = event.id, selectedId = event.id)
+        is Event.LinkLoaded -> state.copy(linkedId = event.id, selectedId = event.id, isEnabled = true)
+        is Event.PermissionChecked -> if (event.granted) state.copy(isPermissionDenied = false)
+            else state.copy(isPermissionDenied = true, calendars = null, isLoadFailed = false)
         Event.Enabled -> state.copy(isEnabled = true)
         Event.Disabled -> state.copy(isEnabled = false, linkedId = null, selectedId = null)
         is Event.CalendarsLoaded -> state.copy(calendars = event.calendars, isLoadFailed = false)

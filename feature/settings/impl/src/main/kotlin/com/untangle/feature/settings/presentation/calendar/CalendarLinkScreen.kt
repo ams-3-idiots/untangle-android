@@ -90,13 +90,18 @@ internal fun CalendarLinkScreen(
                     style = typography.caption2,
                     color = colors.label.secondary,
                 )
+                state.isPermissionDenied -> UntangleButton(
+                    text = stringResource(R.string.settings_calendar_permission_open_settings),
+                    onClick = { onIntent(Intent.RequestPermissionGuide) },
+                    modifier = Modifier.fillMaxWidth(),
+                )
                 state.isLoadFailed -> Notice(stringResource(R.string.settings_calendar_picker_load_failure))
                 state.calendars == null -> Unit
                 state.calendars.isEmpty() -> Notice(stringResource(R.string.settings_calendar_picker_empty))
                 else -> CalendarGroups(state.calendars, state.selectedId, onSelect = { onIntent(Intent.Select(it)) })
             }
         }
-        if (state.isEnabled) {
+        if (state.isEnabled && !state.isPermissionDenied) {
             UntangleButton(
                 text = stringResource(R.string.settings_calendar_save),
                 onClick = { onIntent(Intent.Save) },

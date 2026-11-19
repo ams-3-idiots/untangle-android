@@ -42,7 +42,7 @@
     <string name="settings_calendar_builtin">端末のカレンダー</string>
     <string name="settings_calendar_builtin_off">オンにするとカレンダーを選べます</string>
     <string name="settings_calendar_builtin_choose">カレンダーを1つ選んでください</string>
-    <string name="settings_calendar_help">選んだカレンダー1つの予定が、プランタブにタスクと一緒に表示されます。</string>
+    <string name="settings_calendar_help">この端末のカレンダーを1つ連携して予定を取り込めます。</string>
     <string name="settings_calendar_save">保存</string>
     <string name="settings_calendar_linked">%1$sを連携しました</string>
     <string name="settings_calendar_permission_title">カレンダーの権限が必要です</string>

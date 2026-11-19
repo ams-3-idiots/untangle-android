@@ -55,6 +55,11 @@ class CalendarSyncManager @Inject internal constructor(
         observeCalendarLink()
     }
 
+    fun refreshAfterPermissionGrant() {
+        resubscribeIfForeground()
+        scope.launch { sync() }
+    }
+
     // 전면에 있는 동안 observeJob이 null이 아니다. 권한이 없어 관찰이 끝났어도 그대로 두어 연결이 바뀌면 다시 구독한다.
     @Synchronized
     internal fun onForeground() {

@@ -42,7 +42,7 @@
     <string name="settings_calendar_builtin">Gerätekalender</string>
     <string name="settings_calendar_builtin_off">Einschalten, um einen Kalender auszuwählen</string>
     <string name="settings_calendar_builtin_choose">Wähle einen Kalender aus</string>
-    <string name="settings_calendar_help">Termine aus dem ausgewählten Kalender erscheinen im Tab Plan neben deinen Aufgaben.</string>
+    <string name="settings_calendar_help">Verbinde einen Kalender auf diesem Gerät, um seine Termine zu importieren.</string>
     <string name="settings_calendar_save">Speichern</string>
     <string name="settings_calendar_linked">%1$s verbunden</string>
     <string name="settings_calendar_permission_title">Kalenderberechtigung erforderlich</string>

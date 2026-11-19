@@ -52,7 +52,7 @@
     <string name="settings_calendar_builtin">Device calendar</string>
     <string name="settings_calendar_builtin_off">Turn on to choose a calendar</string>
     <string name="settings_calendar_builtin_choose">Choose one calendar</string>
-    <string name="settings_calendar_help">Events from the one calendar you choose appear in the Plan tab alongside your tasks.</string>
+    <string name="settings_calendar_help">Connect one calendar from this device to import its events.</string>
     <string name="settings_calendar_save">Save</string>
     <string name="settings_calendar_linked">Connected %1$s</string>
     <string name="settings_calendar_icon_day" translatable="false">31</string>

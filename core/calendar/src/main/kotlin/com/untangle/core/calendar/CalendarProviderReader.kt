@@ -44,6 +44,9 @@ class CalendarProviderReader @Inject constructor(
             queryInstances(selectedCalendar.info.deviceCalendarId, range)
         }
 
+    suspend fun loadResolvedInstances(calendar: ProviderCalendar, range: TimeRange): List<ProviderInstance> =
+        withContext(Dispatchers.IO) { queryInstances(calendar.info.deviceCalendarId, range) }
+
     /** 쓰기 직전에 그 회차의 지금 값을 다시 읽는다. 캘린더나 회차가 없으면 null이다. 비교와 다시 묻기는 부르는 쪽이 한다. */
     suspend fun lookupEvent(info: CalendarInfo, key: EventKey): ProviderInstance? = withContext(Dispatchers.IO) {
         val calendarId = lookupCalendar(info)?.info?.deviceCalendarId ?: return@withContext null
@@ -147,9 +150,10 @@ class CalendarProviderReader @Inject constructor(
 
         fun toModel(c: Cursor): ProviderCalendar? {
             val accessLevel = c.getIntOrNull(ACCESS_LEVEL) ?: Calendars.CAL_ACCESS_NONE
-            // 동기화를 끈 캘린더는 기기에 일정이 내려오지 않는다.
-            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1 || c.getIntOrNull(SYNC_EVENTS) == 0) return null
+            if (accessLevel < Calendars.CAL_ACCESS_READ || c.getIntOrNull(DELETED) == 1) return null
             val accountType = c.text(ACCOUNT_TYPE) ?: return null
+            val isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL
+            if (!isLocal && c.getIntOrNull(SYNC_EVENTS) == 0) return null
             return ProviderCalendar(
                 info = CalendarInfo(
                     accountName = c.text(ACCOUNT_NAME) ?: return null,
@@ -164,7 +168,7 @@ class CalendarProviderReader @Inject constructor(
                 displayName = c.text(DISPLAY_NAME),
                 color = c.getIntOrNull(COLOR),
                 isWritable = accessLevel >= Calendars.CAL_ACCESS_CONTRIBUTOR,
-                isLocal = accountType == CalendarContract.ACCOUNT_TYPE_LOCAL,
+                isLocal = isLocal,
                 isPrimary = c.getIntOrNull(IS_PRIMARY) == 1,
             )
         }

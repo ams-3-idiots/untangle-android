@@ -56,7 +56,8 @@ internal fun UntangleApp(
     entryLinkHandlers: Set<EntryLinkHandler>,
     pendingDeepLink: String?,
     onPendingDeepLinkTaken: (String) -> Unit,
-    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it) },
+    onCalendarPermissionGranted: () -> Unit = {},
+    content: @Composable (UntangleAppState) -> Unit = { UntangleAppContent(it, onCalendarPermissionGranted) },
 ) {
     if (authState == AuthState.Loading) return
     val isSessionMissing = authState == AuthState.Unauthenticated
@@ -92,7 +93,7 @@ internal fun UntangleApp(
 }
 
 @Composable
-private fun UntangleAppContent(appState: UntangleAppState) {
+private fun UntangleAppContent(appState: UntangleAppState, onCalendarPermissionGranted: () -> Unit) {
     val navigator = appState.navigator
     val snackbarHostState = remember { SnackbarHostState() }
 
@@ -117,7 +118,7 @@ private fun UntangleAppContent(appState: UntangleAppState) {
             onShowSnackbar = onShowSnackbar,
             onSelectionModeChange = { appState.setSelecting(TodoNavKey::class, it) },
         )
-        settingsEntry(navigator, onShowSnackbar)
+        settingsEntry(navigator, onShowSnackbar, onCalendarPermissionGranted)
         timerEntry(navigator, onShowSnackbar)
         noticeEntry(navigator)
         planEntry(navigator, onShowSnackbar, onSelectionModeChange = { appState.setSelecting(PlanNavKey::class, it) })

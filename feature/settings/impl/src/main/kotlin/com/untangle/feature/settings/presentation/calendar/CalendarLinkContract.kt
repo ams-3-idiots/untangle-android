@@ -10,6 +10,7 @@ internal interface CalendarLinkContract {
     data class State(
         val linkedId: Long? = null,
         val isEnabled: Boolean = false,
+        val isPermissionDenied: Boolean = false,
         val calendars: List<DeviceCalendar>? = null,
         val selectedId: Long? = null,
         val isLoadFailed: Boolean = false,
@@ -23,7 +24,7 @@ internal interface CalendarLinkContract {
             get() = calendars?.firstOrNull { it.id == linkedId }
 
         val canSave: Boolean
-            get() = selectedId != null && selectedId != linkedId && !isSaving
+            get() = selectedId != null && selectedId != linkedId && !isSaving && !isPermissionDenied
     }
 
     sealed interface Intent : BaseContract.Intent {
@@ -31,6 +32,8 @@ internal interface CalendarLinkContract {
         data class PermissionResult(val granted: Boolean) : Intent
 
         data class Toggle(val checked: Boolean, val granted: Boolean, val isOnline: Boolean) : Intent
+
+        data object RequestPermissionGuide : Intent
 
         data object OpenAppSettings : Intent
 
@@ -52,6 +55,8 @@ internal interface CalendarLinkContract {
     sealed interface Event : BaseContract.ReducerEvent {
 
         data class LinkLoaded(val id: Long) : Event
+
+        data class PermissionChecked(val granted: Boolean) : Event
 
         data object Enabled : Event
 

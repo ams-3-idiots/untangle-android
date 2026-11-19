@@ -35,14 +35,14 @@
     <string name="settings_calendar_unlink_failure">끄지 못했어요. 다시 시도해 주세요.</string>
     <string name="settings_calendar_unlink_title">캘린더 연동을 끌까요?</string>
     <string name="settings_calendar_unlink_body">기존 일정을 어떻게 처리할지 선택해 주세요.</string>
-    <string name="settings_calendar_unlink_from_now">오늘 이후 일정 제거</string>
+    <string name="settings_calendar_unlink_from_now">지금 이후 일정 제거</string>
     <string name="settings_calendar_unlink_all">모든 일정 제거</string>
     <string name="settings_calendar_unlink_cancel">취소</string>
     <string name="settings_calendar_unlinked">연동을 껐어요.</string>
     <string name="settings_calendar_builtin">내장 캘린더</string>
     <string name="settings_calendar_builtin_off">켜면 캘린더를 고를 수 있어요</string>
     <string name="settings_calendar_builtin_choose">캘린더 하나를 골라 주세요</string>
-    <string name="settings_calendar_help">고른 캘린더 하나의 일정이 계획 탭에 할 일과 함께 보여요.</string>
+    <string name="settings_calendar_help">이 기기의 캘린더 하나를 연결해 일정을 가져올 수 있어요.</string>
     <string name="settings_calendar_save">저장</string>
     <string name="settings_calendar_linked">%1$s 캘린더를 연결했어요</string>
     <string name="settings_calendar_permission_title">캘린더 권한이 필요해요</string>

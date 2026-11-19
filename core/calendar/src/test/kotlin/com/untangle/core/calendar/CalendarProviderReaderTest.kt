@@ -42,7 +42,7 @@ class CalendarProviderReaderTest {
         FakeCalendarProvider.reset()
         Robolectric.setupContentProvider(FakeCalendarProvider::class.java, CalendarContract.AUTHORITY)
         FakeCalendarProvider.calendars += calendar(1, "me@gmail.com", "com.google", calSync1 = "me@gmail.com", access = Calendars.CAL_ACCESS_OWNER, primary = 1)
-        FakeCalendarProvider.calendars += calendar(2, "Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, syncId = "ignored", access = Calendars.CAL_ACCESS_OWNER)
+        FakeCalendarProvider.calendars += calendar(2, "Phone", CalendarContract.ACCOUNT_TYPE_LOCAL, syncId = "ignored", access = Calendars.CAL_ACCESS_OWNER, syncEvents = 0)
         FakeCalendarProvider.calendars += calendar(3, "samsung", "com.osp.app.signin", syncId = "s-1", calSync1 = "ignored", access = Calendars.CAL_ACCESS_CONTRIBUTOR)
         FakeCalendarProvider.calendars += calendar(4, "me@gmail.com", "com.google", calSync1 = "holidays", access = Calendars.CAL_ACCESS_READ)
         FakeCalendarProvider.calendars += calendar(5, "me@gmail.com", "com.google", calSync1 = "busy", access = Calendars.CAL_ACCESS_FREEBUSY)

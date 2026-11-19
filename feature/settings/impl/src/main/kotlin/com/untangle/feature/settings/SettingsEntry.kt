@@ -13,6 +13,7 @@ import com.untangle.feature.settings.api.navigateToPrivacy
 fun EntryProviderScope<NavKey>.settingsEntry(
     navigator: Navigator,
     onShowSnackbar: suspend (String, String?) -> Boolean,
+    onCalendarPermissionGranted: () -> Unit,
 ) {
     entry<SettingsNavKey> {
         SettingsRoute(
@@ -33,6 +34,7 @@ fun EntryProviderScope<NavKey>.settingsEntry(
         CalendarLinkRoute(
             onClose = navigator::goBack,
             onShowSnackbar = onShowSnackbar,
+            onCalendarPermissionGranted = onCalendarPermissionGranted,
         )
     }
 }

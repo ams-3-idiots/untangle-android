@@ -42,7 +42,7 @@
     <string name="settings_calendar_builtin">Calendario del dispositivo</string>
     <string name="settings_calendar_builtin_off">Actívalo para elegir un calendario</string>
     <string name="settings_calendar_builtin_choose">Elige un calendario</string>
-    <string name="settings_calendar_help">Los eventos del calendario que elijas aparecen en la pestaña Plan junto a tus tareas.</string>
+    <string name="settings_calendar_help">Conecta un calendario de este dispositivo para importar sus eventos.</string>
     <string name="settings_calendar_save">Guardar</string>
     <string name="settings_calendar_linked">Se conectó %1$s</string>
     <string name="settings_calendar_permission_title">Se necesita permiso de calendario</string>
