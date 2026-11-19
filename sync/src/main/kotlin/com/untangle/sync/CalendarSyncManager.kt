@@ -12,6 +12,7 @@ import com.untangle.core.database.retryOnError
 import com.untangle.sync.data.CalendarSyncAdapter
 import com.untangle.sync.data.CalendarSyncResult
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
@@ -68,8 +69,7 @@ class CalendarSyncManager @Inject internal constructor(
     internal fun onBackground() {
         observeJob?.cancel()
         observeJob = null
-        // 메모리 부족·최근 앱 닫기로 죽기 전에 쓴다. 앞에서의 크래시로 잃는 명령 하나는 저장하지 않는다.
-        scope.launch { commandQueue.commitAllNow() }
+        scope.launch(start = CoroutineStart.UNDISPATCHED) { commandQueue.commitAllNow() }
     }
 
     @Synchronized

@@ -104,8 +104,6 @@ class CalendarCommandQueue internal constructor(
     }
 
     private companion object {
-        // ponytail: 앱 스낵바 표시 시간(UntangleSnackbar 3초)과 같다. 접근성 설정이 스낵바를 늘리면 스낵바가 떠 있는 동안 쓰여
-        // 실행 취소가 아무것도 하지 않는다. 그 경우가 문제 되면 부르는 쪽이 늘어난 시간을 넘기게 한다.
         const val UNDO_WINDOW_MS = 3_000L
     }
 }
