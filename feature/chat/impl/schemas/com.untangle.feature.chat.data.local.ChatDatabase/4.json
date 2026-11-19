@@ -1,0 +1,152 @@
+{
+  "formatVersion": 1,
+  "database": {
+    "version": 4,
+    "identityHash": "75aed023df1930718614829496b13345",
+    "entities": [
+      {
+        "tableName": "chat_pointer",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`kind` INTEGER NOT NULL, `conversation_id` TEXT NOT NULL, `server_session_id` TEXT, `turn_seq` INTEGER NOT NULL, PRIMARY KEY(`kind`))",
+        "fields": [
+          {
+            "fieldPath": "kind",
+            "columnName": "kind",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "serverSessionId",
+            "columnName": "server_session_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "turnSeq",
+            "columnName": "turn_seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "kind"
+          ]
+        }
+      },
+      {
+        "tableName": "chat_messages",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`conversation_id` TEXT NOT NULL, `seq` INTEGER NOT NULL, `message_id` TEXT NOT NULL, `payload` TEXT NOT NULL, PRIMARY KEY(`conversation_id`, `seq`))",
+        "fields": [
+          {
+            "fieldPath": "conversationId",
+            "columnName": "conversation_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "seq",
+            "columnName": "seq",
+            "affinity": "INTEGER",
+            "notNull": true
+          },
+          {
+            "fieldPath": "messageId",
+            "columnName": "message_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "payload",
+            "columnName": "payload",
+            "affinity": "TEXT",
+            "notNull": true
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "conversation_id",
+            "seq"
+          ]
+        },
+        "indices": [
+          {
+            "name": "index_chat_messages_conversation_id_message_id",
+            "unique": false,
+            "columnNames": [
+              "conversation_id",
+              "message_id"
+            ],
+            "orders": [],
+            "createSql": "CREATE INDEX IF NOT EXISTS `index_chat_messages_conversation_id_message_id` ON `${TABLE_NAME}` (`conversation_id`, `message_id`)"
+          }
+        ]
+      },
+      {
+        "tableName": "chat_proposal_results",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`proposal_id` TEXT NOT NULL, `session_id` TEXT NOT NULL, `decision` TEXT NOT NULL, `apply_status` TEXT, `applied_item_id` TEXT, `apply_error_code` TEXT, `applied_event_id` INTEGER, `applied_original_start` INTEGER, PRIMARY KEY(`proposal_id`))",
+        "fields": [
+          {
+            "fieldPath": "proposalId",
+            "columnName": "proposal_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "sessionId",
+            "columnName": "session_id",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "decision",
+            "columnName": "decision",
+            "affinity": "TEXT",
+            "notNull": true
+          },
+          {
+            "fieldPath": "applyStatus",
+            "columnName": "apply_status",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "appliedItemId",
+            "columnName": "applied_item_id",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "applyErrorCode",
+            "columnName": "apply_error_code",
+            "affinity": "TEXT"
+          },
+          {
+            "fieldPath": "appliedEventId",
+            "columnName": "applied_event_id",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "appliedOriginalStart",
+            "columnName": "applied_original_start",
+            "affinity": "INTEGER"
+          }
+        ],
+        "primaryKey": {
+          "autoGenerate": false,
+          "columnNames": [
+            "proposal_id"
+          ]
+        }
+      }
+    ],
+    "setupQueries": [
+      "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '75aed023df1930718614829496b13345')"
+    ]
+  }
+}

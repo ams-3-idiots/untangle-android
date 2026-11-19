@@ -96,6 +96,13 @@ internal fun ChatMessageItem(
                 onEdit = { onEditCard(message.id) },
             )
         }
+        is MessageUiState.EventProposalCard -> Box(modifier = Modifier.widthIn(max = AiBubbleMaxWidth)) {
+            EventProposalCardView(
+                card = message,
+                applying = message.id == state.applyingEventCardId,
+                onDecide = { apply -> onIntent(ChatContract.Intent.DecideEventProposal(message.id, apply)) },
+            )
+        }
     }
 }
 

@@ -53,8 +53,8 @@
     <string name="chat_voice_error_busy">Bitte versuche es in Kürze erneut</string>
     <string name="chat_voice_error_other">Die Spracheingabe ist gerade nicht verfügbar. Bitte tippe deine Nachricht.</string>
     <string name="chat_bundle_write">Selbst schreiben</string>
-    <string name="chat_bundle_skip">Überspringen</string>
-    <string name="chat_bundle_skipped">Übersprungen</string>
+    <string name="chat_skip">Überspringen</string>
+    <string name="chat_skipped">Übersprungen</string>
     <string name="chat_bundle_done">Fertig</string>
     <string name="chat_bundle_reopen">Fragen erneut ansehen (%1$d)</string>
     <string name="chat_bundle_cd_previous">Vorherige Frage</string>
@@ -83,6 +83,20 @@
     <string name="chat_proposal_line_estimate">Dauer</string>
     <string name="chat_proposal_line_subtasks">Teilaufgaben</string>
     <string name="chat_proposal_subtask_count">%1$d</string>
+    <string name="chat_event_apply">Anwenden</string>
+    <string name="chat_event_applied">Angewendet</string>
+    <string name="chat_event_applying">Wird angewendet …</string>
+    <string name="chat_event_retry">Erneut versuchen</string>
+    <string name="chat_event_read_only">Dieser Kalender kann in Untangle nicht geändert werden, daher lässt sich die Änderung nicht anwenden.</string>
+    <string name="chat_event_failure_permission">Der Kalenderzugriff ist deaktiviert, daher konnte die Änderung nicht angewendet werden.</string>
+    <string name="chat_event_failure_calendar_missing">Der verbundene Kalender wurde nicht gefunden.</string>
+    <string name="chat_event_failure_event_missing">Der Termin wurde nicht gefunden.</string>
+    <string name="chat_event_failure_sync_off">Die Synchronisierung ist aus. Aktiviere die automatische Synchronisierung auf dem Gerät und die Kalendersynchronisierung für dieses Konto.</string>
+    <string name="chat_event_failure_unknown_result">Die App wurde geschlossen, bevor die Änderung fertig war. Sie wurde möglicherweise nicht angewendet.</string>
+    <string name="chat_event_line_location">Ort</string>
+    <string name="chat_event_line_memo">Notizen</string>
+    <string name="chat_event_confirm_title">Trotzdem anwenden?</string>
+    <string name="chat_event_confirm_body">Der Termin hat sich geändert, nachdem die KI den Vorschlag gemacht hat. Jetzt sieht er so aus:</string>
 
     <string name="chat_preset_split_intro">Bei welcher Aufgabe fällt dir der Anfang schwer?</string>
     <string name="chat_preset_sample_split_intro">Nenne mir eine Aufgabe für heute. Ich teile sie für dich in kleine Schritte auf!</string>

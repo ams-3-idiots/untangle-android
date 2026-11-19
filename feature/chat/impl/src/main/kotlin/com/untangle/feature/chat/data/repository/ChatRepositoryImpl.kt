@@ -122,7 +122,14 @@ internal class ChatRepositoryImpl @Inject constructor(
         val wire = result.toRequestDto()
         conversationDao.upsertProposalResult(
             ChatProposalResultEntity(
-                wire.proposalId, sessionId, wire.decision, wire.applyStatus, wire.appliedItemId, wire.applyErrorCode,
+                wire.proposalId,
+                sessionId,
+                wire.decision,
+                wire.applyStatus,
+                wire.appliedItemId,
+                wire.applyErrorCode,
+                wire.appliedEventId,
+                wire.appliedOriginalStart,
             ),
         )
     }
@@ -454,7 +461,15 @@ internal class ChatRepositoryImpl @Inject constructor(
             .getOrThrow()
         val request = body.copy(
             proposalResults = pending.map {
-                ProposalResultRequestDto(it.proposalId, it.decision, it.applyStatus, it.appliedItemId, it.applyErrorCode)
+                ProposalResultRequestDto(
+                    it.proposalId,
+                    it.decision,
+                    it.applyStatus,
+                    it.appliedItemId,
+                    it.applyErrorCode,
+                    it.appliedEventId,
+                    it.appliedOriginalStart,
+                )
             },
         )
         // AI 응답 도착 단계는 [callAi] 밖에서 찍는다 — [createSession]도 [callAi]를 탄다.

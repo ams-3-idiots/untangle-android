@@ -142,7 +142,7 @@ private fun Header(change: ProposalChange, source: TaskUiState, title: String, o
     }
 }
 
-private class ChangeLine(val icon: ImageVector, val label: Int, val value: String)
+internal class ChangeLine(val icon: ImageVector, val label: Int, val value: String)
 
 @Composable
 private fun Body(card: MessageUiState.ProposalCard) {
@@ -222,7 +222,7 @@ private fun changeLines(card: MessageUiState.ProposalCard): List<ChangeLine> {
 }
 
 @Composable
-private fun ChangeLineRow(line: ChangeLine) {
+internal fun ChangeLineRow(line: ChangeLine) {
     val colors = UntangleTheme.colors
     val style = UntangleTheme.typography.body3
     Row(
@@ -374,7 +374,7 @@ private fun UndoButton(onClick: () -> Unit) {
 }
 
 @Composable
-private fun StateButton(text: String, onClick: () -> Unit) {
+internal fun StateButton(text: String, onClick: () -> Unit) {
     Text(
         text = text,
         style = UntangleTheme.typography.body3,
@@ -389,7 +389,7 @@ private fun StateButton(text: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun RowScope.FooterButton(text: String, background: Color, content: Color, onClick: () -> Unit) {
+internal fun RowScope.FooterButton(text: String, background: Color, content: Color, onClick: () -> Unit) {
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -404,7 +404,7 @@ private fun RowScope.FooterButton(text: String, background: Color, content: Colo
 }
 
 // Figma `system/green` — 디자인 시스템에 대응 토큰이 없다.
-private val SavedGreen = Color(0xFF34C759)
+internal val SavedGreen = Color(0xFF34C759)
 
 @Preview(showBackground = true, widthDp = 320)
 @Composable

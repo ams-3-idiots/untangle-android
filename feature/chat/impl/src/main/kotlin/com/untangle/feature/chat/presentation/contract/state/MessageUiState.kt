@@ -1,6 +1,10 @@
 package com.untangle.feature.chat.presentation.contract.state
 
 import com.untangle.feature.chat.domain.model.Briefing
+import com.untangle.feature.chat.domain.model.EventProposal
+import com.untangle.feature.chat.domain.model.EventProposalType
+import com.untangle.feature.chat.domain.model.EventRef
+import com.untangle.feature.chat.domain.model.EventValues
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalType
 import com.untangle.feature.chat.domain.model.StoredMessage
@@ -93,6 +97,29 @@ internal sealed interface MessageUiState {
             get() = decision == ProposalDecision.APPLIED && (change != ProposalChange.CHANGED || deletedAt != null)
     }
 
+    /**
+     * AI의 일정 고치기·지우기 변경안 하나. [status]가 null이면 결정 전이다. [readOnly]면 카드 대신 바꿀 수 없다는 안내만 보인다.
+     * 되돌리기·다시 보기·연필이 없다.
+     */
+    @Serializable
+    @SerialName("event_proposal_card")
+    data class EventProposalCard(
+        val id: String,
+        val proposalId: String,
+        val proposalType: String,
+        val eventId: Long,
+        val originalStartMillis: Long,
+        val seen: EventValuesUiState,
+        val changes: EventValuesUiState = EventValuesUiState(),
+        val status: EventCardStatus? = null,
+        val failure: EventCardFailure? = null,
+        val readOnly: Boolean = false,
+        val sessionId: String? = null,
+        val turnIndex: Int? = null,
+    ) : MessageUiState {
+        val isDelete: Boolean get() = proposalType == EventProposalType.DELETE_EVENT.wire
+    }
+
     /** 중앙 시스템 라인(되돌리기 안내 등) — AI 발화가 아니라 👍/신고가 붙지 않는다. */
     @Serializable
     @SerialName("system")
@@ -113,6 +140,73 @@ internal enum class ProposalDecision {
 
     @SerialName("undone")
     UNDONE,
+}
+
+/** [APPLYING]은 쓰기 직전에 저장한다: 쓰는 중이 아닌데 이 상태면 쓰기 도중 앱이 닫혀 결과를 모른다. */
+@Serializable
+internal enum class EventCardStatus {
+    @SerialName("applying")
+    APPLYING,
+
+    @SerialName("applied")
+    APPLIED,
+
+    @SerialName("skipped")
+    SKIPPED,
+
+    @SerialName("failed")
+    FAILED,
+}
+
+@Serializable
+internal enum class EventCardFailure {
+    @SerialName("permission")
+    PERMISSION,
+
+    @SerialName("calendar_missing")
+    CALENDAR_MISSING,
+
+    @SerialName("event_missing")
+    EVENT_MISSING,
+
+    @SerialName("sync_off")
+    SYNC_OFF,
+
+    @SerialName("unknown")
+    UNKNOWN,
+}
+
+/** 시각은 epoch 밀리초다. 저장 행 payload의 일부라 프로퍼티 이름이 곧 저장 계약이다. */
+@Serializable
+internal data class EventValuesUiState(
+    val startMillis: Long? = null,
+    val endMillis: Long? = null,
+    val title: String? = null,
+    val location: String? = null,
+    val description: String? = null,
+)
+
+internal fun EventValues.toUiState() = EventValuesUiState(startMillis, endMillis, title, location, description)
+
+internal fun EventValuesUiState.toDomain() = EventValues(startMillis, endMillis, title, location, description)
+
+internal fun EventProposal.toCard(turnSeq: Int, sessionId: String, readOnly: Boolean) = MessageUiState.EventProposalCard(
+    id = "proposal#$id",
+    proposalId = id,
+    proposalType = type.wire,
+    eventId = target.eventId,
+    originalStartMillis = target.originalStartMillis,
+    seen = seen.toUiState(),
+    changes = changes.toUiState(),
+    readOnly = readOnly,
+    sessionId = sessionId,
+    turnIndex = turnSeq,
+)
+
+/** 모르는 [MessageUiState.EventProposalCard.proposalType]이면 null이다. */
+internal fun MessageUiState.EventProposalCard.toProposal(): EventProposal? {
+    val type = EventProposalType.entries.find { it.wire == proposalType } ?: return null
+    return EventProposal(proposalId, type, EventRef(eventId, originalStartMillis), seen.toDomain(), changes.toDomain())
 }
 
 /** 표시·적용 모두 완료한 하위 작업을 뺀다 — 반영이 완료 상태를 바꾸지 않는다. */
@@ -180,6 +274,7 @@ internal fun MessageUiState.toStored(): StoredMessage = StoredMessage(
     messageId = when (this) {
         is MessageUiState.Ai -> id
         is MessageUiState.ProposalCard -> id
+        is MessageUiState.EventProposalCard -> id
         is MessageUiState.User, is MessageUiState.System, MessageUiState.Typing -> ""
     },
     payload = TRANSCRIPT_JSON.encodeToString(MessageUiState.serializer(), this),
@@ -209,6 +304,7 @@ internal val MessageUiState.sessionId: String?
     get() = when (this) {
         is MessageUiState.Ai -> sessionId
         is MessageUiState.ProposalCard -> sessionId
+        is MessageUiState.EventProposalCard -> sessionId
         else -> null
     }
 
@@ -216,5 +312,6 @@ internal val MessageUiState.turnIndex: Int?
     get() = when (this) {
         is MessageUiState.Ai -> turnIndex
         is MessageUiState.ProposalCard -> turnIndex
+        is MessageUiState.EventProposalCard -> turnIndex
         else -> null
     }

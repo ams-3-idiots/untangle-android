@@ -53,8 +53,8 @@
     <string name="chat_voice_error_busy">Inténtalo de nuevo en un momento</string>
     <string name="chat_voice_error_other">La entrada de voz no está disponible en este momento. Escribe tu mensaje.</string>
     <string name="chat_bundle_write">Escribir mi respuesta</string>
-    <string name="chat_bundle_skip">Omitir</string>
-    <string name="chat_bundle_skipped">Omitida</string>
+    <string name="chat_skip">Omitir</string>
+    <string name="chat_skipped">Omitida</string>
     <string name="chat_bundle_done">Listo</string>
     <string name="chat_bundle_reopen">Volver a ver las preguntas (%1$d)</string>
     <string name="chat_bundle_cd_previous">Pregunta anterior</string>
@@ -83,6 +83,20 @@
     <string name="chat_proposal_line_estimate">Duración</string>
     <string name="chat_proposal_line_subtasks">Subtareas</string>
     <string name="chat_proposal_subtask_count">%1$d</string>
+    <string name="chat_event_apply">Aplicar</string>
+    <string name="chat_event_applied">Aplicado</string>
+    <string name="chat_event_applying">Aplicando…</string>
+    <string name="chat_event_retry">Reintentar</string>
+    <string name="chat_event_read_only">Este calendario no se puede cambiar desde Untangle, así que no se puede aplicar el cambio.</string>
+    <string name="chat_event_failure_permission">El acceso al calendario está desactivado, así que no se pudo aplicar el cambio.</string>
+    <string name="chat_event_failure_calendar_missing">No se encontró el calendario conectado.</string>
+    <string name="chat_event_failure_event_missing">No se encontró el evento.</string>
+    <string name="chat_event_failure_sync_off">La sincronización está desactivada. Activa la sincronización automática del dispositivo y la del calendario de esta cuenta.</string>
+    <string name="chat_event_failure_unknown_result">La app se cerró antes de terminar. Es posible que el cambio no se haya aplicado.</string>
+    <string name="chat_event_line_location">Ubicación</string>
+    <string name="chat_event_line_memo">Notas</string>
+    <string name="chat_event_confirm_title">¿Aplicar de todos modos?</string>
+    <string name="chat_event_confirm_body">El evento cambió después de que la IA hiciera la sugerencia. Ahora está así:</string>
 
     <string name="chat_preset_split_intro">¿Qué tarea te cuesta empezar?</string>
     <string name="chat_preset_sample_split_intro">Dime una tarea que tengas para hoy y la dividiré en pasos más pequeños.</string>

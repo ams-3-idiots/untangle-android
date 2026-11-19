@@ -29,6 +29,7 @@ internal sealed interface ChatResponse {
         val message: String,
         val proposals: List<TaskProposal>,
         override val briefing: Briefing? = null,
+        val events: List<EventProposal> = emptyList(),
     ) : ChatResponse {
         override val responseType: ChatResponseType = ChatResponseType.PROPOSAL
     }
@@ -72,6 +73,8 @@ internal sealed interface ProposalResult {
 
     /** [appliedItemId]는 반영한 상위 항목 id(생성이면 앱이 발급한 id). */
     data class Applied(override val proposalId: String, val appliedItemId: String) : ProposalResult
+
+    data class EventApplied(override val proposalId: String, val written: EventRef) : ProposalResult
 
     data class Failed(override val proposalId: String, val errorCode: String) : ProposalResult
 

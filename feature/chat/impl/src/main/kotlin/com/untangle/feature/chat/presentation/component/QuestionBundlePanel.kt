@@ -159,7 +159,7 @@ internal fun QuestionBundlePanel(
                 .padding(start = dimens.space2, end = dimens.space2, top = dimens.space3),
         ) {
             Text(
-                text = stringResource(R.string.chat_bundle_skip),
+                text = stringResource(R.string.chat_skip),
                 style = UntangleTheme.typography.body3,
                 color = colors.label.neutral,
                 modifier = Modifier

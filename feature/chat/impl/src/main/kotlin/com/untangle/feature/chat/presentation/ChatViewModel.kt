@@ -19,6 +19,8 @@ import com.untangle.feature.chat.R
 import com.untangle.feature.chat.SOURCE_FAB
 import com.untangle.feature.chat.api.ChatRequest
 import com.untangle.feature.chat.domain.model.ChatResponse
+import com.untangle.feature.chat.domain.model.EventApplyException
+import com.untangle.feature.chat.domain.model.EventApplyResult
 import com.untangle.feature.chat.domain.model.ProposalApplication
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
@@ -26,8 +28,10 @@ import com.untangle.feature.chat.domain.model.QuestionAnswer
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.domain.model.TaskProposal
 import com.untangle.feature.chat.domain.model.taskTokenMessage
+import com.untangle.feature.chat.domain.repository.CalendarEventRepository
 import com.untangle.feature.chat.domain.repository.ChatRepository
 import com.untangle.feature.chat.domain.repository.ReportRepository
+import com.untangle.feature.chat.domain.usecase.ApplyEventProposalUseCase
 import com.untangle.feature.chat.logChatAiFailed
 import com.untangle.feature.chat.logChatAiThumbsUp
 import com.untangle.feature.chat.logChatChipTapped
@@ -51,6 +55,7 @@ import com.untangle.feature.chat.presentation.contract.BundlePanel
 import com.untangle.feature.chat.presentation.contract.BundleProgressUiState
 import com.untangle.feature.chat.presentation.contract.activeBundle
 import com.untangle.feature.chat.presentation.contract.ChatContract
+import com.untangle.feature.chat.presentation.contract.EventConfirmUiState
 import com.untangle.feature.chat.presentation.contract.VoiceBarUiState
 import com.untangle.feature.chat.presentation.contract.answerText
 import com.untangle.feature.chat.presentation.contract.constants.PRESET_CHIP_QUESTION
@@ -58,6 +63,8 @@ import com.untangle.feature.chat.presentation.contract.constants.PRESET_SPLIT_RE
 import com.untangle.feature.chat.presentation.contract.constants.UNKNOWN_TURN_TEXT
 import com.untangle.feature.chat.presentation.contract.constants.chipQuestionText
 import com.untangle.feature.chat.presentation.contract.constants.splitRequestText
+import com.untangle.feature.chat.presentation.contract.state.EventCardFailure
+import com.untangle.feature.chat.presentation.contract.state.EventCardStatus
 import com.untangle.feature.chat.presentation.contract.state.MessageUiState
 import com.untangle.feature.chat.presentation.contract.state.ProposalDecision
 import com.untangle.feature.chat.presentation.contract.state.QuestionOptionUiState
@@ -122,6 +129,8 @@ internal class ChatViewModel @Inject constructor(
     private val tti: TtiTracker,
     private val savedStateHandle: SavedStateHandle,
     private val speechRecognizer: SpeechRecognizer,
+    private val calendarEventRepository: CalendarEventRepository,
+    private val applyEventProposal: ApplyEventProposalUseCase,
 ) : BaseViewModel<ChatContract.State, ChatContract.Intent, ChatContract.Event, ChatContract.SideEffect>(
     ChatContract.State(voiceAvailable = speechRecognizer.isAvailable),
 ) {
@@ -281,6 +290,9 @@ internal class ChatViewModel @Inject constructor(
             is ChatContract.Intent.ReopenProposal -> onReopenProposal(intent.cardId)
             is ChatContract.Intent.EditProposal -> onEditProposal(intent)
 
+            is ChatContract.Intent.DecideEventProposal -> onDecideEventProposal(intent.cardId, intent.apply)
+            ChatContract.Intent.ConfirmEventProposal -> onConfirmEventProposal()
+            ChatContract.Intent.DismissEventConfirm -> dispatch(ChatContract.Event.EventConfirmChanged(null))
 
             ChatContract.Intent.LoadMore -> {
                 val limit = windowLimit.value
@@ -529,6 +541,10 @@ internal class ChatViewModel @Inject constructor(
 
             is ChatContract.Event.BundleProgressChanged -> state.copy(bundleProgress = event.progress)
 
+            is ChatContract.Event.EventApplying -> state.copy(applyingEventCardId = event.cardId)
+
+            is ChatContract.Event.EventConfirmChanged -> state.copy(eventConfirm = event.confirm)
+
             is ChatContract.Event.TaskChipsReplaced -> {
                 // 관찰하지 않던 동안의 제목은 낡았을 수 있어, 다시 읽을 때까지 칩도 토큰도 되지 않게 버린다.
                 val observed = (state.taskChipIds + state.sessionHistory.history.userTaskIds()).toSet()
@@ -648,6 +664,89 @@ internal class ChatViewModel @Inject constructor(
         val card = state.findProposalCard(intent.cardId) ?: return
         if (card.decision != null || card.change != ProposalChange.CHANGED) return
         launchWrite { updateStored(conversationId, card.copy(after = intent.after, afterSubtasks = intent.subtasks)) }
+    }
+
+    private fun onDecideEventProposal(cardId: String, apply: Boolean) {
+        val state = currentState
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findEventCard(cardId) ?: return
+        if (card.readOnly) return
+        if (apply) {
+            if (state.canApply(card)) applyEventCard(conversationId, card, confirmed = false)
+            return
+        }
+        if (card.status != null) return
+        val sessionId = card.sessionId ?: state.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            chatRepository.recordProposalResult(sessionId, ProposalResult.Rejected(card.proposalId))
+            updateStored(conversationId, card.copy(status = EventCardStatus.SKIPPED))
+        }
+    }
+
+    private fun onConfirmEventProposal() {
+        if (writeInFlight) return
+        val state = currentState
+        val confirm = state.eventConfirm ?: return
+        dispatch(ChatContract.Event.EventConfirmChanged(null))
+        val conversationId = state.sessionHistory.conversationId ?: return
+        val card = state.findEventCard(confirm.cardId) ?: return
+        // 복구 저장이 끝나도 Room이 확인 버튼보다 늦게 결정 전 상태를 방출할 수 있다.
+        if (state.canApply(card) || card.status == EventCardStatus.APPLYING) {
+            applyEventCard(conversationId, card, confirmed = true)
+        }
+    }
+
+    // 결정 전, 실패, 결과 모름(쓰는 중으로 저장됐는데 이 VM이 쓰고 있지 않음)만 적용할 수 있다.
+    private fun ChatContract.State.canApply(card: MessageUiState.EventProposalCard): Boolean = when (card.status) {
+        null, EventCardStatus.FAILED -> true
+        EventCardStatus.APPLYING -> card.id != applyingEventCardId
+        EventCardStatus.APPLIED, EventCardStatus.SKIPPED -> false
+    }
+
+    /** 쓰기 직전에 카드를 쓰는 중으로 저장한다. 쓰기 도중 앱이 닫히면 그 상태가 남아 결과 모름이 된다. */
+    private fun applyEventCard(conversationId: String, card: MessageUiState.EventProposalCard, confirmed: Boolean) {
+        val proposal = card.toProposal() ?: return
+        val sessionId = card.sessionId ?: currentState.sessionHistory.serverSessionId ?: return
+        launchWrite {
+            dispatch(ChatContract.Event.EventApplying(card.id))
+            updateStored(conversationId, card.copy(status = EventCardStatus.APPLYING, failure = null))
+            val result = runCatchingCancellable { applyEventProposal(proposal, confirmed) }
+            val confirm = result.getOrNull() as? EventApplyResult.NeedsConfirm
+            val settled = result.fold(
+                onSuccess = {
+                    when (it) {
+                        is EventApplyResult.Applied -> {
+                            chatRepository.recordProposalResult(
+                                sessionId,
+                                ProposalResult.EventApplied(card.proposalId, it.written),
+                            )
+                            card.copy(status = EventCardStatus.APPLIED, failure = null)
+                        }
+                        is EventApplyResult.NeedsConfirm -> card.copy(status = null, failure = null)
+                        EventApplyResult.ReadOnly -> card.copy(status = null, failure = null, readOnly = true)
+                    }
+                },
+                onFailure = { card.copy(status = EventCardStatus.FAILED, failure = it.toEventCardFailure()) },
+            )
+            val restored = updateStored(conversationId, settled)
+            if (restored && confirm != null && currentState.sessionHistory.conversationId == conversationId) {
+                dispatch(
+                    ChatContract.Event.EventConfirmChanged(
+                        EventConfirmUiState(card.id, card.seen, confirm.current.toUiState()),
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun Throwable.toEventCardFailure(): EventCardFailure = when (this) {
+        is SecurityException -> EventCardFailure.PERMISSION
+        is EventApplyException -> when (reason) {
+            EventApplyException.Reason.CALENDAR_MISSING -> EventCardFailure.CALENDAR_MISSING
+            EventApplyException.Reason.EVENT_MISSING -> EventCardFailure.EVENT_MISSING
+            EventApplyException.Reason.SYNC_OFF -> EventCardFailure.SYNC_OFF
+        }
+        else -> EventCardFailure.UNKNOWN
     }
 
     private suspend fun applyProposal(sessionId: String, proposal: TaskProposal): ProposalApplication {
@@ -777,7 +876,18 @@ internal class ChatViewModel @Inject constructor(
             // 추가 카드는 묻지 않고 받는 즉시 저장한다 — 카드는 [되돌리기]만 남는다. 두 DB는 한 트랜잭션이 못 되므로
             // 카드 행을 먼저 쓰고 반영한다(반영 전에 죽어도 카드 없는 할 일이 남지 않는다). 항목 id는 매퍼가 미리 발급한다.
             val created = (turn as? ChatResponse.Proposal)?.proposals.orEmpty().filter { it.change == ProposalChange.CREATED }
-            writeAnswer(conversationId, turnSeq, sessionId, turn, created.associate { it.id to ProposalDecision.APPLIED })
+            val events = (turn as? ChatResponse.Proposal)?.events.orEmpty()
+            // 연결을 읽지 못하면 쓸 수 있는 카드로 둔다. [적용] 때 유스케이스가 다시 확인한다.
+            val eventsReadOnly = events.isNotEmpty() &&
+                runCatchingCancellable { calendarEventRepository.isLinkedCalendarWritable() == false }.getOrDefault(false)
+            writeAnswer(
+                conversationId,
+                turnSeq,
+                sessionId,
+                turn,
+                created.associate { it.id to ProposalDecision.APPLIED },
+                eventsReadOnly,
+            )
             created.forEach { proposal ->
                 val decision = applyProposal(sessionId, proposal).decision()
                 if (decision != ProposalDecision.APPLIED) {
@@ -820,6 +930,7 @@ internal class ChatViewModel @Inject constructor(
         sessionId: String,
         turn: ChatResponse,
         savedProposals: Map<String, ProposalDecision>,
+        eventsReadOnly: Boolean,
     ) {
         val text = when (turn) {
             is ChatResponse.Chat -> turn.message
@@ -839,7 +950,9 @@ internal class ChatViewModel @Inject constructor(
             briefing = turn.briefing?.toUiState(),
         )
         val cards = when (turn) {
-            is ChatResponse.Proposal -> turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) }
+            is ChatResponse.Proposal ->
+                turn.proposals.map { it.toCard(turnSeq, sessionId, savedProposals[it.id]) } +
+                    turn.events.map { it.toCard(turnSeq, sessionId, eventsReadOnly) }
             is ChatResponse.Chat, is ChatResponse.Unknown -> emptyList()
         }
         chatRepository.appendMessages(conversationId, (listOf(ai) + cards).map { it.toStored() })
@@ -906,6 +1019,9 @@ internal fun activeSegment(state: ChatContract.State): List<MessageUiState> = bu
 
 private fun ChatContract.State.findProposalCard(id: String): MessageUiState.ProposalCard? =
     sessionHistory.history.filterIsInstance<MessageUiState.ProposalCard>().find { it.id == id }
+
+private fun ChatContract.State.findEventCard(id: String): MessageUiState.EventProposalCard? =
+    sessionHistory.history.filterIsInstance<MessageUiState.EventProposalCard>().find { it.id == id }
 
 private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.Ai -> text

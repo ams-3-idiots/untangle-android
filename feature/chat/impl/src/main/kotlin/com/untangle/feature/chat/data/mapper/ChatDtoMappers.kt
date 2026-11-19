@@ -3,6 +3,7 @@ package com.untangle.feature.chat.data.mapper
 import com.untangle.feature.chat.data.remote.dto.AnswerRequestDto
 import com.untangle.feature.chat.data.remote.dto.BriefingDto
 import com.untangle.feature.chat.data.remote.dto.ChatResponseDto
+import com.untangle.feature.chat.data.remote.dto.EventValuesDto
 import com.untangle.feature.chat.data.remote.dto.ProposalDto
 import com.untangle.feature.chat.data.remote.dto.ProposalResultRequestDto
 import com.untangle.feature.chat.data.remote.dto.QuestionDto
@@ -12,6 +13,10 @@ import com.untangle.feature.chat.domain.model.Briefing
 import com.untangle.feature.chat.domain.model.ChangeType
 import com.untangle.feature.chat.domain.model.ChatResponse
 import com.untangle.feature.chat.domain.model.ChatResponseType
+import com.untangle.feature.chat.domain.model.EventProposal
+import com.untangle.feature.chat.domain.model.EventProposalType
+import com.untangle.feature.chat.domain.model.EventRef
+import com.untangle.feature.chat.domain.model.EventValues
 import com.untangle.feature.chat.domain.model.ProposalChange
 import com.untangle.feature.chat.domain.model.ProposalResult
 import com.untangle.feature.chat.domain.model.ProposalType
@@ -50,13 +55,25 @@ internal fun ChatResponseDto.toChatResponse(): ChatResponse {
         "chat" ->
             if (bundle == null) ChatResponse.Chat(text, options.orEmpty(), briefing = briefing)
             else ChatResponse.Chat(text, emptyList(), bundle.second, bundle.first, briefing)
-        "proposal" -> ChatResponse.Proposal(text, proposals.orEmpty().mapNotNull { it.toProposal() }, briefing)
+        "proposal" -> ChatResponse.Proposal(
+            text,
+            proposals.orEmpty().mapNotNull { it.toProposal() },
+            briefing,
+            proposals.orEmpty().mapNotNull { it.toEventProposal() },
+        )
         else -> ChatResponse.Unknown(text, responseType, briefing)
     }
 }
 
 internal fun ProposalResult.toRequestDto(): ProposalResultRequestDto = when (this) {
     is ProposalResult.Applied -> ProposalResultRequestDto(proposalId, "accepted", "applied", appliedItemId = appliedItemId)
+    is ProposalResult.EventApplied -> ProposalResultRequestDto(
+        proposalId,
+        "accepted",
+        "applied",
+        appliedEventId = written.eventId,
+        appliedOriginalStart = written.originalStartMillis,
+    )
     is ProposalResult.Failed -> ProposalResultRequestDto(proposalId, "accepted", "failed", applyErrorCode = errorCode)
     is ProposalResult.Rejected -> ProposalResultRequestDto(proposalId, "rejected")
 }
@@ -119,6 +136,24 @@ private fun ProposalDto.toProposal(): TaskProposal? {
         changes = changes,
     )
 }
+
+/**
+ * 고치기·지우기가 아닌 종류(만들기·모르는 종류)는 카드가 되지 않는다. 비교 기준인 AI가 본 시작·끝이 없거나, 바꾸는 항목이 없는
+ * 고치기도 버린다.
+ */
+private fun ProposalDto.toEventProposal(): EventProposal? {
+    val id = proposalId?.takeIf { it.isNotBlank() } ?: return null
+    val type = EventProposalType.entries.find { it.wire == proposalType } ?: return null
+    val target = EventRef(eventId ?: return null, originalStart ?: return null)
+    val seenValues = seen?.toEventValues()?.takeIf { it.startMillis != null && it.endMillis != null } ?: return null
+    val changed = when (type) {
+        EventProposalType.UPDATE_EVENT -> changes?.toEventValues()?.takeIf { it != EventValues() } ?: return null
+        EventProposalType.DELETE_EVENT -> EventValues()
+    }
+    return EventProposal(id, type, target, seenValues, changed)
+}
+
+private fun EventValuesDto.toEventValues() = EventValues(start, end, title, location, description)
 
 private fun BriefingDto.toBriefing(): Briefing {
     val plans = plans.orEmpty().mapNotNull { it.toTask(mutableMapOf()) }

@@ -20,7 +20,7 @@ internal object ChatDatabaseModule {
     fun providesChatDatabase(@ApplicationContext context: Context): ChatDatabase =
         Room.databaseBuilder(context, ChatDatabase::class.java, "untangle_chat.db")
             .fallbackToDestructiveMigrationFrom(dropAllTables = true, 1)
-            .addMigrations(ChatDatabase.MIGRATION_2_3)
+            .addMigrations(ChatDatabase.MIGRATION_2_3, ChatDatabase.MIGRATION_3_4)
             .build()
 
     @Provides

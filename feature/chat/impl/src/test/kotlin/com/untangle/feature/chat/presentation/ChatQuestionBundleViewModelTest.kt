@@ -103,7 +103,7 @@ class ChatQuestionBundleViewModelTest {
 
     private fun enteredViewModel(clock: Clock = Clock.fixed(now, ZoneOffset.UTC)): ChatViewModel {
         every { Clock.systemUTC() } returns clock
-        return ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer)
+        return ChatViewModel(chatRepository, mockk(), analytics, tti, SavedStateHandle(), recognizer, mockk(), mockk())
             .also { it.onShown(null) }
     }
 
