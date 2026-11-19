@@ -284,7 +284,20 @@ internal class EventDaoTest {
         assertThat(event(id = 1).copy(originalEventId = 5, originalStartMillis = 600).isRecurring).isTrue()
     }
 
-    private suspend fun allEvents() = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first()
+    @Test
+    fun retainedOccurrences_areReadApartFromTheLinkedCalendarsOccurrences() = runTest {
+        dao.seed(listOf(event(id = 1, begin = 10, end = 20)), state(rangeStart = 0))
+        dao.unlinkCalendar(keepStartedBeforeMillis = 50)
+        dao.upsertCalendarLink(link())
+        dao.applyChangedEvents(listOf(event(id = 2, begin = 10, end = 20)), emptyList(), state(rangeStart = 0))
+
+        assertThat(dao.observeEventsOverlapping(0, 100, calendarId = CALENDAR_ID).first().map { it.eventId }).containsExactly(2L)
+        assertThat(dao.observeRetainedEventsOverlapping(0, 100).first().map { it.eventId }).containsExactly(1L)
+        assertThat(dao.observeRetainedEventsOverlapping(20, 100).first()).isEmpty()
+    }
+
+    private suspend fun allEvents() = dao.observeEventsOverlapping(0, Long.MAX_VALUE, calendarId = CALENDAR_ID).first() +
+        dao.observeRetainedEventsOverlapping(0, Long.MAX_VALUE).first()
 
     private fun link() = CalendarLinkEntity(
         accountName = "me",

@@ -45,4 +45,11 @@
     <string name="plan_list_section_cd_expand">%1$s 펼치기</string>
     <string name="plan_list_empty_description">+를 눌러 할 일을 넣어 보세요</string>
     <string name="plan_list_card_cd_collapse_subtasks">하위 작업 접기</string>
+    <string name="plan_event_untitled">(제목 없음)</string>
+    <string name="plan_event_all_day_on">종일 · %1$s</string>
+    <string name="plan_event_range">%1$s – %2$s</string>
+    <string name="plan_event_open_in_calendar">캘린더 앱에서 열기</string>
+    <string name="plan_event_open_failed">캘린더 앱을 열 수 없어요</string>
+    <string name="plan_event_cd_calendar">캘린더 일정</string>
+    <string name="plan_event_cd_repeat">반복 일정</string>
 </resources>

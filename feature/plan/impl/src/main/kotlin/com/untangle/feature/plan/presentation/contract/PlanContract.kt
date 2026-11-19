@@ -2,6 +2,7 @@ package com.untangle.feature.plan.presentation.contract
 
 import com.untangle.core.common.base.BaseContract
 import com.untangle.core.common.ui.UiText
+import com.untangle.feature.plan.domain.model.PlanCalendarEvent
 import com.untangle.feature.plan.domain.model.PlanListSection
 import com.untangle.feature.plan.domain.model.PlanTask
 import com.untangle.feature.plan.domain.model.PlanTaskDetail
@@ -14,10 +15,10 @@ import com.untangle.feature.plan.presentation.contract.state.anytimeUiState
 import com.untangle.feature.plan.presentation.contract.state.planListUiState
 import com.untangle.feature.plan.presentation.util.BlockPlacement
 import com.untangle.feature.plan.presentation.util.MINUTES_PER_DAY
+import com.untangle.feature.plan.presentation.util.TimelineItem
 import com.untangle.feature.plan.presentation.util.blockHeightDp
 import com.untangle.feature.plan.presentation.util.blockMinutes
 import com.untangle.feature.plan.presentation.util.blockTopDp
-import com.untangle.feature.plan.presentation.util.dropOrder
 import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
@@ -36,8 +37,10 @@ internal interface PlanContract {
         val selectedDay: LocalDate = today,
         val day: LocalDate = today,
         val tasks: List<PlanTask> = emptyList(),
+        val events: List<PlanCalendarEvent> = emptyList(),
+        val openEventKey: String? = null,
         val isDayLoaded: Boolean = false,
-        val datesWithTasks: Set<LocalDate> = emptySet(),
+        val datesWithPlans: Set<LocalDate> = emptySet(),
         val savedScroll: SavedScroll? = null,
         val add: PlanAddUiState? = null,
         val edit: PlanEditUiState? = null,
@@ -62,6 +65,8 @@ internal interface PlanContract {
         val taskCompletionHolds: Set<String> = emptySet(),
         // 놓은 직후 쓰기 결과가 DB 방출로 오기 전까지 화면에 먼저 반영하는 시작 시각이다(null = 시각 지우기).
         val pendingStarts: Map<String, LocalTime?> = emptyMap(),
+        // 대기 중인 놓기가 저장될 때 찍힐 놓은 시각이다. 칸 순서를 방출 전후로 같게 둔다.
+        val pendingDroppedAt: Map<String, String> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
         // null이면 선택 모드가 아니다.
         val selectedIds: Set<String>? = null,
@@ -73,20 +78,33 @@ internal interface PlanContract {
                 tasks
             } else {
                 tasks.map { task ->
-                    val dropped = if (task.id in pendingStarts) task.copy(startTime = pendingStarts[task.id]) else task
+                    val dropped = if (task.id in pendingStarts) {
+                        val start = pendingStarts[task.id]
+                        task.copy(startTime = start, droppedAt = if (start != null) pendingDroppedAt[task.id] ?: task.droppedAt else task.droppedAt)
+                    } else {
+                        task
+                    }
                     pendingResizes[task.id]
                         ?.let { dropped.copy(startTime = it.startTime, estimatedMinutes = it.minutes) }
                         ?: dropped
                 }
             }
 
-        // 시각을 받은 대기 항목은 곧 droppedAt이 가장 늦게 찍히므로, 미리 칸 배정 순서의 맨 뒤에 세워 방출 때 칸이 바뀌지 않게 한다.
-        // 길이 조절은 놓은 시각을 바꾸지 않으므로 pendingResizes는 이 순서에 넣지 않는다.
-        val blocks: List<TimelineBlock>
-            get() = placeBlocks(day, shownTasks, compareBy<PlanTask> { pendingStarts[it.id] != null }.then(dropOrder))
-                .map { it.toTimelineBlock(day) }
+        private val placements: List<BlockPlacement> get() = placeBlocks(day, shownTasks, events)
 
-        val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, anytimeCollapsed)
+        val blocks: List<TimelineBlock>
+            get() = placements.mapNotNull { placement ->
+                (placement.item as? TimelineItem.Task)?.let { placement.toTimelineBlock(it.task, day) }
+            }
+
+        val eventBlocks: List<EventBlock>
+            get() = placements.mapNotNull { placement ->
+                (placement.item as? TimelineItem.Event)?.let { placement.toEventBlock(it.event) }
+            }
+
+        val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, events, anytimeCollapsed)
+
+        val openEvent: PlanCalendarEvent? get() = openEventKey?.let { key -> events.firstOrNull { it.key == key } }
 
         val list: PlanListUiState
             get() = planListUiState(
@@ -118,7 +136,7 @@ internal interface PlanContract {
                     date = date,
                     isToday = date == today,
                     isSelected = date == selectedDay,
-                    hasDot = date in datesWithTasks && date != selectedDay,
+                    hasDot = date in datesWithPlans && date != selectedDay,
                 )
             }
 
@@ -129,7 +147,7 @@ internal interface PlanContract {
 
         fun scrollTarget(now: LocalDateTime): ScrollTarget {
             nowMinute(now)?.let { return ScrollTarget(it, NOW_LINE_VIEWPORT_FRACTION) }
-            val firstStart = placeBlocks(day, tasks).firstOrNull()?.startMinute ?: DEFAULT_SCROLL_MINUTE
+            val firstStart = placeBlocks(day, tasks, events).firstOrNull()?.startMinute ?: DEFAULT_SCROLL_MINUTE
             return ScrollTarget(firstStart, 0f)
         }
     }
@@ -164,6 +182,14 @@ internal interface PlanContract {
         // 전날에서 이어 그린 조각만 false다 — 선택과 길이 조절은 완료한 블록도 된다.
         val isSelectable: Boolean,
         val isDraggable: Boolean,
+    )
+
+    data class EventBlock(
+        val event: PlanCalendarEvent,
+        val topDp: Float,
+        val heightDp: Float,
+        val column: Int,
+        val columnCount: Int,
     )
 
     sealed interface Intent : BaseContract.Intent {
@@ -244,6 +270,12 @@ internal interface PlanContract {
 
         data class OpenTask(val id: String) : Intent
 
+        data class OpenEvent(val key: String) : Intent
+
+        data object CloseEvent : Intent
+
+        data object OpenEventInCalendar : Intent
+
         data class DraftTitleChanged(val title: String) : Intent
 
         data class DraftMemoChanged(val memo: String) : Intent
@@ -289,13 +321,19 @@ internal interface PlanContract {
     }
 
     sealed interface Event : BaseContract.ReducerEvent {
-        data class DayLoaded(val day: LocalDate, val tasks: List<PlanTask>) : Event
+        data class DayLoaded(
+            val day: LocalDate,
+            val tasks: List<PlanTask>,
+            val events: List<PlanCalendarEvent> = emptyList(),
+        ) : Event
+
+        data class EventSheetChanged(val key: String?) : Event
 
         data class DaySelected(val day: LocalDate) : Event
 
         data class TodayRefreshed(val today: LocalDate) : Event
 
-        data class DatesWithTasksLoaded(val dates: Set<LocalDate>) : Event
+        data class DatesWithPlansLoaded(val dates: Set<LocalDate>) : Event
 
         data class ScrollSaved(val day: LocalDate, val px: Int) : Event
 
@@ -330,7 +368,7 @@ internal interface PlanContract {
 
         data class TaskCompletionCancelled(val taskId: String) : Event
 
-        data class TaskDropped(val taskId: String, val startTime: LocalTime?) : Event
+        data class TaskDropped(val taskId: String, val startTime: LocalTime?, val droppedAt: String) : Event
 
         data class DropReverted(val taskId: String, val startTime: LocalTime?) : Event
 
@@ -391,6 +429,8 @@ internal interface PlanContract {
 
         data class NavigateToTimer(val taskId: String) : SideEffect
 
+        data class OpenCalendarEvent(val eventId: Long, val beginMillis: Long, val endMillis: Long) : SideEffect
+
         data class DropFailed(val taskId: String) : SideEffect
         data class ResizeFailed(val taskId: String) : SideEffect
 
@@ -403,7 +443,16 @@ internal interface PlanContract {
     }
 }
 
-private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.TimelineBlock {
+private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent): PlanContract.EventBlock =
+    PlanContract.EventBlock(
+        event = event,
+        topDp = blockTopDp(startMinute),
+        heightDp = blockHeightDp(endMinute - startMinute),
+        column = column,
+        columnCount = columnCount,
+    )
+
+private fun BlockPlacement.toTimelineBlock(task: PlanTask, day: LocalDate): PlanContract.TimelineBlock {
     val heightDp = blockHeightDp(endMinute - startMinute)
     val isSelectable = task.plannedFor == day
     return PlanContract.TimelineBlock(
@@ -426,6 +475,6 @@ private fun BlockPlacement.toTimelineBlock(day: LocalDate): PlanContract.Timelin
 
 internal fun PlanTask.toLiftedBlock(): PlanContract.TimelineBlock {
     val minutes = min(blockMinutes(estimatedMinutes, subtaskMinutesSum), MINUTES_PER_DAY)
-    return BlockPlacement(this, startMinute = 0, endMinute = minutes, column = 0, columnCount = 1)
-        .toTimelineBlock(plannedFor)
+    return BlockPlacement(TimelineItem.Task(this), startMinute = 0, endMinute = minutes, column = 0, columnCount = 1)
+        .toTimelineBlock(this, plannedFor)
 }

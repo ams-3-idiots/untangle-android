@@ -19,6 +19,7 @@
 - 놓기는 `PlanRepository.placeTask` 한 번이다. `TransactionRunner` 안에서 `getTask`로 행을 다시 읽고(없으면 아무것도 쓰지 않고 null) 날짜·시작 시각·`remind_at`·소요시간·끌어 놓은 시각을 같은 `now`로 쓴다 — 나눠 쓰면 두 쓰기 사이에 동기화가 돌아 중간 값이 서버로 올라간다.
 - 알림은 `ReminderMove` 두 갈래다. `Shift`는 시작 시각이 실제로 바뀔 때만 `remind_at`을 같은 만큼 옮기고 옮긴 시각이 지났으면 지운다(놓기 결과로 알리지 않는다). 놓기 실행 취소는 `Restore`로 지난 알림도 이동 전 값으로 복원한다. 일반 일정 변경의 지난 알림 거절 규칙은 적용하지 않는다.
 - 목록 보기의 펼친 카드는 `untangle_plan`의 할 일 id 집합(`planExpandedTaskIds`)이다. `observeExpandedTaskIds`가 active이고 지워지지 않은 id만 내고 나머지는 그 자리에서 저장에서 뺀다 — 지우고 완료하는 쓰기가 여러 모듈에 흩어져 있다. 빼기(`removeExpandedTaskIds`)는 키가 없으면 쓰지 않아 세션 폐기 뒤 늦게 온 관찰 결과가 옛 계정의 id를 되살리지 않는다.
+- 캘린더 일정은 `EventRepository`가 `EventDao`의 사본 표만 읽는다(`core:calendar`는 모른다). 연결한 캘린더의 회차는 `calendar_link` 행이 있고 `event_sync_state` 기간 안인 날에만 내고, 연동을 끌 때 남긴 회차(`is_retained`)는 그와 관계없이 내며 `retained_color`로 그린다. 종일 일정은 UTC 날짜라 앞뒤 하루를 넓혀 읽고 날짜로 거른다. 날짜 줄의 점은 할 일이 있는 날과 일정이 걸친 날(`observeDaysWithEvents`)의 합이다.
 - 소요시간은 `EstimatedMinutesWrite` 두 갈래다. `Keep`은 쓰지 않아 끌고 있는 사이 동기화가 바꾼 값을 옛 값이 덮지 않고, `Set`은 트랜잭션 안에서 다시 읽은 값과 다를 때만 쓰며 `edited_at`을 찍는다. 옮기기만 하는 놓기는 `Keep`, 소요시간·하위 합이 없는 할 일을 타임라인에 놓을 때만 `Set(60)`이다.
 
 ## 입력 시트
@@ -28,12 +29,18 @@
 
 ## 언제든지 줄
 - 고른 날에 배정된 시각 없는 상위 할 일을 담는다(`anytimeUiState`). 미완료는 `anytimeOrder`(`sort_order` 하나)로 놓아 목록 아무 때나 섹션과 같은 순서다 — 알림·중요도로 정렬하면 끌어 놓은 자리가 되돌아간다. 할 일이 없어도 줄을 항상 그린다 — 끌기를 시작할 때 레이아웃이 밀리면 안 된다.
+- 종일 일정(`AnytimeUiState.events`)은 걸친 날마다 할 일 위에 놓고, 남은 개수에는 세지 않는다.
 - 접힘 값(`State.anytimeCollapsed`)은 메모리에만 둔다. 옛 키 `planAnytimeCollapsed`는 기기에 남아 있으므로 다른 뜻으로 쓰지 않는다.
+
+## 캘린더 일정
+- 시각이 있는 일정은 할 일과 같은 `placeBlocks`로 칸을 나누고, 칸 순서는 할 일의 끌어 놓은 시각(없으면 만든 시각)과 일정의 시작 시각을 함께 비교한다(`timelineOrder`). 일정은 놓기·체크·선택·수정 시트 경로에 들어가지 않는다.
+- 블록 key는 할 일 `task:<id>`, 일정 `event:<eventId>:<originalStart>`로 접두를 나눈다 — 같은 Compose key 공간에 놓인다.
+- 누르면 읽기 전용 시트(`openEventKey`)를 열고, 그 회차가 사본에서 사라지면 닫는다. 남긴 회차는 그리기만 하고 누를 수 없다(`OpenEvent`가 버리고 카드도 누르기를 끈다). 캘린더 앱 열기는 `PlanRoute`가 `ACTION_VIEW`로 낸다.
 
 ## 목록 보기
 - `PlanScreen`은 `viewMode`가 `LIST`이면 언제든지 줄·타임라인 대신 `PlanListView`를 그린다. 저장값 셋(`PreferencesLoaded` 한 이벤트)과 그날 할 일(`isDayLoaded`)을 모두 읽기 전에는 본문을 그리지 않는다 — 나눠 도착하면 탭 전환 도중 본문이 여러 번 다시 배치된다.
-- 목록 카드의 할 일 체크(`ToggleDone`, `viewMode == LIST`이고 완료로 바꿀 때만)는 할 일 탭과 같다. `TASK_COMPLETION_HOLD_MS`(todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 카드가 섹션을 옮기지 않고 제자리에서 체크·취소선·옅은 제목(`PlanListCard.isCompleting`)으로 바뀐 뒤 `setTaskDone`으로 쓰고, 그동안 같은 카드를 다시 누르면 쓰지 않고 취소한다. 쓰기 방출이 오면 `DayLoaded`가 id를 뺀다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다. 쓰기가 실패하면 id를 빼고 `plan_snackbar_check_failed`를 낸다.
-- 하위 작업 체크(`CheckSubtask`)는 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두어 체크된 채 보인 뒤 `setSubtaskDone`으로 쓰고, 그동안 같은 행을 다시 누르면 쓰지 않고 취소한다. 완료 방출이 오면 `DayLoaded`가 id를 빼고 떠난 행을 체크된 채 접는다. 쓰기가 실패하면 행이 체크 없이 남고 `plan_snackbar_check_failed`를 낸다.
+- 목록 카드의 할 일 체크(`ToggleDone`, 목록 보기에서 완료로 바꿀 때만)는 할 일 탭과 같이 `TASK_COMPLETION_HOLD_MS`(todo `COMPLETION_HOLD_MS`와 같은 값) 동안 `completingTaskIds`에 두어 제자리에서 바뀐 뒤 쓴다. 캘린더 보기의 체크와 완료 되돌리기는 바로 쓴다.
+- 하위 작업 체크(`CheckSubtask`)도 `SUBTASK_COMPLETION_HOLD_MS` 동안 `completingSubtaskIds`에 두었다가 쓰고, 그동안 다시 누르면 취소한다.
 - 아무 때나 섹션의 미완료 카드만 길게 눌러 끌어 순서를 바꾼다(선택 모드·체크 중 제외). 끄는 동안의 순서는 `PlanListView`가 들고, 놓으면 `Intent.ReorderAnytime`이 `PlanRepository.reorder`로 바로 쓴다(할 일 탭 보관함과 같다).
 
 ## 선택 모드
@@ -48,23 +55,23 @@
 - 알림은 그 할 일의 `plannedFor` 날짜 위의 시작 시각 − 간격이다(`presentation/util/EditSchedule.kt`) — 오늘 위에 놓으면 다른 날 할 일의 알림이 오늘로 옮겨지거나 거부된다. 날짜 시트의 알림 줄은 이 알림을 보여 주지 않아 거기서 "없음"을 골라도 지워지지 않는다(수정 시트의 ✕로 끈다).
 - 저장·삭제는 `NonCancellable`로 마친다. 저장·쪼개기·작업 시작은 `commitEditAndClose`로 시트를 바로 닫고 이동은 쓰기 뒤에 낸다.
 - 외부 진입은 `PlanRoute`의 `LaunchedEffect(request?.id)`가 `PlanViewModel.onExternalRequest`로 보낸다. 키는 처리 뒤에도 남아 복원마다 요청이 다시 들어오므로 처리를 마친 마지막 id를 `SavedStateHandle`에 기록해 거른다(`OpenTask`는 읽기가 끝난 뒤 기록).
-- `OpenToday`·`OpenAddToday`·`ShowDay`는 열린 시트를 초안 저장 없이 닫고 날짜를 고른다.
+- 외부 요청은 일정 시트를 먼저 닫는다. `OpenToday`·`OpenAddToday`·`ShowDay`는 열린 시트를 초안 저장 없이 닫고 날짜를 고른다.
 
 ## 블록 끌기
 - 끄는 상태 `BlockDragState`는 ViewModel이 아니라 `PlanRoute`가 `remember`로 쥔다. 놓을 때만 `Intent.DropTask`가 가고, null(블록을 줄에 놓음)은 `droppedAt`을 유지한다(`Keep`). 들기와 조절은 동시에 진행하지 않는다(`isGesturing`).
 - 길이 조절은 `Intent.ResizeTask`가 `placeTask(Set(분), Shift, Keep)`를 한 번 쓴다 — 끌어 놓은 시각을 찍지 않아 칸 순서가 그대로다. 자정을 넘겨 끝나는 블록에는 아래쪽 점이 없다(`hasBottomHandle`) — 두면 길이가 몇 시간씩 줄어든다.
 - 선택된 블록은 길게 누르지 않아도 slop을 넘겨 끌면 옮겨져 그 위에서는 타임라인이 스크롤되지 않는다(`awaitDragOrLongPress`). 전날 조각은 선택되지 않고(`isSelectable`) 완료한 블록은 선택·길이 조절만 된다(`isDraggable`).
-- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이고 `pendingResizes`는 따로 시작·길이를 덮는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패와 행 없음은 `DropReverted`·`ResizeReverted`가 그 놓기의 값일 때만 빼고 `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
+- `State.pendingStarts`는 놓았지만 아직 방출되지 않은 시작 시각이고, `pendingDroppedAt`은 저장될 놓은 시각이라 방출 전후 칸 순서가 같다. `pendingResizes`는 따로 시작·길이를 덮는다. `DayLoaded`는 방출의 시작과 길이가 둘 다 같을 때만 뺀다. 쓰기 실패와 행 없음은 `DropReverted`·`ResizeReverted`가 그 놓기의 값일 때만 빼고 `SideEffect.DropFailed`·`ResizeFailed`를 낸다. 일괄 옮기기는 쓰기 전에 두 대기 값을 지운다(`PendingPlacementsCleared`) — 남으면 옮긴 값의 방출을 덮는다.
 - 놓기로 언제든지 줄 높이가 바뀌면 놓기 직후(`BlockDragState.dropResizePending`) 처음 바뀐 높이만 `timelineShiftPx`로 보정한다(`DayTimeline`). 첫 진입·접기·날짜 전환은 보정하지 않고, `PlanRoute`는 `DropFailed`와 `Placed`·`ToAnytime` 실행 취소에서도 표시를 켠다.
-- 실행 취소는 놓기·`MoveTasks`·`DeleteTasks` 가운데 마지막 동작 하나(`lastAction`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo`를 낸다. 일괄 동작의 개수는 저장소가 실제로 쓴 수이고 쓴 것이 없으면 기록하지 않는다. 동작 id(`actionSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비운다. `Intent.Undo(actionId)`는 id가 같을 때만 `NonCancellable`로 되돌리고(놓기는 `placeTask`·알림은 `Restore`, 일괄 옮기기는 `PlanScheduleChange.before`, 일괄 삭제는 `restoreAll`) 실패하거나 되돌린 행이 없으면 `SideEffect.UndoFailed`를 낸다. 새 동작과 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 스낵바도 닫는다.
+- 실행 취소는 놓기·`MoveTasks`·`DeleteTasks` 가운데 마지막 동작 하나(`lastAction`)만 들고 쓰기가 성공한 뒤에만 `SideEffect.ShowUndo`를 낸다. 동작 id(`actionSeq`)는 쓰기를 보내는 순간 매기고 그때 앞 기록을 비운다. `Intent.Undo(actionId)`는 id가 같을 때만 `NonCancellable`로 되돌린다. 새 동작과 수정 시트 저장(`commitEdit`)이 기록을 비울 때는 `SideEffect.DismissUndo`로 스낵바도 닫는다.
 
 ## 외부 진입 링크 (`PlanEntryLinks`)
 - `PlanEntryLinks`가 `core:deeplink`의 `PlanLinks`와 `EntryLinkHandler`를 한 클래스로 구현한다. **링크 패턴을 하나 더하는 일은 이 파일 하나에서 끝난다.** 경로 규칙의 정본은 `navigation-conventions` §B.1이다.
 - 옛 넷(`untangle-widget`·`untangle-reminder` scheme)은 게시된 알림과 위젯이 들고 있어 받기만 한다.
-- `source`와 진입 값(`remaining`·`widget_kind`·`reservation_id`·`campaign_type`·`notification_id`·`is_sample`)은 패턴에 적지 않고 URI 원문에서 읽는다. 출처는 그 출처가 만드는 링크에서만 복원한다 — 위젯은 셋 모두, 알림(`notification`)은 할 일 링크, 푸시(`push`)는 오늘·오늘 할 일 추가 링크이고 `campaign_type`·`notification_id` 중 하나라도 없으면 출처 없음이다. `widget_kind`가 없으면 오늘 위젯이다. 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
+- `source`와 진입 값은 패턴에 적지 않고 URI 원문에서 읽으며, 출처는 그 출처가 만드는 링크에서만 복원한다(규칙은 `PlanEntryLinksTest`). 빈 할 일 ID는 **맞춘 결과에서 거른다** — 생성자에서 검사하면 앱이 죽는다.
 
 ## engagement 신호
-`PlanEngagementRepository`가 `EngagementDao`에 쓴다. `PlanViewModel`이 추가·수정 시트가 하나라도 열린 동안 activity 행(source `plan_sheet:<저장소 인스턴스 UUID>`, kind `editing`)을 켜고 `onCleared`에서 끈다 — source가 ViewModel마다 달라야 늦게 도는 앞 ViewModel의 정리가 새 ViewModel의 행을 지우지 않는다. `today_tasks_viewed`는 `Resumed`와 오늘로 날짜를 바꾼 뒤 첫 `DayLoaded`에서 `todayViewPending`이 켜져 있고 `selectedDay == day == logicalToday()`일 때 한 번 남기며, Room 재방출과 첫 로드 전에 화면을 떠난(`Paused`) 경우에는 남기지 않는다. 쓰기 실패는 CrashReporter에만 남긴다.
+`PlanEngagementRepository`가 `EngagementDao`에 쓴다. `PlanViewModel`이 추가·수정 시트가 하나라도 열린 동안 activity 행(source `plan_sheet:<저장소 인스턴스 UUID>`, kind `editing`)을 켜고 `onCleared`에서 끈다 — source가 ViewModel마다 달라야 늦게 도는 앞 ViewModel의 정리가 새 ViewModel의 행을 지우지 않는다. `today_tasks_viewed`는 `todayViewPending`이 켜진 뒤 오늘의 첫 `DayLoaded`에서 한 번 남긴다(조건은 `PlanViewModelTest`). 쓰기 실패는 CrashReporter에만 남긴다.
 
 ## 계측
 - 생성 성공 시 `task_created`를 `source="plan"`·`is_today`·`has_start_time`으로 보낸다. `is_today`는 저장 시점의 논리적 오늘과 비교한다.

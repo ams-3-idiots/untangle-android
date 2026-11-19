@@ -112,7 +112,8 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.pendingStarts, state.pendingResizes) { state.blocks }
+    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.blocks }
+    val eventBlocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes) { state.eventBlocks }
     val now = rememberNow()
     val nowDate = now.toLocalDate()
     val nowMinute = state.nowMinute(now)
@@ -232,6 +233,7 @@ internal fun DayTimeline(
                 CompositionLocalProvider(LocalPlanCardViewport provides cardViewport) {
                     DayTimelineBody(
                         blocks = blocks,
+                        eventBlocks = eventBlocks,
                         visibleHours = { visibleHours.value },
                         nowMinute = nowMinute,
                         drag = drag,
@@ -239,6 +241,7 @@ internal fun DayTimeline(
                         onDropTask = { taskId, startTime -> onIntent(PlanContract.Intent.DropTask(taskId, startTime)) },
                         onResizeTask = { taskId, startTime, minutes -> onIntent(PlanContract.Intent.ResizeTask(taskId, startTime, minutes)) },
                         onOpenTask = onOpenTask,
+                        onOpenEvent = { onIntent(PlanContract.Intent.OpenEvent(it)) },
                     )
                 }
             }
@@ -275,12 +278,14 @@ private fun rememberNow(): LocalDateTime {
 @Composable
 private fun DayTimelineBody(
     blocks: List<PlanContract.TimelineBlock>,
+    eventBlocks: List<PlanContract.EventBlock>,
     nowMinute: Int?,
     drag: BlockDragState,
     onToggleDone: (String) -> Unit,
     onDropTask: (taskId: String, startTime: LocalTime?) -> Unit,
     onResizeTask: (taskId: String, startTime: LocalTime, minutes: Int) -> Unit,
     onOpenTask: (String) -> Unit,
+    onOpenEvent: (String) -> Unit,
     modifier: Modifier = Modifier,
     visibleHours: () -> IntRange = { 0..HOURS_PER_DAY },
 ) {
@@ -296,11 +301,24 @@ private fun DayTimelineBody(
 
         BoxWithConstraints(modifier = Modifier.padding(start = BlockAreaStart).fillMaxSize()) {
             DropZone(drag)
+            val gap = COLUMN_GAP_DP.dp
+            for (block in eventBlocks) {
+                key(block.event.key) {
+                    val width = (maxWidth - gap * (block.columnCount - 1)) / block.columnCount
+                    EventBlockCard(
+                        event = block.event,
+                        onClick = { onOpenEvent(block.event.key) },
+                        modifier = Modifier
+                            .offset(x = (width + gap) * block.column, y = block.topDp.dp)
+                            .size(width, block.heightDp.dp),
+                    )
+                }
+            }
             // 선택한 블록은 조절 점이 이웃 블록 위에 놓이도록 마지막에 그린다.
             val selectedId = drag.selectedTaskId
             val ordered = remember(blocks, selectedId) { blocks.sortedBy { it.taskId == selectedId } }
             for (block in ordered) {
-                key(block.taskId) {
+                key("task:${block.taskId}") {
                     BlockItem(
                         block = block,
                         areaWidth = maxWidth,
@@ -589,7 +607,7 @@ private fun TimelinePreviewFrame(
     day: LocalDate = PreviewDay,
     nowMinute: Int? = null,
 ) {
-    val blocks = remember(day, tasks) { PlanContract.State(today = day, tasks = tasks).blocks }
+    val state = remember(day, tasks) { PlanContract.State(today = day, tasks = tasks) }
     val fromPx = with(LocalDensity.current) { (fromHour * HOUR_HEIGHT_DP).dp.roundToPx() }
     val scrollState = rememberScrollState(fromPx)
     val drag = remember { BlockDragState() }
@@ -601,13 +619,15 @@ private fun TimelinePreviewFrame(
                 .verticalScroll(scrollState, enabled = false),
         ) {
             DayTimelineBody(
-                blocks = blocks,
+                blocks = state.blocks,
+                eventBlocks = state.eventBlocks,
                 nowMinute = nowMinute,
                 drag = drag,
                 onToggleDone = {},
                 onDropTask = { _, _ -> },
                 onResizeTask = { _, _, _ -> },
                 onOpenTask = {},
+                onOpenEvent = {},
             )
         }
     }

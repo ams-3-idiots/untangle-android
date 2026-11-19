@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.map
 abstract class EventDao {
 
     @Query(
-        "SELECT * FROM event WHERE calendar_id = :calendarId AND begin_millis < :endMillis " +
+        "SELECT * FROM event WHERE is_retained = 0 AND calendar_id = :calendarId AND begin_millis < :endMillis " +
             "AND end_millis > :startMillis ORDER BY begin_millis, event_id",
     )
     abstract fun observeEventsOverlapping(
@@ -26,6 +26,13 @@ abstract class EventDao {
         endMillis: Long,
         calendarId: Long,
     ): Flow<List<EventEntity>>
+
+    /** 연동을 끌 때 남긴 회차는 연결·맞춘 기간과 관계없이 읽는다. */
+    @Query(
+        "SELECT * FROM event WHERE is_retained = 1 AND begin_millis < :endMillis " +
+            "AND end_millis > :startMillis ORDER BY begin_millis, event_id",
+    )
+    abstract fun observeRetainedEventsOverlapping(startMillis: Long, endMillis: Long): Flow<List<EventEntity>>
 
     /** 맞춘 적이 없으면 null이다. 두 표를 따로 관찰해 합치면 새 기간과 옛 회차가 섞여 나간다. */
     fun observeSyncSnapshot(): Flow<EventSyncSnapshot?> = observeSyncState().map { getSyncSnapshot() }

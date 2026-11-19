@@ -45,4 +45,11 @@
     <string name="plan_list_section_cd_expand">Expandir %1$s</string>
     <string name="plan_list_empty_description">Toca + para agregar una tarea</string>
     <string name="plan_list_card_cd_collapse_subtasks">Ocultar subtareas</string>
+    <string name="plan_event_untitled">(Sin título)</string>
+    <string name="plan_event_all_day_on">Todo el día · %1$s</string>
+    <string name="plan_event_range">%1$s – %2$s</string>
+    <string name="plan_event_open_in_calendar">Abrir en la app de calendario</string>
+    <string name="plan_event_open_failed">No se pudo abrir la app de calendario</string>
+    <string name="plan_event_cd_calendar">Evento del calendario</string>
+    <string name="plan_event_cd_repeat">Evento repetido</string>
 </resources>
