@@ -684,12 +684,16 @@ internal class ChatViewModel @Inject constructor(
     }
 
     private fun onConfirmEventProposal() {
+        if (writeInFlight) return
         val state = currentState
         val confirm = state.eventConfirm ?: return
         dispatch(ChatContract.Event.EventConfirmChanged(null))
         val conversationId = state.sessionHistory.conversationId ?: return
         val card = state.findEventCard(confirm.cardId) ?: return
-        if (state.canApply(card)) applyEventCard(conversationId, card, confirmed = true)
+        // 복구 저장이 끝나도 Room이 확인 버튼보다 늦게 결정 전 상태를 방출할 수 있다.
+        if (state.canApply(card) || card.status == EventCardStatus.APPLYING) {
+            applyEventCard(conversationId, card, confirmed = true)
+        }
     }
 
     // 결정 전, 실패, 결과 모름(쓰는 중으로 저장됐는데 이 VM이 쓰고 있지 않음)만 적용할 수 있다.
@@ -706,30 +710,32 @@ internal class ChatViewModel @Inject constructor(
         launchWrite {
             dispatch(ChatContract.Event.EventApplying(card.id))
             updateStored(conversationId, card.copy(status = EventCardStatus.APPLYING, failure = null))
-            val settled = runCatchingCancellable { applyEventProposal(proposal, confirmed) }.fold(
-                onSuccess = { result ->
-                    when (result) {
+            val result = runCatchingCancellable { applyEventProposal(proposal, confirmed) }
+            val confirm = result.getOrNull() as? EventApplyResult.NeedsConfirm
+            val settled = result.fold(
+                onSuccess = {
+                    when (it) {
                         is EventApplyResult.Applied -> {
                             chatRepository.recordProposalResult(
                                 sessionId,
-                                ProposalResult.EventApplied(card.proposalId, result.written),
+                                ProposalResult.EventApplied(card.proposalId, it.written),
                             )
                             card.copy(status = EventCardStatus.APPLIED, failure = null)
                         }
-                        is EventApplyResult.NeedsConfirm -> {
-                            dispatch(
-                                ChatContract.Event.EventConfirmChanged(
-                                    EventConfirmUiState(card.id, card.seen, result.current.toUiState()),
-                                ),
-                            )
-                            card
-                        }
+                        is EventApplyResult.NeedsConfirm -> card.copy(status = null, failure = null)
                         EventApplyResult.ReadOnly -> card.copy(status = null, failure = null, readOnly = true)
                     }
                 },
                 onFailure = { card.copy(status = EventCardStatus.FAILED, failure = it.toEventCardFailure()) },
             )
-            updateStored(conversationId, settled)
+            val restored = updateStored(conversationId, settled)
+            if (restored && confirm != null && currentState.sessionHistory.conversationId == conversationId) {
+                dispatch(
+                    ChatContract.Event.EventConfirmChanged(
+                        EventConfirmUiState(card.id, card.seen, confirm.current.toUiState()),
+                    ),
+                )
+            }
         }
     }
 

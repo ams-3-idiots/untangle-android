@@ -29,6 +29,7 @@ import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.just
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -200,6 +201,35 @@ class ChatEventProposalViewModelTest {
 
         assertThat(viewModel.uiState.value.eventConfirm).isNull()
         assertThat(viewModel.eventCard.status).isEqualTo(EventCardStatus.APPLIED)
+        coVerify(exactly = 1) { calendarEventRepository.updateEvent(moved, changes) }
+    }
+
+    @Test
+    fun `카드를 복구하는 저장이 끝나야 확인창을 보이고 저장 방출이 늦어도 적용한다`() {
+        val moved = device.copy(values = seen.copy(title = "점심"))
+        coEvery { calendarEventRepository.lookupEvent(ref) } returns moved
+        val restore = CompletableDeferred<Boolean>()
+        val viewModel = enteredViewModel(card())
+        var updates = 0
+        coEvery { chatRepository.updateMessage(any(), any(), any()) } coAnswers {
+            when (++updates) {
+                1 -> {
+                    window.value = window.value.copy(messages = listOf(StoredRow(1, card(status = EventCardStatus.APPLYING).toStored())))
+                    true
+                }
+                2 -> restore.await()
+                else -> true
+            }
+        }
+
+        viewModel.apply()
+        assertThat(viewModel.eventCard.status).isEqualTo(EventCardStatus.APPLYING)
+        assertThat(viewModel.uiState.value.eventConfirm).isNull()
+
+        restore.complete(true)
+        assertThat(viewModel.uiState.value.eventConfirm).isNotNull()
+        viewModel.handleIntent(ChatContract.Intent.ConfirmEventProposal)
+
         coVerify(exactly = 1) { calendarEventRepository.updateEvent(moved, changes) }
     }
 
