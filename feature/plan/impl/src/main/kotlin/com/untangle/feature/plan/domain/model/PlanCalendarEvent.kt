@@ -26,6 +26,8 @@ internal data class PlanCalendarEvent(
 ) {
     val key: String get() = "event:$eventId:$originalStartMillis"
 
+    val occurrenceKey: String get() = "event:${originalEventId ?: eventId}:$originalStartMillis"
+
     val ref: PlanCalendarEventRef get() = PlanCalendarEventRef(eventId, originalStartMillis, originalEventId)
 }
 

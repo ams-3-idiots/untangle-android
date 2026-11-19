@@ -24,6 +24,7 @@ import com.untangle.feature.plan.presentation.util.placeBlocks
 import com.untangle.feature.plan.presentation.util.showsSubtaskMeta
 import com.untangle.feature.plan.presentation.util.weekOf
 import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -71,8 +72,9 @@ internal interface PlanContract {
         // 대기 중인 놓기가 저장될 때 찍힐 놓은 시각이다. 칸 순서를 방출 전후로 같게 둔다.
         val pendingDroppedAt: Map<String, String> = emptyMap(),
         val pendingResizes: Map<String, PendingResize> = emptyMap(),
-        // 캘린더 일정 키별 놓은 시작·길이다. :sync가 사본 표를 맞춰 같은 값이 읽혀 올 때까지 놓은 자리에 그린다.
-        val pendingEvents: Map<String, PendingResize> = emptyMap(),
+        // 반복 회차가 예외 행으로 바뀌어도 사본이 따라올 때까지 같은 회차에 표시한다.
+        val pendingEvents: Map<String, EventPlacement> = emptyMap(),
+        val writingEventKeys: Set<String> = emptySet(),
         // 쓰기가 돌려준 회차다. 반복 회차는 처음 쓰면 예외 회차가 생겨, 사본이 따라오기 전의 다음 쓰기도 그 회차에 해야 한다.
         val writtenEventRefs: Map<String, PlanCalendarEventRef> = emptyMap(),
         // null이면 선택 모드가 아니다.
@@ -101,7 +103,7 @@ internal interface PlanContract {
             get() = if (pendingEvents.isEmpty()) {
                 events
             } else {
-                events.map { event -> pendingEvents[event.key]?.let(event::placedAt) ?: event }
+                events.map { event -> pendingEvents[event.occurrenceKey]?.let(event::withPlacement) ?: event }
             }
 
         private val placements: List<BlockPlacement> get() = placeBlocks(day, shownTasks, shownEvents)
@@ -110,13 +112,13 @@ internal interface PlanContract {
             get() = placements.map { placement ->
                 when (val item = placement.item) {
                     is TimelineItem.Task -> placement.toTimelineBlock(item.task, day)
-                    is TimelineItem.Event -> placement.toEventBlock(item.event, day)
+                    is TimelineItem.Event -> placement.toEventBlock(item.event, day, item.event.occurrenceKey in writingEventKeys)
                 }
             }
 
         val anytime: AnytimeUiState get() = anytimeUiState(day, shownTasks, events, anytimeCollapsed)
 
-        val openEvent: PlanCalendarEvent? get() = openEventKey?.let { key -> events.firstOrNull { it.key == key } }
+        val openEvent: PlanCalendarEvent? get() = openEventKey?.let { key -> shownEvents.firstOrNull { it.key == key } }
 
         val list: PlanListUiState
             get() = planListUiState(
@@ -167,6 +169,8 @@ internal interface PlanContract {
     data class SavedScroll(val day: LocalDate, val px: Int)
 
     data class PendingResize(val startTime: LocalTime, val minutes: Int)
+
+    data class EventPlacement(val beginMillis: Long, val endMillis: Long)
 
     data class WeekDay(
         val date: LocalDate,
@@ -393,12 +397,14 @@ internal interface PlanContract {
 
         data class PendingPlacementsCleared(val taskIds: Set<String>) : Event
 
-        data class EventPlaced(val key: String, val placed: PendingResize) : Event
+        data class EventPlaced(val key: String, val placed: EventPlacement) : Event
 
         // previous는 이 쓰기 전의 대기 값이다. 놓은 값이 그대로 남아 있을 때만 그 값으로 되돌린다.
-        data class EventPlacementReverted(val key: String, val placed: PendingResize, val previous: PendingResize?) : Event
+        data class EventPlacementReverted(val key: String, val placed: EventPlacement, val previous: EventPlacement?) : Event
 
         data class EventWritten(val key: String, val ref: PlanCalendarEventRef) : Event
+
+        data class EventWriting(val key: String, val isWriting: Boolean) : Event
 
         data class EditOpened(val edit: PlanEditUiState) : Event
 
@@ -467,9 +473,9 @@ internal interface PlanContract {
 }
 
 // 고른 날 안에서 시작하고 끝나는 일정만 끈다. 여러 날에 걸친 일정은 들리지 않는다.
-private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate): PlanContract.TimelineBlock {
+private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate, isWriting: Boolean): PlanContract.TimelineBlock {
     val isInDay = event.start.toLocalDate() == day && event.end <= day.plusDays(1).atStartOfDay()
-    val isMovable = isInDay && event.isWritable
+    val isMovable = isInDay && event.isWritable && !isWriting
     return PlanContract.TimelineBlock(
         id = event.key,
         title = event.title.orEmpty(),
@@ -492,16 +498,25 @@ private fun BlockPlacement.toEventBlock(event: PlanCalendarEvent, day: LocalDate
 
 internal val PlanCalendarEvent.minutes: Int get() = Duration.between(start, end).toMinutes().toInt()
 
-// 놓은 벽시계 시각을 기기 시간대로 읽는다. 일정의 시간대는 그대로 두고 시작·끝 밀리초만 쓴다.
-// 서머타임으로 없는 시각은 뒤로 밀리므로, 끝은 밀린 시작에서 길이만큼 재야 0분이 되지 않는다.
-internal fun PlanCalendarEvent.placedAt(placed: PlanContract.PendingResize): PlanCalendarEvent {
-    val begin = start.toLocalDate().atTime(placed.startTime).atZone(ZoneId.systemDefault())
-    val finish = begin.plusMinutes(placed.minutes.toLong())
+internal val PlanCalendarEvent.elapsedDuration: Duration get() = Duration.ofMillis(endMillis - beginMillis)
+
+internal fun PlanCalendarEvent.moveStart(startTime: LocalTime, zone: ZoneId): Instant {
+    val day = start.toLocalDate()
+    val requested = day.atTime(startTime).atZone(zone).toInstant()
+    val latest = day.plusDays(1).atStartOfDay(zone).toInstant().minus(elapsedDuration)
+    return minOf(requested, latest)
+}
+
+internal val PlanCalendarEvent.placement: PlanContract.EventPlacement
+    get() = PlanContract.EventPlacement(beginMillis, endMillis)
+
+internal fun PlanCalendarEvent.withPlacement(placement: PlanContract.EventPlacement): PlanCalendarEvent {
+    val zone = ZoneId.systemDefault()
     return copy(
-        start = begin.toLocalDateTime(),
-        end = finish.toLocalDateTime(),
-        beginMillis = begin.toInstant().toEpochMilli(),
-        endMillis = finish.toInstant().toEpochMilli(),
+        start = Instant.ofEpochMilli(placement.beginMillis).atZone(zone).toLocalDateTime(),
+        end = Instant.ofEpochMilli(placement.endMillis).atZone(zone).toLocalDateTime(),
+        beginMillis = placement.beginMillis,
+        endMillis = placement.endMillis,
     )
 }
 

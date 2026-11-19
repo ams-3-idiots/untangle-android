@@ -10,12 +10,14 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import com.untangle.feature.plan.presentation.contract.PlanContract.TimelineBlock
+import com.untangle.feature.plan.presentation.contract.moveStart
 import com.untangle.feature.plan.presentation.util.DropTarget
 import com.untangle.feature.plan.presentation.util.ResizeEdge
 import com.untangle.feature.plan.presentation.util.ResizedBlock
 import com.untangle.feature.plan.presentation.util.dropStartMinute
 import com.untangle.feature.plan.presentation.util.dropTarget
 import com.untangle.feature.plan.presentation.util.resizeBlock
+import java.time.ZoneId
 import kotlin.math.abs
 
 @Stable
@@ -151,14 +153,24 @@ internal class BlockDragState {
         return (fingerRoot.y - lifted.startFinger.y) + (lifted.scroll.value - lifted.startScroll)
     }
 
-    fun startMinute(): Int {
+    private fun requestedStartMinute(): Int {
         val lifted = checkNotNull(lifted)
         return dropStartMinute(lifted.block.startMinute, draggedPx() / lifted.density.density)
     }
 
+    fun startMinute(): Int {
+        val lifted = checkNotNull(lifted)
+        val minute = requestedStartMinute()
+        val event = lifted.block.event?.event ?: return minute
+        val zone = ZoneId.systemDefault()
+        val start = event.moveStart(timeOf(minute), zone).atZone(zone)
+        if (start.toLocalDate() != event.start.toLocalDate()) return minute
+        return start.hour * 60 + start.minute
+    }
+
     fun drop(touchSlopPx: Float): DropTarget? {
         val lifted = lifted ?: return null
-        return dropTarget(fingerRoot, viewport, anytimeArea, lifted.acceptsAnytime, abs(draggedPx()) > touchSlopPx, ::startMinute)
+        return dropTarget(fingerRoot, viewport, anytimeArea, lifted.acceptsAnytime, abs(draggedPx()) > touchSlopPx, ::requestedStartMinute)
     }
 
     fun edge(bandPx: Float): Int = when {

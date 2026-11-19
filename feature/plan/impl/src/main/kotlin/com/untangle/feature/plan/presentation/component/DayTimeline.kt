@@ -112,7 +112,7 @@ internal fun DayTimeline(
     drag: BlockDragState,
     modifier: Modifier = Modifier,
 ) {
-    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes, state.pendingEvents) {
+    val blocks = remember(state.day, state.tasks, state.events, state.pendingStarts, state.pendingDroppedAt, state.pendingResizes, state.pendingEvents, state.writingEventKeys) {
         state.blocks
     }
     val now = rememberNow()
@@ -170,15 +170,10 @@ internal fun DayTimeline(
             }
 
             // 놓은 블록은 방출이 같은 시각을 실을 때까지 놓은 자리에 둔다. 언제든지 줄에서 온 카드는 방출 전 시각이 null이라 곧바로 지우고 pendingStarts가 그린다(쓰기 실패는 PlanRoute가 지운다).
-            // 일정은 pendingEvents가 놓은 자리에 그리므로 블록이 그 자리에 오거나 사라지면(반복 회차의 키가 바뀜) 지운다.
-            LaunchedEffect(state.tasks, blocks, drag.placedStartMinute) {
+            LaunchedEffect(state.tasks, drag.placedStartMinute) {
                 val placed = drag.placedStartMinute ?: return@LaunchedEffect
                 val lifted = drag.lifted?.block ?: return@LaunchedEffect
-                val startMinute = if (lifted.event == null) {
-                    state.tasks.firstOrNull { it.id == lifted.id }?.startTime?.let { it.hour * 60 + it.minute }
-                } else {
-                    blocks.firstOrNull { it.id == lifted.id }?.startMinute
-                }
+                val startMinute = state.tasks.firstOrNull { it.id == lifted.id }?.startTime?.let { it.hour * 60 + it.minute }
                 if (startMinute == null || startMinute == placed) drag.clear()
             }
 

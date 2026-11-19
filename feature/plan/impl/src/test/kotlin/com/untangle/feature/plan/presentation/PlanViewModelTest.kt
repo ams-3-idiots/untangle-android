@@ -5367,6 +5367,81 @@ class PlanViewModelTest {
     }
 
     @Test
+    fun `첫 쓰기 도중에는 다시 끌 수 없고 완료 뒤 예외 회차에 쓴다`() = runTest {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        val exception = PlanCalendarEventRef(9, shown.originalStartMillis, 1)
+        val firstWrite = CompletableDeferred<PlanCalendarEventRef>()
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { eventRepository.setEventTime(shown.ref, any(), any()) } coAnswers { firstWrite.await() }
+        coEvery { eventRepository.setEventTime(exception, any(), any()) } returns exception
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(15, 0)))
+
+        coVerify(exactly = 1) { eventRepository.setEventTime(shown.ref, any(), any()) }
+        coVerify(exactly = 0) { eventRepository.setEventTime(exception, any(), any()) }
+        assertThat(viewModel.eventBlocks.single().isDraggable).isFalse()
+        firstWrite.complete(exception)
+        assertThat(viewModel.eventBlocks.single().isDraggable).isTrue()
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(15, 0)))
+
+        coVerify(exactly = 1) { eventRepository.setEventTime(exception, millis("${DAY}T15:00"), millis("${DAY}T16:00")) }
+    }
+
+    @Test
+    fun `예외 회차가 사본에 들어온 뒤에도 실행 취소 시 블록을 즉시 되돌린다`() {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        val moved = event(9, "${DAY}T14:00", "${DAY}T15:00", originalStartMillis = shown.originalStartMillis)
+            .copy(originalEventId = shown.eventId)
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { eventRepository.setEventTime(any(), any(), any()) } returns moved.ref
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(14, 0)))
+        eventFlow(DAY).value = listOf(moved)
+        viewModel.handleIntent(PlanContract.Intent.Undo(1))
+
+        assertThat(viewModel.eventBlocks.single().startMinute).isEqualTo(10 * 60)
+        coVerify { eventRepository.setEventTime(moved.ref, shown.beginMillis, shown.endMillis) }
+    }
+
+    @Test
+    fun `자정 전에 끝나도록 이동을 제한하고 일정 시트에 이동 시각을 보인다`() {
+        val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
+        eventFlow(DAY).value = listOf(shown)
+        coEvery { eventRepository.setEventTime(any(), any(), any()) } returns shown.ref
+        val viewModel = viewModel()
+
+        viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(23, 45)))
+        viewModel.handleIntent(PlanContract.Intent.OpenEvent(shown.key))
+
+        assertThat(viewModel.eventBlocks.single().isDraggable).isTrue()
+        assertThat(viewModel.state.openEvent?.start).isEqualTo(DAY.atTime(23, 0))
+        coVerify { eventRepository.setEventTime(shown.ref, millis("${DAY}T23:00"), millis("${DAY.plusDays(1)}T00:00")) }
+    }
+
+    @Test
+    fun `서머타임이 끝나는 구간의 일정을 옮겨도 실제 길이를 보존한다`() {
+        val zone = TimeZone.getDefault()
+        TimeZone.setDefault(TimeZone.getTimeZone("America/New_York"))
+        try {
+            val day = LocalDate.of(2026, 11, 1)
+            val shown = event(1, "${day}T01:30", "${day}T02:30")
+            eventFlow(day).value = listOf(shown)
+            coEvery { eventRepository.setEventTime(any(), any(), any()) } returns shown.ref
+            val viewModel = viewModel()
+            viewModel.handleIntent(PlanContract.Intent.SelectDay(day))
+
+            viewModel.handleIntent(PlanContract.Intent.DropEvent(shown.key, LocalTime.of(10, 0)))
+
+            coVerify { eventRepository.setEventTime(shown.ref, millis("${day}T10:00"), millis("${day}T12:00")) }
+        } finally {
+            TimeZone.setDefault(zone)
+        }
+    }
+
+    @Test
     fun `이어서 옮긴 일정의 쓰기가 실패하면 직전에 놓은 자리로 돌아간다`() = runTest {
         val shown = event(1, "${DAY}T10:00", "${DAY}T11:00")
         eventFlow(DAY).value = listOf(shown)

@@ -104,6 +104,6 @@ private fun finishResize(drag: BlockDragState, onResize: (startMinute: Int, minu
         drag.clearResize()
         return
     }
-    drag.placeResize(resized)
+    if (base.event == null) drag.placeResize(resized) else drag.clearResize()
     onResize(resized.startMinute, resized.minutes)
 }
