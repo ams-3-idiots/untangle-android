@@ -35,7 +35,7 @@ const CONFIG = {
 
   APP_NAME: 'Untangle',
   /** 접수 알림을 받을 운영 담당자 메일 (enableSubmitNotification 사용 시) */
-  OPERATOR_EMAIL: 'swmidiot@gmail.com',
+  OPERATOR_EMAIL: 'operator@example.com', // 실행 전 실제 운영 담당자 메일로 바꾼다. 저장소에는 실제 주소를 두지 않는다
 
   PRIVACY_POLICY_URL: 'https://gb6105.notion.site/3a5d3a514461813f9c79fbc800bdcc67',
   TERMS_OF_SERVICE_URL: 'https://gb6105.notion.site/3a5d3a514461814fafdad8c8d2e5ae6d',
