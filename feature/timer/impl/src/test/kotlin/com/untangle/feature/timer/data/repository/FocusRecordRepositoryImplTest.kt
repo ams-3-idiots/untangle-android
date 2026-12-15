@@ -18,13 +18,13 @@ import org.junit.Before
 import org.junit.Test
 import java.time.Instant
 
-class FocusRecordRepositoryTest {
+class FocusRecordRepositoryImplTest {
 
     private val focusRecordDao: FocusRecordDao = mockk(relaxUnitFun = true)
     private val taskDao: TaskDao = mockk(relaxUnitFun = true)
     private val transactions: TransactionRunner = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
-    private val repository = FocusRecordRepository(focusRecordDao, taskDao, transactions, analytics)
+    private val repository = FocusRecordRepositoryImpl(focusRecordDao, taskDao, transactions, analytics)
 
     @Before
     fun runTransactionsInline() {
