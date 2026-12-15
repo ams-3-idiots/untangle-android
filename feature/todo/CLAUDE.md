@@ -4,7 +4,7 @@
 
 ## 역할
 - 날짜 없는 할 일의 **Inbox**(원탭 백스택의 start destination) · **피드백 요청 시트** · **Play 인앱 리뷰 요청**을 담는다. 인앱 리뷰는 피드백 시트와 같은 진입 판정(`CheckFeedbackDue`)에서 피드백을 청하지 않은 진입에만 청해 둘이 한 진입에 겹치지 않는다. Chat·Notice·Timer·Settings로 나가는 허브. **하단 바(할 일 · 계획 · 채팅)는 app이 그린다** — 이 모듈에는 챗 진입 FAB가 없고 본문은 하단 바를 피하는 여백을 따로 두지 않는다(`app/CLAUDE.md`).
-- **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이라 `core:network`를 그 경로에만 쓴다.
+- **할 일 데이터의 정본은 Room이고 서버 sync가 없다.** 원격은 피드백 전송(`POST report`) 한 경로뿐이고, 전송은 `core:report`가 한다.
 
 ## 여기 두는 것
 
@@ -31,14 +31,14 @@
 ### 패키지
 - 구조는 피처 표준 패키지(`.claude/rules/module-dependencies.md`)를 따른다. 이 모듈만의 점: `TodoAnalytics.kt`(패키지 루트)가 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처이고 enum `.name`을 싣지 않고 `when`으로 명시 변환한다 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `data/mapper/TaskMapper.kt`가 `TaskEntity` ↔ 도메인 ACL을, `data/remote/`가 피드백 전송 한 경로를 맡는다.
 - **집중 시간 문구는 `core:ui`의 `focusLabel(seconds)`(`LocaleFormatting.kt`)를 쓴다** — todo 카드·timer 하위 작업 행·`EditSheet`가 모두 같은 문구를 쓰므로 한 곳에 둔다.
-- **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 feature:settings의 신고 경로와 **같은 서버 계약을 각자 복제**한다.
+- **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 chat·settings와 같은 `core:report`의 `ReportRemoteDataSource`를 쓰고, 경로 표식(`intent: `)과 유형 `OTHER`는 이 피처가 정한다.
 
 ## 여기 두지 않는 것
 - 다른 feature의 impl 금지 — 채팅·소식·타이머·설정으로는 `todoEntry`가 각 feature api의 키로만 간다. 탭을 바꿀지 쌓을지는 `Navigator`가 정한다.
 - `TaskEntity`를 presentation/domain으로 누설 금지 — ACL은 `data/` 안에서 끝낸다.
 
 ## 의존성
-- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백·인앱 리뷰 마커·완료한 할 일 숨김이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:deeplink`(외부 진입 링크) · `core:network`+retrofit(**피드백 전송 전용**)+kotlinx.serialization(피드백 전송) · `androidx.activity.compose`(`BackHandler`·권한 launcher) · `play-review`·`kotlinx-coroutines-play-services`(인앱 리뷰, Route만 부른다).
+- 명시 선언: 자기 api · 이동 대상 `chat`·`notice`·`settings`·`timer`의 api · `core:database`(SSOT) · `core:datastore`(자기 파일 `untangle_todo`를 팩토리로 만든다 — 피드백·인앱 리뷰 마커·완료한 할 일 숨김이라 `CacheCleaner`로 등록 · 공용 설치 시드일 읽기) · `core:cache`(그 등록) · `core:deeplink`(외부 진입 링크) · `core:report`(**피드백 전송 전용**) · kotlinx.serialization(외부 진입 링크 인자) · `androidx.activity.compose`(`BackHandler`·권한 launcher) · `play-review`·`kotlinx-coroutines-play-services`(인앱 리뷰, Route만 부른다).
 - 금지: 위 api 외 `feature:*`, `app`.
 
 ## 관례·함정

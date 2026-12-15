@@ -1,6 +1,5 @@
 plugins {
     id("untangle.android.feature")
-    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -15,7 +14,7 @@ dependencies {
 
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
-    implementation(libs.kotlinx.serialization.json)
+    implementation(projects.core.report)
     implementation(projects.core.datastore)
 
     testImplementation(libs.junit)

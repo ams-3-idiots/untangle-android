@@ -1,7 +1,6 @@
 package com.untangle.feature.chat.data.di
 
 import com.untangle.feature.chat.data.remote.service.ChatSessionService
-import com.untangle.feature.chat.data.remote.service.ReportService
 import dagger.Lazy
 import dagger.Module
 import dagger.Provides
@@ -16,11 +15,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 internal object ChatServiceModule {
-
-    @Provides
-    @Singleton
-    fun providesReportService(retrofit: Retrofit): ReportService =
-        retrofit.create(ReportService::class.java)
 
     /** 공유 클라이언트처럼 생성은 첫 요청까지 미룬다 — 메인스레드 초기화를 피한다. */
     @Provides

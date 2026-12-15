@@ -42,9 +42,10 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 
 **피처 → core**
 - 화면이 있는 피처의 impl은 `untangle.android.feature` plugin이 붙이는 core를 받고, api는 `untangle.android.feature.api` plugin이 붙이는 `core:navigation`을 받는다. 두 목록의 정본은 `build-logic/convention/src/main/kotlin/`의 `AndroidFeatureConventionPlugin.kt`·`AndroidFeatureApiConventionPlugin.kt`다.
-- 데이터 계층 core(`core:database`·`core:datastore`·`core:network`)는 §1.6의 Repository 조합 경로로만 쓴다.
+- 데이터 계층 core(`core:database`·`core:datastore`·`core:network`·`core:report`)는 §1.6의 Repository 조합 경로로만 쓴다. 예외는 `core:datastore`의 공유 키 데이터소스를 ViewModel이 직접 주입하는 것 하나다(§3-A).
 - `core:auth`는 인증 상태 관찰과 세션 수명 조작(교환 결과 커밋·세션 폐기)에 쓴다. 이 엣지로도 토큰 문자열은 얻을 수 없다 — 요청에 토큰을 붙이는 일은 `core:network` seam이 한다.
 - `core:deeplink`는 외부 진입 링크를 만드는 출처 피처와 그 링크를 해석하는 목적지 피처가 쓴다.
+- `core:report`는 신고(`POST report`)를 보내는 피처 impl의 `data/repository/` 구현이 쓴다. 신고 유형 enum과 wire 변환은 쓰는 피처가 갖고 `core:report`에는 wire 문자열만 넘긴다.
 - `core:stt`는 음성 입력을 쓰는 화면 피처의 impl이 쓴다. 권한 요청·버튼·문구·계측은 쓰는 피처가 갖고, 엔진·인식 언어는 `core:stt`가 정해 쓰는 피처가 고르지 않는다.
 - `core:calendar`는 연결할 캘린더를 고르거나 기기 캘린더 일정을 고치는 화면 피처의 impl이 `data/repository/` 구현에서 쓴다. 캘린더 목록·쓰기·쓰기 직전 다시 읽기만 부르고, 일정 표시는 `core:database`의 사본 표를 읽는다. 결과 타입은 자기 `domain/` 모델로 옮기고, 권한 요청·문구·계측은 쓰는 피처가 갖는다.
 - **앱 밖 표면(알림·위젯)에서 앱을 여는 출처 피처는 `core:navigation`을 의존하지 않고 목적지 api도 의존하지 않는다.** 출처는 목적지의 키·요청 타입을 모르고 `core:deeplink`로만 링크를 만든다 — 진입을 더하거나 링크 형식을 바꾸는 일이 목적지 피처 안에서 끝나게 하려는 것이다(불변식 정본 `navigation-conventions` §B).
@@ -101,6 +102,7 @@ Untangle의 모든 모듈 의존성은 이 계약을 따른다. 컴파일이 통
 - **데이터 저장·조회** → 피처 `data/repository/`의 **Repository 구현**. 하위 datasource(local=`core:database` DAO·remote=`data/remote/datasource`의 RemoteDataSource·prefs=`core:datastore` 팩토리로 만든 자기 파일)를 조합하고 offline-first·Entity/DTO↔domain ACL 매핑을 담당한다. 인터페이스는 `domain/repository`, 구현은 `data/repository/`(§4-B). 공유(core) Repository는 없다. 서버 동기화는 `:sync`가 소유한다(§1.8).
 - **Room Entity/DAO/DB** → `core:database`(공유 영속화, 피처 Repository 구현이 DAO로 소비). 한 피처만 쓰고 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`의 자기 Room DB다(§3-A).
 - **전송 요소** → `core:network`. 실제 서버 통신(피처 소유 service·DTO·RemoteDataSource)은 피처 `data/remote/`가, 실패를 잡아 문구를 고르는 일은 피처 ViewModel이 소유한다(§1.6·§4).
+- **세 피처 이상이 같은 뜻으로 보내는 한 엔드포인트** → 그 엔드포인트 전용 core 모듈(지금은 신고 `core:report`). service·DTO·RemoteDataSource와 서버 상한 같은 전송 규칙만 두고, 도메인 enum·wire 변환·화면 규칙은 각 피처에 남긴다. 공통 Repository(`core:data`)를 되살리는 것이 아니다 — 피처는 자기 Repository에서 이 RemoteDataSource를 조합한다.
 - **쓰는 모듈과 읽는 모듈이 다른 prefs** → `core:datastore`(최소). 한 모듈만 쓰는 키는 그 모듈이 `core:datastore` 팩토리로 자기 파일을 만들어 소유한다. 파일 경계와 담는 키의 정본은 `core/datastore/CLAUDE.md`다. 세션 토큰은 여기 두지 않는다(§3-A).
 - **토큰 수명주기(메모리 캐시·갱신·강제 로그아웃)** → `core:auth`. 로그인 **화면·프로토콜**과 토큰 **관리**는 다른 관심사다. 피처는 토큰 문자열을 얻을 수 없고(토큰 파일과 그 저장소 타입이 이 모듈 internal이다), 요청에 붙이는 일은 `core:network` seam이 한다.
 - **피처 전용 prefs** → 그 피처 `data/`(로컬 seam으로 조합). 피처 전용 저장은 피처 소유다(도메인과 같은 "피처 소유" 원칙).
@@ -131,6 +133,7 @@ DataStore도 도메인과 같은 "피처 소유" 원칙을 따른다. 공통화 
 - **`core:database`는 공유 유지.** 현 단계 기반이 Database 중심이라 공유 persistence로 수용한다(피처 `data/repository/`의 Repository 구현이 local datasource=DAO로 소비).
 - **피처 `data/local/` 셀.** 그 피처만 읽고 쓰는 **로컬 데이터 자리**다 — 사용자의 정보가 저장되고 조회되는 곳이며, 영속(자기 Room DB)이든 프로세스 수명의 메모리 보관이든 여기 속한다. **이것이 있으면 소비자는 보관 클래스를 직접 주입받지 않고 `data/repository/`를 거쳐 도메인 타입으로 받는다** (`data/local` → `data/repository` → 도메인 타입 → presentation·service). presentation이 repository를 직접 부르는 것은 괜찮고 UseCase는 그 피처에 필요할 때만 둔다 — 지켜야 할 것은 계층 개수가 아니라 `data/`에서 나오는 그 방향이다. `core:database`의 DAO를 Repository가 감싸는 것과 같은 모양이라, 피처 밖 local이든 안 local이든 소비 경로가 같다.
 - **피처 전용 Room DB.** 그 피처만 읽고 쓰며 공유 테이블과 조인하지 않는 영속화는 피처 `data/local/`이 **자기 Room DB**로 소유한다(`untangle.android.room` 플러그인을 피처에 적용, 스키마는 그 모듈 `schemas/`에 export) — `core:database`에 두면 한 피처만 쓰는 테이블이 공유 SSOT에 섞인다. **다른 피처가 그 테이블을 필요로 하는 순간 `core:database`로 올린다**(다른 feature의 impl을 의존할 수 없어 피처 DB를 다른 피처가 읽을 길이 없다). 그래서 여러 피처의 저장소를 한 번에 비우는 경로(계정 삭제·강제 로그아웃)는 피처 DB를 직접 지울 수 없다 — 저장소를 소유한 모듈이 `core:cache`의 `CacheCleaner`를 구현해 `@IntoSet`으로 등록하고, `core:auth`의 세션 폐기와 세션 없는 콜드스타트가 등록된 삭제를 모두 실행한다 — 언제 지우는지는 `core:auth` 한 곳이 정하고, 피처 DB가 늘어도 app과 `core:auth`는 고치지 않는다. 시작점이 app이고 판정이 피처인 관찰 형상(피처가 인증 상태를 관찰해 스스로 비움)은 피처마다 app에 시작 한 줄과 관찰 코드를 더해 기각했다(changelog 2026-10-19). 아직 등록으로 옮기지 않은 피처 DB의 관찰 코드는 그 모듈 `CLAUDE.md`(`grep -l 'untangle.android.room' feature/*/build.gradle.kts feature/*/impl/build.gradle.kts`)에 있다. 실행 순서와 구현 계약은 `core/auth/CLAUDE.md`와 `core/cache/CLAUDE.md`가 정본이다.
+- **`core:datastore`의 공유 키 데이터소스(예: `SettingsPreferencesDataSource`)는 ViewModel이 직접 주입해도 된다** — 원시 값을 읽고 쓰기만 하면 Repository가 위임만 하는 층이 되기 때문이다(`justify-or-remove`). 매핑·여러 값의 조합·다른 데이터소스와의 조합이 생기면 그때 피처 `data/repository/`로 감싼다.
 - **`core:datastore`는 쓰는 모듈과 읽는 모듈이 다른 키만 최소한** 유지한다. 피처 전용 prefs는 계정 수명이라도 각 피처 `data/local/`가 자기 파일로 소유하고, 앱 초기화는 `AccountScopedStore` 멀티바인딩으로 비운다 — `core:datastore`에 몰아넣지 않는다. 수명별 파일 구분은 `core/datastore/CLAUDE.md`가 정본이다. **세션 토큰은 계정 수명이어도 여기 두지 않는다** — `core:datastore`를 의존하는 모듈은 누구나 읽을 수 있어 "피처는 토큰 문자열을 얻을 수 없다"를 컴파일러가 지켜 주지 못한다. 토큰은 `core:auth`가 자기 파일에 두고 저장소 타입을 internal로 막는다.
 - **계정 초기화 seam은 `core:auth`를 지난다**: 앱 초기화는 계정 키를 먼저 지우고 세션 폐기를 마지막에 부른다. 세션 폐기가 토큰 파일과 인메모리 토큰을 함께 버리고 등록된 삭제(`CacheCleaner`)를 실행하면 인증 상태 관찰자가 시작 흐름으로 복귀시킨다(초기화하는 피처는 로그인 impl을 의존하지 않는다). 세션이 마지막인 이유 — 세션이 먼저 사라진 직후 죽으면 이 경로를 다시 돌 기회가 없어 계정 키가 다음 계정에 남는다. refresh 거절로 세션이 사라지는 경로에서는 계정 키가 남는다. 순서와 지우는 목록의 정본은 `feature/settings/CLAUDE.md`와 그 테스트다.
 - **계정 수명 피처 prefs 파일은 `AccountScopedStore` 멀티바인딩으로 앱 초기화가 비운다.** 앱 초기화(settings)는 다른 피처의 impl을 의존할 수 없어 피처 파일을 이름으로 알 수 없다 — 피처가 `@Binds @IntoSet`으로 등록하고 초기화는 등록된 파일을 모두 비운다. 피처 Room DB는 이 좌표가 아니라 위의 `CacheCleaner` 등록으로 비운다.

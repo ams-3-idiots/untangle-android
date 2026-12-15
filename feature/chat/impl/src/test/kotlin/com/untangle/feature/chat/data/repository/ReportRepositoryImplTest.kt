@@ -2,84 +2,37 @@ package com.untangle.feature.chat.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.network.error.HttpResponseStatus
-import com.untangle.feature.chat.data.remote.datasource.ReportRemoteDataSource
-import com.untangle.feature.chat.data.remote.dto.ReportRequest
+import com.untangle.core.report.ReportRemoteDataSource
 import com.untangle.feature.chat.domain.model.ReportType
 import com.untangle.feature.chat.httpError
-import io.mockk.Runs
 import io.mockk.coEvery
-import io.mockk.just
+import io.mockk.coVerify
 import io.mockk.mockk
-import io.mockk.slot
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
 class ReportRepositoryImplTest {
 
-    private val remote: ReportRemoteDataSource = mockk()
+    private val remote: ReportRemoteDataSource = mockk(relaxUnitFun = true)
     private val repo = ReportRepositoryImpl(remote)
 
     @Test
-    fun `submit truncates sessionText to 20000 and content to 2000 chars`() = runTest {
-        val request = slot<ReportRequest>()
-        coEvery { remote.submitReport(capture(request)) } just Runs
-
+    fun `submit passes the session fields and content through to the shared report endpoint`() = runTest {
         repo.submit(
             sessionId = "sess-1",
-            sessionText = "a".repeat(20001),
+            sessionText = "대화",
             reportType = ReportType.INACCURATE,
-            content = "b".repeat(2001),
+            content = "신고",
         )
 
-        assertThat(request.captured.sessionText).hasLength(20000)
-        assertThat(request.captured.content).hasLength(2000)
-        assertThat(request.captured.sessionId).isEqualTo("sess-1")
+        coVerify(exactly = 1) {
+            remote.submit(reportType = "INACCURATE", content = "신고", sessionId = "sess-1", sessionText = "대화")
+        }
     }
 
     @Test
-    fun `submit passes short text through untruncated and preserves a null sessionText`() = runTest {
-        val request = slot<ReportRequest>()
-        coEvery { remote.submitReport(capture(request)) } just Runs
-
-        repo.submit(
-            sessionId = null,
-            sessionText = null,
-            reportType = ReportType.OTHER,
-            content = "짧은 신고",
-        )
-
-        assertThat(request.captured.sessionText).isNull()
-        assertThat(request.captured.sessionId).isNull()
-        assertThat(request.captured.content).isEqualTo("짧은 신고")
-    }
-
-    /**
-     * 서버가 빈 content를 거절하므로 세부 입력이 없으면 유형으로 채우되, 채우는 값은 **wire
-     * 코드**다 — 사람이 읽는 라벨이면 같은 신고가 기기 언어에 따라 다른 몸통을 갖고, 그 정보는
-     * `reportType` 필드가 이미 담는다(settings 피드백 경로와 같은 규칙).
-     */
-    @Test
-    fun `submit fills a blank content with the wire code, never a localized label`() = runTest {
-        val request = slot<ReportRequest>()
-        coEvery { remote.submitReport(capture(request)) } just Runs
-
-        repo.submit(
-            sessionId = null,
-            sessionText = null,
-            reportType = ReportType.CONTENT_REPORT,
-            content = "",
-        )
-
-        assertThat(request.captured.content).isEqualTo("CONTENT_REPORT")
-    }
-
-    @Test
-    fun `submit maps every ReportType to its stable wire string (toWire, verified via the request)`() = runTest {
+    fun `submit maps every ReportType to its stable wire string`() = runTest {
         val expectedWire = mapOf(
             ReportType.INACCURATE to "INACCURATE",
             ReportType.INCOMPLETE_RESPONSE to "INCOMPLETE_RESPONSE",
@@ -87,19 +40,18 @@ class ReportRepositoryImplTest {
             ReportType.OTHER to "OTHER",
         )
         for (type in ReportType.entries) {
-            val request = slot<ReportRequest>()
-            coEvery { remote.submitReport(capture(request)) } just Runs
-
             repo.submit(sessionId = null, sessionText = null, reportType = type, content = "x")
 
-            assertThat(request.captured.reportType).isEqualTo(expectedWire.getValue(type))
+            coVerify {
+                remote.submit(reportType = expectedWire.getValue(type), content = "x", sessionId = null, sessionText = null)
+            }
         }
     }
 
     @Test
     fun `submit throws the failure as is for the caller to catch`() = runTest {
         for (error in listOf(httpError(HttpResponseStatus.InternalServerError), IOException("offline"))) {
-            coEvery { remote.submitReport(any()) } throws error
+            coEvery { remote.submit(any(), any(), any(), any()) } throws error
 
             val thrown = runCatching {
                 repo.submit(sessionId = "s", sessionText = "t", reportType = ReportType.OTHER, content = "c")

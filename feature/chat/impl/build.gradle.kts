@@ -27,6 +27,7 @@ dependencies {
     implementation(projects.core.network)
     implementation(libs.retrofit.core)
     implementation(libs.kotlinx.serialization.json)
+    implementation(projects.core.report)
 
     // 대화 기록을 세션 폐기의 삭제에 등록한다.
     implementation(projects.core.cache)
