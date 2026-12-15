@@ -105,14 +105,6 @@ substantive 작업의 커밋은 **작업 단위별로 쪼갠다**(배선·모듈
 <!-- learn-eval 2026-10-06 -->
 같은 base에 쌓인 PR 여럿은 base PR을 먼저 머지한 뒤, 위 PR마다 `gh pr edit <번호> --base main` → 그 브랜치에 `origin/main` 병합 → 빌드·테스트 → push → `gh pr merge`를 한 PR씩 차례로 한다. 앞 PR이 머지될 때마다 main이 바뀌므로 병합과 검증은 각 PR의 머지 직전에 다시 한다. base 브랜치는 위 PR을 모두 옮긴 뒤 지운다 — CLI로 먼저 지우면 GitHub이 위 PR을 main으로 옮기지 않고 CLOSED로 만든다(#386→#390). 이미 닫혔으면 같은 SHA로 브랜치를 다시 push → `gh pr reopen` → `--base main`. 양쪽이 같은 자리에 함수·테스트를 더해 충돌 덩어리가 엇갈리면 마커를 손으로 풀지 않는다: `git checkout --ours <파일>`로 브랜치 쪽을 둔 뒤 main 쪽 변경만 `git diff $(git merge-base HEAD origin/main) origin/main -- <파일> | git apply --recount -C2`로 얹는다(#568의 `DatabaseModule`·`DatabaseMigrationPolicyTest`).
 
-## Codex 리뷰 게이트
+## Codex 리뷰 게이트 — 중단
 
-머지 전 최종 검수는 **Codex 코드 리뷰**가 맡는다. PR을 열면 세션이 곧바로 리뷰를 한 번 돌린다(2026-10-20 사용자 지시, 2026-09-19의 "요청할 때만" 지시를 대체). 이후 커밋 push마다 다시 돌리지는 않고, 재리뷰는 사용자가 요청할 때 돌린다. 사용자가 리뷰 완료·리뷰 반영·병합을 요청했거나 issue 완료 판정이 리뷰 완료를 요구할 때만 비동기 리뷰 완료까지 기다린다. 단순 PR 생성·커밋 push 요청이면 실행 중인 리뷰는 현재 상태만 보고하고 작업을 끝내며, 리뷰가 시작됐다는 이유로 대기·폴링·추가 수정 범위를 만들지 않는다(2026-10-14 사용자 지시).
-
-리뷰는 GitHub 봇이 아니라 **로컬 Codex CLI** 로 돌린다(2026-10-22 사용자 지시, #778 — iOS [#605](https://github.com/ams-3-idiots/untangle-ios/issues/605)와 같은 절차). PR 코멘트로 봇을 부르지 않는다. 사용자가 진행을 볼 수 있는 터미널(Claude 데스크톱 앱이면 Terminal 패널의 새 탭)에서, **리뷰할 브랜치의 워크트리를 작업 디렉터리로** 두고 커밋을 마친 뒤 실행한다. Codex 는 작업 디렉터리의 diff 와 루트 `AGENTS.md` 의 `## Code Review Rules` 절을 읽으므로, 다른 체크아웃에서 돌리면 엉뚱한 변경을 엉뚱한 규칙으로 리뷰한다.
-```bash
-F=<스크래치패드>/codex-review-<issue>.md; rm -f "$F.exit"; (set -o pipefail; git fetch -q && codex review --base origin/main 2>&1 | tee "$F"); echo $? > "$F.exit"
-```
-서브셸이 `pipefail` 을 먼저 켜고 `&&` 로 잇기 때문에, fetch 가 실패하면 리뷰를 돌리지 않고 Codex 가 실패하면 `tee` 의 성공에 가려지지 않는다(bash·zsh 실측). 실행 전에 이전 `$F.exit` 을 지우므로, 같은 issue 의 재리뷰도 지난 리뷰의 표지로 대기가 끝나지 않는다. 기준은 로컬 `main` 이 아니라 `origin/main` 이다. 로컬 `main` 은 다른 체크아웃에 걸려 있어 워크트리에서 갱신할 수 없고, 뒤처져 있으면 이미 머지된 남의 변경까지 리뷰에 섞인다. 스택 브랜치는 PR base 와 같은 `--base <앞 브랜치>` 를 준다. `--base` 와 위치 인자 `[PROMPT]` 는 함께 쓸 수 없으니(CLI 가 거절한다) 리뷰 초점은 덧붙이지 않는다.
-
-기다려야 할 때는 `$F.exit` 파일이 생길 때까지 백그라운드 루프로 기다린다(폴링하지 않는다). 종료 표지를 결과 파일 안에 두지 않는 것은, Codex 가 리뷰 중에 이 명령을 재현하며 같은 표지 문자열을 출력에 찍기 때문이다(iOS #605 실측: 결과 파일 안의 `exit=0` 이 리뷰 도중에 대기를 끝냈다). 그 뒤 결과 파일 끝의 지적 목록(`Review comment:` 또는 `Full review comments:` 절)을 읽고 지적마다 코드와 대조해 맞는 지적만 반영하며, 틀린 지적은 근거와 함께 사용자에게 알린다. PR 본문 검증 절에는 리뷰한 HEAD SHA·지적 수·반영 여부를 적는다. `$F.exit` 이 0 이 아니거나 결과에 리뷰가 없으면(fetch 실패·사용 한도·인증 만료 등) 리뷰는 돌지 않은 것이니, 사용자에게 알리고 PR 본문 검증 절에 "Codex 리뷰 미실행(<원인>)"을 적는다.
+Codex 리뷰는 돌리지 않는다(2026-12-15 사용자 지시). 로컬 Codex CLI가 ChatGPT 계정에서 리뷰 모델을 지원하지 않는다는 `model_not_found` 오류로 끝났고(PR #914 실측), 앞으로도 쓸 수 없다. PR을 연 뒤 리뷰를 실행·대기·재시도하지 않고, PR 본문 검증 절에 "Codex 리뷰 미실행(사용 불가)"을 적는다. 동작을 바꾸는 코드의 독립 최종 리뷰(`kotlin-reviewer`)는 그대로다. 다시 쓸 수 있게 되면 이 절의 이전 판(2026-10-22, #778)을 git 이력에서 되살린다.
