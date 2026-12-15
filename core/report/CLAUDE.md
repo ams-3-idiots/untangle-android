@@ -4,7 +4,7 @@
 
 ## 역할
 - chat(대화 신고)·settings(피드백 신고)·todo(피드백 요청 시트)가 같은 엔드포인트로 보내는 신고 전송을 한 곳에 둔다. 공개 표면은 `ReportRemoteDataSource.submit` 하나이고, service·DTO·Hilt 모듈은 internal이다.
-- **서버 계약은 여기서 지킨다** — `content` 2000자·`sessionText` 20000자로 자르고, 빈 `content`는 `reportType`(wire 코드)으로 채운다. 사람이 읽는 라벨로 채우면 기기 언어가 신고 본문을 바꾼다. `ReportRemoteDataSourceTest`가 잠근다.
+- 요청 본문을 서버 계약(길이 상한·빈 본문 대체)에 맞추는 일도 여기서 한다. 경계값은 `ReportRemoteDataSourceTest`가 정본이다.
 - 실패는 잡지 않고 던진다(`HttpResponseException`·`IOException`). 잡아서 문구를 고르는 일은 쓰는 피처의 ViewModel이다.
 
 ## 여기 두지 않는 것

@@ -29,7 +29,7 @@
 - 할 일 탭이 화면에서 빠진 동안의 launcher 결과는 탭 복귀 때 지연 계측하며, 복귀 없이 앱을 종료하면 소실될 수 있다.
 
 ### 패키지
-- 구조는 피처 표준 패키지(`.claude/rules/module-dependencies.md`)를 따른다. 이 모듈만의 점: `TodoAnalytics.kt`(패키지 루트)가 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처이고 enum `.name`을 싣지 않고 `when`으로 명시 변환한다 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `data/mapper/TaskMapper.kt`가 `TaskEntity` ↔ 도메인 ACL을, `data/remote/`가 피드백 전송 한 경로를 맡는다.
+- 구조는 피처 표준 패키지(`.claude/rules/module-dependencies.md`)를 따른다. 이 모듈만의 점: `TodoAnalytics.kt`(패키지 루트)가 이 슬라이스 이벤트의 이름·파라미터 키·wire 값 단일 출처이고 enum `.name`을 싣지 않고 `when`으로 명시 변환한다 — 심볼 리네임이 BigQuery 컬럼을 조용히 바꾸지 못하게. `data/mapper/TaskMapper.kt`가 `TaskEntity` ↔ 도메인 ACL을 맡는다. `data/remote/`는 없다 — 피드백 전송은 `core:report`다.
 - **집중 시간 문구는 `core:ui`의 `focusLabel(seconds)`(`LocaleFormatting.kt`)를 쓴다** — todo 카드·timer 하위 작업 행·`EditSheet`가 모두 같은 문구를 쓰므로 한 곳에 둔다.
 - **피드백 요청 시트는 이 피처가 소유한다** — 진입 조건이 "할 일 생성"이라 여기 말고는 걸 자리가 없다. 전송은 chat·settings와 같은 `core:report`의 `ReportRemoteDataSource`를 쓰고, 경로 표식(`intent: `)과 유형 `OTHER`는 이 피처가 정한다.
 
