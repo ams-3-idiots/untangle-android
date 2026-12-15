@@ -209,12 +209,12 @@ internal val MessageUiState.sessionId: String?
     get() = when (this) {
         is MessageUiState.Ai -> sessionId
         is MessageUiState.ProposalCard -> sessionId
-        else -> null
+        is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> null
     }
 
 internal val MessageUiState.turnIndex: Int?
     get() = when (this) {
         is MessageUiState.Ai -> turnIndex
         is MessageUiState.ProposalCard -> turnIndex
-        else -> null
+        is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> null
     }

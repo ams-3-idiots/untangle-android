@@ -321,7 +321,7 @@ private fun ChatContract.State.messageKey(index: Int): Any = sessionHistory.hist
 private fun MessageUiState.startsTurnGroup(previous: MessageUiState?): Boolean = when (this) {
     is MessageUiState.Ai -> previous !is MessageUiState.Ai
     is MessageUiState.User, MessageUiState.Typing, is MessageUiState.System -> true
-    else -> false
+    is MessageUiState.ProposalCard -> false
 }
 
 /**
