@@ -9,6 +9,7 @@ import com.untangle.feature.widget.data.mapper.toWidgetTasks
 import com.untangle.feature.widget.domain.model.STATUS_ACTIVE
 import com.untangle.feature.widget.domain.model.STATUS_DONE
 import com.untangle.feature.widget.domain.model.WidgetTask
+import com.untangle.feature.widget.domain.repository.WidgetTasksRepository
 import java.time.LocalDate
 import java.util.UUID
 import javax.inject.Inject
@@ -16,28 +17,27 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
-/** 위젯이 `tasks` 를 읽는 유일한 자리. 위젯은 이 표에 새 행을 만들지 않는다. 어느 날을 읽을지는 호출자가 정한다. */
-internal class WidgetTasksRepository @Inject constructor(
+internal class WidgetTasksRepositoryImpl @Inject constructor(
     private val taskDao: TaskDao,
     private val crashReporter: CrashReporter,
-) {
-    fun observeDayPlan(day: LocalDate): Flow<List<WidgetTask>> =
+) : WidgetTasksRepository {
+    override fun observeDayPlan(day: LocalDate): Flow<List<WidgetTask>> =
         taskDao.observeActiveParents(day.toString())
             .retryOnError(crashReporter::recordException)
             .map { rows -> rows.toWidgetTasks() }
 
-    fun observeInbox(): Flow<List<WidgetTask>> =
+    override fun observeInbox(): Flow<List<WidgetTask>> =
         taskDao.observeActiveUndatedParents()
             .retryOnError(crashReporter::recordException)
             .map { rows -> rows.toInboxTasks() }
 
-    /** 위젯을 그리기 직전의 한 번 읽기. retryOnError 를 붙이면 읽기가 실패할 때 첫 프레임이 영영 그려지지 않는다. */
-    suspend fun loadDayPlan(day: LocalDate): List<WidgetTask> =
+    // retryOnError 를 붙이면 읽기가 실패할 때 첫 프레임이 영영 그려지지 않는다.
+    override suspend fun loadDayPlan(day: LocalDate): List<WidgetTask> =
         taskDao.observeActiveParents(day.toString()).first().toWidgetTasks()
 
-    suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
+    override suspend fun loadInbox(): List<WidgetTask> = taskDao.observeActiveUndatedParents().first().toInboxTasks()
 
-    suspend fun markDayPlanTaskDone(id: String, day: LocalDate): Boolean {
+    override suspend fun markDayPlanTaskDone(id: String, day: LocalDate): Boolean {
         val now = utcNowIsoMillis()
         return taskDao.transitionStatusOfPlannedParent(
             id = id,
@@ -50,7 +50,7 @@ internal class WidgetTasksRepository @Inject constructor(
         ) != null
     }
 
-    suspend fun markInboxTaskDone(id: String): Boolean {
+    override suspend fun markInboxTaskDone(id: String): Boolean {
         val now = utcNowIsoMillis()
         return taskDao.completeUndatedParent(id, completedAt = now, updatedAt = now) { UUID.randomUUID().toString() } != null
     }

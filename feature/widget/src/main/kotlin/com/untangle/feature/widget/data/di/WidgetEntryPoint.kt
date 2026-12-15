@@ -6,7 +6,8 @@ import com.untangle.core.deeplink.ChatLinks
 import com.untangle.core.deeplink.PlanLinks
 import com.untangle.core.deeplink.TodoLinks
 import com.untangle.feature.widget.WidgetUpdates
-import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.data.repository.WidgetTasksRepositoryImpl
+import com.untangle.feature.widget.domain.repository.WidgetTasksRepository
 import com.untangle.feature.widget.presentation.GlanceWidgetSurface
 import com.untangle.feature.widget.presentation.WidgetSurface
 import dagger.Binds
@@ -41,6 +42,9 @@ internal fun Context.widgetEntryPoint(): WidgetEntryPoint =
 @Module
 @InstallIn(SingletonComponent::class)
 internal abstract class WidgetModule {
+
+    @Binds
+    abstract fun bindWidgetTasksRepository(impl: WidgetTasksRepositoryImpl): WidgetTasksRepository
 
     @Binds
     abstract fun bindWidgetSurface(surface: GlanceWidgetSurface): WidgetSurface

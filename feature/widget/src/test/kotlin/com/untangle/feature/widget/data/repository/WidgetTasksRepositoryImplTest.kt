@@ -19,11 +19,11 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
 
-class WidgetTasksRepositoryTest {
+class WidgetTasksRepositoryImplTest {
 
     private val taskDao = mockk<TaskDao>()
     private val crashReporter = mockk<CrashReporter>(relaxed = true)
-    private val repository = WidgetTasksRepository(taskDao, crashReporter)
+    private val repository = WidgetTasksRepositoryImpl(taskDao, crashReporter)
 
     @Test
     fun observe_queryFailure_isRecordedAndResubscribedWithoutEndingTheStream() = runTest {
