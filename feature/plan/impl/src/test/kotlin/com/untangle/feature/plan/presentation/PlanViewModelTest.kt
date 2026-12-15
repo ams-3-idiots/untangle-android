@@ -8,7 +8,7 @@ import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.plan.data.repository.PlanEngagementRepository
+import com.untangle.feature.plan.domain.repository.PlanEngagementRepository
 import com.untangle.core.common.ui.uiText
 import com.untangle.core.database.model.PlanDayRow
 import com.untangle.core.database.model.TaskEntity

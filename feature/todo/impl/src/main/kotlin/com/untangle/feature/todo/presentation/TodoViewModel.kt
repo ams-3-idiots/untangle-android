@@ -15,7 +15,7 @@ import com.untangle.feature.todo.api.TodoRequest
 import com.untangle.feature.todo.domain.model.Subtask
 import com.untangle.feature.todo.domain.model.TaskStatus
 import com.untangle.feature.todo.domain.model.Todo
-import com.untangle.feature.todo.data.repository.EditingActivityRepository
+import com.untangle.feature.todo.domain.repository.EditingActivityRepository
 import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.TodoRepository
 import com.untangle.feature.todo.domain.usecase.AddTodoUseCase

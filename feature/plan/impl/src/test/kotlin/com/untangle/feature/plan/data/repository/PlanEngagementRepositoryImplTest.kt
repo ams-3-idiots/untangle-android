@@ -1,4 +1,4 @@
-package com.untangle.feature.todo.data.repository
+package com.untangle.feature.plan.data.repository
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
@@ -12,11 +12,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
-class EditingActivityRepositoryTest {
+class PlanEngagementRepositoryImplTest {
 
     private val dao: EngagementDao = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = EditingActivityRepository(dao, crashReporter)
+    private val repository = PlanEngagementRepositoryImpl(dao, crashReporter)
 
     @Test
     fun `열려 있으면 editing을 켜고 아니면 끈다`() = runTest {
@@ -26,12 +26,12 @@ class EditingActivityRepositoryTest {
         val source = slot<String>()
         coVerify(exactly = 1) { dao.setActivity(capture(source), "editing") }
         coVerify(exactly = 1) { dao.clearActivity(source.captured) }
-        assertThat(source.captured).startsWith("todo_sheet:")
+        assertThat(source.captured).startsWith("plan_sheet:")
     }
 
     @Test
     fun `인스턴스마다 다른 source로 쓴다`() = runTest {
-        val other = EditingActivityRepository(dao, crashReporter)
+        val other = PlanEngagementRepositoryImpl(dao, crashReporter)
         repository.setEditing(true)
         other.setEditing(true)
 
@@ -47,5 +47,12 @@ class EditingActivityRepositoryTest {
         repository.setEditing(true)
 
         verify { crashReporter.recordException(any()) }
+    }
+
+    @Test
+    fun `오늘 조회는 날짜와 새 이벤트 id로 남긴다`() = runTest {
+        repository.recordTodayTasksViewed("2026-11-02")
+
+        coVerify { dao.recordTodayTasksViewed("2026-11-02", match { it.length == 36 }, match { it.endsWith("Z") }) }
     }
 }
