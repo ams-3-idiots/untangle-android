@@ -12,11 +12,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
-class PlanEngagementRepositoryTest {
+class PlanEngagementRepositoryImplTest {
 
     private val dao: EngagementDao = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = PlanEngagementRepository(dao, crashReporter)
+    private val repository = PlanEngagementRepositoryImpl(dao, crashReporter)
 
     @Test
     fun `열려 있으면 editing을 켜고 아니면 끈다`() = runTest {
@@ -31,7 +31,7 @@ class PlanEngagementRepositoryTest {
 
     @Test
     fun `인스턴스마다 다른 source로 쓴다`() = runTest {
-        val other = PlanEngagementRepository(dao, crashReporter)
+        val other = PlanEngagementRepositoryImpl(dao, crashReporter)
         repository.setEditing(true)
         other.setEditing(true)
 

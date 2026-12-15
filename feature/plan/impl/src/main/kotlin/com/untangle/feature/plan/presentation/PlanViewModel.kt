@@ -9,7 +9,7 @@ import com.untangle.core.common.result.runCatchingCancellable
 import com.untangle.core.common.time.atWallClock
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.common.time.logicalTodayKey
-import com.untangle.feature.plan.data.repository.PlanEngagementRepository
+import com.untangle.feature.plan.domain.repository.PlanEngagementRepository
 import com.untangle.core.common.ui.uiText
 import com.untangle.feature.plan.R
 import com.untangle.feature.plan.api.PlanRequest
