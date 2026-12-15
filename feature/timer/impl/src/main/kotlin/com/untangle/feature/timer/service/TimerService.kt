@@ -9,10 +9,10 @@ import androidx.core.app.ServiceCompat
 import com.untangle.core.analytics.event.api.AnalyticsHelper
 import com.untangle.feature.timer.logFocusStarted
 import com.untangle.feature.timer.logFocusEnded
-import com.untangle.feature.timer.data.repository.FocusActivityRepository
-import com.untangle.feature.timer.data.repository.FocusRecordRepository
-import com.untangle.feature.timer.data.repository.SessionRepository
-import com.untangle.feature.timer.data.repository.TaskRepository
+import com.untangle.feature.timer.domain.repository.FocusActivityRepository
+import com.untangle.feature.timer.domain.repository.FocusRecordRepository
+import com.untangle.feature.timer.domain.repository.SessionRepository
+import com.untangle.feature.timer.domain.repository.TaskRepository
 import com.untangle.feature.timer.notification.TIMER_NOTIFICATION_ID
 import com.untangle.feature.timer.notification.TimerNotifier
 import com.untangle.feature.timer.domain.model.FocusSegment

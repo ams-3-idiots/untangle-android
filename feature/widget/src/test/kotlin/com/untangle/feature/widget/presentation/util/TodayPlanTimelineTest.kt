@@ -4,7 +4,7 @@ import com.google.common.truth.Truth.assertThat
 import com.untangle.core.analytics.crash.api.CrashReporter
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.database.model.TaskEntity
-import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.data.repository.WidgetTasksRepositoryImpl
 import io.mockk.every
 import io.mockk.mockk
 import java.time.Clock
@@ -24,7 +24,7 @@ import org.junit.Test
 class TodayPlanTimelineTest {
 
     private val taskDao = mockk<TaskDao>()
-    private val repository = WidgetTasksRepository(taskDao, mockk<CrashReporter>(relaxed = true))
+    private val repository = WidgetTasksRepositoryImpl(taskDao, mockk<CrashReporter>(relaxed = true))
 
     @Test
     fun load_at1230_keepsOnlyRowsNotYetEnded_withAnytimeFirst_andNoSample() = runTest {

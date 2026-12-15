@@ -21,12 +21,12 @@ import java.time.Instant
 
 private const val ISO_MILLIS = """\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"""
 
-class TaskRepositoryTest {
+class TaskRepositoryImplTest {
 
     private val dao: TaskDao = mockk()
     private val analytics: AnalyticsHelper = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = TaskRepository(dao, analytics, crashReporter)
+    private val repository = TaskRepositoryImpl(dao, analytics, crashReporter)
 
     @Test
     fun `제목과 하위 작업의 체크 여부를 옮긴다`() = runTest {

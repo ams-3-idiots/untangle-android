@@ -20,6 +20,7 @@
 
 ### data/
 - `local/SessionLocalDataSource`(`@Singleton`) — **세션 상태의 소유자.** 서비스는 세션 수명의 앵커일 뿐 상태를 들지 않는다.
+- 저장소 넷(`Session`·`Task`·`FocusRecord`·`FocusActivity`)은 `domain/repository` 인터페이스와 `data/repository`의 `*Impl`로 나뉘고 `di/TimerRepositoryModule`이 `@Binds`로 묶는다. 아래 설명은 구현 기준이다.
 - `repository/SessionRepository` — `local`을 감싸 두 스트림(`session`·`nowElapsed`)과 쓰기를 내는 얇은 위임. 화면과 서비스가 보는 것은 이쪽뿐이다.
 - `repository/TaskRepository` — `TaskDao`로 읽어 `Task`로 매핑. `setStatus`는 상태와 **완료 시각을 함께** 쓴다(완료를 풀면 `null`) — 시각은 데이터 층이 만들고 화면·ViewModel은 `isDone`만 넘긴다. 누적 집중 시간은 건드리지 않는다(완료를 푼다고 집중한 시간이 사라지지 않는다).
 - `repository/FocusRecordRepository` — `TransactionRunner`로 **한 트랜잭션**에 구간 행 삽입 + 귀속 대상(`taskId`) 누적 + `rootTaskId`가 다르면 부모 누적까지 쓴다.

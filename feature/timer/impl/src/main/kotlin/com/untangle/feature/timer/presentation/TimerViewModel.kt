@@ -4,9 +4,9 @@ import androidx.lifecycle.viewModelScope
 import com.untangle.core.common.base.BaseViewModel
 import com.untangle.core.common.ui.UiText
 import com.untangle.feature.timer.R
-import com.untangle.feature.timer.data.repository.FocusRecordRepository
-import com.untangle.feature.timer.data.repository.SessionRepository
-import com.untangle.feature.timer.data.repository.TaskRepository
+import com.untangle.feature.timer.domain.repository.FocusRecordRepository
+import com.untangle.feature.timer.domain.repository.SessionRepository
+import com.untangle.feature.timer.domain.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.TimerMode
 import com.untangle.feature.timer.domain.model.segmentConfirmedAt
 import com.untangle.feature.timer.domain.model.segmentRecord
