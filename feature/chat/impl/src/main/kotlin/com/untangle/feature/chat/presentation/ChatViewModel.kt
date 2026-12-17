@@ -909,7 +909,7 @@ private fun ChatContract.State.findProposalCard(id: String): MessageUiState.Prop
 
 private fun MessageUiState.reportText(): String? = when (this) {
     is MessageUiState.Ai -> text
-    else -> null
+    is MessageUiState.User, MessageUiState.Typing, is MessageUiState.ProposalCard, is MessageUiState.System -> null
 }
 
 private fun List<MessageUiState>.userTaskIds(): List<String> =
