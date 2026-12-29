@@ -22,5 +22,5 @@ internal class EngagementEventRemoteDataSource @Inject constructor(
     }
 }
 
-// ponytail: Retry-After의 HTTP-date 형식은 읽지 않고 null(일반 백오프)로 둔다.
+// Retry-After의 HTTP-date 형식은 읽지 않고 null(일반 백오프)로 둔다.
 internal class TooManyRequestsException(val retryAfterSeconds: Long?) : Exception("429 Retry-After=$retryAfterSeconds")

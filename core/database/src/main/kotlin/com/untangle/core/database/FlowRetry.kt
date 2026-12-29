@@ -13,7 +13,7 @@ fun <T> Flow<T>.retryOnError(onError: (Throwable) -> Unit): Flow<T> =
     retryWhen { cause, attempt ->
         if (cause !is Exception || cause is CancellationException) return@retryWhen false
         onError(cause)
-        // ponytail: attempt는 방출에 성공해도 되돌리지 않는다 — 되돌리면 방출 직후 재실패하는 소스가 백오프를 우회해 기록을 쏟는다. 대가는 오래 뒤의 실패도 상한 지연을 받는 것.
+        // attempt는 방출에 성공해도 되돌리지 않는다 — 되돌리면 방출 직후 재실패하는 소스가 백오프를 우회해 기록을 쏟는다. 대가는 오래 뒤의 실패도 상한 지연을 받는 것.
         delay(minOf(RETRY_MAX_DELAY_MS, RETRY_BASE_DELAY_MS shl attempt.coerceAtMost(MAX_SHIFT).toInt()))
         true
     }
