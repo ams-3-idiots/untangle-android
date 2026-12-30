@@ -125,7 +125,7 @@ fun AddTaskSheet(
         val sheetDensity = LocalDensity.current
         SideEffect { ride.bind(ime, imeTarget, sheetDensity) }
         LaunchedEffect(Unit) {
-            // ponytail: IME가 끝내 오지 않으면(하드웨어 키보드) 이 시간 뒤 시트가 튀어나온다.
+            // IME가 끝내 오지 않으면(하드웨어 키보드) 이 시간 뒤 시트가 튀어나온다.
             withTimeoutOrNull(IME_ENTER_TIMEOUT_MS) { snapshotFlow { ride.entered() }.first { it } }
             ride.phase = ImeRide.Phase.Idle
         }

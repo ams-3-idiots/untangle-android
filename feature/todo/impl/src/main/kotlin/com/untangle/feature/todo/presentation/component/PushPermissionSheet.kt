@@ -56,7 +56,7 @@ internal fun PushPermissionSheet(
                 title = stringResource(R.string.todo_push_permission_marketing_title),
                 body = stringResource(R.string.todo_push_permission_marketing_body),
             )
-            // ponytail: 약관 본문 URL이 아직 없어 누를 수 없다 — 법적 고지 문구가 정해지면 링크를 잇는다.
+            // 약관 본문 URL이 아직 없어 누를 수 없다 — 법적 고지 문구가 정해지면 링크를 잇는다.
             Text(
                 text = stringResource(R.string.todo_push_permission_terms),
                 style = typography.caption1,
