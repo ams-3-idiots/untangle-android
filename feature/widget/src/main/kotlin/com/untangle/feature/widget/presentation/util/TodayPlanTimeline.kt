@@ -1,7 +1,7 @@
 package com.untangle.feature.widget.presentation.util
 
 import com.untangle.core.common.time.logicalToday
-import com.untangle.feature.widget.data.repository.WidgetTasksRepository
+import com.untangle.feature.widget.domain.repository.WidgetTasksRepository
 import com.untangle.feature.widget.domain.model.WidgetTask
 import java.time.Clock
 import java.time.Duration

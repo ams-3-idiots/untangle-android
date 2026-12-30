@@ -10,11 +10,11 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Test
 import java.io.IOException
 
-class FocusActivityRepositoryTest {
+class FocusActivityRepositoryImplTest {
 
     private val dao: EngagementDao = mockk(relaxed = true)
     private val crashReporter: CrashReporter = mockk(relaxed = true)
-    private val repository = FocusActivityRepository(dao, crashReporter)
+    private val repository = FocusActivityRepositoryImpl(dao, crashReporter)
 
     @Test
     fun `진행 중이면 focusing을 켜고 아니면 끈다`() = runTest {

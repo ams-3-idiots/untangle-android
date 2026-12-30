@@ -2,9 +2,9 @@ package com.untangle.feature.timer.presentation
 
 import com.google.common.truth.Truth.assertThat
 import com.untangle.feature.timer.data.local.SessionLocalDataSource
-import com.untangle.feature.timer.data.repository.FocusRecordRepository
-import com.untangle.feature.timer.data.repository.SessionRepository
-import com.untangle.feature.timer.data.repository.TaskRepository
+import com.untangle.feature.timer.domain.repository.FocusRecordRepository
+import com.untangle.feature.timer.data.repository.SessionRepositoryImpl
+import com.untangle.feature.timer.domain.repository.TaskRepository
 import com.untangle.feature.timer.domain.model.FocusRecord
 import com.untangle.feature.timer.domain.model.FocusSegment
 import com.untangle.feature.timer.domain.model.Subtask
@@ -40,7 +40,7 @@ class TimerViewModelTest {
     private val taskRepository: TaskRepository = mockk(relaxed = true)
     private val focusRecordRepository: FocusRecordRepository = mockk(relaxed = true)
     private val timerCommands: TimerCommands = mockk(relaxed = true)
-    private val sessionRepository = SessionRepository(SessionLocalDataSource())
+    private val sessionRepository = SessionRepositoryImpl(SessionLocalDataSource())
 
     private val stored = MutableStateFlow<Task?>(null)
 
