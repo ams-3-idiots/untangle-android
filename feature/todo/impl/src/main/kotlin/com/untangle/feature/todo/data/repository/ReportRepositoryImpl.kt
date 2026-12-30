@@ -3,9 +3,8 @@ package com.untangle.feature.todo.data.repository
 import com.untangle.core.common.time.logicalToday
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
+import com.untangle.core.report.ReportRemoteDataSource
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
-import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
-import com.untangle.feature.todo.data.remote.dto.ReportRequest
 import com.untangle.feature.todo.domain.repository.ReportRepository
 import com.untangle.feature.todo.domain.repository.ReportRepository.Companion.CONTENT_PREFIX
 import com.untangle.feature.todo.domain.repository.ReportRepository.Companion.MAX_INPUT_LENGTH
@@ -53,14 +52,7 @@ internal class ReportRepositoryImpl @Inject constructor(
     override suspend fun send(text: String) {
         val body = text.trim()
         require(body.isNotEmpty()) { "blank feedback" }
-        remote.submitReport(
-            ReportRequest(
-                sessionId = null,
-                sessionText = null,
-                reportType = REPORT_TYPE,
-                content = CONTENT_PREFIX + body.take(MAX_INPUT_LENGTH),
-            ),
-        )
+        remote.submit(reportType = REPORT_TYPE, content = CONTENT_PREFIX + body.take(MAX_INPUT_LENGTH))
         preferences.setFeedbackPromptClosed()
     }
 

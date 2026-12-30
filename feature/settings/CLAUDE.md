@@ -6,7 +6,7 @@
 - 화면 3개(한 뎁스, 전부 일반 백스택 push): **설정**(todo Inbox [≡] 메뉴로 진입) · **알림 설정** · **개인정보 처리**.
 - **개인정보 처리방침 링크와 화면 이용 기록 스위치가 한 화면인 것이 계약이다** — 처리방침 §5·§7이 "설정에서 거부할 수 있다"고 약속한 그 스위치라, 약속을 읽고 온 자리에 있어야 한다. **이용약관은 설정 최상위**에 남는다(서비스 계약이지 개인정보 처리가 아니다).
 - core:analytics `SessionRecordingPreference`의 **유일한 바인딩 제공처** — 세션 리플레이 seam이 저장소를 모른 채 사용자 선택을 읽게 하는 어댑터를 소유한다.
-- 원격 신고/계정 슬라이스 소유: `ReportService`(`POST report`) · `AccountService`(`DELETE me`).
+- 원격 계정 슬라이스 소유: `AccountService`(`DELETE me`). 신고 전송(`POST report`)은 `core:report`가 소유하고 이 피처는 `ReportRepositoryImpl`에서 유형을 wire 코드로 바꿔 넘긴다.
 
 ## 여기 두는 것
 - api는 키 `SettingsNavKey`·`PrivacyNavKey`·`NotificationSettingsNavKey`(`SettingsNavKeys.kt`, 전부 `data object : NavKey`)를 내놓는다.

@@ -3,16 +3,12 @@ package com.untangle.feature.todo.data.repository
 import com.google.common.truth.Truth.assertThat
 import com.untangle.core.database.dao.TaskDao
 import com.untangle.core.datastore.install.InstallPreferencesDataSource
+import com.untangle.core.report.ReportRemoteDataSource
 import com.untangle.feature.todo.data.local.TodoPreferencesDataSource
-import com.untangle.feature.todo.data.remote.datasource.ReportRemoteDataSource
-import com.untangle.feature.todo.data.remote.dto.ReportRequest
-import io.mockk.Runs
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
-import io.mockk.just
 import io.mockk.mockk
-import io.mockk.slot
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Test
@@ -26,7 +22,7 @@ class ReportRepositoryImplTest {
     private val dao: TaskDao = mockk()
     private val prefs: TodoPreferencesDataSource = mockk(relaxUnitFun = true)
     private val install: InstallPreferencesDataSource = mockk()
-    private val remote: ReportRemoteDataSource = mockk()
+    private val remote: ReportRemoteDataSource = mockk(relaxUnitFun = true)
     private val repository = ReportRepositoryImpl(
         dao,
         prefs,
@@ -48,16 +44,13 @@ class ReportRepositoryImplTest {
 
     @Test
     fun `보낸 본문은 기타 유형에 경로 표식을 붙여 나가고 성공하면 종결된다`() = runTest {
-        val sent = slot<ReportRequest>()
-        coEvery { remote.submitReport(capture(sent)) } just Runs
         givenMarkers(day = null)
 
         repository.send(" 문장 ")
 
-        assertThat(sent.captured.reportType).isEqualTo("OTHER")
-        assertThat(sent.captured.content).isEqualTo("intent: 문장")
-        assertThat(sent.captured.sessionId).isNull()
-        assertThat(sent.captured.sessionText).isNull()
+        coVerify(exactly = 1) {
+            remote.submit(reportType = "OTHER", content = "intent: 문장", sessionId = null, sessionText = null)
+        }
         coVerify(exactly = 1) { prefs.setFeedbackPromptClosed() }
     }
 
@@ -65,7 +58,7 @@ class ReportRepositoryImplTest {
     fun `공백뿐인 입력은 전송하지 않고 거절한다`() = runTest {
         assertThat(runCatching { repository.send("   ") }.isFailure).isTrue()
 
-        coVerify(exactly = 0) { remote.submitReport(any()) }
+        coVerify(exactly = 0) { remote.submit(any(), any(), any(), any()) }
         coVerify(exactly = 0) { prefs.setFeedbackPromptClosed() }
     }
 

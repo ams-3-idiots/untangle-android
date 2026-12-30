@@ -1,6 +1,6 @@
-package com.untangle.feature.todo.data.di
+package com.untangle.core.report.di
 
-import com.untangle.feature.todo.data.remote.service.ReportService
+import com.untangle.core.report.ReportService
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -11,7 +11,6 @@ import javax.inject.Singleton
 @Module
 @InstallIn(SingletonComponent::class)
 internal object ReportServiceModule {
-
     @Provides
     @Singleton
     fun providesReportService(retrofit: Retrofit): ReportService =
